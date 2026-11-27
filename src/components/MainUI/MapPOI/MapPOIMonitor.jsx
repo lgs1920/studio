@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-05-09
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -147,19 +147,23 @@ const ReplayPOIContentList = ({poiList}) => {
     ))
 }
 
-/** Monitor POIs and keep their map imagery hidden until Cesium loads the initial map view.
- * @param {{initialMapTilesReady?: boolean}} props - Initial map readiness state.
+/** Monitor POIs and reveal them after map readiness or an explicit startup fallback.
+ * @param {{initialMapTilesReady?: boolean, allowPOIDisplayBeforeMapReady?: boolean}} props - Initial map readiness and startup POI display fallback.
  * @returns {JSX.Element} Map POI overlays and interaction monitor.
  */
-export const MapPOIMonitor = ({initialMapTilesReady = true} = {}) => {
+export const MapPOIMonitor = ({
+    initialMapTilesReady = true,
+    allowPOIDisplayBeforeMapReady = false,
+} = {}) => {
     const $pois = lgs.stores.main.components.pois
     const replay = useSnapshot(lgs.stores.replay)
     const replayPresentationActive = isReplayPOIPresentationActive(replay)
     const activeCapturePOIs = useActivePOICaptureSurfaces()
+    const canDisplayPOIs = initialMapTilesReady || allowPOIDisplayBeforeMapReady
 
     /** Queue one rich capture with a camera-aware score evaluated at promotion time. */
     const requestPOICapture = useCallback((poiId, {priority = false} = {}) => {
-        if (!initialMapTilesReady) {
+        if (!canDisplayPOIs) {
             poiCaptureSurfaceStore.cancel(poiId)
             return
         }
@@ -197,7 +201,7 @@ export const MapPOIMonitor = ({initialMapTilesReady = true} = {}) => {
                     && POIUtils.isPOIVisibleOnMap(currentPOI)
             },
         })
-    }, [$pois, initialMapTilesReady])
+    }, [$pois, canDisplayPOIs])
 
     /** Read and select one current POI from the canonical store. */
     const getPOI = useCallback(poiId => {
@@ -631,7 +635,7 @@ export const MapPOIMonitor = ({initialMapTilesReady = true} = {}) => {
 
     return (
         <>
-            {initialMapTilesReady && (
+            {canDisplayPOIs && (
                 <>
                     <div id="map-poi-list">
                         {replayPresentationActive

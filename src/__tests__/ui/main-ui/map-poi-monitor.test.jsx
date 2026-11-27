@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-01
- * Last modified: 2026-11-25
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -33,10 +33,15 @@ import {MapPOIMonitor} from '@Components/MainUI/MapPOI/MapPOIMonitor'
 import {openPOIEditor} from '@Components/MainUI/MapPOI/openPOIEditor'
 import {clearPOIHoverTitlePreview, getPOIHoverTitle} from '@Components/MainUI/MapPOI/poiHoverPreviewStore'
 
-/** Install the map event adapter and one visible POI. */
+/**
+ * Install the map event adapter and POI fixture state.
+ * @param {Array<Object>} pois - POI records available to the map monitor.
+ * @param {{initialMapTilesReady?: boolean, allowPOIDisplayBeforeMapReady?: boolean}} options - Map readiness and startup fallback flags.
+ * @returns {Object} Rendered monitor, event listeners, and POI fixture references.
+ */
 const setupMonitor = (pois = [
     {id: 'poi-1', title: 'River stop', visible: true, expanded: true, replay: {visible: true}},
-], {initialMapTilesReady = true} = {}) => {
+], {initialMapTilesReady = true, allowPOIDisplayBeforeMapReady = false} = {}) => {
     const poi = pois[0]
     const listeners = []
     const record = name => vi.fn((callback, options) => listeners.push({name, callback, options}))
@@ -74,7 +79,7 @@ const setupMonitor = (pois = [
             unitSystem: proxy({current: 'metric'}),
             coordinateSystem: proxy({current: 'decimal'}),
         },
-        viewer: {canvas, scene: {canvas}},
+        viewer: {canvas, entities: {}, scene: {canvas}},
     }
     globalThis.__ = {
         canvasEvents,
@@ -84,7 +89,10 @@ const setupMonitor = (pois = [
         },
     }
 
-    const rendered = render(<MapPOIMonitor initialMapTilesReady={initialMapTilesReady}/>)
+    const rendered = render(<MapPOIMonitor
+        initialMapTilesReady={initialMapTilesReady}
+        allowPOIDisplayBeforeMapReady={allowPOIDisplayBeforeMapReady}
+    />)
     return {canvas, canvasEvents, listeners, poi, rendered, updatePOI}
 }
 
@@ -187,6 +195,29 @@ describe('Map POI interaction monitor', () => {
         })
 
         expect(screen.getByTestId('poi-capture-surface').dataset.poi).toBe('poi-waiting-for-map')
+    })
+
+    it('starts displaying POIs after the startup fallback while map tiles are still loading', async () => {
+        const {rendered} = setupMonitor([
+            {id: 'poi-after-startup-fallback', title: 'Late POI', visible: true, expanded: true, replay: {visible: true}},
+        ], {initialMapTilesReady: false})
+
+        await act(async () => {
+            await Promise.resolve()
+        })
+        expect(screen.queryByTestId('poi-capture-surface')).toBeNull()
+
+        await act(async () => {
+            rendered.rerender(
+                <MapPOIMonitor
+                    initialMapTilesReady={false}
+                    allowPOIDisplayBeforeMapReady
+                />,
+            )
+            await Promise.resolve()
+        })
+
+        expect(screen.getByTestId('poi-capture-surface').dataset.poi).toBe('poi-after-startup-fallback')
     })
 
     it('waits to mount a rich capture surface until a hidden POI becomes visible', async () => {

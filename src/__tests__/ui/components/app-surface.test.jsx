@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-22
- * Last modified: 2026-11-25
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,7 +38,13 @@ vi.mock('@Components/cesium/Viewer', () => ({
 }))
 
 vi.mock('@Components/MainUI/MainUI.jsx', () => ({
-    MainUI: ({initialMapTilesReady}) => <div data-testid="main-ui-map-readiness" data-ready={String(initialMapTilesReady)}/>,
+    MainUI: ({initialMapTilesReady, allowPOIDisplayBeforeMapReady}) => (
+        <div
+            data-testid="main-ui-map-readiness"
+            data-ready={String(initialMapTilesReady)}
+            data-poi-fallback={String(allowPOIDisplayBeforeMapReady)}
+        />
+    ),
 }))
 
 vi.mock('@Components/MainUI/ResponsiveDevice', () => ({
@@ -134,6 +140,19 @@ describe('AppSurface', () => {
         const {getByTestId} = render(<AppSurface initialMapTilesReady={false}/>)
 
         expect(getByTestId('main-ui-map-readiness').dataset.ready).toBe('false')
+    })
+
+    it('passes a separate POI display fallback without marking map tiles ready', () => {
+        const postRender = createPostRenderEvent()
+        globalThis.__ = {ui: {replay: {restoreJourneyToolbarVisibility: vi.fn(), stop: vi.fn()}}}
+        globalThis.lgs = {
+            scene: {canvas: {}, postRender: postRender.event, requestRender: vi.fn()},
+        }
+
+        const {getByTestId} = render(<AppSurface initialMapTilesReady={false} allowPOIDisplayBeforeMapReady/>)
+
+        expect(getByTestId('main-ui-map-readiness').dataset.ready).toBe('false')
+        expect(getByTestId('main-ui-map-readiness').dataset.poiFallback).toBe('true')
     })
 
     it('requests a render immediately and releases startup on the first completed frame', () => {

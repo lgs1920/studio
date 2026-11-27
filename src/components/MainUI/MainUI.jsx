@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -73,7 +73,12 @@ import './style.css'
 const PRIMARY_ENTRANCE = 'lgs-slide-in-from-left'
 const SECONDARY_ENTRANCE = 'lgs-slide-in-from-right'
 
-export const MainUI = memo(({initialMapTilesReady = true}) => {
+/**
+ * Render the main interface with its map POI readiness policy.
+ * @param {{initialMapTilesReady?: boolean, allowPOIDisplayBeforeMapReady?: boolean}} props - Actual map readiness and explicit startup POI fallback.
+ * @returns {JSX.Element} Main application interface.
+ */
+export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeMapReady = false}) => {
     const formerDevice = useRef(__.device.isMobile)
     const readyForTheShow = useProxyValue(lgs.stores.main, main => main.readyForTheShow === true, false)
     const theJourney = useProxyValue(lgs.stores.main, main => main.theJourney !== null, false)
@@ -233,7 +238,10 @@ export const MainUI = memo(({initialMapTilesReady = true}) => {
         <>
             <MapPointContextMenuTrigger/>
             <JourneyReplayCameraAngleGuide/>
-            <MapPOIMonitor initialMapTilesReady={initialMapTilesReady}/>
+            <MapPOIMonitor
+                initialMapTilesReady={initialMapTilesReady}
+                allowPOIDisplayBeforeMapReady={allowPOIDisplayBeforeMapReady}
+            />
             {!isJourneyReplayUiHidden && !videoCaptureActive && !video.editing && <FixPathEditor/>}
             {!isJourneyReplayUiHidden && (
                 <>

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -50,6 +50,7 @@ import {
     runDeferredJourneyDataLoad,
 } from '@Core/ui/deferredJourneyData'
 import { StartupDataLoader } from '@Core/ui/startup/StartupDataLoader'
+import { useStartupReadinessFallback } from '@Core/ui/startup/useStartupReadinessFallback'
 import {markStartup, measureStartup} from '@Core/ui/startup/startupTelemetry'
 import {
     TerrainUtils,
@@ -77,20 +78,42 @@ export const LGS1920 = () => {
     const [mapLayersMounted, setMapLayersMounted] = useState(false)
     const [initialTilesReady, setInitialTilesReady] = useState(false)
     const [initialMapAvailable, setInitialMapAvailable] = useState(false)
+    const appUpdateStore = globalThis.__?.updater?.store
+        ?? globalThis.lgs?.stores?.ui?.appUpdate
+    const appUpdate = useSnapshot(appUpdateStore)
+    const startupSceneReady = initialMapAvailable && deferredJourneyDataReady
+    const startupReadinessFallback = useStartupReadinessFallback({
+        active: initStatus === true
+                && initializationStep === 'scene'
+                && !appUpdate.isAutomaticUpdateInProgress,
+        ready: startupSceneReady,
+    })
+    const startupReadinessWarningShown = useRef(false)
     const startupOrbit = useRef(null)
     const deferredJourneyDataStarted = useRef(false)
     const startupReadyNotified = useRef(false)
     const startupDataLoader = useRef(null)
-    const appUpdateStore = globalThis.__?.updater?.store
-        ?? globalThis.lgs?.stores?.ui?.appUpdate
-    const appUpdate = useSnapshot(appUpdateStore)
     const appReady = initStatus === true
         && initialFocusReady
         && currentJourneyReady
         && appSurfaceReady
-        && initialMapAvailable
-        && deferredJourneyDataReady
+        && (startupSceneReady || startupReadinessFallback)
         && !appUpdate.isAutomaticUpdateInProgress
+
+    useEffect(() => {
+        if (!startupReadinessFallback
+            || startupSceneReady
+            || appUpdate.isAutomaticUpdateInProgress
+            || startupReadinessWarningShown.current) {
+            return
+        }
+
+        startupReadinessWarningShown.current = true
+        UIToast.warning({
+            caption: 'Map loading',
+            text:    'POIs may load later.',
+        })
+    }, [appUpdate.isAutomaticUpdateInProgress, startupReadinessFallback, startupSceneReady])
 
     const revealApp = useCallback(() => {
         markStartup('app-revealed')
@@ -506,13 +529,13 @@ export const LGS1920 = () => {
     }, [appReady])
 
     useEffect(() => {
-        // Complete deferred POI hydration and captures before the Enter action becomes available.
+        // Start deferred POI hydration when the map is available or the startup wait expires.
         if (deferredJourneyDataStarted.current
             || initStatus !== true
             || !initialFocusReady
             || !currentJourneyReady
             || !appSurfaceReady
-            || !initialMapAvailable) {
+            || (!initialMapAvailable && !startupReadinessFallback)) {
             return
         }
 
@@ -528,6 +551,7 @@ export const LGS1920 = () => {
         initialMapAvailable,
         initStatus,
         initializeDeferredJourneyData,
+        startupReadinessFallback,
     ])
 
     return (
@@ -540,6 +564,7 @@ export const LGS1920 = () => {
             {initStatus === true && (
                 <AppSurface
                     initialMapTilesReady={initialMapAvailable}
+                    allowPOIDisplayBeforeMapReady={appVisible && startupReadinessFallback}
                     onReady={markAppSurfaceReady}
                     onError={handleAppSurfaceError}
                 />

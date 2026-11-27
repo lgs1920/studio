@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-22
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,20 +27,32 @@ describe('startup CTA readiness', () => {
         expect(appReadyDefinition).not.toContain('isUpdateCheckPending')
     })
 
-    it('waits for deferred POI captures before making the CTA available', () => {
+    it('uses the five-second readiness fallback while deferred POIs continue loading', () => {
         const appReadyDefinition = lgs1920Source.match(/const appReady =[\s\S]*?const revealApp/u)?.[0] ?? ''
         const deferredEffect = lgs1920Source.match(/if \(deferredJourneyDataStarted\.current[\s\S]*?initializeDeferredJourneyData\(\)\.catch/u)?.[0] ?? ''
 
-        expect(appReadyDefinition).toContain('&& deferredJourneyDataReady')
-        expect(deferredEffect).toContain('!initialMapAvailable')
+        expect(lgs1920Source).toContain('useStartupReadinessFallback({')
+        expect(appReadyDefinition).toContain('(startupSceneReady || startupReadinessFallback)')
+        expect(appReadyDefinition).not.toContain('&& deferredJourneyDataReady')
+        expect(deferredEffect).toContain('(!initialMapAvailable && !startupReadinessFallback)')
         expect(deferredEffect).not.toContain('!appReady')
     })
 
-    it('allows entry on the fallback map before high-detail tiles finish', () => {
+    it('keeps real map readiness independent from the Enter fallback', () => {
+        const appSurfaceRender = lgs1920Source.match(/<AppSurface[\s\S]*?\/>/u)?.[0] ?? ''
         const appReadyDefinition = lgs1920Source.match(/const appReady =[\s\S]*?const revealApp/u)?.[0] ?? ''
 
-        expect(appReadyDefinition).toContain('&& initialMapAvailable')
+        expect(appSurfaceRender).toContain('initialMapTilesReady={initialMapAvailable}')
+        expect(appSurfaceRender).toContain('allowPOIDisplayBeforeMapReady={appVisible && startupReadinessFallback}')
+        expect(appReadyDefinition).toContain('(startupSceneReady || startupReadinessFallback)')
         expect(appReadyDefinition).not.toContain('&& initialTilesReady')
+    })
+
+    it('shows one warning when the readiness deadline expires before map and POIs are ready', () => {
+        const warningEffect = lgs1920Source.match(/if \(!startupReadinessFallback[\s\S]*?\}, \[appUpdate\.isAutomaticUpdateInProgress, startupReadinessFallback, startupSceneReady\]\)/u)?.[0] ?? ''
+
+        expect(warningEffect).toContain('startupReadinessWarningShown.current')
+        expect(warningEffect).toContain('UIToast.warning({')
     })
 
     it('waits for fully loaded tiles before starting the startup orbit', () => {

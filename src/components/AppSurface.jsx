@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-20
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -111,10 +111,15 @@ const watchAppSurfaceReady = onResult => {
 /**
  * Renders the map, controls, drawers, and app-level overlays.
  *
- * @param {{initialMapTilesReady?: boolean, onReady?: () => void, onError?: (error: Error) => void}} props - Surface readiness and map callbacks.
+ * @param {{initialMapTilesReady?: boolean, allowPOIDisplayBeforeMapReady?: boolean, onReady?: () => void, onError?: (error: Error) => void}} props - Surface readiness, POI fallback, and map callbacks.
  * @returns {JSX.Element} Mounted application surface.
  */
-export const AppSurface = ({initialMapTilesReady = true, onReady, onError}) => {
+export const AppSurface = ({
+    initialMapTilesReady = true,
+    allowPOIDisplayBeforeMapReady = false,
+    onReady,
+    onError,
+}) => {
     useEffect(() => {
         markStartup('surface-mounted')
         return watchAppSurfaceReady(ready => {
@@ -142,7 +147,10 @@ export const AppSurface = ({initialMapTilesReady = true, onReady, onError}) => {
         <>
             <div id="drawer-root" className="drawer-wrapper"/>
             <ToolsUI/>
-            <MainUI initialMapTilesReady={initialMapTilesReady}/>
+            <MainUI
+                initialMapTilesReady={initialMapTilesReady}
+                allowPOIDisplayBeforeMapReady={allowPOIDisplayBeforeMapReady}
+            />
             <ResponsiveDevice/>
             <Viewer/>
             <Base3DLoadingOverlay/>
