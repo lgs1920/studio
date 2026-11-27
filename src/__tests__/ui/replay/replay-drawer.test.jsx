@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-11-25
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -57,6 +57,10 @@ vi.mock('@Components/DrawerFooter', () => ({
 
 vi.mock('@Components/JourneyReplay/JourneyReplayProgressBar', () => ({
     JourneyReplayProgressBar: () => <div data-testid="replay-progress"/>,
+}))
+
+vi.mock('@Components/JourneyReplay/JourneyReplayVideoSettings', () => ({
+    JourneyReplayVideoSettings: () => <div data-testid="replay-video-settings"/>,
 }))
 
 vi.mock('@Components/MainUI/LGSScrollbars', () => ({
@@ -400,7 +404,32 @@ describe('JourneyReplayDrawer', () => {
         expect(view.queryByRole('button', {name: 'Reset Expert Replay from Basic Replay'})).toBeNull()
     })
 
-    it('groups the Expert quick settings in a pinned responsive layout', () => {
+    it('groups video settings in Expert Preparation during linked video preparation', async () => {
+        const view = render(<JourneyReplayDrawer/>)
+
+        expect(view.getByRole('button', {name: 'Preparation'})).not.toBeNull()
+        expect(view.queryByRole('button', {name: 'Video'})).toBeNull()
+        expect(view.queryByTestId('replay-video-settings')).toBeNull()
+        act(() => {
+            lgs.stores.replay.recordingSync = true
+        })
+
+        expect(await view.findByTestId('replay-video-settings')).not.toBeNull()
+    })
+
+    it('keeps Expert video output settings out of Basic Replay', () => {
+        lgs.settings.ui.replay.userMode = 'basic'
+        lgs.stores.replay.userMode = 'basic'
+        lgs.stores.replay.recordingSync = true
+
+        const view = render(<JourneyReplayDrawer/>)
+
+        expect(view.queryByRole('button', {name: 'Video'})).toBeNull()
+        expect(view.queryByTestId('replay-video-settings')).toBeNull()
+        expect(view.getByRole('button', {name: 'Playback'})).not.toBeNull()
+    })
+
+    it('keeps only the overview pinned and places Show in Style', () => {
         const view = render(<JourneyReplayDrawer/>)
         const drawer = document.body.querySelector('.replay-drawer')
         const pinnedControls = document.body.querySelector('.replay-drawer-pinned-controls')
@@ -408,10 +437,14 @@ describe('JourneyReplayDrawer', () => {
         expect(drawer?.getAttribute('data-resize')).toBe('true')
         expect(pinnedControls?.querySelector('.replay-hide-other-journeys-switch')).not.toBeNull()
         expect(pinnedControls?.querySelector('.replay-total-duration-row')).not.toBeNull()
-        expect(pinnedControls?.querySelectorAll('.replay-progression-select, .replay-marker-select')).toHaveLength(2)
+        expect(pinnedControls?.querySelectorAll('.replay-progression-select, .replay-marker-select')).toHaveLength(0)
+        expect(view.getByLabelText('Tracking')).not.toBeNull()
         expect(view.getByLabelText('Duration (s)').classList.contains('half-width')).toBe(false)
         expect(view.getByLabelText('Nearby POIs (m)').classList.contains('half-width')).toBe(false)
         expect(document.body.querySelector('.replay-fieldset--two-column')).not.toBeNull()
+
+        fireEvent.click(view.getByRole('button', {name: 'Style'}))
+        expect(view.getByLabelText('Show')).not.toBeNull()
     })
 
     it('keeps normal Cesium rotation independent while editing the prepared pitch', async () => {
@@ -625,6 +658,9 @@ describe('JourneyReplayDrawer', () => {
         expect(view.getByLabelText('Wait for visible tiles')).toBeTruthy()
         expect(view.getByLabelText('Readiness policy')).toBeTruthy()
         expect(view.getByLabelText('Camera tile preloading')).toBeTruthy()
+        const tileReadiness = view.getByLabelText('Wait for visible tiles').closest('.replay-tile-readiness')
+        expect(tileReadiness).not.toBeNull()
+        expect(view.getByTestId('replay-advanced-camera-popup').contains(tileReadiness)).toBe(false)
         expect(view.getByRole('heading', {name: 'Position', level: 4})).toBeTruthy()
         expect(view.getByRole('heading', {name: 'Framing', level: 4})).toBeTruthy()
         expect(view.getByRole('heading', {name: 'Motion', level: 4})).toBeTruthy()
@@ -635,9 +671,22 @@ describe('JourneyReplayDrawer', () => {
         expect(view.queryByTestId('replay-advanced-camera-popup')).toBeNull()
     })
 
+    it('keeps tile readiness in the advanced camera setup in Basic Replay', () => {
+        lgs.settings.ui.replay.userMode = 'basic'
+        lgs.stores.replay.userMode = 'basic'
+
+        const view = render(<JourneyReplayDrawer/>)
+
+        expect(view.queryByLabelText('Wait for visible tiles')).toBeNull()
+        fireEvent.click(view.getByRole('button', {name: 'Advanced camera setup'}))
+        const tileReadiness = view.getByLabelText('Wait for visible tiles').closest('.replay-tile-readiness')
+
+        expect(tileReadiness).not.toBeNull()
+        expect(view.getByTestId('replay-advanced-camera-popup').contains(tileReadiness)).toBe(true)
+    })
+
     it('persists readiness and camera preloading controls', async () => {
         const view = render(<JourneyReplayDrawer/>)
-        fireEvent.click(view.getByRole('button', {name: 'Advanced camera setup'}))
         const readinessSwitch = view.getByLabelText('Wait for visible tiles')
         const readinessPolicy = view.getByLabelText('Readiness policy')
         const tilePreloading = view.getByLabelText('Camera tile preloading')
@@ -671,7 +720,6 @@ describe('JourneyReplayDrawer', () => {
 
     it('styles custom readiness wait fields with hints', async () => {
         const view = render(<JourneyReplayDrawer/>)
-        fireEvent.click(view.getByRole('button', {name: 'Advanced camera setup'}))
 
         fireEvent.change(view.getByLabelText('Readiness policy'), {target: {value: 'custom'}})
 
@@ -690,7 +738,6 @@ describe('JourneyReplayDrawer', () => {
 
     it('turns the master switch off when both tile features are off and restores defaults when re-enabled', async () => {
         const view = render(<JourneyReplayDrawer/>)
-        fireEvent.click(view.getByRole('button', {name: 'Advanced camera setup'}))
         const readinessSwitch = view.getByLabelText('Wait for visible tiles')
 
         fireEvent.change(view.getByLabelText('Readiness policy'), {target: {value: 'off'}})

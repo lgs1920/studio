@@ -224,10 +224,14 @@ moving the widget.
 The timeline accepts generic `additional-content` and
 `additional-content-label` slots. It renders that content in a local
 expandable `wa-drawer` above the header, preserving the timeline's generic
-API. The Replay preview uses this drawer for the ratio and quality/FPS
-controls, while the Settings, Replay, recording, and cancel actions remain in
-the header toolbar. The drawer controls use a horizontal layout that becomes
-vertical when the drawer is narrow.
+API. Studio's Replay preview does not use the local drawer. Its header keeps a
+read-only ratio and quality/FPS summary, plus Replay settings, recording, and
+cancel actions. During Expert video preparation, the Replay settings action
+opens the Replay drawer's `Preparation` tab. Replay duration and POI distance
+come first, followed by the grouped video quality/FPS, format, resolution, and
+map loading controls. Replay tile readiness sits beside the export map loading
+policy, while trace display controls live in `Style`; `Clips` and `POIs` stay
+as separate tabs.
 
 Replay transport, seek, zoom, visibility, row ordering, Journey snapshot
 persistence, and preparation cleanup are connected. Timeline playback uses

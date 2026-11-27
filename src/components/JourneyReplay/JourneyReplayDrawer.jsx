@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-11-25
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,8 @@
 
 import DrawerFooter from '@Components/DrawerFooter'
 import { JourneyReplayClipsTab } from '@Components/JourneyReplay/JourneyReplayClipsTab'
+import {JourneyReplayTileReadinessSettings} from '@Components/JourneyReplay/JourneyReplayTileReadinessSettings'
+import {JourneyReplayVideoSettings} from '@Components/JourneyReplay/JourneyReplayVideoSettings'
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { openPOIEditor }                  from '@Components/MainUI/MapPOI/openPOIEditor'
 import { formatSliderPercent } from '@Components/MainUI/widgets/editor/elements/sliderUtils'
@@ -39,9 +41,8 @@ import {
     REPLAY_HYSTERESIS_EASING_MIN,
     REPLAY_HYSTERESIS_MARGIN_RATIO_MAX, REPLAY_HYSTERESIS_MARGIN_RATIO_MIN,
     REPLAY_CAMERA_SENSITIVITY_MAX, REPLAY_CAMERA_SENSITIVITY_MIN,
-    REPLAY_CAMERA_TILE_PRELOAD_HORIZON_MAX_MS, REPLAY_CAMERA_TILE_PRELOAD_HORIZON_MIN_MS,
-    REPLAY_READINESS_POLICY_ADAPTIVE, REPLAY_READINESS_POLICY_CUSTOM, REPLAY_READINESS_POLICY_OFF,
-    REPLAY_READINESS_POLICY_STRICT,
+    REPLAY_CAMERA_TILE_PRELOAD_HORIZON_MIN_MS,
+    REPLAY_READINESS_POLICY_ADAPTIVE, REPLAY_READINESS_POLICY_OFF,
     REPLAY_EFFECT_GLOW, REPLAY_EFFECT_NEON, REPLAY_EFFECT_NONE,
     REPLAY_SMOOTHING_MAX_STEP, REPLAY_SMOOTHING_MIN_STEP,
     getJourneyReplayCameraPresetKey, getJourneyReplayCameraPresetUpdates, getJourneyReplaySettings, normalizeJourneyReplayCamera, normalizeJourneyReplayMarker, normalizeJourneyReplayProfileInfo,
@@ -436,7 +437,7 @@ const REPLAY_POI_HIDDEN_FIELDS = [
     {key: 'altitude', label: 'Hide altitude'},
     {key: 'coordinates', label: 'Hide coordinates'},
 ]
-const REPLAY_TAB_RUNNER = 'runner'
+const REPLAY_TAB_PREPARATION = 'runner'
 const REPLAY_TAB_STYLE = 'style'
 const REPLAY_TAB_CLIPS = 'clips'
 const REPLAY_TAB_POIS = 'pois'
@@ -507,7 +508,7 @@ export const JourneyReplayDrawer = memo(() => {
         : null
     const camera = normalizeJourneyReplayCamera(preparedBasicCamera ?? effectiveReplaySettings.camera)
     const readiness = normalizeJourneyReplayReadiness(effectiveReplaySettings.readiness)
-    const [activeTab, setActiveTab] = useState(REPLAY_TAB_RUNNER)
+    const [activeTab, setActiveTab] = useState(REPLAY_TAB_PREPARATION)
     const [advancedCameraPopupOpen, setAdvancedCameraPopupOpen] = useState(false)
     const advancedCameraSetupLabel = advancedCameraPopupOpen ? 'Close advanced camera setup' : 'Advanced camera setup'
     const [effectPreviewBackground, setEffectPreviewBackground] = useState(null)
@@ -679,12 +680,12 @@ export const JourneyReplayDrawer = memo(() => {
 
     useEffect(() => {
         if (drawerOpen === REPLAY_DRAWER) {
-            setActiveTab(drawerNavigation?.tab ?? REPLAY_TAB_RUNNER)
+            setActiveTab(drawerNavigation?.tab ?? REPLAY_TAB_PREPARATION)
         }
     }, [drawerOpen, drawerNavigation?.tab, journeySlug])
 
     useEffect(() => {
-        if (drawerOpen !== REPLAY_DRAWER || activeTab !== REPLAY_TAB_RUNNER) {
+        if (drawerOpen !== REPLAY_DRAWER || activeTab !== REPLAY_TAB_PREPARATION) {
             setAdvancedCameraPopupOpen(false)
         }
     }, [activeTab, drawerOpen])
@@ -1208,7 +1209,7 @@ export const JourneyReplayDrawer = memo(() => {
     const pitchDisplayValue = cameraDrafts.pitch ?? String(camera.pitch)
 
     const updateActiveTab = useCallback((event) => {
-        setActiveTab(event?.detail?.name ?? REPLAY_TAB_RUNNER)
+        setActiveTab(event?.detail?.name ?? REPLAY_TAB_PREPARATION)
     }, [])
 
     const setReplayTab = useCallback(tab => () => {
@@ -1229,7 +1230,7 @@ export const JourneyReplayDrawer = memo(() => {
         const handleCameraAngleGuideChange = () => {
             if (hasJourney
                 && isExpertMode
-                && activeTab === REPLAY_TAB_RUNNER
+                && activeTab === REPLAY_TAB_PREPARATION
                 && drawerOpen === REPLAY_DRAWER) {
                 _cameraAngleSlider.current?.focus()
             }
@@ -1552,35 +1553,15 @@ export const JourneyReplayDrawer = memo(() => {
                                              <strong className="replay-total-duration-value">{formatSeconds(totalVideoDurationSeconds)}</strong>
                                          </div>
                                      </div>
-                                     <div className="replay-drawer-pinned-row replay-drawer-pinned-row--selects">
-                                         <WaSelect appearance="filled"
-                                             className="replay-progression-select"
-                                             label="Show"
-                                             label-at-start
-                                             size="s"
-                                             value={trace.mode}
-                                             onChange={updateTraceMode}
-                                         >
-                                             <WaOption value={REPLAY_TRACE_MODE_PROGRESSIVE}>{'Progress'}</WaOption>
-                                             <WaOption value={REPLAY_TRACE_MODE_FULL}>{'Progress - Remain'}</WaOption>
-                                         </WaSelect>
-                                         <WaSelect appearance="filled"
-                                             label="Tracking"
-                                             label-at-start
-                                             size="s"
-                                             value={marker.mode}
-                                             onChange={updateMarker}
-                                             className="replay-marker-select">
-                                             <WaOption value={REPLAY_MARKER_MODE_TRACE}>{'Passive'}</WaOption>
-                                             <WaOption value={REPLAY_MARKER_MODE_NAVIGATION}>{'Navigation'}</WaOption>
-                                             <WaOption value={REPLAY_MARKER_MODE_HYSTERESIS}>{'Dynamic'}</WaOption>
-                                         </WaSelect>
-                                     </div>
                                  </section>
                                  <WaDivider/>
                                  <WaTabGroup className="replay-tabs" onWaTabShow={updateActiveTab}>
-                                    <WaTab slot="nav" panel="runner" onClick={setReplayTab(REPLAY_TAB_RUNNER)}>
-                                        <JourneyReplayTabLabelWithBadge icon="clock" label="Playback" count={0}/>
+                                    <WaTab slot="nav" panel="runner" onClick={setReplayTab(REPLAY_TAB_PREPARATION)}>
+                                        <JourneyReplayTabLabelWithBadge
+                                            icon="clock"
+                                            label={isExpertMode ? 'Preparation' : 'Playback'}
+                                            count={0}
+                                        />
                                     </WaTab>
                                      <WaTab slot="nav" panel={REPLAY_TAB_STYLE} onClick={setReplayTab(REPLAY_TAB_STYLE)}>
                                         <WaIcon name="paintbrush-pencil" variant="regular"/>
@@ -1606,32 +1587,70 @@ export const JourneyReplayDrawer = memo(() => {
                                      <WaTabPanel name="runner">
                                          <LGSScrollbars>
                                              <div className="replay-tab-panel">
-                                                <div className="replay-fieldset replay-fieldset--two-column">
-                                                    <WaNumberInput
-                                                        className="replay-duration-input"
-                                                        label="Duration (s)"
-                                                        size="s"
-                                                        appearance="filled"
-                                                        min="1"
-                                                        step="1"
-                                                        value={effectiveReplaySettings.duration}
-                                                        disabled={durationLocked}
-                                                        onInput={updateDuration}
-                                                        label-at-start
-                                                    />
-                                                    <WaNumberInput
-                                                        className="replay-poi-distance-input"
-                                                        label="Nearby POIs (m)"
-                                                        size="s"
-                                                        appearance="filled"
-                                                        min="1"
-                                                        max="100000"
-                                                        step="100"
-                                                        value={replaySettings.poiDistance}
-                                                        onInput={updatePOIDistance}
-                                                        label-at-start
-                                                    />
-                                                </div>
+                                                <section className="replay-style-subsection" aria-label="Replay">
+                                                    <h4 className="replay-style-subtitle">{'Replay'}</h4>
+                                                    <div className="replay-fieldset replay-fieldset--two-column">
+                                                        <WaNumberInput
+                                                            className="replay-duration-input"
+                                                            label="Duration (s)"
+                                                            size="s"
+                                                            appearance="filled"
+                                                            min="1"
+                                                            step="1"
+                                                            value={effectiveReplaySettings.duration}
+                                                            disabled={durationLocked}
+                                                            onInput={updateDuration}
+                                                            label-at-start
+                                                        />
+                                                        <WaNumberInput
+                                                            className="replay-poi-distance-input"
+                                                            label="Nearby POIs (m)"
+                                                            size="s"
+                                                            appearance="filled"
+                                                            min="1"
+                                                            max="100000"
+                                                            step="100"
+                                                            value={replaySettings.poiDistance}
+                                                            onInput={updatePOIDistance}
+                                                            label-at-start
+                                                        />
+                                                    </div>
+                                                    <div className="replay-fieldset">
+                                                        <WaSelect appearance="filled"
+                                                            label="Tracking"
+                                                            label-at-start
+                                                            size="s"
+                                                            value={marker.mode}
+                                                            onChange={updateMarker}
+                                                            className="replay-marker-select">
+                                                            <WaOption value={REPLAY_MARKER_MODE_TRACE}>{'Passive'}</WaOption>
+                                                            <WaOption value={REPLAY_MARKER_MODE_NAVIGATION}>{'Navigation'}</WaOption>
+                                                            <WaOption value={REPLAY_MARKER_MODE_HYSTERESIS}>{'Dynamic'}</WaOption>
+                                                        </WaSelect>
+                                                    </div>
+                                                </section>
+                                                {isExpertMode && replayState.recordingSync === true && (
+                                                    <>
+                                                        <WaDivider/>
+                                                        <section className="replay-preparation-video" aria-label="Video">
+                                                            <h3>{'Video'}</h3>
+                                                            <JourneyReplayVideoSettings/>
+                                                        </section>
+                                                    </>
+                                                )}
+                                                {isExpertMode && (
+                                                    <>
+                                                        <WaDivider/>
+                                                        <JourneyReplayTileReadinessSettings
+                                                            readiness={readiness}
+                                                            tilePreloadHorizonMs={camera.playback.tilePreloadHorizonMs}
+                                                            onReadinessChange={updateReadiness}
+                                                            onReadinessEnabledChange={updateReadinessEnabled}
+                                                            onTilePreloadHorizonChange={updateCameraTilePreloadHorizon}
+                                                        />
+                                                        <WaDivider/>
+                                                    </>
+                                                )}
                                                 {isExpertMode && (
                                                     <section className="replay-style-subsection">
                                                         <h4 className="replay-style-subtitle">{'Position'}</h4>
@@ -1793,81 +1812,13 @@ export const JourneyReplayDrawer = memo(() => {
                                                                 <WaDivider/>
                                                             </>
                                                         )}
-                                                        <h4 className="replay-style-subtitle">{'Tile readiness'}</h4>
-                                                        <WaSwitch
-                                                            className="replay-readiness-switch half-width"
-                                                            size="xs"
-                                                            label-at-start
-                                                            checked={readiness.enabled}
-                                                            onChange={updateReadinessEnabled}
-                                                        >
-                                                            {'Wait for visible tiles'}
-                                                        </WaSwitch>
-                                                        {readiness.enabled && (
-                                                            <>
-                                                                <WaSelect
-                                                                    appearance="filled"
-                                                                    label="Readiness policy"
-                                                                    hint="Adaptive uses shorter budgets while the camera is moving."
-                                                                    label-at-start
-                                                                    size="s"
-                                                                    value={String(readiness.policy)}
-                                                                    onChange={event => updateReadiness({policy: event.target.value})}
-                                                                    className="half-width"
-                                                                >
-                                                                    <WaOption value={REPLAY_READINESS_POLICY_ADAPTIVE}>{'Adaptive'}</WaOption>
-                                                                    <WaOption value={REPLAY_READINESS_POLICY_STRICT}>{'Strict'}</WaOption>
-                                                                    <WaOption value={REPLAY_READINESS_POLICY_CUSTOM}>{'Custom'}</WaOption>
-                                                                    <WaOption value={REPLAY_READINESS_POLICY_OFF}>{'Off'}</WaOption>
-                                                                </WaSelect>
-                                                                {readiness.policy === REPLAY_READINESS_POLICY_CUSTOM && (
-                                                                    <div className="replay-style-field-grid is-single">
-                                                                        <WaNumberInput
-                                                                            label="Moving wait (ms)"
-                                                                            hint="Maximum tile wait while the camera is moving."
-                                                                            className="half-width"
-                                                                            size="s"
-                                                                            appearance="filled"
-                                                                            min="0"
-                                                                            max="5000"
-                                                                            step="50"
-                                                                            value={readiness.movingTimeoutMs}
-                                                                            onInput={event => updateReadiness({movingTimeoutMs: event.target.value})}
-                                                                            label-at-start
-                                                                        />
-                                                                        <WaNumberInput
-                                                                            label="Settled wait (ms)"
-                                                                            hint="Maximum tile wait after the camera settles."
-                                                                            className="half-width"
-                                                                            size="s"
-                                                                            appearance="filled"
-                                                                            min="0"
-                                                                            max="10000"
-                                                                            step="100"
-                                                                            value={readiness.settledTimeoutMs}
-                                                                            onInput={event => updateReadiness({settledTimeoutMs: event.target.value})}
-                                                                            label-at-start
-                                                                        />
-                                                                    </div>
-                                                                )}
-                                                                <WaSelect
-                                                                    appearance="filled"
-                                                                    label="Camera tile preloading"
-                                                                    hint="Preload initial camera views before Replay export starts."
-                                                                    label-at-start
-                                                                    size="s"
-                                                                    value={String(camera.playback.tilePreloadHorizonMs)}
-                                                                    onChange={updateCameraTilePreloadHorizon}
-                                                                    className="half-width"
-                                                                >
-                                                                    <WaOption value={String(REPLAY_CAMERA_TILE_PRELOAD_HORIZON_MIN_MS)}>{'Off'}</WaOption>
-                                                                    <WaOption value="500">{'500 ms'}</WaOption>
-                                                                    <WaOption value="1000">{'1 s'}</WaOption>
-                                                                    <WaOption value="2000">{'2 s'}</WaOption>
-                                                                    <WaOption value={String(REPLAY_CAMERA_TILE_PRELOAD_HORIZON_MAX_MS)}>{'3 s'}</WaOption>
-                                                                </WaSelect>
-                                                            </>
-                                                        )}
+                                                        {!isExpertMode && <JourneyReplayTileReadinessSettings
+                                                            readiness={readiness}
+                                                            tilePreloadHorizonMs={camera.playback.tilePreloadHorizonMs}
+                                                            onReadinessChange={updateReadiness}
+                                                            onReadinessEnabledChange={updateReadinessEnabled}
+                                                            onTilePreloadHorizonChange={updateCameraTilePreloadHorizon}
+                                                        />}
                                                         <WaDivider/>
                                                         <h4 className="replay-style-subtitle">{'Motion'}</h4>
                                                         <WaSelect appearance="filled"
@@ -2011,6 +1962,21 @@ export const JourneyReplayDrawer = memo(() => {
                                          <LGSScrollbars>
                                              <div className="replay-tab-panel">
                                                  <>
+                                                     <section className="replay-progression-section" aria-label="Trace display">
+                                                         <WaSelect
+                                                             appearance="filled"
+                                                             className="replay-progression-select half-width"
+                                                             label="Show"
+                                                             label-at-start
+                                                             size="s"
+                                                             value={trace.mode}
+                                                             onChange={updateTraceMode}
+                                                         >
+                                                             <WaOption value={REPLAY_TRACE_MODE_PROGRESSIVE}>{'Progress'}</WaOption>
+                                                             <WaOption value={REPLAY_TRACE_MODE_FULL}>{'Progress - Remain'}</WaOption>
+                                                         </WaSelect>
+                                                     </section>
+                                                     <WaDivider/>
                                                      <section className="replay-progression-section">
                                                          <h3>{'Trace smoothing'}</h3>
                                                          <div className="replay-fieldset">

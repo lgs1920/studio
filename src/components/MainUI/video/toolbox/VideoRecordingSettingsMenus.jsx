@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-12
- * Last modified: 2026-11-07
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,8 +22,8 @@ import {memo} from 'react'
 /**
  * Render one reusable video settings menu.
  *
- * The menu content is shared by the existing video settings popups and the
- * timeline drawer. The host decides whether the content is displayed in a
+ * The menu content is shared by the existing video settings popups and Replay
+ * preparation drawers. The host decides whether the content is displayed in a
  * popup or as part of the drawer layout.
  *
  * @param {Object} props - Menu properties.
@@ -32,9 +32,10 @@ import {memo} from 'react'
  * @param {string} props.cropzoneId - Crop zone widget identifier.
  * @param {boolean} [props.mainTheme=false] - Use the main application theme.
  * @param {boolean} [props.inlineCustom=false] - Show custom preset controls inline.
- * @param {boolean} [props.compactBasic=false] - Use concise choices for Basic Replay.
- * @param {boolean} [props.basicDrawer=false] - Anchor the Flex editor to the Basic Replay drawer layout.
+ * @param {boolean} [props.compactBasic=false] - Use compact Replay video choices.
+ * @param {boolean} [props.basicDrawer=false] - Use drawer placement for the custom preset editor and leave export controls to the host.
  * @param {boolean} [props.unifiedChoices=false] - Render ratio choices as matching Web Awesome buttons.
+ * @param {string} [props.idPrefix] - Prefix the preset controls' DOM identifiers.
  * @returns {JSX.Element} Reusable menu content.
  */
 export const VideoRecordingSettingsMenuContent = memo(({
@@ -46,6 +47,7 @@ export const VideoRecordingSettingsMenuContent = memo(({
     compactBasic = false,
     basicDrawer = false,
     unifiedChoices = false,
+    idPrefix,
 }) => {
     if (menu === 'ratio') {
         return <CropRatioEditorToolbar context={context}
@@ -61,7 +63,7 @@ export const VideoRecordingSettingsMenuContent = memo(({
                                 inlineCustom={inlineCustom}
                                 compactBasic={compactBasic}
                                 basicDrawer={basicDrawer}
-                                idPrefix={inlineCustom ? 'timeline-video-preset' : 'video-preset'}
+                                idPrefix={idPrefix ?? (inlineCustom ? 'timeline-video-preset' : 'video-preset')}
                                 mainTheme={mainTheme}/>
             {!basicDrawer && <VideoExportRenderOptions/>}
         </div>
@@ -71,7 +73,7 @@ export const VideoRecordingSettingsMenuContent = memo(({
 VideoRecordingSettingsMenuContent.displayName = 'VideoRecordingSettingsMenuContent'
 
 /**
- * Render both video settings menus as selectable groups for the timeline drawer.
+ * Render both video settings menus as selectable groups in a Replay drawer.
  *
  * @param {Object} props - Menu properties.
  * @param {string} [props.className] - Additional class for the slotted host.

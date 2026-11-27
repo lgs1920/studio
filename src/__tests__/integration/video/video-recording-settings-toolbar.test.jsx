@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-11-06
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -661,17 +661,16 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(prepareVideoCaptureUi).toHaveBeenCalledOnce()
     })
 
-    it('uses the Basic Replay gear popup for the Expert timeline without duration', () => {
+    it('keeps the Expert video summary in the timeline and routes settings to the Replay drawer', () => {
         globalThis.lgs.stores.replay.recordingSync = true
         render(<VideoRecordingSettingsToolbar mainTheme mode="actions" timelineSettings/>)
 
         const summary = document.querySelector('.basic-replay-settings-summary')
-        expect(summary.querySelector('button')?.getAttribute('aria-label')).toBe('Video Settings')
+        expect(summary.querySelector('button')).toBeNull()
         expect(screen.getByText('16:9')).not.toBeNull()
         expect(screen.getByText('High · 30 FPS')).not.toBeNull()
-        expect(screen.getByRole('button', {name: 'Video Settings'}).querySelector('[data-icon="sliders"]')).not.toBeNull()
         expect(document.querySelector('[data-tooltip-for="open-replay-settings-from-timeline"]')?.textContent).toBe('Replay Settings')
-        expect(document.querySelector('.basic-replay-settings-summary__separator')).not.toBeNull()
+        expect(document.querySelector('.basic-replay-settings-summary__separator')).toBeNull()
         expect(document.querySelector('.basic-replay-settings-summary')?.nextElementSibling?.classList).toContain('video-recording-settings-separator')
         const replaySettingsButton = screen.getByRole('button', {name: 'Replay Settings'})
         expect(replaySettingsButton.hasAttribute('title')).toBe(false)
@@ -684,10 +683,8 @@ describe('VideoRecordingSettingsToolbar', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Replay Settings'}))
         expect(globalThis.__.ui.drawerManager.toggle).toHaveBeenCalledWith('replay-drawer')
 
-        fireEvent.click(screen.getByRole('button', {name: 'Video Settings'}))
-        expect(screen.getByTestId('settings-popup').dataset.placement).toBe('bottom')
-        expect(screen.getByTestId('ratio-popup-content').dataset.unifiedChoices).toBe('true')
-        expect(screen.getByTestId('preset-popup-content').dataset.compactBasic).toBe('true')
+        expect(screen.queryByRole('button', {name: 'Video Settings'})).toBeNull()
+        expect(screen.queryByTestId('settings-popup')).toBeNull()
         expect(screen.queryByText('Duration')).toBeNull()
     })
 

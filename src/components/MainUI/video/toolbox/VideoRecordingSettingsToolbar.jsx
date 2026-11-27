@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-11-07
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -78,7 +78,6 @@ import '../style.css'
 
 const RATIO_POPUP = 'ratio'
 const VIDEO_PRESET_POPUP = 'video-preset'
-const COMPACT_SETTINGS_POPUP = 'compact-replay-settings'
 
 /** Forward a visible Basic Replay label click to its Web Awesome control. */
 const activateBasicReplayControl = (event, controlId) => {
@@ -139,7 +138,7 @@ const formatBasicReplayDuration = seconds => {
  * @param {boolean} [props.mainTheme=false] - Use the main application theme instead of the on-map theme.
  * @param {string} [props.layout='default'] - Presentation layout context.
  * @param {'all'|'actions'|'video-options'} [props.mode='all'] - Controls rendered by the toolbar.
- * @param {boolean} [props.timelineSettings=false] - Render the compact Replay settings popup for the Expert timeline.
+ * @param {boolean} [props.timelineSettings=false] - Render linked Replay timeline actions and its video settings summary.
  * @component
  */
 export const VideoRecordingSettingsToolbar = memo(({
@@ -160,8 +159,8 @@ export const VideoRecordingSettingsToolbar = memo(({
     const [openPopup, setOpenPopup] = useState(null)
     const [popupDirections, setPopupDirections] = useState({ratio: 'bottom', preset: 'bottom'})
     const [activeBasicSettingsTab, setActiveBasicSettingsTab] = useState('basic-replay-pois')
-    const replaySettingsTriggerId = `replay-settings-trigger-${useId().replaceAll(':', '')}`
-    const samplingIconTooltipId = `${replaySettingsTriggerId}-sampling`
+    const settingsToolbarId = `replay-settings-${useId().replaceAll(':', '')}`
+    const samplingIconTooltipId = `${settingsToolbarId}-sampling`
     const _cropSyncPromise = useRef(null)
     const shouldShowToolbar = video.editing === true
                               && !video.preRecording
@@ -685,31 +684,9 @@ export const VideoRecordingSettingsToolbar = memo(({
     const basicSettingsDrawerPortal = basicSettingsDrawer && __.ui.drawerManager.drawerRoot
         ? createPortal(basicSettingsDrawer, __.ui.drawerManager.drawerRoot)
         : basicSettingsDrawer
-    const replaySettingsLabel = basicPreparation ? 'Basic Replay settings' : 'Video Settings'
-    const replaySettingsExpanded = basicPreparation
-        ? basicSettingsDrawerOpen
-        : openPopup === COMPACT_SETTINGS_POPUP
-
-    const replaySettingsTrigger = compactReplaySettings ? (
+    const replaySettingsSummary = compactReplaySettings ? (
         <>
             <div className="basic-replay-settings-summary" aria-label="Current Replay settings">
-                {!basicPreparation && (
-                    <>
-                        <WaTooltip for={replaySettingsTriggerId} placement="top">{replaySettingsLabel}</WaTooltip>
-                        <WaButton
-                            id={replaySettingsTriggerId}
-                            size="s"
-                            variant="brand"
-                            appearance={replaySettingsExpanded ? 'outlined' : 'plain'}
-                            aria-label={replaySettingsLabel}
-                            aria-expanded={replaySettingsExpanded}
-                            onClick={() => togglePopup(COMPACT_SETTINGS_POPUP)}
-                        >
-                            <WaIcon name="sliders" variant="regular" label=""/>
-                        </WaButton>
-                        <span className="basic-replay-settings-summary__separator" aria-hidden="true"/>
-                    </>
-                )}
                 <span className="basic-replay-settings-summary__item">
                     <WaIcon name="crop-simple" variant="regular" label=""/>
                     <span>{currentRatio?.label ?? video.ratio}</span>
@@ -738,39 +715,6 @@ export const VideoRecordingSettingsToolbar = memo(({
                     </span>
                 )}
             </div>
-            {!basicPreparation && <LGSPopup
-                anchor={replaySettingsTriggerId}
-                active={openPopup === COMPACT_SETTINGS_POPUP}
-                onRequestClose={() => setOpenPopup(null)}
-                placement="bottom"
-                flip
-                shift
-                distance={8}
-                strategy="fixed"
-            >
-                <div className={`video-recording-settings-popup video-recording-settings-popup--basic lgs-card ${mainTheme ? 'wa-theme-lgs1920' : 'wa-theme-lgs1920-on-map'}`}>
-                    <div className="basic-replay-settings-row basic-replay-settings-row--label-and-controls" role="group" aria-label="Aspect ratio">
-                        <WaIcon name="crop-simple" variant="regular" label=""/>
-                        <span className="basic-replay-settings-row__label">{'Ratio'}</span>
-                        <VideoRecordingSettingsMenuContent menu="ratio"
-                                                           context={$cropper}
-                                                           cropzoneId={VIDEO_CROP_ZONE}
-                                                           unifiedChoices
-                                                           mainTheme={mainTheme}/>
-                    </div>
-                    {!dryRunEnabled && (
-                        <div className="basic-replay-settings-row basic-replay-settings-row--label-and-controls" role="group" aria-label="Video quality">
-                            <WaIcon name="ranking-star" variant="regular" label=""/>
-                            <span className="basic-replay-settings-row__label">{'Quality'}</span>
-                            <VideoRecordingSettingsMenuContent menu="preset"
-                                                               context={$cropper}
-                                                               cropzoneId={VIDEO_CROP_ZONE}
-                                                               compactBasic
-                                                               mainTheme={mainTheme}/>
-                        </div>
-                    )}
-                </div>
-            </LGSPopup>}
         </>
     ) : null
 
@@ -839,7 +783,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     </div>
                 </LGSPopup> : null}
 
-                {showActions ? replaySettingsTrigger : null}
+                {showActions ? replaySettingsSummary : null}
 
                 {showActions && compactReplaySettings ? (
                     <span className="video-recording-settings-separator" aria-hidden="true"/>

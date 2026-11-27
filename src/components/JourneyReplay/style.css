@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-11-25
+ * Last modified: 2026-11-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,12 +43,6 @@
     grid-column: 1 / -1;
 }
 
-.replay-drawer-pinned-row--selects > :is(wa-select, wa-number-input) {
-    min-width: 0;
-    width: 100%;
-}
-
-.replay-drawer-pinned-row--selects > wa-select::part(base),
 .replay-fieldset--two-column > wa-number-input::part(base) {
     width: 100%;
 }
@@ -69,11 +63,194 @@
     min-height: 0;
 }
 
+.replay-preparation-video {
+    display: grid;
+    gap: var(--wa-space-m, 1rem);
+
+    & > h3 {
+        font-size: var(--wa-form-control-label-font-size);
+        font-weight: 600;
+        line-height: 1.2;
+        margin: 0;
+    }
+}
+
 .replay-tab-panel {
     display: flex;
     flex-direction: column;
     gap: var(--wa-space-m, 1rem);
     padding-block: var(--wa-space-m, 1rem);
+}
+
+.replay-video-settings {
+    box-sizing: border-box;
+    container-type: inline-size;
+    min-width: 0;
+    width: 100%;
+
+    &__section {
+        display: grid;
+        gap: var(--wa-space-s, 0.75rem);
+        min-width: 0;
+    }
+
+    &__heading {
+        align-items: center;
+        color: var(--wa-form-control-label-color);
+        display: flex;
+        font-size: var(--wa-form-control-label-font-size);
+        font-weight: 600;
+        gap: var(--wa-space-xs, 0.5rem);
+        line-height: 1.2;
+        margin: 0;
+    }
+
+    &__controls {
+        display: grid;
+        gap: var(--wa-space-s, 0.75rem);
+        min-width: 0;
+    }
+
+    & .crop-ratio-popup-menu,
+    & .video-preset-toolbar-embedded,
+    & .video-preset-toolbar-embedded .video-preset-widget {
+        box-sizing: border-box;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        max-width: 100%;
+        min-width: 0;
+        padding: 0;
+        width: 100%;
+    }
+
+    & .crop-ratio-popup-menu ul,
+    & .video-preset-toolbar-embedded .video-choice-buttons {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--lgs-gutter-xxs);
+        justify-content: flex-start;
+        margin: 0;
+        max-width: 100%;
+        min-width: 0;
+        padding: 0;
+        width: 100%;
+    }
+
+    & .video-preset-toolbar-embedded .video-preset-widget {
+        align-items: center;
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: var(--lgs-gutter-xxs);
+        justify-content: flex-start;
+    }
+
+    & .crop-ratio-popup-menu li {
+        flex: 1 1 5.5rem;
+        list-style: none;
+        margin: 0;
+        min-width: 0;
+        padding: 0;
+    }
+
+    & .crop-ratio-popup-menu li wa-button {
+        max-width: 100%;
+        min-width: 0;
+        width: 100%;
+    }
+
+    & .video-preset-toolbar-embedded .video-choice-buttons wa-button {
+        flex: 1 1 5.5rem;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    & .video-export-render-options--basic {
+        min-width: 0;
+        width: 100%;
+
+        & .video-export-render-options__basic-rows {
+            display: flex;
+            flex-direction: column;
+            gap: var(--lgs-gutter-s);
+            min-width: 0;
+        }
+
+        & .video-export-render-options__row {
+            align-items: flex-start;
+            display: grid;
+            gap: var(--lgs-gutter-s);
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            min-width: 0;
+        }
+
+        & .video-export-render-options__row--resolution {
+            grid-template-columns: minmax(0, 1fr);
+
+            & .video-export-render-options__value {
+                width: 100%;
+            }
+        }
+
+        & .video-export-render-options__label,
+        & .video-export-render-options__value {
+            align-items: flex-start;
+            display: flex;
+            gap: var(--lgs-gutter-xs);
+            min-width: 0;
+        }
+
+        & .video-export-render-options__label {
+            align-items: center;
+        }
+
+        & .video-export-render-options__label > wa-icon {
+            flex: 0 0 var(--lgs-dimension-s);
+            text-align: center;
+        }
+
+        & .video-export-render-options__value {
+            flex-direction: column;
+        }
+
+        & .video-export-render-options__choices {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--lgs-gutter-xxs);
+            min-width: 0;
+        }
+
+        & .video-export-render-options__choices--resolution {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            width: 100%;
+        }
+
+        & .video-export-render-options__choices wa-button {
+            max-width: 100%;
+            min-width: 0;
+        }
+
+        & .video-export-render-options__dimension-field {
+            margin: 0;
+            min-width: 0;
+            width: 100%;
+        }
+    }
+}
+
+@container (max-width: 340px) {
+    .replay-video-settings {
+        & .video-export-render-options__row:not(.video-export-render-options__row--resolution) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        & .video-export-render-options__row:not(.video-export-render-options__row--resolution) .video-export-render-options__value {
+            align-items: stretch;
+        }
+    }
 }
 
 .replay-fieldset {
