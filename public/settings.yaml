@@ -543,6 +543,13 @@ ui:
       height: 1080
     renderQuality: standard
 
+  ## Replay Expert editor
+  replayExpertEditor:
+    splitPositions:
+      timeline: 30
+      settings: 25
+      widgets: 32
+
   ## PWA
   pwa:
     canInstall: true

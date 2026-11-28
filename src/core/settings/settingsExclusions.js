@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-21
- * Last modified: 2026-11-24
+ * Last modified: 2026-11-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,7 +29,7 @@ export const SETTING_EXCLUSIONS = [
         'ui.video.readinessPolicy', 'ui.video.renderHostMode', 'ui.video.renderQuality', 'ui.video.resolutionProfile',
         'ui.pwa',
         'ui.widgets.dock', 'ui.widgets.grid',
-        'ui.replay',
+        'ui.replay', 'ui.replayExpertEditor.splitPositions',
         'widgets',
     ].sort((a, b) => {
         const segmentsA = a.split('.')
