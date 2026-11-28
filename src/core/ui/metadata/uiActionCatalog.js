@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-11-24
+ * Last modified: 2026-11-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -87,6 +87,14 @@ export const UI_ACTIONS = Object.freeze({
     addVideoTags: {
         label: 'Add Tags',
         icon: UI_ICONS.add,
+    },
+    addVideoWidget: {
+        label: 'Add widget',
+        icon: UI_ICONS.add,
+    },
+    exportReplayVideo: {
+        label: 'Export video',
+        icon: iconProps('file-export'),
     },
     addPOIToLibrary: {
         label: 'Add',

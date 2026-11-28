@@ -7,8 +7,8 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-09-13
- * Last modified: 2026-09-13
+ * Created on: 2026-09-10
+ * Last modified: 2026-11-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,6 +25,7 @@ import {useEffect, useRef} from 'react'
  * @param {string} props.id - Widget instance identifier.
  * @param {React.MutableRefObject|null} [props.previewRef=null] - Optional preview imperative ref.
  * @param {boolean} [props.detached=false] - Whether the content is rendered in an external window.
+ * @param {boolean} [props.previewOnly=false] - Render the current Replay projection without requiring linked preparation.
  * @param {React.ReactNode} [props.headerActions=null] - Application actions assigned to the timeline header.
  * @returns {JSX.Element} Replay Timeline content.
  */
@@ -32,6 +33,7 @@ export const ReplayTimelineContent = ({
     id,
     previewRef = null,
     detached = false,
+    previewOnly = false,
     headerActions = null,
 }) => {
     const widgetState = useOptionalSnapshot(lgs.stores.ui.widget)
@@ -69,6 +71,7 @@ export const ReplayTimelineContent = ({
         <div ref={contentElementRef} className="lgs-replay-timeline-content">
             <ReplayTimelinePreview keyboardZoomActive={keyboardZoomActive}
                                    detached={detached}
+                                   previewOnly={previewOnly}
                                    headerActions={headerActions}
                                    ref={timelinePreviewRef}/>
         </div>

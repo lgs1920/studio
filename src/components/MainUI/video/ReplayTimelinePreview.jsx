@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-11-05
+ * Last modified: 2026-11-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -620,6 +620,7 @@ const rebaseReplayTimelineClipEdits = ({
 export const ReplayTimelinePreview = forwardRef(({
     keyboardZoomActive = false,
     detached = false,
+    previewOnly = false,
     headerActions = null,
 }, ref) => {
     const video = useSnapshot(lgs.stores.ui.video)
@@ -768,8 +769,8 @@ export const ReplayTimelinePreview = forwardRef(({
         rangeEndMillis: Number.isFinite(Number(preparedTimeline?.rangeEndMillis))
             ? Number(preparedTimeline.rangeEndMillis)
             : projection.durationMillis,
-        editable: true,
-        interactive: true,
+        editable: linkedPreparation,
+        interactive: linkedPreparation,
         collisionPolicy: 'prevent',
         resizeCollisionPolicy: 'ripple',
         snapThresholdPixels: 8,
@@ -780,7 +781,7 @@ export const ReplayTimelinePreview = forwardRef(({
         swatches: REPLAY_TIMELINE_COLOR_SWATCHES,
         hostInteraction: 'selectable',
         hostNoDragClass: 'lgs-widget-no-drag',
-    }), [horizontalZoomPercent, hasPersistedZoom, keyboardZoomActive, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
+    }), [horizontalZoomPercent, hasPersistedZoom, keyboardZoomActive, linkedPreparation, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
     const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
     const baseTracks = useMemo(() => canRestoreJourneyTimeline
         ? restoreReplayTimelineTracks({
@@ -1185,7 +1186,8 @@ export const ReplayTimelinePreview = forwardRef(({
 
     useTimelineMountEffect(() => {
         const debugStage = getReplayTimelineDebugStage()
-        if (!linkedPreparation || !['surface', 'track', 'clip', 'data', 'full'].includes(debugStage)) return undefined
+        if ((!linkedPreparation && !previewOnly)
+            || !['surface', 'track', 'clip', 'data', 'full'].includes(debugStage)) return undefined
         let cancelled = false
 
         /**
@@ -1238,11 +1240,13 @@ export const ReplayTimelinePreview = forwardRef(({
                         : localTimeMillis
             const controlledState = {
                 currentTimeMillis,
-                playing: replayStore.playing === true,
+                playing: linkedPreparation && replayStore.playing === true,
                 timeline,
                 tracks,
             }
-            publishReplayTimelineTime({replay: replayStore, timeMillis: currentTimeMillis})
+            if (linkedPreparation) {
+                publishReplayTimelineTime({replay: replayStore, timeMillis: currentTimeMillis})
+            }
             if (typeof element.applyControlledState === 'function') {
                 element.applyControlledState(controlledState)
             }
@@ -1261,7 +1265,7 @@ export const ReplayTimelinePreview = forwardRef(({
         return () => {
             cancelled = true
         }
-    }, [detached, initialTimelineTimeMillis, linkedPreparation, persistedTimelineTimeMillis, projection, timeline, tracks])
+    }, [detached, initialTimelineTimeMillis, linkedPreparation, persistedTimelineTimeMillis, previewOnly, projection, timeline, tracks])
 
     useEffect(() => {
         const element = _timeline.current
@@ -1455,7 +1459,7 @@ export const ReplayTimelinePreview = forwardRef(({
         })).catch(() => undefined)
     }, [linkedPreparation, projection.signature])
 
-    if (!linkedPreparation) {
+    if (!linkedPreparation && !previewOnly) {
         return null
     }
 

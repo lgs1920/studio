@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-10-26
+ * Last modified: 2026-11-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,12 +26,13 @@ import { Cropper }           from '@Components/ToolsUI/cropper/Cropper'
 import { VideoRecordingScreenArea } from '@Components/MainUI/video/VideoRecordingScreenArea'
 import {VideoSceneWidgetsPortal} from '@Components/MainUI/video/VideoSceneWidgetsPortal'
 import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
+import {ReplayExpertEditorMockup} from '@Components/JourneyReplay/ReplayExpertEditorMockup'
 import {
     JOURNEY_TOOLBAR_WIDGET, JOURNEY_WIDGETS, REPLAY_TIMELINE_WIDGET, SCENE_WIDGETS_BOARD,
 } from '@Core/constants'
 import {hydrateDockedWidget} from '@Core/ui/widget-manager/WidgetDockManager'
 import { JourneyToolbarWidget }     from '@Editor/JourneyToolbarWidget'
-import { useEffect, useRef }        from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSnapshot }              from 'valtio/index'
 
 export const ToolsUI = () => {
@@ -43,6 +44,10 @@ export const ToolsUI = () => {
     const $cropper = lgs.stores.ui.video.cropper
     const _journeyToolbarHiddenByVideoCapture = useRef(false)
     const _replayPreparationActive = useRef(false)
+    const [replayExpertMockupVisible, setReplayExpertMockupVisible] = useState(() => (
+        typeof window !== 'undefined'
+        && new URLSearchParams(window.location.search).get('replay-expert-mockup') === '1'
+    ))
     const videoWidgetsActive = video.editing || video.preRecording || video.exporting
         || video.snapshot || video.finalizing
 
@@ -119,7 +124,9 @@ export const ToolsUI = () => {
 
     return (
         <div id="lgs-tools-ui">
-            {video.editing ? (
+            {replayExpertMockupVisible ? (
+                <ReplayExpertEditorMockup onClose={() => setReplayExpertMockupVisible(false)}/>
+            ) : video.editing ? (
                 <>
                     <Cropper key={main.theJourney?.slug ?? 'no-journey'} overlay source={lgs.canvas}
                              context={$cropper} className="video-cropper"
@@ -152,10 +159,10 @@ export const ToolsUI = () => {
                  </>
              )}
 
-            {videoWidgetsActive && <VideoSceneWidgetsPortal context={$cropper}/>}
-            <SceneWidgetsRenderer/>
-            <DockedWidgetDrawer/>
-            <DetachedWidgetPortal/>
+            {!replayExpertMockupVisible && videoWidgetsActive && <VideoSceneWidgetsPortal context={$cropper}/>}
+            {!replayExpertMockupVisible && <SceneWidgetsRenderer/>}
+            {!replayExpertMockupVisible && <DockedWidgetDrawer/>}
+            {!replayExpertMockupVisible && <DetachedWidgetPortal/>}
         </div>
     )
 }
