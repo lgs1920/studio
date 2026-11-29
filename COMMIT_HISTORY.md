@@ -5325,3 +5325,47 @@
 ## 2026-11-26 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/372bd277ce16f78b7a8a23f3ce2999075f360f18)
 
 - Recorded automatically from Git history.
+
+## 2026-11-26 — [`fix(replay-camera): lock CamBall rotation gesture`](https://github.com/lgs1920/studio/commit/47c85e85a333dbd99a390f7d23f8eaa33ce7b9d3)
+
+- Recorded automatically from Git history.
+
+## 2026-11-27 — [`fix(startup): allow entry while map and POIs load`](https://github.com/lgs1920/studio/commit/329d4ab8aea7e745e8a44c306d653fea45d94b18)
+
+- Recorded automatically from Git history.
+
+## 2026-11-27 — [`feat(replay): consolidate Expert preparation controls`](https://github.com/lgs1920/studio/commit/55fc6938e1f016bf8e4dc3548055805aaf7599d4)
+
+- Recorded automatically from Git history.
+
+## 2026-11-28 — [`feat(replay): add Expert editor mockup`](https://github.com/lgs1920/studio/commit/dc7d093532d09f2c2e39d160b4005d137822cefc)
+
+- Recorded automatically from Git history.
+
+## 2026-11-28 — [`feat(replay): store Expert editor panel preferences`](https://github.com/lgs1920/studio/commit/710e251680fc46971a7f4d431857f1ac0ddc4c43)
+
+- Recorded automatically from Git history.
+
+## 2026-11-29 — [`fix(replay): stabilize the Expert editor preview`](https://github.com/lgs1920/studio/commit/2c382d7b5c3a1447caff94225b270f3e3558893c)
+
+- Recorded automatically from Git history.
+
+## 2026-11-29 — [`fix(cesium): allow WebGL context recovery`](https://github.com/lgs1920/studio/commit/53ab6773f6d32635688f8513bc687cfd71bd6819)
+
+- Recorded automatically from Git history.
+
+## 2026-11-29 — [`fix(camera): anchor pivot marker and refine pulse`](https://github.com/lgs1920/studio/commit/b8ff424d7ccd78bf37cf28e1f6bf7444e0b72ba7)
+
+- Recorded automatically from Git history.
+
+## 2026-11-29 — [`fix(camera): pulse pivot at drag start and end`](https://github.com/lgs1920/studio/commit/d7f995c1ba6e0cc48b9cb9741ab11a35438d64b5)
+
+- Recorded automatically from Git history.
+
+## 2026-11-29 — [`fix(replay): restore Expert preview cropzone handles`](https://github.com/lgs1920/studio/commit/6260e5a812d3df6c7fbb3c6b5dc54bfe633fec35)
+
+- Recorded automatically from Git history.
+
+## 2026-11-29 — [`fix(replay): restore Expert video widget composition`](https://github.com/lgs1920/studio/commit/6156599cec04dfe5d9178ebff77a4620671b86fd)
+
+- Recorded automatically from Git history.
