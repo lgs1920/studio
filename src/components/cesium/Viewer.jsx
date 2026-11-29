@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-11
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -50,6 +50,34 @@ const describeCesiumError = error => ({
     message: error?.message ?? String(error),
     stack:   error?.stack,
 })
+
+/** Capture the CSS and drawing-buffer dimensions associated with a Cesium failure. */
+const describeViewerSurface = viewer => {
+    const container = viewer?.container
+    const canvas = viewer?.scene?.canvas
+    const containerBounds = container?.getBoundingClientRect?.()
+    const canvasBounds = canvas?.getBoundingClientRect?.()
+    const scene = viewer?.scene
+    return {
+        resolutionScale: viewer?.resolutionScale ?? null,
+        container: {
+            clientWidth: container?.clientWidth ?? null,
+            clientHeight: container?.clientHeight ?? null,
+            boundsWidth: containerBounds?.width ?? null,
+            boundsHeight: containerBounds?.height ?? null,
+        },
+        canvas: {
+            width: canvas?.width ?? null,
+            height: canvas?.height ?? null,
+            clientWidth: canvas?.clientWidth ?? null,
+            clientHeight: canvas?.clientHeight ?? null,
+            boundsWidth: canvasBounds?.width ?? null,
+            boundsHeight: canvasBounds?.height ?? null,
+            drawingBufferWidth: scene?.drawingBufferWidth ?? null,
+            drawingBufferHeight: scene?.drawingBufferHeight ?? null,
+        },
+    }
+}
 
 /** Detect a viewer surface whose CSS layout cannot produce a WebGL framebuffer. */
 const hasZeroSizedViewerSurface = viewer => [viewer?.container, viewer?.scene?.canvas]
@@ -301,6 +329,7 @@ const attachViewerDiagnostics = viewer => {
             console.error('[LGS1920][Cesium] Scene render failed.', {
                 sceneDestroyed: renderScene?.isDestroyed?.(),
                 error:         describeCesiumError(error),
+                surface:       describeViewerSurface(viewer),
             })
             if (hasZeroSizedViewerSurface(viewer)) {
                 pauseViewerForZeroSizedSurface(viewer)
@@ -337,11 +366,14 @@ const attachViewerDiagnostics = viewer => {
 
     if (!viewerLifecycle.canvasErrorListenersAttached && scene.canvas?.addEventListener) {
         const reportContextLost = event => {
+            // Allow WebGL to dispatch context restoration for the recovery handler below.
+            event?.preventDefault?.()
             if (viewerLifecycle?.viewer === viewer) {
                 viewerLifecycle.webglContextLost = true
             }
             console.error('[LGS1920][Cesium] WebGL context lost.', {
                 statusMessage: event?.statusMessage,
+                surface:       describeViewerSurface(viewer),
             })
         }
 
