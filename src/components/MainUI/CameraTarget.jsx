@@ -169,13 +169,21 @@ export const CameraTarget = () => {
             currentDrag.lastClientY = clientY
         }
 
-        /** Play one pulse after a recognized pivot gesture is released. */
-        const playReleasePulse = () => {
+        /** Play one pulse when a pivot gesture starts or is recognized. */
+        const playPivotPulse = () => {
             const element = box.current
             if (!element) return
-            element.classList.remove('is-pivot-release-pulse')
+            element.classList.remove('is-pivot-pulse')
             void element.offsetWidth
-            element.classList.add('is-pivot-release-pulse')
+            element.classList.add('is-pivot-pulse')
+        }
+
+        /** Detect a second tap candidate without consuming it, for press-time feedback. */
+        const isPotentialSecondTap = (pointerType, event) => {
+            const previousTap = lastTap.current
+            return previousTap?.pointerType === pointerType
+                && event.timeStamp - previousTap.time <= PIVOT_DOUBLE_TAP_INTERVAL
+                && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) <= PIVOT_DOUBLE_TAP_DISTANCE
         }
 
         /** Recognize Shift-double-click on desktop and double-tap on touch screens. */
@@ -186,9 +194,7 @@ export const CameraTarget = () => {
                 return false
             }
             const previousTap = lastTap.current
-            const isDoubleTap = previousTap?.pointerType === currentDrag.pointerType
-                && event.timeStamp - previousTap.time <= PIVOT_DOUBLE_TAP_INTERVAL
-                && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) <= PIVOT_DOUBLE_TAP_DISTANCE
+            const isDoubleTap = isPotentialSecondTap(currentDrag.pointerType, event)
             lastTap.current = isDoubleTap
                 ? null
                 : {pointerType: currentDrag.pointerType, time: event.timeStamp, x: event.clientX, y: event.clientY}
@@ -224,11 +230,12 @@ export const CameraTarget = () => {
             currentDrag.cesiumPointerCancelled = true
             currentDrag.canvas.dispatchEvent(createCesiumTouchCancelEvent(currentDrag))
             const element = box.current
-            element?.classList.remove('is-pivot-release-pulse', 'is-pivot-grabbed')
+            element?.classList.remove('is-pivot-pulse', 'is-pivot-grabbed')
             if (element) {
                 void element.offsetWidth
                 element.classList.add('is-pivot-grabbed')
             }
+            playPivotPulse()
         }
 
         /** Handle pointer movement while preserving ordinary Cesium navigation outside owned gestures. */
@@ -269,7 +276,7 @@ export const CameraTarget = () => {
                 currentDrag.dragging = true
                 lastTap.current = null
                 const markerElement = box.current
-                markerElement?.classList.remove('is-pivot-grabbed', 'is-pivot-release-pulse')
+                markerElement?.classList.remove('is-pivot-grabbed', 'is-pivot-pulse')
                 markerElement?.classList.add('is-pivot-dragging')
             }
             placeAtClientPosition(event.clientX, event.clientY, currentDrag)
@@ -292,7 +299,7 @@ export const CameraTarget = () => {
                     currentDrag.cesiumPointerCancelled = true
                     currentDrag.canvas.dispatchEvent(createCesiumTouchCancelEvent(currentDrag))
                     clearGesture(currentDrag, {releasePointerCapture: false})
-                    playReleasePulse()
+                    playPivotPulse()
                     return
                 }
                 clearGesture(currentDrag, {releasePointerCapture: false})
@@ -308,7 +315,6 @@ export const CameraTarget = () => {
                 event.stopImmediatePropagation?.()
                 recenterMainSceneCameraPivot(currentDrag.scene, currentDrag.camera)
                 clearGesture(currentDrag, {releasePointerCapture: false})
-                playReleasePulse()
                 return
             }
             event.preventDefault()
@@ -333,9 +339,9 @@ export const CameraTarget = () => {
                     __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
                 }
             }
-            const released = event.type === 'pointerup' && currentDrag.active
+            const completedDrag = event.type === 'pointerup' && currentDrag.dragging
             clearGesture(currentDrag, {releasePointerCapture: false})
-            if (released) playReleasePulse()
+            if (completedDrag) playPivotPulse()
         }
 
         /** Clear touch or pointer state when the browser cancels capture. */
@@ -405,10 +411,11 @@ export const CameraTarget = () => {
                 )
             }
             else {
+                if (!isPotentialSecondTap(pointerType, event)) playPivotPulse()
                 event.preventDefault()
                 event.stopPropagation()
                 event.stopImmediatePropagation?.()
-                element.classList.remove('is-pivot-release-pulse', 'is-pivot-grabbed')
+                element.classList.remove('is-pivot-grabbed')
                 void element.offsetWidth
                 element.classList.add('is-pivot-grabbed')
                 context.canvas.setPointerCapture?.(event.pointerId)

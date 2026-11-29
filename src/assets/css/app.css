@@ -359,11 +359,11 @@ body.lgs-app-booting #cesium-viewer {
         transition: none;
     }
 
-    &.is-pivot-release-pulse .camera-target__marker-pulse--first {
+    &.is-pivot-pulse .camera-target__marker-pulse--first {
         animation: camera-pivot-pulse 800ms 1 cubic-bezier(0.36, 0.11, 0.89, 0.32);
     }
 
-    &.is-pivot-release-pulse .camera-target__marker-pulse--second {
+    &.is-pivot-pulse .camera-target__marker-pulse--second {
         animation: camera-pivot-pulse 800ms 1 200ms cubic-bezier(0.36, 0.11, 0.89, 0.32);
     }
 }
@@ -403,7 +403,7 @@ body.lgs-app-booting #cesium-viewer {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #camera-target.is-pivot-release-pulse .camera-target__marker-pulse { animation: none; }
+    #camera-target.is-pivot-pulse .camera-target__marker-pulse { animation: none; }
 }
 
 /** Drawers **/
