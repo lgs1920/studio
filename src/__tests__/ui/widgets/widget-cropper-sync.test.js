@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-10-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -127,10 +127,46 @@ describe('WidgetCropper syncCropDimensionsFromElement', () => {
         expect(restored.cropDimensions).toMatchObject({width: 400, height: 225})
         expect(restored.ratio.value).toBe('16x9')
         restored.cropDimensions = {left: 80, top: 45, width: 640, height: 360}
+        restored.runtimeReady = true
+        const retrieved = await registry.retrieveConfig(config.element, {...config, persist: true})
+        expect(retrieved.cropDimensions).toEqual({left: 80, top: 45, width: 640, height: 360})
         const written = new Promise(resolve => journey.persistToDatabase.mockImplementationOnce(async () => resolve()))
         new WidgetCropper(widgetManager).dispatchCropUpdate(restored, 'end')
         await written
         expect(journey.replay.cropZone).toMatchObject({width: 640, height: 360})
+    })
+
+    it('uses canvas coordinates for the mask and for saving a scaled preview crop', async () => {
+        const {WidgetCoreRegistry} = await import('@Core/ui/widget-manager/WidgetCoreRegistry')
+        const surface = document.createElement('div')
+        surface.dataset.widgetLayoutSurface = ''
+        Object.defineProperty(surface, 'offsetWidth', {value: 800})
+        surface.getBoundingClientRect = () => new DOMRect(250, 100, 400, 225)
+        const overlay = document.createElement('div')
+        overlay.getBoundingClientRect = surface.getBoundingClientRect
+        const target = document.createElement('div')
+        target.dataset.widgetId = config.id
+        target.getBoundingClientRect = () => new DOMRect(265, 115, 320, 180)
+        const logicalBounds = document.createElement('div')
+        logicalBounds.getBoundingClientRect = () => new DOMRect(0, 0, 800, 450)
+        surface.append(overlay, target)
+        document.body.append(surface, logicalBounds)
+        try {
+            Object.assign(config, {element: target, outsideOverlay: overlay, container: logicalBounds})
+            const cropper = new WidgetCropper(widgetManager)
+            const crop = await cropper.syncCropDimensionsFromElement(config.id)
+            expect(crop).toEqual({left: 30, top: 30, width: 640, height: 360})
+            expect(overlay.style.clipPath).toBe(cropper.openWindowInOverlay(crop).replace(/\s+/g, ' '))
+
+            const saved = new WidgetCoreRegistry().preparePositionDataForStorage(config.id, config)
+            expect(saved).toMatchObject({left: 30, top: 30, width: 640, height: 360})
+            expect(saved.leftRatio).toBeCloseTo(43.75)
+            expect(saved.topRatio).toBeCloseTo(46.6667)
+        }
+        finally {
+            surface.remove()
+            logicalBounds.remove()
+        }
     })
 
     it('persists the logical inline size when the rendered rect is transformed', async () => {

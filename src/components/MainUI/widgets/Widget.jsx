@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-11-24
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,10 +38,12 @@ import {
     getWidgetGridSettings,
 }                                 from '@Core/ui/widget-manager/widgetGridUtils'
 import {resolveWidgetResizeLimits} from '@Core/ui/widget-manager/widgetResizeUtils'
+import {readWidgetLayoutRect} from '@Core/ui/widget-manager/widgetLayoutRect'
 import { useOptionalSnapshot }     from '@Utils/ValtioUtils'
 import { WaIcon, WaTooltip }      from '@awesome.me/webawesome/dist/react'
 import classNames                 from 'classnames'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {createPortal}             from 'react-dom'
 import Moveable                   from 'react-moveable'
 import { useSnapshot }            from 'valtio'
 import { WidgetContentOnlyContext, WidgetPreviewContext } from '@Components/MainUI/widgets/WidgetContexts'
@@ -123,7 +125,7 @@ const resolveWidgetElementGuidelines = ({board, currentWidgetId, widgetsBoard, w
  * @returns {{verticalGuidelines: Array<{pos: number, className: string}>, horizontalGuidelines: Array<{pos: number, className: string}>}}
  */
 const buildWidgetCenterGuidelines = widgetElements => widgetElements.reduce((result, element) => {
-    const rect = element.getBoundingClientRect()
+    const rect = readWidgetLayoutRect(element)
     if (rect.width <= 0 || rect.height <= 0) {
         return result
     }
@@ -626,14 +628,14 @@ const WidgetHost = ({
     const cropPassThrough = Boolean(config.isCropper)
     const canInteract = !effectiveLocked
                         && (!interactionLocked || isReplayRecordingMonitor)
-                        && (!replayPlaybackActive || !config.isCropper)
+                        && (!replayPlaybackActive || !config.isCropper || config.allowInteractionDuringReplay === true)
     const canDrag = canInteract && (config?.draggable ?? true)
     const shiftDragEnabled = config?.shiftDragEnabled !== false
     const canResize = canInteract && !effectiveCollapsed && (config?.resizable ?? false)
     const canScale = canInteract && !effectiveCollapsed && (config?.scalable ?? false)
     const canRotate = canInteract && !effectiveCollapsed && (config?.rotatable ?? false)
     const forceControlBox = config?.forceControlBox === true && !effectiveLocked
-    const showMoveableControls = config.showControlBox !== false
+    const showMoveableControls = canInteract && renderedWidgetVisible && config.showControlBox !== false
         && (isSelected || forceControlBox) && (!config.isCropper || canResize)
     const availableResizeDirections = config.isCropper && showMoveableControls
         ? CROP_RESIZE_DIRECTIONS
@@ -1996,6 +1998,76 @@ const WidgetHost = ({
         _moveable.current?.updateRect()
     }, [config.cropDimensions?.height, config.cropDimensions?.left, config.cropDimensions?.top, config.cropDimensions?.width, config.isCropper, widgetId])
 
+    const moveableRootContainer = typeof document !== 'undefined'
+        && (config.isCropper || config.widgetsBoard === VIDEO_WIDGETS_BOARD)
+        ? document.body
+        : undefined
+    const moveablePortalTarget = config.isCropper ? moveableRootContainer : null
+    const moveableControlBox = (
+        <Moveable
+            className={classNames('lgs-widget-control-box', moveableClassName, {
+                'lgs-widget-control-box-hidden': !showMoveableControls,
+                'replay-expert-crop-moveable-portal': config.isCropper && config.allowInteractionDuringReplay === true,
+            })}
+            container={moveablePortalTarget ?? undefined}
+            rootContainer={moveableRootContainer}
+            origin={false}
+            ref={_moveable}
+            target={_widget}
+            dragTarget={config.handle ? resolveDragTarget : _widget}
+            draggable={canDrag}
+            edgeDraggable={showMoveableControls && canDrag}
+            edge={showMoveableControls && (canResize || canScale) ? resizeDirections ?? ['w', 'e', 's', 'n'] : false}
+            onDrag={handleDrag}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            throttleDrag={1}
+            onBound={handleBound}
+            preventDefault={false}
+            stopPropagation={true}
+            keepRatio={Boolean(__.ui.widgetManager.getWidgetConfig(widgetId)?.ratio?.locked ?? config?.ratio?.locked)}
+            resizable={canResize}
+            minWidth={canResize && !config.isCropper ? contentResizeLimits?.minWidth ?? config?.min?.width : undefined}
+            minHeight={canResize && !config.isCropper ? contentResizeLimits?.minHeight ?? config?.min?.height : undefined}
+            maxWidth={canResize && !config.isCropper ? contentResizeLimits?.maxWidth ?? config?.max?.width : undefined}
+            maxHeight={canResize && !config.isCropper ? contentResizeLimits?.maxHeight ?? config?.max?.height : undefined}
+            onResize={handleResize}
+            onResizeStart={handleResizeStart}
+            onResizeEnd={handleResizeEnd}
+            throttleResize={config?.throttleResize ?? 2}
+            scalable={canScale}
+            onScale={handleScale}
+            onScaleStart={handleScaleStart}
+            onScaleEnd={handleScaleEnd}
+            onBeforeScale={(event) => event.inputEvent.shiftKey && event.setFixedDirection([0, 0])}
+            rotatable={canRotate}
+            throttleRotate={throttleRotate}
+            onRotateStart={handleRotateStart}
+            onRotate={handleRotate}
+            onRotateEnd={handleRotateEnd}
+            rotationPosition={'bottom'}
+            bounds={bounds}
+            elementGuidelines={elementGuidelines}
+            horizontalGuidelines={guidelines.horizontalGuidelines}
+            verticalGuidelines={guidelines.verticalGuidelines}
+            snapCenter={canSnapCenter}
+            snapElement={canSnapWidget}
+            snapGap={snapGap}
+            snapThreshold={snapThreshold}
+            snapRotationThreshold={5}
+            snapRotationDegrees={canSnapWidget ? [0, -30, -45, -60, -90, -120, -135, -150, -180] : []}
+            snappable={useBoundsEngine}
+            snapDirections={canSnapWidget ? {top: true, right: true, bottom: true, left: true, center: canSnapCenter, middle: canSnapCenter} : false}
+            elementSnapDirections={canSnapWidget ? {top: true, left: true, bottom: true, right: true, center: canSnapCenter, middle: canSnapCenter} : false}
+            maxSnapElementGuidelineDistance={canSnapWidget ? 10 : 0}
+            renderDirections={showMoveableControls ? visibleResizeDirections : []}
+            zoom={config.isCropper && showMoveableControls ? 1 : controlBox.zoom}
+            onRender={(event) => !config.isCropper && (event.target.style.cssText += event.cssText)}
+            useMutationObserver={false}
+            useResizeObserver={Boolean(config.isCropper)}
+        />
+    )
+
     if (!isVisible) {
         return null
     }
@@ -2096,68 +2168,9 @@ const WidgetHost = ({
                 )}
             </div>
 
-            {/* Keep Moveable in the widget host's coordinate space. actualContainer supplies bounds and snapping only. */}
-            <Moveable
-                className={classNames('lgs-widget-control-box', moveableClassName)}
-                style={{
-                    opacity:      showMoveableControls ? 1 : 0,
-                    pointerEvents: showMoveableControls && (!replayPlaybackActive || !config.isCropper) ? 'auto' : 'none',
-                }}
-                origin={false}
-                ref={_moveable}
-                target={_widget}
-                dragTarget={config.handle ? resolveDragTarget : _widget}
-                draggable={canDrag}
-                edgeDraggable={config.showControlBox !== false}
-                edge={resizeDirections ?? ['w', 'e', 's', 'n']}
-                onDrag={handleDrag}
-                onDragStart={handleDragStart}
-                onDragEnd={handleDragEnd}
-                throttleDrag={1}
-                onBound={handleBound}
-                preventDefault={false}
-                stopPropagation={true}
-                keepRatio={Boolean(__.ui.widgetManager.getWidgetConfig(widgetId)?.ratio?.locked ?? config?.ratio?.locked)}
-                resizable={canResize}
-                minWidth={canResize && !config.isCropper ? contentResizeLimits?.minWidth ?? config?.min?.width : undefined}
-                minHeight={canResize && !config.isCropper ? contentResizeLimits?.minHeight ?? config?.min?.height : undefined}
-                maxWidth={canResize && !config.isCropper ? contentResizeLimits?.maxWidth ?? config?.max?.width : undefined}
-                maxHeight={canResize && !config.isCropper ? contentResizeLimits?.maxHeight ?? config?.max?.height : undefined}
-                onResize={handleResize}
-                onResizeStart={handleResizeStart}
-                onResizeEnd={handleResizeEnd}
-                throttleResize={config?.throttleResize ?? 2}
-                scalable={canScale}
-                onScale={handleScale}
-                onScaleStart={handleScaleStart}
-                onScaleEnd={handleScaleEnd}
-                onBeforeScale={(event) => event.inputEvent.shiftKey && event.setFixedDirection([0, 0])}
-                rotatable={canRotate}
-                throttleRotate={throttleRotate}
-                onRotateStart={handleRotateStart}
-                onRotate={handleRotate}
-                onRotateEnd={handleRotateEnd}
-                rotationPosition={'bottom'}
-                bounds={bounds}
-                elementGuidelines={elementGuidelines}
-                horizontalGuidelines={guidelines.horizontalGuidelines}
-                verticalGuidelines={guidelines.verticalGuidelines}
-                snapCenter={canSnapCenter}
-                snapElement={canSnapWidget}
-                snapGap={snapGap}
-                snapThreshold={snapThreshold}
-                snapRotationThreshold={5}
-                snapRotationDegrees={canSnapWidget ? [0, -30, -45, -60, -90, -120, -135, -150, -180] : []}
-                snappable={useBoundsEngine}
-                snapDirections={canSnapWidget ? {top: true, right: true, bottom: true, left: true, center: canSnapCenter, middle: canSnapCenter} : false}
-                elementSnapDirections={canSnapWidget ? {top: true, left: true, bottom: true, right: true, center: canSnapCenter, middle: canSnapCenter} : false}
-                maxSnapElementGuidelineDistance={canSnapWidget ? 10 : 0}
-                renderDirections={visibleResizeDirections}
-                zoom={config.isCropper && showMoveableControls ? 1 : controlBox.zoom}
-                onRender={(event) => !config.isCropper && (event.target.style.cssText += event.cssText)}
-                useMutationObserver={false}
-                useResizeObserver={Boolean(config.isCropper)}
-            />
+            {moveablePortalTarget
+                ? createPortal(moveableControlBox, moveablePortalTarget)
+                : moveableControlBox}
         </div>
     )
 }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-11-03
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { COMPASS_WIDGET, CREDITS_WIDGET, LGS_VISUAL_WIDGET, LOGO_WIDGET, SCENE_WIDGETS_BOARD, VIDEO_CROP_ZONE, VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import { v4 as uuid }        from 'uuid'
 import { constrainWidgetDimensions, fitWidgetDimensionsToBounds, isNonDistortingWidget } from './widgetResizeUtils'
+import {readWidgetLayoutRect} from './widgetLayoutRect'
 
 /**
  * Handles widget layout, control box visibility, and setup routines.
@@ -62,7 +63,7 @@ export class WidgetCoreControls {
         const board = liveCrop?.isConnected
             ? liveCrop
             : __.ui.widgetManager.resolveWidgetsBoardBoundsContainer(widgetsBoard)
-        const measured = board?.getBoundingClientRect?.()
+        const measured = readWidgetLayoutRect(board)
         const container = cropConfig?.container?.getBoundingClientRect?.()
         const fallback = nextBoardRect && container
             ? {
@@ -117,7 +118,7 @@ export class WidgetCoreControls {
             const element = config.element?.isConnected
                 ? config.element
                 : __.ui.widgetManager.getElementById?.(config.id)
-            const rect = element?.getBoundingClientRect?.()
+            const rect = readWidgetLayoutRect(element)
             if (!element?.isConnected || !rect || rect.width <= 0 || rect.height <= 0) {
                 continue
             }
@@ -380,7 +381,7 @@ export class WidgetCoreControls {
             return {left: 0, top: 0}
         }
         const container = this.#getBoundsTarget(config).getBoundingClientRect()
-        const widget = element.getBoundingClientRect()
+        const widget = readWidgetLayoutRect(element)
         const margin = Number.isFinite(config.margin) ? config.margin : 0
 
         const configuredWidth = Number(config.width)
@@ -510,7 +511,7 @@ export class WidgetCoreControls {
      */
     setBoundStatus = (element, config = this.#registry.getWidgetConfig(this.#registry.current)) => {
         const container = this.#getBoundsTarget(config).getBoundingClientRect()
-        const target = element.getBoundingClientRect()
+        const target = readWidgetLayoutRect(element)
         const margin = Number.isFinite(config.margin) ? config.margin : 0
         config.boundStatus = {
             top:    target.top <= container.top + margin,
@@ -546,7 +547,7 @@ export class WidgetCoreControls {
             const computedStyle = window.getComputedStyle(element)
             const styledWidth = parseFloat(computedStyle.width || '')
             const styledHeight = parseFloat(computedStyle.height || '')
-            const rect = element.getBoundingClientRect()
+            const rect = readWidgetLayoutRect(element)
             const scaleX = config.scale?.x ?? 1
             const scaleY = config.scale?.y ?? 1
 
@@ -1176,7 +1177,7 @@ export class WidgetCoreControls {
         this.applyPosition(element, newPosition, moveable, false, setPosition)
 
         if (config.isCropper) {
-            const initialRect = element.getBoundingClientRect()
+            const initialRect = readWidgetLayoutRect(element)
             const width = Number.isFinite(config.cropDimensions?.width) ? config.cropDimensions.width : (initialRect.width || 200)
             const height = Number.isFinite(config.cropDimensions?.height) ? config.cropDimensions.height : (initialRect.height || 200)
             config.cropDimensions = {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-12
- * Last modified: 2026-10-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,7 @@
 
 import { VIDEO_CROP_ZONE, VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import {persistJourneyReplayCrop} from '@Core/ui/replay/ReplayCropSettings'
+import {readWidgetLayoutRect} from './widgetLayoutRect'
 
 /**
  * Singleton class that manages cropping functionality for widgets.
@@ -89,9 +90,9 @@ export class WidgetCropper {
             return
         }
         let {left, top, width, height} = config.cropDimensions
-        const overlayRect = config.outsideOverlay.getBoundingClientRect()
+        const overlayRect = readWidgetLayoutRect(config.outsideOverlay)
         if (config.element?.isConnected) {
-            const cropRect = config.element.getBoundingClientRect()
+            const cropRect = readWidgetLayoutRect(config.element)
             left = cropRect.left - overlayRect.left
             top = cropRect.top - overlayRect.top
             width = cropRect.width
@@ -139,7 +140,7 @@ export class WidgetCropper {
             return Number.isFinite(px) ? px : null
         }
 
-        const elementRect = element?.getBoundingClientRect?.()
+        const elementRect = readWidgetLayoutRect(element)
         const containerRect = container?.getBoundingClientRect?.()
         const elementLeft = Number.isFinite(elementRect?.left) && Number.isFinite(containerRect?.left)
                             ? elementRect.left - containerRect.left
@@ -379,6 +380,20 @@ export class WidgetCropper {
     dispatchCropUpdate = (config, phase, previousCrop = null) => {
         try {
             void persistJourneyReplayCrop(config, phase)
+            // Notify board hosts before using the new crop as a positioning and storage reference.
+            document.dispatchEvent(new CustomEvent('onCropUpdate', {
+                detail: {
+                    id:    config.id,
+                    crop:  {...config.cropDimensions},
+                    ratio: {
+                        value: config?.ratio?.value,
+                        aspectRatio: config?.ratio?.aspectRatio,
+                        locked:      config?.ratio?.locked,
+                    },
+                    phase,
+                },
+            }))
+
             if (config.id === VIDEO_CROP_ZONE) {
                 this.#widgetManager.repositionWidgetsForBoard?.(
                     VIDEO_WIDGETS_BOARD,
@@ -402,19 +417,6 @@ export class WidgetCropper {
                     requestAnimationFrame(refreshAfterLayout)
                 }
             }
-            document.dispatchEvent(new CustomEvent('onCropUpdate', {
-
-                detail: {
-                    id:    config.id,
-                    crop:  {...config.cropDimensions},
-                    ratio: {
-                        value: config?.ratio?.value,
-                        aspectRatio: config?.ratio?.aspectRatio,
-                        locked:      config?.ratio?.locked,
-                    },
-                    phase,
-                },
-            }))
         }
         catch (error) {
             console.error('[WidgetCropper] Error dispatching crop update event:', error)

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-10-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { LGS_VISUAL_WIDGET, LGS_WIDGET, SCENE_WIDGETS_BOARD, SECOND, WIDGETS_CAPABILITIES } from '@Core/constants'
 import { getWidgetInstanceStats } from './widgetInstancePolicy'
 import { isNonDistortingWidget } from './widgetResizeUtils'
+import {readWidgetLayoutRect} from './widgetLayoutRect'
 import {restoreJourneyReplayCrop} from '@Core/ui/replay/ReplayCropSettings'
 import { v4 as uuid }                                      from 'uuid'
 
@@ -798,8 +799,10 @@ export class WidgetCoreRegistry {
         }
 
         this.#widgets.set(elementId, config)
-        // Journey Replay crop settings take precedence over shared widget geometry.
-        restoreJourneyReplayCrop(config)
+        // Keep the live crop through subsequent lookups, including a drag ending on the same Journey.
+        if (!canReuseRuntimeConfig || config.replayCropJourneySlug !== globalThis.lgs?.theJourney?.slug) {
+            restoreJourneyReplayCrop(config)
+        }
         return config
     }
 
@@ -840,7 +843,7 @@ export class WidgetCoreRegistry {
             config.position = {left: liveLeft, top: liveTop}
         }
 
-        const rect = element.getBoundingClientRect()
+        const rect = readWidgetLayoutRect(element)
 
         let width
         let height

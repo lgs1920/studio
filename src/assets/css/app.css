@@ -509,6 +509,11 @@ body.lgs-app-booting #cesium-viewer {
 
 .lgs-widget-control-box {
     z-index: var(--lgs-widget-ui-zindex) !important;
+
+    &.lgs-widget-control-box-hidden {
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
 }
 
 /* Video widget preview: visible at its persisted position, never interactive. */
@@ -551,7 +556,8 @@ body.lgs-app-booting #cesium-viewer {
     pointer-events: auto !important;
 }
 
-.lgs-widget-container.replay-crop-zone-input-shield * {
+.lgs-widget-container.replay-crop-zone-input-shield .lgs-widget,
+.lgs-widget-container.replay-crop-zone-input-shield .lgs-widget * {
     pointer-events: none !important;
 }
 

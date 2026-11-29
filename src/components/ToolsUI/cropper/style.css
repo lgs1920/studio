@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-14
- * Last modified: 2026-09-30
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -238,17 +238,23 @@
     z-index: calc(var(--crop-zindex) + 1) !important;
 }
 
-.lgs-widget-control-box.crop-moveable-on-map,
-.lgs-widget-control-box.crop-moveable-on-map .moveable-control-box,
-.lgs-widget-control-box.crop-moveable-on-map .moveable-control,
-.lgs-widget-control-box.crop-moveable-on-map .moveable-line {
+.lgs-widget-control-box.crop-moveable-on-map {
     z-index: calc(var(--crop-zindex) + 1) !important;
+
+    /* Keep the grips above Moveable's edge hit targets and let decorative lines pass input through. */
+    & :is(.moveable-control, .moveable-edge) {
+        pointer-events: auto;
+        touch-action: none;
+    }
+
+    & .moveable-line:not(.moveable-edge) {
+        pointer-events: none;
+    }
 }
 
-.lgs-widget-control-box.crop-moveable-on-map .moveable-control,
-.lgs-widget-control-box.crop-moveable-on-map .moveable-line {
-    pointer-events: auto !important;
-    touch-action: none;
+/* The Expert preview control box is portaled above the editor's stacking layer. */
+.lgs-widget-control-box.replay-expert-crop-moveable-portal {
+    z-index: 10003 !important;
 }
 
 /*******************************************************************************

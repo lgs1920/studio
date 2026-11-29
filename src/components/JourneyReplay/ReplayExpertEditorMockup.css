@@ -25,6 +25,8 @@
     --left: 0px;
     /* Keep the mockup shell aligned to the full application window. */
     --replay-expert-editor-header-height: 3.75rem;
+    /* Keep crop handles above widgets so their edges remain reachable. */
+    --replay-expert-preview-crop-zindex: calc(var(--lgs-video-widgets-zindex) + 1);
 
     top: 0;
     right: 0;
@@ -40,7 +42,17 @@
     }
 
     & .replay-camera-cam-ball-layer {
-        display: none !important;
+        /* Match the map widget to the scaled viewer while preserving its logical coordinates. */
+        width: var(--replay-expert-preview-surface-width, 100vw);
+        height: var(--replay-expert-preview-surface-height, 100vh);
+        transform: var(--replay-expert-preview-surface-transform, none);
+        transform-origin: top left;
+        clip-path: var(--replay-expert-preview-surface-clip, inset(50%));
+        pointer-events: none !important;
+    }
+
+    & .replay-camera-cam-ball-layer > .replay-camera-cam-ball-shell {
+        pointer-events: auto !important;
     }
 }
 
@@ -376,110 +388,41 @@
         min-width: 0;
         min-height: 0;
         place-items: center;
-        pointer-events: none;
-    }
-
-    & .replay-expert-editor-mockup__crop-mask {
-        position: absolute;
-        z-index: 1;
-        inset: 0;
-        overflow: hidden;
-        pointer-events: none;
-    }
-
-    & .replay-expert-editor-mockup__preview-frame {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        z-index: 2;
-        display: block;
-        box-sizing: border-box;
-        /* Lay out the composition in canvas pixels, then scale it with the map. */
-        width: var(--replay-expert-preview-frame-width, 0px);
-        height: var(--replay-expert-preview-frame-height, 0px);
-        transform: translate(-50%, -50%) scale(var(--replay-expert-preview-scale, 0));
-        border: 2px solid var(--wa-color-brand-fill-loud);
-        border-radius: var(--wa-border-radius-s);
-        background: transparent;
-        cursor: grab;
         pointer-events: auto;
-        touch-action: none;
-
-        &:active {
-            cursor: grabbing;
-        }
     }
 
-    & .replay-expert-editor-mockup__frame-label {
+    & .replay-expert-editor-mockup__cropper-surface {
         position: absolute;
-        z-index: 1;
-        top: var(--wa-space-s, 0.75rem);
-        left: var(--wa-space-s, 0.75rem);
-        display: grid;
-        gap: 0.1rem;
-        padding: var(--wa-space-xs, 0.5rem) var(--wa-space-s, 0.75rem);
-        border: 1px solid var(--wa-color-surface-border);
-        border-radius: var(--wa-border-radius-s);
-        color: var(--wa-color-text-normal);
-        background: var(--wa-color-surface-raised);
-        box-shadow: var(--wa-shadow-s);
-
-        & span {
-            color: var(--wa-color-text-quiet);
-            font-size: var(--wa-font-size-2xs);
-            font-weight: 700;
-            letter-spacing: 0.08em;
-        }
-
-        & strong {
-            font-size: var(--wa-font-size-xs);
-        }
+        z-index: var(--replay-expert-preview-crop-zindex);
+        inset: 0;
+        clip-path: var(--replay-expert-preview-area-clip, inset(50%));
+        pointer-events: none;
     }
 
-    & .replay-expert-editor-mockup__safe-area {
+    & :is(.replay-expert-editor-mockup__cropper-bounds, .replay-expert-editor-mockup__cropper-content) {
         position: absolute;
-        inset: 8%;
-        border: 1px dashed color-mix(in oklab, var(--wa-color-surface-default) 70%, transparent);
-    }
-
-    & .replay-expert-editor-mockup__sample-stat,
-    & .replay-expert-editor-mockup__sample-altitude {
-        position: absolute;
-        padding: var(--wa-space-xs, 0.5rem) var(--wa-space-s, 0.75rem);
-        border: 1px solid var(--wa-color-surface-border);
-        border-radius: var(--wa-border-radius-s);
-        color: var(--wa-color-text-normal);
-        background: var(--wa-color-surface-raised);
-        box-shadow: var(--wa-shadow-s);
-        font-size: var(--wa-font-size-xs);
-        font-weight: 700;
-    }
-
-    & .replay-expert-editor-mockup__sample-stat {
-        right: 0;
-        bottom: 0;
-    }
-
-    & .replay-expert-editor-mockup__sample-altitude {
         top: 0;
-        right: 0;
+        left: 0;
+        width: var(--replay-expert-preview-surface-width, 100vw);
+        height: var(--replay-expert-preview-surface-height, 100vh);
     }
 
-    & .replay-expert-editor-mockup__sample-marker {
+    & .replay-expert-editor-mockup__cropper-content {
+        /* Scale the crop, mask, and Moveable together from their common canvas origin. */
+        transform: var(--replay-expert-preview-surface-transform, none);
+        transform-origin: top left;
+    }
+
+    & .replay-expert-editor-mockup__cropper-bounds,
+    & .replay-expert-editor-mockup__video-widget-bounds {
         position: absolute;
-        top: 50%;
-        left: 50%;
-        width: 0.9rem;
-        height: 0.9rem;
-        border: 2px solid var(--wa-color-surface-default);
-        border-radius: 50%;
-        background: var(--wa-color-brand-fill-loud);
-        box-shadow: 0 0 0 0.5rem color-mix(in oklab, var(--wa-color-brand-fill-loud) 30%, transparent);
-        transform: translate(-50%, -50%);
+        visibility: hidden;
+        pointer-events: none;
     }
 
     & .replay-expert-editor-mockup__preview-caption {
         position: absolute;
+        z-index: 2;
         right: var(--wa-space-m, 1rem);
         bottom: var(--wa-space-m, 1rem);
         left: var(--wa-space-m, 1rem);

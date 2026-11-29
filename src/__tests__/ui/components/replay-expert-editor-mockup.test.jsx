@@ -25,6 +25,16 @@ vi.mock('@Components/MainUI/widgets/list/ReplayTimelineContent', () => ({
     ReplayTimelineContent: () => null,
 }))
 
+vi.mock('@Components/ToolsUI/cropper/Cropper', () => ({
+    Cropper: ({forceInteractiveCrop, boundsContainer}) => (
+        <div data-testid="live-crop"
+             data-interactive={forceInteractiveCrop}
+             data-has-bounds={boundsContainer?.isConnected}>
+            <div className="crop-overlay"/>
+        </div>
+    ),
+}))
+
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, onClick, disabled}) => <button disabled={disabled} onClick={onClick}>{children}</button>,
     WaIcon: () => null,
@@ -42,6 +52,7 @@ describe('Replay Expert editor preview', () => {
     let viewer
     let bounds
     let cropMask
+    let cropConfig
 
     beforeEach(() => {
         root = document.createElement('div')
@@ -83,7 +94,11 @@ describe('Replay Expert editor preview', () => {
         scene.camera = camera
         viewer = {camera, container, scene, forceResize: vi.fn()}
 
-        cropMask = vi.fn(() => 'inset(0)')
+        cropMask = vi.fn()
+        cropConfig = {
+            cropDimensions: {left: 100, top: 60, width: 640, height: 360},
+            runtimeReady: true,
+        }
         vi.stubGlobal('lgs', {
             viewer,
             configuration: {
@@ -97,14 +112,22 @@ describe('Replay Expert editor preview', () => {
                 replay: proxy({}),
                 ui: {
                     mainUI: {cameraFlight: proxy({running: false})},
-                    video: proxy({ratio: '0x0', replayExpertMockupActive: false}),
+                    video: proxy({ratio: '0x0', replayExpertMockupActive: false, cropper: {id: 'video-crop-zone'}}),
                 },
             },
         })
         vi.stubGlobal('__', {
             ui: {
                 cameraManager: {stopRotate: vi.fn(async () => undefined)},
-                widgetManager: {openWindowInOverlay: cropMask},
+                widgetManager: {
+                    applyCropToOverlay: cropMask,
+                    getWidgetConfig: () => ({
+                        ...cropConfig,
+                        outsideOverlay: root.querySelector('.crop-overlay'),
+                    }),
+                    getElementById: () => root.querySelector('[data-testid="live-crop"]'),
+                    updateCropRatio: vi.fn(),
+                },
             },
         })
         gate = new CesiumInputGate(viewer)
@@ -136,36 +159,39 @@ describe('Replay Expert editor preview', () => {
 
     /** Map the displayed crop corners back to the actual Cesium camera rays. */
     const readCrop = () => {
-        const [crop] = cropMask.mock.lastCall
+        const [{cropDimensions: crop}] = cropMask.mock.lastCall
         const transform = container.style.getPropertyValue('--replay-expert-preview-surface-transform')
+        const overlayTransform = document.body.style.getPropertyValue('--replay-expert-preview-surface-transform')
+        const [, overlayLeft, overlayTop, overlayScale] = overlayTransform.match(/^translate\((.+)px, (.+)px\) scale\((.+)\)$/)
         const [, left, top, zoom] = transform.match(/^translate\((.+)px, (.+)px\) scale\((.+)\)$/)
         const scale = Number(zoom)
         const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => camera.pickEllipsoid(new Cartesian2(
-            (bounds.left + crop.left + crop.width * x - Number(left)) / scale,
-            (bounds.top + crop.top + crop.height * y - Number(top)) / scale,
+            (Number(overlayLeft) + (crop.left + crop.width * x) * Number(overlayScale) - Number(left)) / scale,
+            (Number(overlayTop) + (crop.top + crop.height * y) * Number(overlayScale) - Number(top)) / scale,
         ), Ellipsoid.WGS84))
         expect(corners.every(Boolean)).toBe(true)
         return {corners, scale}
     }
 
     /** Resize the monitor through the same observer used by the split panels. */
-    const resize = nextBounds => {
+    const resize = async nextBounds => {
         bounds = nextBounds
-        act(() => observerCallbacks.forEach(callback => callback()))
+        await act(() => observerCallbacks.forEach(callback => callback()))
     }
 
     it.each([
         ['Free', '0x0', new DOMRect(220, 60, 720, 245), new DOMRect(420, 60, 370, 480)],
         ['Story', '9x16', new DOMRect(220, 60, 720, 245), new DOMRect(450, 60, 210, 480)],
-    ])('preserves all four ground points as the %s preview shrinks and expands', (_format, ratio, shorter, narrower) => {
+    ])('preserves all four ground points as the %s preview shrinks and expands', async (_format, ratio, shorter, narrower) => {
         lgs.stores.ui.video.ratio = ratio
         render(<ReplayExpertEditorMockup/>, {container: root})
+        await resize(bounds)
         const original = readCrop()
         const pose = Matrix4.clone(camera.viewMatrix)
         const projection = Matrix4.clone(camera.frustum.projectionMatrix)
 
         for (const nextBounds of [shorter, narrower]) {
-            resize(nextBounds)
+            await resize(nextBounds)
             const resized = readCrop()
             expect(resized.scale).toBeLessThan(original.scale)
             resized.corners.forEach((corner, index) => {
@@ -187,6 +213,23 @@ describe('Replay Expert editor preview', () => {
         expect(viewer.forceResize).not.toHaveBeenCalled()
     })
 
+    it('uses an interactive crop and publishes its edited bounds to the video widgets', () => {
+        render(<ReplayExpertEditorMockup/>, {container: root})
+        expect(screen.getByTestId('live-crop').dataset).toMatchObject({interactive: 'true', hasBounds: 'true'})
+        const board = root.querySelector('[data-replay-expert-preview-video-board]')
+        expect(board.style.width).toBe('640px')
+
+        fireEvent(document, new CustomEvent('onCropUpdate', {detail: {
+            id: 'video-crop-zone',
+            crop: {left: 120, top: 90, width: 480, height: 270},
+        }}))
+        expect(board.style).toMatchObject({left: '120px', top: '90px', width: '480px', height: '270px'})
+
+        fireEvent.change(screen.getByRole('combobox', {name: 'Format'}), {target: {value: '9x16'}})
+        expect(__.ui.widgetManager.updateCropRatio).toHaveBeenCalledWith('video-crop-zone', '9x16', 9 / 16, true)
+        expect(lgs.stores.ui.video.ratio).toBe('9x16')
+    })
+
     it('uses the existing journey focus when the startup flight has finished', async () => {
         const focus = vi.fn(async () => undefined)
         lgs.stores.main.theJourney = {slug: 'journey-a', tracksLoaded: true, focus}
@@ -202,7 +245,7 @@ describe('Replay Expert editor preview', () => {
         const {shouldApply} = focus.mock.lastCall[0]
         expect(shouldApply()).toBe(true)
 
-        resize(new DOMRect(220, 60, 720, 245))
+        await resize(new DOMRect(220, 60, 720, 245))
         expect(focus).toHaveBeenCalledOnce()
         unmount()
         expect(shouldApply()).toBe(false)

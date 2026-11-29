@@ -8,11 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-20
- * Last modified: 2026-09-13
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
+
+import {readWidgetLayoutRect} from './widgetLayoutRect'
 
 /**
  * Class responsible for positioning widgets relative to their container.
@@ -54,7 +56,7 @@ export class WidgetPosition {
 
         const boundsContainer = (config.boundsContainer ?? config.container).getBoundingClientRect()
         const referenceContainer = config.container.getBoundingClientRect()
-        const widget = element.getBoundingClientRect()
+        const widget = readWidgetLayoutRect(element)
         const style = typeof getComputedStyle === 'function' ? getComputedStyle(element) : null
         const readMargin = value => Math.max(0, Number.parseFloat(value) || 0)
         const elementMarginLeft = readMargin(style?.marginLeft)

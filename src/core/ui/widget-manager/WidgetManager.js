@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-15
- * Last modified: 2026-09-30
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -304,6 +304,13 @@ export class WidgetManager {
 
         if (typeof document === 'undefined') {
             return null
+        }
+
+        if (widgetsBoard === VIDEO_WIDGETS_BOARD && lgs?.stores?.ui?.video?.replayExpertMockupActive) {
+            const previewBoard = document.querySelector('[data-replay-expert-preview-video-board]')
+            if (previewBoard) {
+                return previewBoard
+            }
         }
 
         const definedBoard = document.querySelector(`#${widgetsBoard}.defined`)

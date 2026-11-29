@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-12
- * Last modified: 2026-10-20
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@
  */
 import { LGS_ANIMATION_RESIZING, VIDEO_CROP_ZONE } from '@Core/constants'
 import { constrainWidgetDimensions } from './widgetResizeUtils'
+import {readWidgetLayoutRect} from './widgetLayoutRect'
 
 /**
  * Resolve the maximum dimensions allowed by the active widget bounds for one
@@ -198,7 +199,7 @@ export class WidgetResizable {
         const requestedHeight = Math.round(event.height)
         const baseLeft = __.app.parsePx(target.style.left || '0')
         const baseTop = __.app.parsePx(target.style.top || '0')
-        const renderedBounds = config.isCropper ? null : target.getBoundingClientRect()
+        const renderedBounds = config.isCropper ? null : readWidgetLayoutRect(target)
         const currentWidth = config.isCropper
             ? config.cropDimensions?.width || requestedWidth
             : resolveCurrentDimension(target, config, 'width', renderedBounds, requestedWidth)
@@ -336,6 +337,7 @@ export class WidgetResizable {
             const initialWidth = Number(config.cropDimensions?.width)
             const initialHeight = Number(config.cropDimensions?.height)
             this.#resizeStartCropDimensions = {
+                ...this.#resizeStartPosition,
                 width: Number.isFinite(initialWidth)
                     ? Math.round(initialWidth)
                     : Math.round(__.app.parsePx(event.target.style.width || '0')),
@@ -376,6 +378,7 @@ export class WidgetResizable {
     onResizeEnd = async event => {
         this.#widgetManager.isResizing = false
         this.#resizeStartPosition = {left: 0, top: 0}
+        const previousCrop = this.#resizeStartCropDimensions
         this.#resizeStartCropDimensions = null
         this.#flushPendingCropUpdate()
 
@@ -393,7 +396,7 @@ export class WidgetResizable {
             config.position = {left, top}
             config.cropDimensions = {left, top, width, height}
             this.#widgetCropper.applyCropToOverlay(config)
-            this.#widgetCropper.dispatchCropUpdate(config, 'end')
+            this.#widgetCropper.dispatchCropUpdate(config, 'end', previousCrop)
             if (config.id === VIDEO_CROP_ZONE) {
                 const cropperState = globalThis.lgs?.stores?.ui?.video?.cropper
                 if (cropperState) {

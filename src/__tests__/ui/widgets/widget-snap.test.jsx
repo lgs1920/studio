@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-18
- * Last modified: 2026-11-24
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -206,6 +206,7 @@ describe('Widget snap behavior', () => {
 
     it('limits visible resize handles to the directions requested by the widget', async () => {
         installGlobals()
+        lgs.stores.ui.widget.current = {id: 'fix-path-editor-widget#test'}
         __.ui.widgetManager.manageControlBox = vi.fn((_moveable, setControlBox) => {
             setControlBox({
                 renderDirections: ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'],
@@ -521,8 +522,6 @@ describe('Widget snap behavior', () => {
 
     it('adds Replay Expert alignment guides as snap targets for widgets', async () => {
         installGlobals()
-        Object.defineProperty(lgs.canvas, 'clientLeft', {value: 1})
-        Object.defineProperty(lgs.canvas, 'clientTop', {value: 1})
         lgs.settings.ui.replay = proxy({userMode: 'expert'})
         lgs.stores.replay.recordingSync = true
         lgs.stores.replay.alignmentGuides = [
@@ -534,8 +533,8 @@ describe('Widget snap behavior', () => {
         renderWidget({type: LGS_VISUAL_WIDGET, widgetsBoard: VIDEO_WIDGETS_BOARD})
 
         await waitFor(() => {
-            expect(latestMoveableProps().verticalGuidelines.map(guideline => guideline.pos)).toEqual([51, 101])
-            expect(latestMoveableProps().horizontalGuidelines.map(guideline => guideline.pos)).toEqual([51, 76])
+            expect(latestMoveableProps().verticalGuidelines.map(guideline => guideline.pos)).toEqual([60, 110])
+            expect(latestMoveableProps().horizontalGuidelines.map(guideline => guideline.pos)).toEqual([70, 95])
         })
         expect(latestMoveableProps().verticalGuidelines[0].className).toBe('lgs-widget-snap-alignment-guideline')
         expect(latestMoveableProps().horizontalGuidelines[1].className).toBe('lgs-widget-snap-alignment-guideline')
@@ -623,7 +622,7 @@ describe('Widget snap behavior', () => {
 
         expect(container.querySelector('.lgs-widget-container')?.style.pointerEvents).toBe('none')
         expect(container.querySelector('.lgs-widget')?.classList.contains('crop-pass-through')).toBe(true)
-        expect(latestMoveableProps().style).toEqual({opacity: 0, pointerEvents: 'none'})
+        expect(latestMoveableProps().className).toContain('lgs-widget-control-box-hidden')
     })
 
     it('locks visual widget input only during synchronized recording', () => {
@@ -684,7 +683,7 @@ describe('Widget snap behavior', () => {
         expect(container?.classList.contains('replay-playback-input-blocked')).toBe(false)
         expect(container?.style.pointerEvents).toBe('auto')
         expect(latestMoveableProps().draggable).toBe(true)
-        expect(latestMoveableProps().style.pointerEvents).toBe('auto')
+        expect(latestMoveableProps().className).not.toContain('lgs-widget-control-box-hidden')
         fireEvent.click(view.getByRole('button', {name: 'Widget action'}))
         expect(widgetAction).toHaveBeenCalledOnce()
     })
@@ -704,7 +703,7 @@ describe('Widget snap behavior', () => {
         expect(container.querySelector('.lgs-widget-container')?.classList.contains('replay-crop-zone-input-shield'))
             .toBe(true)
         expect(latestMoveableProps().draggable).toBe(false)
-        expect(latestMoveableProps().style.pointerEvents).toBe('none')
+        expect(latestMoveableProps().className).toContain('lgs-widget-control-box-hidden')
 
     })
 
@@ -721,8 +720,38 @@ describe('Widget snap behavior', () => {
 
         expect(container.querySelector('.lgs-widget-container')?.style.pointerEvents).toBe('none')
         expect(container.querySelector('.lgs-widget')?.classList.contains('crop-pass-through')).toBe(true)
-        expect(latestMoveableProps().style).toEqual({opacity: 1, pointerEvents: 'auto'})
+        expect(latestMoveableProps().className).not.toContain('lgs-widget-control-box-hidden')
         expect(latestMoveableProps().useResizeObserver).toBe(true)
+    })
+
+    it('portals preview crop handles to the unscaled root and routes resize gestures to the widget manager', () => {
+        installGlobals()
+        lgs.stores.replay.active = true
+        const manager = __.ui.widgetManager
+        Object.assign(manager, {onResizeStart: vi.fn(), onResize: vi.fn(), onResizeEnd: vi.fn()})
+        const {container} = renderWidget({
+            id: 'video-crop-zone',
+            type: LGS_VISUAL_WIDGET,
+            isCropper: true,
+            resizable: true,
+            forceControlBox: true,
+            allowInteractionDuringReplay: true,
+        })
+        const moveable = latestMoveableProps()
+        const event = {target: container.querySelector('.lgs-widget'), width: 400, height: 225}
+        expect(moveable.container).toBe(document.body)
+        expect(moveable.rootContainer).toBe(document.body)
+        expect(moveable.className).toContain('replay-expert-crop-moveable-portal')
+        expect(container.querySelector('[data-testid="moveable"]')).toBeNull()
+        expect(document.body.querySelector('[data-testid="moveable"]')).not.toBeNull()
+        expect(moveable.renderDirections).toContain('se')
+        expect(moveable.className).not.toContain('lgs-widget-control-box-hidden')
+        moveable.onResizeStart(event)
+        moveable.onResize(event)
+        moveable.onResizeEnd(event)
+        expect(manager.onResizeStart).toHaveBeenCalledWith(event)
+        expect(manager.onResize).toHaveBeenCalledWith(event, expect.anything(), expect.any(Function))
+        expect(manager.onResizeEnd).toHaveBeenCalledWith(event)
     })
 
     it('keeps a selected frameless widget draggable without exposing its control box', () => {
@@ -734,7 +763,7 @@ describe('Widget snap behavior', () => {
 
         expect(latestMoveableProps().draggable).toBe(true)
         expect(latestMoveableProps().edgeDraggable).toBe(false)
-        expect(latestMoveableProps().style).toEqual({opacity: 0, pointerEvents: 'none'})
+        expect(latestMoveableProps().className).toContain('lgs-widget-control-box-hidden')
     })
 
     it('keeps Shift drags over camBall controls for the pivot instead of moving the widget', () => {
@@ -772,7 +801,7 @@ describe('Widget snap behavior', () => {
             resizable: true,
         })
 
-        expect(latestMoveableProps().style).toEqual({opacity: 1, pointerEvents: 'auto'})
+        expect(latestMoveableProps().className).not.toContain('lgs-widget-control-box-hidden')
         expect(latestMoveableProps().renderDirections).toEqual(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'])
         expect(latestMoveableProps().zoom).toBe(1)
     })
@@ -789,7 +818,7 @@ describe('Widget snap behavior', () => {
         )
 
         expect(latestMoveableProps().resizable).toBe(true)
-        expect(latestMoveableProps().style.pointerEvents).toBe('auto')
+        expect(latestMoveableProps().className).not.toContain('lgs-widget-control-box-hidden')
 
         lgs.stores.ui.video.exporting = true
         rerender(
@@ -800,7 +829,7 @@ describe('Widget snap behavior', () => {
         )
 
         expect(latestMoveableProps().resizable).toBe(false)
-        expect(latestMoveableProps().style.pointerEvents).toBe('none')
+        expect(latestMoveableProps().className).toContain('lgs-widget-control-box-hidden')
     })
 
     it('selects a cropper when a selection request is received', async () => {

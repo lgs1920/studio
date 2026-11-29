@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-03
- * Last modified: 2026-09-30
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,7 @@
 
 import { Widget } from '@Components/MainUI/widgets/Widget'
 import { CROP_TOOLS_WIDGETS, HOUR, LGS_VISUAL_WIDGET } from '@Core/constants'
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot }           from 'valtio'
 import { CropZone }              from './CropZone'
 
@@ -28,6 +28,8 @@ import { CropZone }              from './CropZone'
  * @param {React.ReactNode} [props.infoComponent=null] - Component to display additional information
  * @param {boolean} [props.infoPosition=true] - Whether to show the info component at the default position
  * @param {boolean} [props.overlay=false] - Whether to display an overlay outside the crop zone
+ * @param {HTMLElement|null} [props.boundsContainer=null] - Optional unscaled container used for crop bounds.
+ * @param {boolean} [props.allowInteractionDuringReplay=false] - Whether crop controls remain interactive while Replay is active.
  * @param {Object|null} [props.cropDimensions=null] - Initial crop dimensions used before widget setup completes
  * @param {number} [props.selectionRequestKey=0] - Changes request selection of the crop widget
  * @param {Object} props.context - Valtio proxy context containing crop zone configuration
@@ -43,6 +45,8 @@ export const CropZoneWidget = memo(({
                                         infoComponent = null,
                                         infoPosition = true,
                                         overlay = false,
+                                        boundsContainer = null,
+                                        allowInteractionDuringReplay = false,
                                         cropDimensions = null,
                                         context,
                                         selectionRequestKey = 0,
@@ -55,6 +59,8 @@ export const CropZoneWidget = memo(({
     const video = useSnapshot(lgs.stores.ui.video)
     const replay = useSnapshot(lgs.stores.replay)
     const lockToCenter = Boolean(video.editing && replay.recordingSync === true)
+    // Crop dimensions seed widget setup once; later changes stay in WidgetManager without rebuilding the host.
+    const [initialCropDimensions] = useState(() => cropDimensions)
 
     // Memoized configuration for the Widget component
     const config = useMemo(() => {
@@ -78,10 +84,12 @@ export const CropZoneWidget = memo(({
             draggable:        !lockToCenter,
             snappable:        true,
             outsideOverlay:   overlay,
-            cropDimensions:   cropDimensions?.width > 0 && cropDimensions?.height > 0 ? cropDimensions : undefined,
+            cropDimensions:   initialCropDimensions?.width > 0 && initialCropDimensions?.height > 0 ? initialCropDimensions : undefined,
             margin:           lgs?.gutter?.xs ?? 8,
             resizeFromCenter: true,
             throttleResize: 1,
+            container:       boundsContainer,
+            allowInteractionDuringReplay,
             id:               $context.id,
             forceEven:        $context.forceEven ?? false,
             persist:          true,
@@ -90,7 +98,7 @@ export const CropZoneWidget = memo(({
             group:            CROP_TOOLS_WIDGETS,
             ratio:            initialRatio,
         }
-    }, [$context.id, $context.forceEven, cropDimensions?.height, cropDimensions?.left, cropDimensions?.top, cropDimensions?.width, lockToCenter, overlay])
+    }, [$context.id, $context.forceEven, allowInteractionDuringReplay, boundsContainer, initialCropDimensions, lockToCenter, overlay])
 
     useEffect(() => {
         if (!lockToCenter || typeof document === 'undefined') {

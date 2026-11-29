@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-14
- * Last modified: 2026-10-22
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,11 +23,14 @@ import { CropRatioEditorWidget } from '@Components/ToolsUI/cropper/widgets/CropR
  * @param {Object} props - Component properties
  * @param {HTMLCanvasElement|HTMLVideoElement|HTMLImageElement} props.source - Element to crop
  * @param {HTMLElement} [props.container] - Container for bounds (defaults to source)
+ * @param {HTMLElement|null} [props.boundsContainer=null] - Optional unscaled crop bounds container.
  * @param {string} [props.className=''] - Additional CSS classes for crop zone
  * @param {Object} props.store - Valtio store for cropper state
  * @param {Object} [props.options={}] - Configuration options for CropperHandler
  * @param {JSX.Element|string} [props.children] - Additional UI elements (e.g., CTA buttons)
  * @param {boolean} [props.renderRatioWidget=true] - Whether to render the standalone ratio widget.
+ * @param {boolean} [props.forceInteractiveCrop=false] - Whether to render and enable the resizable crop widget outside editing mode.
+ * @param {boolean} [props.blockOutsideCrop=true] - Whether to block pointer input outside the crop window.
  * @returns {JSX.Element|null} Cropper UI or null if source is not loaded
  */
 import { DefinedCropZone }                                                                  from '@Components/ToolsUI/cropper/widgets/DefinedCropZone'
@@ -39,7 +42,7 @@ import { CropZoneWidget }        from './widgets/CropZoneWidget'
 import { CropZoneInfoPopup }     from './widgets/CropZoneInfoPopup'
 import './style.css'
 
-export const Cropper = memo(({overlay = false, hideWidgetPanel = false, basicPreparationActive = false, className = '', context, options = {}, children, renderRatioWidget = true}) => {
+export const Cropper = memo(({overlay = false, hideWidgetPanel = false, basicPreparationActive = false, className = '', context, options = {}, children, renderRatioWidget = true, boundsContainer = null, forceInteractiveCrop = false, blockOutsideCrop = true}) => {
 
     const _cropperContainer = useRef(null)
     const _overlay = useRef(null)
@@ -54,7 +57,8 @@ export const Cropper = memo(({overlay = false, hideWidgetPanel = false, basicPre
                : {left: 0, top: 0, width: 0, height: 0}
     })
     const captureActive = Boolean(video.preRecording || video.exporting || video.snapshot || video.finalizing)
-    const interactiveCrop = cropper.ratioEditor === true
+    const interactiveCrop = forceInteractiveCrop
+                            || cropper.ratioEditor === true
                             || basicPreparationActive === true
                             || (video.editing === true && replay.recordingSync === true)
 
@@ -90,7 +94,7 @@ export const Cropper = memo(({overlay = false, hideWidgetPanel = false, basicPre
         return () => document.removeEventListener('onCropUpdate', handleCropUpdate)
     }, [context.id])
 
-    const cropOverlayBlockers = buildCropOverlayBlockers(crop)
+    const cropOverlayBlockers = blockOutsideCrop ? buildCropOverlayBlockers(crop) : []
 
     return (
         <>
@@ -124,6 +128,8 @@ export const Cropper = memo(({overlay = false, hideWidgetPanel = false, basicPre
                             infoComponent={options.infoComponent}
                             overlay={overlayElement}
                             context={context}
+                            boundsContainer={boundsContainer}
+                            allowInteractionDuringReplay={forceInteractiveCrop}
                             cropDimensions={crop}
                             selectionRequestKey={cropper.selectionRequestKey ?? 0}
                         />
