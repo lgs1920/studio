@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-11-05
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -41,8 +41,8 @@ describe('Replay video widget policy', () => {
             'logo-widget',
             'profile-widget',
         ])
-        expect(getReplayVideoWidgetTypes({basicReplay: false})).toBe(REPLAY_VIDEO_WIDGET_TYPES)
-        expect(getReplayVideoWidgetTypes({basicReplay: true})).toBe(REPLAY_VIDEO_BASIC_WIDGET_TYPES)
+        expect(getReplayVideoWidgetTypes({basicReplay: false})).toEqual(REPLAY_VIDEO_WIDGET_TYPES)
+        expect(getReplayVideoWidgetTypes({basicReplay: true})).toEqual(REPLAY_VIDEO_BASIC_WIDGET_TYPES)
     })
 
     it('keeps only one Compass instance visible in Basic Replay', () => {
@@ -54,6 +54,22 @@ describe('Replay video widget policy', () => {
         ], {basicReplay: true})).toEqual([
             'compass-widget#top',
             'credits-widget#video',
+        ])
+    })
+
+    it('keeps one copy of the mandatory brand and attribution widgets in Expert Replay', () => {
+        expect(filterReplayVideoWidgetKeys([
+            'credits-widget#saved',
+            'credits-widget#old',
+            'logo-widget#saved',
+            'logo-widget#old',
+            'compass-widget#first',
+            'compass-widget#second',
+        ], {basicReplay: false})).toEqual([
+            'credits-widget#saved',
+            'logo-widget#saved',
+            'compass-widget#first',
+            'compass-widget#second',
         ])
     })
 

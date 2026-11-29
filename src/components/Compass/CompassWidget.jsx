@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-14
- * Last modified: 2026-11-03
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,10 +37,8 @@ export const CompassWidget = ({id, context, zIndex, widgetsBoard: persistedWidge
     const replay = useSnapshot(lgs.stores.replay)
     const widgetEditor = contextState.widgetEditor || detached
     const widgetsBoard = contextState.widgetsBoard || persistedWidgetsBoard || ''
-    const fixedVideoCompass = widgetsBoard === VIDEO_WIDGETS_BOARD
-    const basicReplay = replay.basicPreparationActive === true
-    const showDuringVideoCapture = widgetsBoard === VIDEO_WIDGETS_BOARD
-        && (video.editing || video.preRecording || video.exporting || video.snapshot || video.finalizing)
+    const isVideoBoard = widgetsBoard === VIDEO_WIDGETS_BOARD
+    const basicReplay = !video.replayExpertMockupActive && replay.basicPreparationActive === true
     const container = useMemo(() => __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard), [widgetsBoard])
 
     // Memoize widget configuration
@@ -49,51 +47,49 @@ export const CompassWidget = ({id, context, zIndex, widgetsBoard: persistedWidge
             container,
             contextMenu:  {
                 canReset:    !basicReplay,
-                canPosition: !fixedVideoCompass || basicReplay,
+                canPosition: true,
                 canRemove:   !basicReplay,
                 canEdit:     true,
-                canDetach:   !fixedVideoCompass,
+                canDetach:   !isVideoBoard,
             },
             canHide:      !basicReplay,
             canLock:      !basicReplay,
             top:          '0px',
-            left:         fixedVideoCompass ? '0px' : '100%',
+            left:         isVideoBoard ? '0px' : '100%',
             type:         LGS_VISUAL_WIDGET,
             group:        MULTI_PURPOSE_WIDGETS,
-            attachTo:     fixedVideoCompass ? 'top-left' : 'right',
-            positionKey:  fixedVideoCompass ? 'video-crop-top-left-v2' : undefined,
-            draggable:    !fixedVideoCompass || basicReplay,
-            resizable:    !fixedVideoCompass || basicReplay,
-            scalable:     !fixedVideoCompass && !basicReplay,
-            rotatable:    !fixedVideoCompass && !basicReplay,
+            attachTo:     isVideoBoard ? 'top-left' : 'right',
+            positionKey:  isVideoBoard ? 'video-crop-top-left-v2' : undefined,
+            draggable:    true,
+            resizable:    true,
+            scalable:     !isVideoBoard && !basicReplay,
+            rotatable:    !isVideoBoard && !basicReplay,
             snappable:    !basicReplay,
-            showControlBox: !fixedVideoCompass || basicReplay,
+            showControlBox: true,
             id,
             persist:      true,
             transient:    true,
             dynamic:      true,
             ttl:          HOUR,
-            // Crop resizing must not persist a temporary downscale for the fixed video compass.
-            minScale:     fixedVideoCompass ? 1 : undefined,
-            maxScale:     fixedVideoCompass ? 1 : undefined,
+            // The video compass is resized through dimensions rather than a stored scale.
+            minScale:     isVideoBoard ? 1 : undefined,
+            maxScale:     isVideoBoard ? 1 : undefined,
             min:          {width: 50},
             max:          {width: 300},
             snap:         'svg',
-            margin:       fixedVideoCompass ? (lgs.gutter?.s ?? 8) : (lgs.gutter?.xs ?? 5),
+            margin:       isVideoBoard ? (lgs.gutter?.s ?? 8) : (lgs.gutter?.xs ?? 5),
             widgetsBoard: widgetsBoard,
             zIndex:       zIndex,
         }
-    }, [container, fixedVideoCompass, id, basicReplay, widgetsBoard, zIndex])
+    }, [container, isVideoBoard, id, basicReplay, widgetsBoard, zIndex])
 
-    // The Replay video portal owns this mandatory overlay and can render it
-    // while editor/capture flags transition between Basic and Expert modes.
-    if ((!fixedVideoCompass && !widgetEditor && !showDuringVideoCapture) || !container) {
+    if ((!isVideoBoard && !widgetEditor) || !container) {
         return null
     }
 
     return (
         <Widget isVisible={true} className="lgs-compass-widget" config={config}>
-            <Compass inWidget entity={id} syncGlobalCompass={fixedVideoCompass}/>
+            <Compass inWidget entity={id} syncGlobalCompass={isVideoBoard}/>
         </Widget>
     )
 }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-11-28
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -159,7 +159,7 @@ export const ToolsUI = () => {
                  </>
              )}
 
-            {!replayExpertMockupVisible && videoWidgetsActive && <VideoSceneWidgetsPortal context={$cropper}/>}
+            {(replayExpertMockupVisible || videoWidgetsActive) && <VideoSceneWidgetsPortal context={$cropper}/>}
             {!replayExpertMockupVisible && <SceneWidgetsRenderer/>}
             {!replayExpertMockupVisible && <DockedWidgetDrawer/>}
             {!replayExpertMockupVisible && <DetachedWidgetPortal/>}

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-28
- * Last modified: 2026-11-05
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,7 +30,7 @@ import {
 import {isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePersistence'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSnapshot } from 'valtio'
 
@@ -67,7 +67,8 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
                               || video.finalizing === true
     const synchronizedRecording = video.exporting === true
                                   && replay.recordingSync === true
-    const basicReplay = isJourneyReplayBasicMode({replay})
+    const expertPreview = video.replayExpertMockupActive === true
+    const basicReplay = !expertPreview && isJourneyReplayBasicMode({replay})
     const widgetVisibility = getBasicReplayWidgetVisibility(main?.theJourney)
     const showBasicCompass = widgetVisibility.showCompass
     const showBasicProfile = widgetVisibility.showProfile
@@ -86,9 +87,19 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const widgetEntries = allWidgetEntries
         .filter(([key]) => allowedWidgetIds.has(key))
     const widgetIds = widgetEntries.map(([key]) => key).join('|')
+    const savedTimeline = main?.theJourney?.replay?.videoTimeline ?? lgs.theJourney?.replay?.videoTimeline
+    const preparedTimeline = replay.preparationTimeline
+    const timeline = expertPreview && preparedTimeline?.journeySlug !== main?.theJourney?.slug
+        ? savedTimeline
+        : preparedTimeline ?? savedTimeline
+    const timelineWidgetIds = filterReplayVideoWidgetKeys([
+        ...(timeline?.widgetManifest ?? []),
+        ...resolveReplayTimelineWidgetIds(timeline?.tracks),
+    ], {basicReplay, widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile}}).join('|')
 
     const [boardElement, setBoardElement] = useState(null)
     const [boardReady, setBoardReady] = useState(false)
+    const [portalHost] = useState(() => typeof document === 'undefined' ? null : document.createElement('div'))
     const [loadingState, setLoadingState] = useState(() => ({widgets: new Map(), current: null, previous: null, revision: 0}))
     const [boardCenter, setBoardCenter] = useState(null)
     /** Keep a single centered status while handing off between pending widgets. */
@@ -110,6 +121,17 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         })
     }, [])
     const {widgets: pendingWidgetLoads, current: activeLoadingWidget, previous: previousLoadingWidget, revision: loadingRevision} = loadingState
+
+    useLayoutEffect(() => {
+        if (!portalHost) {
+            return undefined
+        }
+
+        const target = expertPreview ? document.querySelector('.replay-expert-editor-mockup') : document.body
+        // Move the portal container without remounting its widget instances.
+        target?.append(portalHost)
+        return () => portalHost.remove()
+    }, [expertPreview, portalHost])
 
     useEffect(() => {
         if (!boardElement || pendingWidgetLoads.size === 0) {
@@ -236,36 +258,35 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         }
 
         const renderer = WidgetDynamicRenderer.instance
-        const registeredWidgetTypes = new Set(
-            widgetIds.split('|').filter(Boolean).map(widgetId => widgetId.split('#')[0]),
-        )
-        const timeline = lgs.stores.replay.preparationTimeline ?? lgs.theJourney?.replay?.videoTimeline
-        const timelineWidgetIds = [
-            ...(timeline?.widgetManifest ?? []),
-            ...resolveReplayTimelineWidgetIds(timeline?.tracks),
-        ]
-        for (const widgetType of getReplayVideoWidgetTypes({
+        const registeredIds = new Set(widgetIds.split('|').filter(Boolean))
+        const registeredTypes = new Set([...registeredIds].map(widgetId => widgetId.split('#')[0]))
+        const savedIds = timelineWidgetIds.split('|').filter(Boolean)
+        const requiredTypes = getReplayVideoWidgetTypes({
             basicReplay,
             widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
-        })) {
-            const alreadyRegistered = registeredWidgetTypes.has(widgetType)
-            if (!alreadyRegistered) {
-                const widgetId = timelineWidgetIds.find(id => id.split('#')[0] === widgetType)
-                    ?? getReplayVideoWidgetRegistrationId(widgetType, {basicReplay})
-                const group = resolveWidgetCatalogGroup(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
-                if (!group) {
-                    console.error(`[LGS1920][ReplayWidgets] No catalogue group found for ${widgetId}`)
-                    continue
-                }
-                void renderer.renderWidget(group, widgetId, {
-                    widgetsBoard: VIDEO_WIDGETS_BOARD,
-                    forceRefresh: true,
-                }).catch(error => {
-                    console.error(`[LGS1920][ReplayWidgets] Failed to mount ${widgetType}`, error)
-                })
+        })
+        const missingRequired = requiredTypes.filter(type => !registeredTypes.has(type))
+            .map(type => savedIds.find(id => id.split('#')[0] === type)
+                         ?? getReplayVideoWidgetRegistrationId(type, {basicReplay}))
+        const missingExpertWidgets = expertPreview
+            ? savedIds.filter(id => !requiredTypes.includes(id.split('#')[0]) && !registeredIds.has(id)
+                                    && (id.includes('#') || !registeredTypes.has(id)))
+            : []
+
+        for (const widgetId of [...missingRequired, ...missingExpertWidgets]) {
+            const group = resolveWidgetCatalogGroup(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
+            if (!group) {
+                console.error(`[LGS1920][ReplayWidgets] No catalogue group found for ${widgetId}`)
+                continue
             }
+            void renderer.renderWidget(group, widgetId, {
+                widgetsBoard: VIDEO_WIDGETS_BOARD,
+                forceRefresh: true,
+            }).catch(error => {
+                console.error(`[LGS1920][ReplayWidgets] Failed to mount ${widgetId}`, error)
+            })
         }
-    }, [boardReady, hidden, basicReplay, showBasicCompass, showBasicProfile, widgetIds])
+    }, [boardReady, hidden, basicReplay, expertPreview, showBasicCompass, showBasicProfile, timelineWidgetIds, widgetIds])
 
     useEffect(() => {
         if (!boardReady || hidden || !videoCaptureActive || !widgetIds) {
@@ -287,7 +308,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         }
     }, [videoCaptureActive])
 
-    if (hidden || typeof document === 'undefined' || widgetEntries.length === 0 || !boardElement || !boardReady) {
+    if (hidden || !portalHost || widgetEntries.length === 0 || !boardElement || !boardReady) {
         return null
     }
 
@@ -296,19 +317,36 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
             <div
             className={`video-scene-widgets-portal${previewOnly ? ' video-scene-widgets-portal-preview' : ''}${videoCaptureActive ? ' video-scene-widgets-portal-capture' : ''}${synchronizedRecording ? ' video-scene-widgets-portal-input-blocked' : ''}${cropperState.resizing ? ' video-scene-widgets-portal-resizing' : ''}`}
             data-widgets-board={VIDEO_WIDGETS_BOARD}
+            data-widget-layout-surface={expertPreview ? '' : undefined}
             style={{
-                position: 'fixed',
-                inset: '0',
+                position: expertPreview ? 'absolute' : 'fixed',
+                left: '0',
+                top: '0',
+                width: expertPreview
+                    ? 'var(--replay-expert-preview-surface-width, 100vw)'
+                    : '100vw',
+                height: expertPreview
+                    ? 'var(--replay-expert-preview-surface-height, 100vh)'
+                    : '100vh',
                 pointerEvents: 'none',
                 zIndex: 'var(--lgs-video-widgets-zindex)',
+                transform: expertPreview
+                    ? 'var(--replay-expert-preview-surface-transform, none)'
+                    : 'none',
+                transformOrigin: 'top left',
+                clipPath: expertPreview
+                    ? 'var(--replay-expert-preview-surface-clip, inset(50%))'
+                    : 'none',
             }}
         >
             {widgetEntries.map(([key, props]) => (
-                <div key={key} style={{pointerEvents: previewOnly ? 'none' : 'auto'}}>
+                <div
+                    key={key}
+                    style={{pointerEvents: previewOnly ? 'none' : 'auto'}}
+                >
                     <DynamicWidget
                         id={key}
                         props={props}
-                        context={context}
                         onLoadingChange={handleWidgetLoadingChange}
                     />
                 </div>
@@ -332,7 +370,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
             )}
             </div>
         </WidgetPreviewContext.Provider>,
-        document.body,
+        portalHost,
     )
 })
 

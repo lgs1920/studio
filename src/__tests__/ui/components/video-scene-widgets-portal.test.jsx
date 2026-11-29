@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-11-05
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -328,6 +328,43 @@ describe('VideoSceneWidgetsPortal', () => {
         expect(document.querySelector('[data-widget-id="credits-widget#video"]')).toBe(credits)
         expect(__.ui.widgetManager.rehydrateWidgetsByBoard).toHaveBeenCalledTimes(1)
         expect(__.ui.widgetManager.invalidateRuntimeByBoard).not.toHaveBeenCalled()
+    })
+
+    it('keeps mounted widgets and restores the Expert composition when the preview opens', async () => {
+        const editor = document.createElement('div')
+        editor.className = 'replay-expert-editor-mockup'
+        document.body.append(editor)
+        try {
+            lgs.settings.ui.replay.userMode = 'basic'
+            lgs.theJourney = {replay: {videoTimeline: {widgetManifest: ['profile-widget#saved']}}}
+            render(<VideoSceneWidgetsPortal context={proxy({resizing: false})}/>)
+            const creditsSelector = '[data-widget-id="credits-widget#video"]'
+            await waitFor(() => expect(document.querySelector(creditsSelector)).not.toBeNull())
+            const credits = document.querySelector(creditsSelector)
+            expect(document.querySelector('[data-widget-id="text-widget#title"]')).toBeNull()
+
+            await act(async () => {
+                lgs.stores.ui.video.editing = false
+                lgs.stores.ui.video.replayExpertMockupActive = true
+            })
+
+            expect(editor.querySelector(creditsSelector)).toBe(credits)
+            expect(editor.querySelector('[data-widget-id="text-widget#title"]')).not.toBeNull()
+            expect(portalHarness.renderWidget).toHaveBeenCalledWith(
+                'journey-widgets', 'profile-widget#saved',
+                expect.objectContaining({widgetsBoard: 'video-crop-zone'}),
+            )
+
+            await act(async () => {
+                lgs.stores.ui.video.editing = true
+                lgs.stores.ui.video.replayExpertMockupActive = false
+            })
+            expect(document.querySelector(creditsSelector)).toBe(credits)
+            expect(editor.querySelector(creditsSelector)).toBeNull()
+        }
+        finally {
+            editor.remove()
+        }
     })
 
     it.each(['active', 'playing', 'paused'])('keeps video widget input available while Replay is %s', async replayState => {

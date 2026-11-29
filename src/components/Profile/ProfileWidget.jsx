@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-13
- * Last modified: 2026-11-05
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -46,8 +46,10 @@ export const ProfileWidget = ({id, context, zIndex, widgetsBoard: persistedWidge
     const journeySlug = journey?.slug ?? null
     const widgetsBoard = contextState.widgetsBoard || persistedWidgetsBoard || ''
     const replay = useSnapshot(lgs.stores.replay)
+    const video = useSnapshot(lgs.stores.ui.video)
     const replaySettings = useSnapshot(lgs.settings.ui.replay)
     const basicReplayProfile = widgetsBoard === VIDEO_WIDGETS_BOARD
+        && !video.replayExpertMockupActive
         && isJourneyReplayBasicMode({replay, settings: replaySettings})
     const [lastValidData, setLastValidData] = useState({journeySlug: null, data: null})
 

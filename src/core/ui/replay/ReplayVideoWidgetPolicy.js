@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-11-05
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -148,25 +148,19 @@ export const isReplayVideoWidgetAllowed = (widgetId, {
 export const filterReplayVideoWidgetKeys = (widgetKeys, options = {}) => {
     const basicReplay = options.basicReplay ?? isBasicReplayActive()
     const widgetVisibility = options.widgetVisibility ?? getBasicReplayWidgetVisibility()
-    const seenBasicCompass = new Set()
-    const seenBasicProfile = new Set()
+    const singletons = basicReplay ? REPLAY_VIDEO_BASIC_WIDGET_TYPE_SET : new Set(REPLAY_VIDEO_WIDGET_TYPES)
+    const seenSingletons = new Set()
     return [...new Set(widgetKeys ?? [])].filter(widgetId => {
         if (!isReplayVideoWidgetAllowed(widgetId, {basicReplay, widgetVisibility})) {
             return false
         }
 
-        if (basicReplay && getReplayVideoWidgetType(widgetId) === COMPASS_WIDGET) {
-            if (seenBasicCompass.has(COMPASS_WIDGET)) {
+        const type = getReplayVideoWidgetType(widgetId)
+        if (singletons.has(type)) {
+            if (seenSingletons.has(type)) {
                 return false
             }
-            seenBasicCompass.add(COMPASS_WIDGET)
-        }
-
-        if (basicReplay && getReplayVideoWidgetType(widgetId) === PROFILE_WIDGET) {
-            if (seenBasicProfile.has(PROFILE_WIDGET)) {
-                return false
-            }
-            seenBasicProfile.add(PROFILE_WIDGET)
+            seenSingletons.add(type)
         }
 
         return true

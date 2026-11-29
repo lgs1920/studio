@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-20
- * Last modified: 2026-11-03
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -91,7 +91,8 @@ export const WidgetEditorPanel = () => {
     const replaySettings = useSnapshot(lgs.settings.ui.replay)
     const replay = useSnapshot(lgs.stores.replay)
     const menuSettings = useSnapshot(lgs.editorSettingsProxy.menu)
-    const basicReplay = isJourneyReplayBasicMode({settings: replaySettings, replay})
+    const expertPreview = video.replayExpertMockupActive === true
+    const basicReplay = !expertPreview && isJourneyReplayBasicMode({settings: replaySettings, replay})
 
     const [widgetPosition, setWidgetPosition] = useState(null)
     const [data, setData] = useState({name: '', description: '', icon: '', rawIcon: null, type: ''})
@@ -107,7 +108,10 @@ export const WidgetEditorPanel = () => {
         WIDGET_CONFIGURATION_FALLBACK,
     )
 
-    const isVisible = drawers.open === WIDGETS_EDITOR_DRAWER && (video.editing || cached?.widgetsBoard === SCENE_WIDGETS_BOARD)
+    const isVisible = drawers.open === WIDGETS_EDITOR_DRAWER && (
+        video.editing || cached?.widgetsBoard === SCENE_WIDGETS_BOARD
+        || (expertPreview && cached?.widgetsBoard === VIDEO_WIDGETS_BOARD)
+    )
     useManagedStylesheet(WIDGET_EDITOR_STYLESHEET_ID, isVisible ? widgetEditorStylesheetHref : null)
 
     // Check stacked state via manager instead of snapshot property

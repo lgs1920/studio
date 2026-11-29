@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-03
- * Last modified: 2026-10-23
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import { DateTimeDisplay }                              from '@Components/DateTi
 import { useWidgetScaleCorrection } from '@Components/MainUI/widgets/useWidgetScaleCorrection'
 import { VIDEO_WIDGETS_BOARD }                          from '@Core/constants'
 import {
+    isVideoWidgetEditorPhase,
     resolveReplayDynamicFrameState,
     resolveReplayVideoStatsWidgetVisibility,
 }                                                       from '@Core/ui/replay/ReplayOverlayResolver'
@@ -263,10 +264,7 @@ export const JourneyStats = memo(({id, metrics, units, style = {}, mode = 'journ
         undefined, {sync: video.exporting === true})
     const useVideoStatsPlaceholder = isDynamicMode
                                      && isVideoBoard
-                                     && Boolean(video.editing || video.preRecording)
-                                     && !video.exporting
-                                     && !video.finalizing
-                                     && !video.snapshot
+                                     && isVideoWidgetEditorPhase(video)
     const element = useMemo(() => {
         if (id && configuration.elements?.[id]) {
             return configuration.elements[id]

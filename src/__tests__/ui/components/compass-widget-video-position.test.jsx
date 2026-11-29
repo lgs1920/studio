@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-11-03
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -137,7 +137,7 @@ describe('CompassWidget video placement', () => {
         expect(widget.getAttribute('data-show-control-box')).toBe('true')
     })
 
-    it('allows removing the optional Compass in Expert Replay', () => {
+    it('allows moving, resizing and editing the optional Compass in Expert Replay', () => {
         globalThis.lgs.stores.replay.basicPreparationActive = false
 
         render(
@@ -148,6 +148,10 @@ describe('CompassWidget video placement', () => {
         )
 
         const widget = screen.getByTestId('widget')
+        expect(widget.getAttribute('data-draggable')).toBe('true')
+        expect(widget.getAttribute('data-resizable')).toBe('true')
+        expect(widget.getAttribute('data-can-position')).toBe('true')
+        expect(widget.getAttribute('data-show-control-box')).toBe('true')
         expect(widget.getAttribute('data-can-remove')).toBe('true')
         expect(widget.getAttribute('data-can-edit')).toBe('true')
         expect(widget.getAttribute('data-can-hide')).toBe('true')

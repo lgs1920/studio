@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-08
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -2168,6 +2168,17 @@ hr {
     &.lgs-compass-widget {
         align-items: center;
         justify-content: center;
+
+        /* Give percentage-sized SVGs an intrinsic widget size before layout is restored. */
+        &:has(> .lgs-compass:is(.mode-full, .mode-modern, .mode-flat)) {
+            width: var(--lgs-compass-size);
+            height: var(--lgs-compass-size);
+        }
+
+        &:has(> .lgs-compass.mode-light) {
+            width: var(--lgs-dimension);
+            height: var(--lgs-dimension);
+        }
 
         & > .lgs-compass {
             width: 100%;
