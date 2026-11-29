@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-10-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -262,6 +262,27 @@ describe('CanvasEventManager', () => {
 
         expect(canvasInput).not.toHaveBeenCalled()
         expect(event.defaultPrevented).toBe(true)
+    })
+
+    it('blocks native canvas gestures in the Replay Expert mockup until both locks are released', () => {
+        const canvasInput = vi.fn()
+        canvas.addEventListener('pointerdown', canvasInput)
+        const $video = lgs.stores.ui.video
+        $video.replayExpertMockupActive = true
+
+        const blockedEvent = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})
+        canvas.dispatchEvent(blockedEvent)
+        expect(blockedEvent.defaultPrevented).toBe(true)
+        expect(canvasInput).not.toHaveBeenCalled()
+
+        lgs.stores.replay.playing = true
+        $video.replayExpertMockupActive = false
+        expect(viewer.scene.screenSpaceCameraController.enableRotate).toBe(false)
+
+        lgs.stores.replay.playing = false
+        canvas.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true}))
+        expect(canvasInput).toHaveBeenCalledOnce()
+        expect(viewer.scene.screenSpaceCameraController.enableRotate).toBe(true)
     })
 
     it.each(['active', 'playing', 'paused'])('blocks canvas and crop-zone input while Replay is %s', replayState => {

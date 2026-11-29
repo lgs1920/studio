@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-10-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -41,6 +41,10 @@ vi.mock('@Components/MainUI/widgets/DockedWidgetDrawer', () => ({
 
 vi.mock('@Components/MainUI/widgets/DetachedWidgetPortal', () => ({
     DetachedWidgetPortal: () => null,
+}))
+
+vi.mock('@Components/JourneyReplay/ReplayExpertEditorMockup', () => ({
+    ReplayExpertEditorMockup: () => null,
 }))
 
 vi.mock('@Components/MainUI/video/VideoSettingsInfo', () => ({

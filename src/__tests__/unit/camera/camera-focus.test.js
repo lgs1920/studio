@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -222,6 +222,22 @@ describe('camera focus defaults', () => {
         expect(focusOptions.range).toBe(10000)
         expect(focusOptions.boundingSphereRange).toBe(0)
         expect(lgs.camera.flyToBoundingSphere).toHaveBeenCalledTimes(1)
+    })
+
+    it('allows the preview to frame the journey instantly or cancel before moving the camera', async () => {
+        const journey = makeJourney()
+        installFocusGlobals(journey)
+        lgs.settings.camera.flyingTime = 5
+        const options = {journey, resetCamera: true, flyingTime: 0}
+
+        await SceneUtils.focusOnJourney({...options, shouldApply: () => false})
+        expect(lgs.camera.flyToBoundingSphere).not.toHaveBeenCalled()
+
+        await SceneUtils.focusOnJourney(options)
+        expect(lgs.camera.flyToBoundingSphere).toHaveBeenCalledExactlyOnceWith(
+            expect.anything(),
+            expect.objectContaining({duration: 0}),
+        )
     })
 
     it('starts a path-based focus with a flyTo preflight', async () => {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-10-01
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,10 +26,13 @@ const CAMERA_INPUT_PROPERTIES = [
 ]
 const REPLAY_CROP_ZONE_INPUT_SHIELD_CLASS = 'replay-crop-zone-input-shield'
 
+/** Return whether the Replay Expert mockup currently owns the map preview. */
+export const isReplayExpertMockupActive = () => globalThis.lgs?.stores?.ui?.video?.replayExpertMockupActive === true
+
 /**
  * Returns the runtime state that controls access to Cesium input.
  *
- * Active Replay playback and synchronized Replay export block Cesium.
+ * The Replay Expert mockup, active Replay playback and synchronized Replay export block Cesium.
  * Video preparation and Replay export without the sync link leave scene
  * and camera input available.
  *
@@ -57,14 +60,14 @@ export const getCesiumInputState = () => {
         exporting,
         recordingSync,
         replayPlaybackActive,
-        blocked:      replayPlaybackActive || (exporting && recordingSync),
+        blocked:      isReplayExpertMockupActive() || replayPlaybackActive || (exporting && recordingSync),
     }
 }
 
 /**
  * Returns whether Cesium scene and camera input must currently be blocked.
  *
- * @returns {boolean} True during an active Replay session or synchronized recording.
+ * @returns {boolean} True when the preview, playback or capture blocks map input.
  */
 export const isCesiumInputBlocked = () => getCesiumInputState().blocked
 

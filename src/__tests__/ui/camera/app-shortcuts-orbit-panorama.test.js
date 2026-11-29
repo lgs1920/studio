@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-14
- * Last modified: 2026-11-25
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -61,6 +61,7 @@ describe('app orbit and panorama shortcuts', () => {
         })))
 
         globalThis.lgs = {
+            camera: {},
             settings: {
                 camera: {
                     heading: 0,
@@ -248,6 +249,25 @@ describe('app orbit and panorama shortcuts', () => {
         globalThis.lgs.stores.ui.mainUI.rotate.running = true
         await callback(event)
         expect(globalThis.__.ui.poiManager.stopRotationAndSync).toHaveBeenCalled()
+    })
+
+    it('blocks both rotation shortcuts while the Replay Expert mockup is open', async () => {
+        const {installAppShortcuts} = await import('@Core/events/appShortcuts')
+        const callbacks = new Map()
+        installedShortcutRemovers = installAppShortcuts({
+            addShortcut: (target, keys, callback) => {
+                callbacks.set(keys.join(','), callback)
+                return vi.fn()
+            },
+        })
+
+        lgs.stores.ui.video.replayExpertMockupActive = true
+        await callbacks.get('Alt+Shift+O')(makeEvent())
+        await callbacks.get('Alt+Shift+P')(makeEvent())
+
+        expect(__.ui.sceneManager.focus).not.toHaveBeenCalled()
+        expect(__.ui.cameraManager.updatePositionInformation).not.toHaveBeenCalled()
+        expect(lgs.stores.ui.mainUI.panorama.active).toBe(false)
     })
 
     it('reuses the latest mode-specific rotation speed when the target has no stored setting', async () => {

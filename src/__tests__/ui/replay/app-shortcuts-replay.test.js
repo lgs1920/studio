@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-11-24
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -52,6 +52,7 @@ describe('app replay shortcuts', () => {
             text: async () => SHORTCUTS_YAML,
         })))
         globalThis.lgs = {
+            camera: {},
             settings: proxy({
                 camera: {
                     heading: 0,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-06-30
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -97,6 +97,7 @@ export const ui = {
         renderQuality: 'standard',
         url:     null,
         editing:         false,
+        replayExpertMockupActive: false,
         timelinePreviewActive: false,
         exporting:     false,
         preRecording: false,

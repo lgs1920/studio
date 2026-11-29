@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-06
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import {
     HIGH_TERRAIN_PRECISION, LOW_TERRAIN_PRECISION, REFRESH_DRAWING, SCENE_MODE_3D,
     SCENE_MODE_COLUMBUS, UPDATE_JOURNEY_SILENTLY,
 }                    from '@Core/constants'
+import {isReplayExpertMockupActive} from '@Core/events/CesiumInputGate'
 import { MapTarget } from '@Core/MapTarget'
 import bbox          from '@turf/bbox'
 import centroid      from '@turf/centroid'
@@ -364,6 +365,10 @@ export class SceneUtils {
 
 
     static focus = async (point, options = {}) => {
+        if (options.rotate === true && isReplayExpertMockupActive()) {
+            return false
+        }
+
         const coordinates = focusPointCoordinates(point)
         if (!coordinates) {
             console.warn('SceneUtils.focus skipped invalid target', {point})
@@ -859,6 +864,7 @@ export class SceneUtils {
         }
     }
 
+    /** Frame a journey, optionally checking that an asynchronous focus request still applies. */
     static focusOnJourney = async ({
                                        journey = null,
                                        track = null,
@@ -928,7 +934,7 @@ export class SceneUtils {
         const fallbackRange = 10000
 
         // Keep Journey focus coordinates in the same world-space representation as the 3D map.
-        if (options.action !== UPDATE_JOURNEY_SILENTLY) {
+        if (options.action !== UPDATE_JOURNEY_SILENTLY && options.shouldApply?.() !== false) {
             SceneUtils.focus(point, {
                 pitch:          focusPitchValue(savedCameraPosition, defaultFocusPitch()),
                 heading:        cameraPositionValue(savedCameraPosition, 'heading', 0),
@@ -936,6 +942,7 @@ export class SceneUtils {
                 range:          cameraRangeValue(savedCameraPosition, point, fallbackRange),
                 lookAt:      true,
                 rpm:         options.rpm ?? lgs.settings.camera.rpm,
+                flyingTime: options.flyingTime,
                 direction:      options.direction ?? 1,
                 rotation:    1,
                 infinite:    false,

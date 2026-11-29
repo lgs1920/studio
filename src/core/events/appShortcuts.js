@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {
     CURRENT_MAP_POINT, CURRENT_POI, REPLAY_DRAWER, SETTINGS_EDITOR_DRAWER, SHORTCUTS_CATALOG,
 }                                                       from '@Core/constants'
+import {isReplayExpertMockupActive}                      from '@Core/events/CesiumInputGate'
 import { hasActiveAppShortcutBlocker }                  from '@Core/events/shortcutBlockers'
 import { MapTarget }                                    from '@Core/MapTarget'
 import { getOrbitSettings, setOrbitStoreSettings }      from '@Core/OrbitSettings'
@@ -407,6 +408,10 @@ const setPoiAnimated = async (target, animated) => {
 }
 
 const toggleRotation = () => {
+    if (isReplayExpertMockupActive()) {
+        return false
+    }
+
     const rotate = lgs.stores.ui.mainUI.rotate
     const panorama = lgs.stores.ui.mainUI.panorama
     const replay = lgs.stores.replay
@@ -460,6 +465,10 @@ const toggleRotation = () => {
 }
 
 const togglePanorama = () => {
+    if (isReplayExpertMockupActive()) {
+        return false
+    }
+
     const panorama = lgs.stores.ui.mainUI.panorama
 
     if (panorama.active) {
@@ -476,6 +485,9 @@ const togglePanorama = () => {
 
         if (__.ui.cameraManager.isRotating()) {
             await __.ui.poiManager.stopRotationAndSync()
+        }
+        if (isReplayExpertMockupActive()) {
+            return false
         }
 
         const storedPanorama = {

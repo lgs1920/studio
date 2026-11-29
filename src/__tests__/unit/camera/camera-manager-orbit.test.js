@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-13
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -177,6 +177,24 @@ describe('CameraManager orbit', () => {
         getSceneRenderScheduler(globalThis.lgs?.scene)?.destroy()
         CameraManager.instance = null
         vi.unstubAllGlobals()
+    })
+
+    it('rejects an orbit requested before the Replay Expert mockup opened', async () => {
+        const {animationFrames, rotate} = installCameraManagerGlobals()
+        lgs.stores.ui.video = {replayExpertMockupActive: false}
+        const manager = new CameraManager()
+        const stopped = Promise.withResolvers()
+        vi.spyOn(manager, 'stopRotate').mockReturnValueOnce(stopped.promise)
+
+        const starting = manager.rotateAround(orbitTarget, {preserveView: true})
+        lgs.stores.ui.video.replayExpertMockupActive = true
+        stopped.resolve()
+
+        await expect(starting).resolves.toBe(false)
+        await expect(manager.rotateAround(orbitTarget)).resolves.toBe(false)
+        expect(rotate.running).toBe(false)
+        expect(animationFrames).toHaveLength(0)
+        expect(lgs.camera.lookAtTransform).not.toHaveBeenCalled()
     })
 
     it('does not reapply a height transform when orbit height is unchanged', async () => {

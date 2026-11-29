@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-08
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,6 +25,7 @@ import {
   MINUTE,
 } from "@Core/constants";
 
+import {isReplayExpertMockupActive} from "@Core/events/CesiumInputGate"
 import { MapTarget } from "@Core/MapTarget";
 import {
   normalizeOrbitDirection,
@@ -615,8 +616,15 @@ export class CameraManager {
    * @return {Promise<void>}
    */
   rotateAround = async (point = null, options) => {
+    if (isReplayExpertMockupActive()) {
+      return false
+    }
+
     // Let's stop any rotation
-    await this.stopRotate();
+    await this.stopRotate()
+    if (isReplayExpertMockupActive()) {
+      return false
+    }
     this.activeOrbitRetarget = null;
 
     // And any related event
@@ -792,7 +800,7 @@ export class CameraManager {
 
     /** Advance the orbit and release its temporary resolution after an external stop. */
     const rotateCamera = () => {
-      if (!this.isRotating()) {
+      if (isReplayExpertMockupActive() || !this.isRotating()) {
         void this.stopRotate().catch(error => {
           console.error("[LGS1920][Camera] Failed to clean up an externally stopped orbit.", error)
         })
