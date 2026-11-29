@@ -8,13 +8,12 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-11-24
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {WaIcon} from '@awesome.me/webawesome/dist/react'
 import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
 import {
     getMainSceneCameraPivot,
@@ -22,7 +21,7 @@ import {
     recenterMainSceneCameraPivot,
     setMainSceneCameraPivot,
 } from '@Core/ui/MainSceneCameraPivot'
-import {Cartesian2, Math as CesiumMath, SceneMode, SceneTransforms} from 'cesium'
+import {Cartesian2, Math as CesiumMath, SceneMode} from 'cesium'
 import {useCallback, useEffect, useRef} from 'react'
 import {proxy, useSnapshot} from 'valtio/index'
 
@@ -100,24 +99,30 @@ export const CameraTarget = () => {
     const box = useRef(null)
     const drag = useRef(null)
     const lastTap = useRef(null)
+    const _markerScreenPosition = useRef(null)
     const camera = useSnapshot(proxy(lgs.settings.ui.camera))
 
     const updateMarkerPosition = useCallback(() => {
         const element = box.current
         const context = mapCameraContext()
         if (!element || !context) return
-        const {scene, camera: activeCamera, canvas} = context
-        const pivot = getMainSceneCameraPivot(scene, activeCamera)
-        const screenPosition = pivot
-            ? SceneTransforms.worldToWindowCoordinates(scene, pivot)
-            : new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)
-        if (!screenPosition) return
+        const {canvas} = context
         const canvasRect = canvas.getBoundingClientRect()
-        const parent = element.offsetParent ?? element.parentElement
-        const parentRect = parent?.getBoundingClientRect?.()
-        if (!parentRect || !canvasRect.width || !canvasRect.height) return
         const canvasWidth = canvas.clientWidth || canvasRect.width
         const canvasHeight = canvas.clientHeight || canvasRect.height
+        if (!canvasRect.width || !canvasRect.height || !canvasWidth || !canvasHeight) return
+        const currentDrag = drag.current
+        const screenPosition = currentDrag
+            ? clientToCanvasPosition(
+                canvas,
+                currentDrag.lastClientX + currentDrag.pointerOffsetX,
+                currentDrag.lastClientY + currentDrag.pointerOffsetY,
+            )
+            : _markerScreenPosition.current ?? new Cartesian2(canvasWidth / 2, canvasHeight / 2)
+        if (!screenPosition) return
+        const parent = element.offsetParent ?? element.parentElement
+        const parentRect = parent?.getBoundingClientRect?.()
+        if (!parentRect) return
         const clientX = canvasRect.left + screenPosition.x * canvasRect.width / canvasWidth
         const clientY = canvasRect.top + screenPosition.y * canvasRect.height / canvasHeight
         const scaleX = parent.clientWidth && parentRect.width ? parent.clientWidth / parentRect.width : 1
@@ -206,7 +211,7 @@ export const CameraTarget = () => {
             updateMarkerPosition()
         }
 
-        /** Show the looping pulse once a touch has qualified as a long press. */
+        /** Activate touch pivot selection after the long-press threshold. */
         const beginTouchPivotSelection = currentDrag => {
             if (drag.current !== currentDrag) return
             const context = mainCameraContext()
@@ -263,8 +268,9 @@ export const CameraTarget = () => {
             if (!currentDrag.dragging) {
                 currentDrag.dragging = true
                 lastTap.current = null
-                box.current?.classList.remove('is-pivot-grabbed', 'is-pivot-release-pulse')
-                box.current?.classList.add('is-pivot-dragging')
+                const markerElement = box.current
+                markerElement?.classList.remove('is-pivot-grabbed', 'is-pivot-release-pulse')
+                markerElement?.classList.add('is-pivot-dragging')
             }
             placeAtClientPosition(event.clientX, event.clientY, currentDrag)
         }
@@ -323,6 +329,7 @@ export const CameraTarget = () => {
                     ? pickMainSceneWorldPosition(currentDrag.scene, currentDrag.camera, screenPosition)
                     : null
                 if (position && setMainSceneCameraPivot(currentDrag.scene, currentDrag.camera, position)) {
+                    _markerScreenPosition.current = screenPosition
                     __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
                 }
             }
@@ -431,7 +438,17 @@ export const CameraTarget = () => {
             color: camera.targetIcon.color,
             background: camera.targetIcon.background,
         }} aria-label="Map camera pivot. Hold Shift and drag or Shift-double-click to center it on desktop. Long-press and drag or double-tap on touch devices.">
-            <WaIcon name="arrows-to-circle" variant="regular"/>
+            <svg className="camera-target__marker" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                <circle className="camera-target__marker-halo" cx="24" cy="24" r="15.2"
+                        fill="var(--wa-color-brand, currentColor)" opacity="0.28"/>
+                <circle className="camera-target__marker-pulse camera-target__marker-pulse--first"
+                        cx="24" cy="24" r="24" fill="var(--wa-color-brand, currentColor)" opacity="0"/>
+                <circle className="camera-target__marker-pulse camera-target__marker-pulse--second"
+                        cx="24" cy="24" r="24" fill="var(--wa-color-brand, currentColor)" opacity="0"/>
+                <circle className="camera-target__marker-core" cx="24" cy="24" r="6.2"
+                        fill="var(--wa-color-brand, currentColor)"
+                        stroke="var(--wa-color-surface-default, currentColor)" strokeWidth="2"/>
+            </svg>
         </div>
     )
 }

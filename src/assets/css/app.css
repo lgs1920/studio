@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-25
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -347,55 +347,49 @@ body.lgs-app-booting #cesium-viewer {
 }
 
 #camera-target {
-    font-size: 1.2rem;
-    line-height: 1;
     position: absolute;
     display: none !important;
     align-items: center;
     justify-content: center;
     transition: all 0.5s ease;
-    filter: drop-shadow(0 0 5px black);
     pointer-events: none;
     user-select: none;
 
     &.is-pivot-dragging {
         transition: none;
-        color: var(--wa-color-brand) !important;
-        filter: drop-shadow(0 0 7px var(--wa-color-brand));
     }
 
-    &::before,
-    &::after {
-        position: absolute;
-        inset: 24%;
-        border: 2px solid currentColor;
-        border-radius: 50%;
-        box-shadow: 0 0 7px 2px color-mix(in srgb, currentColor 62%, transparent),
-            inset 0 0 4px color-mix(in srgb, currentColor 48%, transparent);
-        content: '';
+    &.is-pivot-release-pulse .camera-target__marker-pulse--first {
+        animation: camera-pivot-pulse 800ms 1 cubic-bezier(0.36, 0.11, 0.89, 0.32);
+    }
+
+    &.is-pivot-release-pulse .camera-target__marker-pulse--second {
+        animation: camera-pivot-pulse 800ms 1 200ms cubic-bezier(0.36, 0.11, 0.89, 0.32);
+    }
+}
+
+.camera-target__marker {
+    width: 3rem;
+    height: 3rem;
+    overflow: visible;
+    pointer-events: none;
+
+    & .camera-target__marker-halo {
+        fill: var(--wa-color-brand, currentColor);
+        opacity: 0.28;
+    }
+
+    & .camera-target__marker-pulse {
+        fill: var(--wa-color-brand, currentColor);
         opacity: 0;
-        pointer-events: none;
+        transform-box: view-box;
+        transform-origin: center;
     }
 
-    &::after {
-        inset: 14%;
-        border-width: 1.5px;
-    }
-
-    &.is-pivot-grabbed::before {
-        animation: camera-pivot-pulse 1100ms ease-out infinite;
-    }
-
-    &.is-pivot-grabbed::after {
-        animation: camera-pivot-pulse 1100ms 180ms ease-out infinite;
-    }
-
-    &.is-pivot-release-pulse::before {
-        animation: camera-pivot-pulse 1100ms ease-out both;
-    }
-
-    &.is-pivot-release-pulse::after {
-        animation: camera-pivot-pulse 1100ms 180ms ease-out both;
+    & .camera-target__marker-core {
+        fill: var(--wa-color-brand, currentColor);
+        stroke: var(--wa-color-surface-default, currentColor);
+        stroke-width: 2px;
     }
 }
 
@@ -404,15 +398,12 @@ body.lgs-app-booting #cesium-viewer {
 }
 
 @keyframes camera-pivot-pulse {
-    from { opacity: 0.9; filter: blur(0); transform: scale(0.38); }
-    to { opacity: 0; filter: blur(2px); transform: scale(2.35); }
+    from { opacity: 0.2; transform: scale(0.5); }
+    to { opacity: 0; transform: scale(2.5); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #camera-target.is-pivot-grabbed::before,
-    #camera-target.is-pivot-grabbed::after,
-    #camera-target.is-pivot-release-pulse::before,
-    #camera-target.is-pivot-release-pulse::after { animation: none; }
+    #camera-target.is-pivot-release-pulse .camera-target__marker-pulse { animation: none; }
 }
 
 /** Drawers **/

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-20
- * Last modified: 2026-10-11
+ * Last modified: 2026-11-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -91,19 +91,13 @@ export const CameraSettings = () => {
                     <WaSwitch size="xs" label-at-start checked={camera.targetIcon.show}
                               onChange={updateTargetMarker}>
                         {' Show Target Marker '}
-                        <span slot="hint">
-                            {' Marked with '}
-                            <WaIcon name="arrows-to-circle" variant="regular"/>
-                        </span>
+                        <span slot="hint">{' Shows the branded pivot marker on the map '}</span>
                     </WaSwitch>
                     <WaDivider orientation="vertical"/>
                     <WaSwitch size="xs" label-at-start checked={camera.showTargetPosition} ref={_targetPosition}
                               onChange={(event) => updateCameraBoolean('showTargetPosition', event.target.checked)}>
                         {' Show Target Position '}
-                        <span slot="hint">
-                            {' Marked with '}
-                            <WaIcon name="arrows-to-circle" variant="regular"/>
-                        </span>
+                        <span slot="hint">{' Shows the camera aim point coordinates in the camera information panel '}</span>
                     </WaSwitch>
                 </div>
                 <WaDivider/>

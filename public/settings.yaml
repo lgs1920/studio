@@ -445,7 +445,7 @@ ui:
     showHPR: false              # Display Camera HPR
     showMovementWidget: true    # Display Camera movement widget
 
-    targetIcon: # Camera Target Icon
+    targetIcon: # Camera Pivot Marker
       show: true
       color: white
       background: transparent
