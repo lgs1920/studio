@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-10-17
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -230,8 +230,9 @@ export const CameraAdjustmentOverlay = memo(({
     const {current: unitSystem} = useOptionalSnapshot(lgs.settings?.unitSystem)
     const replayCamera = replay.camera ?? {}
     const dryRunActive = isJourneyReplayDryRunActive(replay, video)
+    const replayPreparationVisible = video.editing === true || video.replayExpertMockupActive === true
     const hasReplayCameraAngle = [REPLAY_USER_MODE_BASIC, REPLAY_USER_MODE_EXPERT].includes(replay.userMode)
-        && video.editing === true
+        && replayPreparationVisible
         && !dryRunActive
         && Number.isFinite(Number(replayCamera.cameraAngle))
     const cameraChangeTimer = useRef(null)

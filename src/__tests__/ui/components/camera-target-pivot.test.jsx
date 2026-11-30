@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-11-24
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {act, cleanup, fireEvent, render} from '@testing-library/react'
-import {Camera, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, SceneMode} from 'cesium'
+import {Camera, Cartesian2, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, SceneMode} from 'cesium'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {CameraTarget} from '@Components/MainUI/CameraTarget'
@@ -88,7 +88,9 @@ describe('Cesium camera pivot marker', () => {
         camera.lookAt(Cartesian3.fromDegrees(7.25, 46.7), new HeadingPitchRange(0.7, -0.8, 17000))
         camera.lookAtTransform(Matrix4.IDENTITY)
         const selectedPosition = Cartesian3.fromDegrees(7.3, 46.75, 500)
+        let projectedPivot = new Cartesian2(430, 330)
         scene.pickPosition = vi.fn(() => selectedPosition)
+        scene.cartesianToCanvasCoordinates = vi.fn(() => projectedPivot)
         let refreshMarker
         scene.postRender = {addEventListener: vi.fn(callback => {
             refreshMarker = callback
@@ -100,6 +102,7 @@ describe('Cesium camera pivot marker', () => {
             stores: {ui: {video: {}, mainUI: {}, replay: {}}},
             settings: {ui: proxy({camera: {targetIcon: {show: true, size: '3rem', color: 'white', background: 'transparent'}}})},
         })
+        vi.stubGlobal('__', {ui: {cameraManager: {retargetActiveRotationToMapPivot: vi.fn()}}})
 
         const view = render(<CameraTarget/>, {container: mainUI})
         const marker = view.container.querySelector('#camera-target')
@@ -128,6 +131,15 @@ describe('Cesium camera pivot marker', () => {
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
         expect(marker.classList.contains('is-pivot-dragging')).toBe(false)
         expect(scene.requestRender).toHaveBeenCalledOnce()
+
+        expect(marker.style.left).toBe('506px')
+        expect(marker.style.top).toBe('356px')
+        projectedPivot = new Cartesian2(510, 360)
+        await act(async () => refreshMarker?.())
+
+        expect(marker.style.left).toBe('586px')
+        expect(marker.style.top).toBe('386px')
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
         canvas.removeEventListener('pointerdown', mapPointerDown)
     })
 })

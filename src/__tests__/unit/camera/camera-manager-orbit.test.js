@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-13
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -179,22 +179,27 @@ describe('CameraManager orbit', () => {
         vi.unstubAllGlobals()
     })
 
-    it('rejects an orbit requested before the Replay Expert mockup opened', async () => {
+    it('continues camera orbit commands while the Replay Expert mockup is open', async () => {
         const {animationFrames, rotate} = installCameraManagerGlobals()
-        lgs.stores.ui.video = {replayExpertMockupActive: false}
+        lgs.stores.ui.video = {replayExpertMockupActive: true}
         const manager = new CameraManager()
-        const stopped = Promise.withResolvers()
-        vi.spyOn(manager, 'stopRotate').mockReturnValueOnce(stopped.promise)
+        manager.proxy = {
+            getTargetPositionInPixels: vi.fn(() => null),
+            setOrbitTransform: vi.fn(),
+            unlock: vi.fn(),
+        }
 
-        const starting = manager.rotateAround(orbitTarget, {preserveView: true})
-        lgs.stores.ui.video.replayExpertMockupActive = true
-        stopped.resolve()
+        await manager.rotateAround(orbitTarget, {
+            direction: 1,
+            infinite: true,
+            preserveView: true,
+            rpm: 1,
+        })
+        animationFrames[0]()
 
-        await expect(starting).resolves.toBe(false)
-        await expect(manager.rotateAround(orbitTarget)).resolves.toBe(false)
-        expect(rotate.running).toBe(false)
-        expect(animationFrames).toHaveLength(0)
-        expect(lgs.camera.lookAtTransform).not.toHaveBeenCalled()
+        expect(rotate.running).toBe(true)
+        expect(animationFrames.length).toBeGreaterThan(1)
+        expect(lgs.camera.rotateRight).toHaveBeenCalled()
     })
 
     it('does not reapply a height transform when orbit height is unchanged', async () => {

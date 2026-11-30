@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-27
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -302,9 +302,8 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                             </>
                         )}
 
-                        {!video.editing && (
+                        {!video.editing && !video.replayExpertMockupActive && (
                             <>
-                                <CameraTarget/>
                                 <div id="bottom-left-ui">
 
                                 </div>
@@ -338,7 +337,8 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                     {mainUI.callForActions.active && <CallForActions/>}
                 </>
             )}
-            {video.editing && !videoCaptureActive && <CameraAdjustmentOverlay/>}
+            {video.replayExpertMockupActive && <CameraTarget forceVisible/>}
+            {(video.editing || video.replayExpertMockupActive) && !videoCaptureActive && <CameraAdjustmentOverlay/>}
             <ReplayCameraCamBall key={video.editing ? 'replay' : 'main'} mainScene={!video.editing}/>
             <ContextMenuRenderer/>
             <MapPOIMoveOverlay/>

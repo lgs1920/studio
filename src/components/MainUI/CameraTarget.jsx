@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -94,14 +94,17 @@ const clientToCanvasPosition = (canvas, clientX, clientY) => {
     )
 }
 
-/** The Cesium map reticle owns pivot selection independently of the CamBall widget. */
-export const CameraTarget = () => {
+/** The Cesium map reticle owns pivot selection independently of the CamBall widget.
+ * @param {{forceVisible?: boolean}} props - Optional preview visibility override.
+ * @returns {JSX.Element} Interactive map camera pivot marker.
+ */
+export const CameraTarget = ({forceVisible = false}) => {
     const box = useRef(null)
     const drag = useRef(null)
     const lastTap = useRef(null)
-    const _markerScreenPosition = useRef(null)
     const camera = useSnapshot(proxy(lgs.settings.ui.camera))
 
+    /** Position the marker at the selected world's current screen projection. */
     const updateMarkerPosition = useCallback(() => {
         const element = box.current
         const context = mapCameraContext()
@@ -112,14 +115,21 @@ export const CameraTarget = () => {
         const canvasHeight = canvas.clientHeight || canvasRect.height
         if (!canvasRect.width || !canvasRect.height || !canvasWidth || !canvasHeight) return
         const currentDrag = drag.current
+        const pivot = currentDrag ? null : getMainSceneCameraPivot(context.scene, context.camera)
         const screenPosition = currentDrag
             ? clientToCanvasPosition(
                 canvas,
                 currentDrag.lastClientX + currentDrag.pointerOffsetX,
                 currentDrag.lastClientY + currentDrag.pointerOffsetY,
             )
-            : _markerScreenPosition.current ?? new Cartesian2(canvasWidth / 2, canvasHeight / 2)
-        if (!screenPosition) return
+            : pivot
+                ? context.scene.cartesianToCanvasCoordinates?.(pivot)
+                : new Cartesian2(canvasWidth / 2, canvasHeight / 2)
+        if (!Number.isFinite(screenPosition?.x) || !Number.isFinite(screenPosition?.y)) {
+            if (pivot) element.style.visibility = 'hidden'
+            return
+        }
+        element.style.visibility = ''
         const parent = element.offsetParent ?? element.parentElement
         const parentRect = parent?.getBoundingClientRect?.()
         if (!parentRect) return
@@ -335,7 +345,6 @@ export const CameraTarget = () => {
                     ? pickMainSceneWorldPosition(currentDrag.scene, currentDrag.camera, screenPosition)
                     : null
                 if (position && setMainSceneCameraPivot(currentDrag.scene, currentDrag.camera, position)) {
-                    _markerScreenPosition.current = screenPosition
                     __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
                 }
             }
@@ -439,7 +448,7 @@ export const CameraTarget = () => {
     }, [updateMarkerPosition])
 
     return (
-        <div show={camera.targetIcon.show ? 'true' : 'false'} id="camera-target" ref={box} style={{
+        <div show={camera.targetIcon.show || forceVisible ? 'true' : 'false'} id="camera-target" ref={box} style={{
             width: camera.targetIcon.size,
             height: camera.targetIcon.size,
             color: camera.targetIcon.color,

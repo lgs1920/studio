@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { DEFAULT_FLAT_SCENE_FOCUS_PITCH, SCENE_MODE_COLUMBUS } from '@Core/constants'
 import { CameraUtils }                           from '@Utils/cesium/CameraUtils'
 import { SceneUtils }                            from '@Utils/cesium/SceneUtils'
+import { getMainSceneCameraPivot, setMainSceneCameraPivot } from '@Core/ui/MainSceneCameraPivot'
 import * as CameraPath                           from '@Core/ui/replay/JourneyReplayCameraPath'
 import { Cartesian3, Math as M, SceneMode }      from 'cesium'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -134,9 +135,10 @@ describe('camera focus defaults', () => {
         expect(Math.round(M.toDegrees(flyOptions.offset.pitch))).toBe(-30)
     })
 
-    it('starts same-target rotation immediately without a zero-duration flyTo', async () => {
+    it('keeps same-target rotation commands available while the Expert preview is open', async () => {
         const journey = makeJourney()
         installFocusGlobals(journey)
+        lgs.stores = {ui: {video: {replayExpertMockupActive: true}}}
 
         await SceneUtils.focus({longitude: 0, latitude: 0, height: 0}, {
             flyingTime: 2,
@@ -207,6 +209,24 @@ describe('camera focus defaults', () => {
         await lgs.camera.flyToBoundingSphere.mock.calls[0][1].complete()
 
         expect(__.ui.cameraManager.endFlight).toHaveBeenCalledTimes(1)
+    })
+
+    it('replaces the geographic pivot only after a focus completes', async () => {
+        const journey = makeJourney()
+        installFocusGlobals(journey)
+        const previousPivot = Cartesian3.fromDegrees(7, 46, 250)
+        const focusedPoint = {longitude: 10, latitude: 20, height: 300}
+        setMainSceneCameraPivot(lgs.scene, lgs.camera, previousPivot)
+
+        await SceneUtils.focus(focusedPoint, {range: 1000})
+
+        expect(Cartesian3.equals(getMainSceneCameraPivot(lgs.scene, lgs.camera), previousPivot)).toBe(true)
+        await lgs.camera.flyToBoundingSphere.mock.calls[0][1].complete()
+
+        expect(Cartesian3.equals(
+            getMainSceneCameraPivot(lgs.scene, lgs.camera),
+            Cartesian3.fromDegrees(focusedPoint.longitude, focusedPoint.latitude, focusedPoint.height),
+        )).toBe(true)
     })
 
     it('frames every track when focusing a full journey', async () => {

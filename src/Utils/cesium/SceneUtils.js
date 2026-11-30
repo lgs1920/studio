@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-06
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,8 +19,9 @@ import {
     HIGH_TERRAIN_PRECISION, LOW_TERRAIN_PRECISION, REFRESH_DRAWING, SCENE_MODE_3D,
     SCENE_MODE_COLUMBUS, UPDATE_JOURNEY_SILENTLY,
 }                    from '@Core/constants'
-import {isReplayExpertMockupActive} from '@Core/events/CesiumInputGate'
 import { MapTarget } from '@Core/MapTarget'
+import { setMainSceneCameraPivot } from '@Core/ui/MainSceneCameraPivot'
+import { isCameraOwnedByReplay } from '@Core/ui/replay/ReplayCameraOwnership'
 import bbox          from '@turf/bbox'
 import centroid      from '@turf/centroid'
 import {
@@ -365,10 +366,6 @@ export class SceneUtils {
 
 
     static focus = async (point, options = {}) => {
-        if (options.rotate === true && isReplayExpertMockupActive()) {
-            return false
-        }
-
         const coordinates = focusPointCoordinates(point)
         if (!coordinates) {
             console.warn('SceneUtils.focus skipped invalid target', {point})
@@ -474,6 +471,12 @@ export class SceneUtils {
             const shouldSyncFocusedCamera = Boolean(cameraDestination || options.boundingSphere)
             if (shouldSyncFocusedCamera) {
                 await syncFocusedCamera()
+            }
+
+            const activeScene = lgs.scene ?? lgs.viewer?.scene
+            const activeCamera = lgs.camera ?? lgs.viewer?.camera
+            if (activeScene && activeCamera && !isCameraOwnedByReplay(activeCamera)) {
+                setMainSceneCameraPivot(activeScene, activeCamera, targetCartesian)
             }
 
             if (options?.bbox && options.bbox.show) {
