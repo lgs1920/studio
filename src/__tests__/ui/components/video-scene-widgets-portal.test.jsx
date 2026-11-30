@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -350,6 +350,8 @@ describe('VideoSceneWidgetsPortal', () => {
 
             expect(editor.querySelector(creditsSelector)).toBe(credits)
             expect(editor.querySelector('[data-widget-id="text-widget#title"]')).not.toBeNull()
+            expect(editor.querySelector('.video-scene-widgets-portal-input-blocked')).toBeNull()
+            expect(credits.parentElement.style.pointerEvents).toBe('auto')
             expect(portalHarness.renderWidget).toHaveBeenCalledWith(
                 'journey-widgets', 'profile-widget#saved',
                 expect.objectContaining({widgetsBoard: 'video-crop-zone'}),

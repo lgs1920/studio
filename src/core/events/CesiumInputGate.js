@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,15 +26,12 @@ const CAMERA_INPUT_PROPERTIES = [
 ]
 const REPLAY_CROP_ZONE_INPUT_SHIELD_CLASS = 'replay-crop-zone-input-shield'
 
-/** Return whether the Replay Expert mockup currently owns the map preview. */
-export const isReplayExpertMockupActive = () => globalThis.lgs?.stores?.ui?.video?.replayExpertMockupActive === true
-
 /**
  * Returns the runtime state that controls access to Cesium input.
  *
- * The Replay Expert mockup, active Replay playback and synchronized Replay export block Cesium.
- * Video preparation and Replay export without the sync link leave scene
- * and camera input available.
+ * Active Replay playback and synchronized Replay export block Cesium. Video
+ * preparation, including the Replay Expert preview, leaves scene and camera
+ * input available.
  *
  * @returns {{preRecording: boolean, exporting: boolean, recordingSync: boolean, replayPlaybackActive: boolean, blocked: boolean}} Cesium input state.
  */
@@ -60,14 +57,15 @@ export const getCesiumInputState = () => {
         exporting,
         recordingSync,
         replayPlaybackActive,
-        blocked:      isReplayExpertMockupActive() || replayPlaybackActive || (exporting && recordingSync),
+        blocked:      replayPlaybackActive || (exporting && recordingSync),
     }
 }
 
 /**
- * Returns whether Cesium scene and camera input must currently be blocked.
+ * Returns whether Cesium scene and camera input must currently be blocked by
+ * Replay playback or synchronized capture.
  *
- * @returns {boolean} True when the preview, playback or capture blocks map input.
+ * @returns {boolean} True when playback or synchronized capture blocks map input.
  */
 export const isCesiumInputBlocked = () => getCesiumInputState().blocked
 
@@ -83,6 +81,9 @@ export class CesiumInputGate {
 
     /** @type {boolean} */
     #blocked = false
+
+    /** @type {boolean} */
+    #cropZoneInputShielded = false
 
     /** @type {Array<Function>} */
     #cleanups = []
@@ -192,17 +193,25 @@ export class CesiumInputGate {
      */
     sync = () => {
         const blocked = isCesiumInputBlocked()
+        const shieldCropZone = blocked
 
         if (blocked) {
             if (!this.#blocked) {
                 this.#savedCameraInput = this.#captureCameraInput()
-                this.#setCropZoneInputShield(true)
+            }
+            if (this.#cropZoneInputShielded !== shieldCropZone) {
+                this.#setCropZoneInputShield(shieldCropZone)
+                this.#cropZoneInputShielded = shieldCropZone
             }
             this.#setCameraInput(false)
         }
         else if (this.#blocked) {
-            this.#setCropZoneInputShield(false)
             this.#restoreCameraInput()
+        }
+
+        if (!blocked && this.#cropZoneInputShielded) {
+            this.#setCropZoneInputShield(false)
+            this.#cropZoneInputShielded = false
         }
 
         this.#blocked = blocked
@@ -224,8 +233,11 @@ export class CesiumInputGate {
     destroy = () => {
         this.#cleanups.forEach(cleanup => cleanup())
         this.#cleanups = []
-        if (this.#blocked) {
+        if (this.#cropZoneInputShielded) {
             this.#setCropZoneInputShield(false)
+            this.#cropZoneInputShielded = false
+        }
+        if (this.#blocked) {
             this.#restoreCameraInput()
         }
         this.#blocked = false

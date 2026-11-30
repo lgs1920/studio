@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-14
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -252,9 +252,9 @@
     }
 }
 
-/* The Expert preview control box is portaled above the editor's stacking layer. */
+/* Keep the Expert preview handles above the editor while the CamBall owns the top layer. */
 .lgs-widget-control-box.replay-expert-crop-moveable-portal {
-    z-index: 10003 !important;
+    z-index: var(--replay-expert-preview-crop-controls-zindex, calc(var(--lgs-ui-layer-zindex) + 2)) !important;
 }
 
 /*******************************************************************************

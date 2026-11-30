@@ -708,6 +708,26 @@ describe('Widget snap behavior', () => {
 
     })
 
+    it('keeps the preview crop frame pass-through while its handles stay interactive', () => {
+        installGlobals()
+        lgs.stores.ui.video.replayExpertMockupActive = true
+
+        const {container} = renderWidget({
+            id:                         'video-crop-zone',
+            type:                       LGS_VISUAL_WIDGET,
+            isCropper:                  true,
+            resizable:                  true,
+            forceControlBox:            true,
+            allowInteractionDuringReplay: true,
+        })
+
+        const cropZone = container.querySelector('.lgs-widget-container')
+        expect(cropZone?.style.pointerEvents).toBe('none')
+        expect(cropZone?.classList.contains('replay-crop-zone-input-shield')).toBe(false)
+        expect(latestMoveableProps().draggable).toBe(true)
+        expect(latestMoveableProps().renderDirections.length).toBeGreaterThan(0)
+    })
+
     it('keeps the selected cropper content transparent while preserving its moveable handles', () => {
         installGlobals()
         lgs.stores.ui.widget.current = {id: 'video-crop-zone#test', rotate: 0}

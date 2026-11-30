@@ -626,6 +626,8 @@ const WidgetHost = ({
     // The crop surface is visual only. Moveable renders its handles in a
     // separate sibling control box, so the empty crop area can reach Cesium.
     const cropPassThrough = Boolean(config.isCropper)
+    // During playback, the crop frame blocks map input while its controls stay available.
+    const cropInputShield = replayPlaybackActive && cropPassThrough
     const canInteract = !effectiveLocked
                         && (!interactionLocked || isReplayRecordingMonitor)
                         && (!replayPlaybackActive || !config.isCropper || config.allowInteractionDuringReplay === true)
@@ -2076,12 +2078,12 @@ const WidgetHost = ({
     return (
         <div
             className={classNames('lgs-widget-container', containerClassName, {
-                'replay-crop-zone-input-shield': replayPlaybackActive && cropPassThrough,
+                'replay-crop-zone-input-shield': cropInputShield,
             })}
             data-widget={widgetId}
             style={{
                 zIndex:        activeZIndex,
-                pointerEvents: !renderedWidgetVisible ? 'none' : (cropPassThrough && !replayPlaybackActive ? 'none' : 'auto'),
+                pointerEvents: !renderedWidgetVisible ? 'none' : (cropPassThrough && !cropInputShield ? 'none' : 'auto'),
             }}
         >
             <div

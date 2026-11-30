@@ -8,25 +8,24 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {REPLAY_TIMELINE_WIDGET, VIDEO_WIDGETS_BOARD} from '@Core/constants'
+import {REPLAY_TIMELINE_WIDGET} from '@Core/constants'
 import {ReplayTimelineContent} from '@Components/MainUI/widgets/list/ReplayTimelineContent'
-import {Cropper} from '@Components/ToolsUI/cropper/Cropper'
-import {pickMainSceneWorldPosition} from '@Core/ui/MainSceneCameraPivot'
+import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
 import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {finiteNumber, isJourneyReplayCameraActive} from '@Core/ui/replay/JourneyReplayRuntime'
 import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
 import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
+import {scheduleCameraAdjustmentWidgetCenter} from '@Components/MainUI/cameraAdjustmentWidgetPosition'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
 import {WaButton, WaIcon, WaOption, WaSelect, WaSplitPanel} from '@awesome.me/webawesome/dist/react'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
 import {useOptionalSnapshot} from '@Utils/ValtioUtils'
-import {Cartesian2, ScreenSpaceMapCameraController} from 'cesium'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {useSnapshot} from 'valtio'
 import './ReplayExpertEditorMockup.css'
@@ -64,7 +63,7 @@ const refreshPreviewCropGeometry = () => {
     widgetManager.getMoveable?.(cropperId)?.current?.updateRect?.()
 }
 
-/** Apply the viewer and overlay geometry together before the next paint. */
+/** Fit the viewer and size its overlay from the rendered Cesium canvas bounds. */
 const applyPreviewLayout = (area, surface, aspectRatio) => {
     if (!area || !surface) {
         return
@@ -75,13 +74,23 @@ const applyPreviewLayout = (area, surface, aspectRatio) => {
     const layout = fitReplayExpertPreview(surface.viewport, areaBounds, aspectRatio)
     if (!layout) {
         surfaceStyle.removeProperty('--replay-expert-preview-surface-clip')
+        for (const property of [
+            '--replay-expert-preview-visible-viewer-clip',
+            '--replay-expert-preview-cropper-clip',
+            '--replay-expert-preview-visible-viewer-left',
+            '--replay-expert-preview-visible-viewer-top',
+            '--replay-expert-preview-visible-viewer-right',
+            '--replay-expert-preview-visible-viewer-bottom',
+            '--replay-expert-preview-cam-ball-clip',
+        ]) {
+            document.body.style.removeProperty(property)
+        }
         return null
     }
 
     const {scale, viewer} = layout
     const transform = `translate(${viewer.left}px, ${viewer.top}px) scale(${scale})`
     const surfaceClip = `inset(${viewer.blockInset}px ${viewer.inlineInset}px)`
-    const areaClip = `inset(${areaBounds.top}px ${window.innerWidth - areaBounds.right}px ${window.innerHeight - areaBounds.bottom}px ${areaBounds.left}px)`
     surfaceStyle.setProperty(
         '--replay-expert-preview-surface-transform',
         transform,
@@ -89,34 +98,61 @@ const applyPreviewLayout = (area, surface, aspectRatio) => {
     surfaceStyle.setProperty('--replay-expert-preview-surface-clip', surfaceClip)
     surfaceStyle.setProperty('--replay-expert-preview-scale', String(scale))
     const bodyStyle = document.body.style
+    // Use the exact visible map rectangle for both the crop mask and CamBall.
     bodyStyle.setProperty('--replay-expert-preview-surface-transform', transform)
     bodyStyle.setProperty('--replay-expert-preview-surface-clip', surfaceClip)
     bodyStyle.setProperty('--replay-expert-preview-surface-width', `${surface.viewport.width}px`)
     bodyStyle.setProperty('--replay-expert-preview-surface-height', `${surface.viewport.height}px`)
-    bodyStyle.setProperty('--replay-expert-preview-area-clip', areaClip)
+
+    const canvasBounds = surface.viewer.scene.canvas.getBoundingClientRect()
+    const visibleViewer = {
+        left: Math.max(0, canvasBounds.left),
+        top: Math.max(0, canvasBounds.top),
+        right: Math.min(window.innerWidth, canvasBounds.right),
+        bottom: Math.min(window.innerHeight, canvasBounds.bottom),
+    }
+    const hasVisibleViewer = visibleViewer.right > visibleViewer.left && visibleViewer.bottom > visibleViewer.top
+    const visibleViewerClip = hasVisibleViewer
+        ? `inset(${visibleViewer.top}px ${window.innerWidth - visibleViewer.right}px ${window.innerHeight - visibleViewer.bottom}px ${visibleViewer.left}px)`
+        : 'inset(50%)'
+    const cropperSurface = document.querySelector('.replay-expert-editor-mockup__cropper-surface')
+    const cropperBounds = cropperSurface?.getBoundingClientRect()
+    const clippedViewer = cropperBounds && hasVisibleViewer
+        ? {
+            left: Math.max(visibleViewer.left, cropperBounds.left),
+            top: Math.max(visibleViewer.top, cropperBounds.top),
+            right: Math.min(visibleViewer.right, cropperBounds.right),
+            bottom: Math.min(visibleViewer.bottom, cropperBounds.bottom),
+        }
+        : null
+    const hasVisibleCropper = clippedViewer
+        && clippedViewer.right > clippedViewer.left
+        && clippedViewer.bottom > clippedViewer.top
+    const cropperClip = hasVisibleCropper
+        ? `inset(${clippedViewer.top - cropperBounds.top}px ${cropperBounds.right - clippedViewer.right}px ${cropperBounds.bottom - clippedViewer.bottom}px ${clippedViewer.left - cropperBounds.left}px)`
+        : 'inset(50%)'
+
+    bodyStyle.setProperty('--replay-expert-preview-visible-viewer-clip', visibleViewerClip)
+    bodyStyle.setProperty('--replay-expert-preview-cropper-clip', cropperClip)
+    bodyStyle.setProperty('--replay-expert-preview-cam-ball-clip', visibleViewerClip)
+    if (hasVisibleViewer) {
+        bodyStyle.setProperty('--replay-expert-preview-visible-viewer-left', `${visibleViewer.left}px`)
+        bodyStyle.setProperty('--replay-expert-preview-visible-viewer-top', `${visibleViewer.top}px`)
+        bodyStyle.setProperty('--replay-expert-preview-visible-viewer-right', `${visibleViewer.right}px`)
+        bodyStyle.setProperty('--replay-expert-preview-visible-viewer-bottom', `${visibleViewer.bottom}px`)
+    }
+    else {
+        for (const property of [
+            '--replay-expert-preview-visible-viewer-left',
+            '--replay-expert-preview-visible-viewer-top',
+            '--replay-expert-preview-visible-viewer-right',
+            '--replay-expert-preview-visible-viewer-bottom',
+        ]) {
+            bodyStyle.removeProperty(property)
+        }
+    }
     refreshPreviewCropGeometry()
     return layout
-}
-
-/** Pan the live viewer from the preview frame using Cesium's translation controller. */
-const createPreviewPanController = (area, scene) => {
-    const controller = new ScreenSpaceMapCameraController()
-    controller.inertiaEnabled = false
-    /** Convert the displayed pointer to the original Cesium surface before picking. */
-    controller.pickWorldPosition = (scene, point) => {
-        const bounds = scene.canvas.getBoundingClientRect()
-        const previewBounds = area.getBoundingClientRect()
-        if (!(bounds.width > 0 && bounds.height > 0)) {
-            return undefined
-        }
-        const position = new Cartesian2(
-            (previewBounds.left + point.x - bounds.left) * scene.canvas.clientWidth / bounds.width,
-            (previewBounds.top + point.y - bounds.top) * scene.canvas.clientHeight / bounds.height,
-        )
-        return pickMainSceneWorldPosition(scene, scene.camera, position) ?? undefined
-    }
-    scene.controllerHost.registerController(controller, area)
-    return controller
 }
 
 /** Remove the mockup query parameter while preserving other URL state. */
@@ -140,9 +176,7 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
     const cameraFlight = useOptionalSnapshot(lgs.stores.ui.mainUI?.cameraFlight)
     const _previewArea = useRef(null)
     const _previewSurface = useRef(null)
-    const _videoWidgetBounds = useRef(null)
     const _focusedJourney = useRef(null)
-    const [cropBoundsContainer, setCropBoundsContainer] = useState(null)
     const [splitPositions, setSplitPositions] = useState(readReplayExpertEditorSplitPositions)
     const _splitPositions = useRef(splitPositions)
     const _splitPositionSaveTimer = useRef(null)
@@ -156,18 +190,13 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
     const previewAspectRatio = selectedFormat?.locked === true && Number.isFinite(selectedRatio) && selectedRatio > 0
         ? selectedRatio
         : null
-    const canPan = !cameraFlight.running && !isJourneyReplayCameraActive(replay)
+    const canFocusJourney = !cameraFlight.running && !isJourneyReplayCameraActive(replay)
         && !video.preRecording && !video.recording && !video.exporting && !video.snapshot && !video.finalizing
     const replayAltitude = finiteNumber(replay.camera?.altitude
         ?? main.theJourney?.replay?.expert?.camera?.altitude)
     const replayAltitudeLabel = replayAltitude === null
         ? '—'
         : `${Math.round(replayAltitude).toLocaleString('en-US')} m`
-
-    /** Keep crop bounds in the unscaled viewport coordinate space. */
-    const setCropBoundsContainerElement = useCallback(element => {
-        setCropBoundsContainer(current => current === element ? current : element)
-    }, [])
 
     /** Flush the latest panel layout to browser storage. */
     const flushSplitPositionPersistence = useCallback(() => {
@@ -257,11 +286,9 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
         }
 
         container.classList.add('lgs-replay-expert-editor-active')
+        document.body.classList.add('lgs-replay-expert-mockup-active')
         $video.replayExpertMockupActive = true
         const cameraManager = globalThis.__?.ui?.cameraManager
-        if (lgs.stores.ui.mainUI?.panorama?.active) {
-            cameraManager?.stopPanoramic?.()
-        }
         cameraManager?.stopRotate?.()?.catch?.(error => console.warn('Could not stop the map orbit for Replay Expert', error))
         requestSceneRender(viewer?.scene)
 
@@ -279,11 +306,18 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
                 '--replay-expert-preview-surface-clip',
                 '--replay-expert-preview-surface-width',
                 '--replay-expert-preview-surface-height',
-                '--replay-expert-preview-area-clip',
+                '--replay-expert-preview-visible-viewer-clip',
+                '--replay-expert-preview-cropper-clip',
+                '--replay-expert-preview-visible-viewer-left',
+                '--replay-expert-preview-visible-viewer-top',
+                '--replay-expert-preview-visible-viewer-right',
+                '--replay-expert-preview-visible-viewer-bottom',
+                '--replay-expert-preview-cam-ball-clip',
             ]) {
                 document.body.style.removeProperty(property)
             }
             _focusedJourney.current = null
+            document.body.classList.remove('lgs-replay-expert-mockup-active')
             container.classList.remove('lgs-replay-expert-editor-active', 'lgs-replay-expert-editor-fullscreen')
             $video.replayExpertMockupActive = false
             if (viewer && !viewer.isDestroyed?.()) {
@@ -294,49 +328,9 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
     }, [$video])
 
     useEffect(() => {
-        const element = _videoWidgetBounds.current
-        const cropSurface = cropBoundsContainer?.parentElement
-        if (!element || !cropSurface) {
-            return undefined
-        }
-
-        /** Publish the crop in canvas coordinates for widget bounds and persistence. */
-        const updateBounds = (crop = globalThis.__?.ui?.widgetManager?.getWidgetConfig?.($cropper.id)?.cropDimensions) => {
-            if (!crop || !(crop.width > 0) || !(crop.height > 0)) {
-                return
-            }
-
-            const nextStyles = {
-                left: `${crop.left}px`,
-                top: `${crop.top}px`,
-                width: `${crop.width}px`,
-                height: `${crop.height}px`,
-            }
-            if (Object.entries(nextStyles).some(([property, value]) => element.style[property] !== value)) {
-                Object.assign(element.style, nextStyles)
-            }
-        }
-        /** The committed crop is delivered before dependent widgets are repositioned. */
-        const handleCropUpdate = event => {
-            if (event?.detail?.id === $cropper.id) {
-                updateBounds(event.detail.crop)
-            }
-        }
-        const observer = new MutationObserver(() => updateBounds())
-        observer.observe(cropSurface, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']})
-
-        document.addEventListener('onCropUpdate', handleCropUpdate)
-        updateBounds()
-        return () => {
-            observer.disconnect()
-            document.removeEventListener('onCropUpdate', handleCropUpdate)
-        }
-    }, [$cropper.id, cropBoundsContainer])
-
-    useEffect(() => {
         const journey = currentReplayJourney()
         const surface = _previewSurface.current
-        if (!surface || !canPan || !journey?.focus || _focusedJourney.current === journey
+        if (!surface || !canFocusJourney || !journey?.focus || _focusedJourney.current === journey
             || (journey.tracksLoaded === false && !journey.startupSpatial?.centroid)) {
             return
         }
@@ -349,7 +343,7 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
             initializer: () => null,
             shouldApply: () => _previewSurface.current === surface && currentReplayJourney() === journey,
         }).catch(error => console.warn('Could not focus the Replay Expert preview', error))
-    }, [canPan, main.theJourney, main.theJourney?.tracksLoaded, main.theJourney?.startupSpatial?.centroid])
+    }, [canFocusJourney, main.theJourney, main.theJourney?.tracksLoaded, main.theJourney?.startupSpatial?.centroid])
 
     useLayoutEffect(() => {
         document.getElementById('lgs1920-container')?.classList.toggle('lgs-replay-expert-editor-fullscreen', isPreviewFullscreen)
@@ -359,31 +353,30 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
         }
 
         const surface = _previewSurface.current
-        const scene = surface?.viewer.scene
-        const controller = canPan && scene?.controllerHost ? createPreviewPanController(element, scene) : null
+        const cropperSurface = document.querySelector('.replay-expert-editor-mockup__cropper-surface')
+        let cancelCameraAdjustmentPosition = null
         /** Measure the split panel once and update the map and crop with the same scale. */
         const updateLayout = () => {
             const layout = applyPreviewLayout(element, surface, previewAspectRatio)
-            if (controller) {
-                controller.enabled = Boolean(layout)
-                if (layout) {
-                    controller.panSpeed = 1 / layout.scale
-                }
-            }
+            cancelCameraAdjustmentPosition?.()
+            cancelCameraAdjustmentPosition = layout
+                ? scheduleCameraAdjustmentWidgetCenter('camera-adjustment-widget')
+                : null
         }
         updateLayout()
 
         const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateLayout) : null
         observer?.observe(element)
+        if (cropperSurface) {
+            observer?.observe(cropperSurface)
+        }
         window.addEventListener('resize', updateLayout)
         return () => {
             observer?.disconnect()
             window.removeEventListener('resize', updateLayout)
-            if (controller) {
-                scene.controllerHost.unregisterController(controller, element)
-            }
+            cancelCameraAdjustmentPosition?.()
         }
-    }, [canPan, isPreviewFullscreen, previewAspectRatio])
+    }, [isPreviewFullscreen, previewAspectRatio])
 
     /** Exit the mockup without changing the selected journey or Replay settings. */
     const closeMockup = useCallback(() => {
@@ -396,6 +389,7 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
         <main slot={isPreviewFullscreen ? undefined : 'start'}
               className="replay-expert-editor-mockup__preview-area"
               ref={_previewArea}
+              style={{pointerEvents: 'none'}}
               aria-label="Video preview">
             {!isPreviewFullscreen && (
                 <div className="replay-expert-editor-mockup__preview-caption">
@@ -434,34 +428,7 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
                 </div>
             </header>
 
-            <div className="replay-expert-editor-mockup__cropper-surface">
-                <div
-                    className="replay-expert-editor-mockup__cropper-bounds"
-                    ref={setCropBoundsContainerElement}
-                    aria-hidden="true"
-                />
-                {cropBoundsContainer && (
-                    <div className="replay-expert-editor-mockup__cropper-content" data-widget-layout-surface="">
-                        <Cropper
-                            context={$cropper}
-                            boundsContainer={cropBoundsContainer}
-                            overlay
-                            blockOutsideCrop={false}
-                            forceInteractiveCrop
-                            hideWidgetPanel
-                            renderRatioWidget={false}
-                            className="video-cropper"
-                            options={{infoPosition: false}}
-                        />
-                    </div>
-                )}
-            </div>
-            <div
-                className="replay-expert-editor-mockup__video-widget-bounds defined"
-                data-replay-expert-preview-video-board={VIDEO_WIDGETS_BOARD}
-                ref={_videoWidgetBounds}
-                aria-hidden="true"
-            />
+            <ReplayExpertPreviewCropZone context={$cropper}/>
 
             <div className="replay-expert-editor-mockup__layout">
                 {isPreviewFullscreen ? previewArea : (

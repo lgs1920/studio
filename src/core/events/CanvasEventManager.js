@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-03-22
- * Last modified: 2026-11-03
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -203,9 +203,9 @@ export class CanvasEventManager {
             }
 
             const path = event.composedPath?.() ?? []
-            const blockedTarget = path.some(target => target === canvas
-                || (target instanceof Element
-                    && target.matches('.lgs-widget-container[data-widget^="video-crop-zone"]')))
+            const cropZoneInput = path.some(target => target instanceof Element
+                && target.matches('.lgs-widget-container[data-widget^="video-crop-zone"]'))
+            const blockedTarget = path.some(target => target === canvas) || cropZoneInput
             if (!blockedTarget && event.target !== canvas) {
                 return
             }

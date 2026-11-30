@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -264,25 +264,44 @@ describe('CanvasEventManager', () => {
         expect(event.defaultPrevented).toBe(true)
     })
 
-    it('blocks native canvas gestures in the Replay Expert mockup until both locks are released', () => {
+    it('keeps native canvas and crop-zone gestures available in the Replay Expert preview', () => {
         const canvasInput = vi.fn()
         canvas.addEventListener('pointerdown', canvasInput)
+        const cropZone = document.createElement('div')
+        cropZone.className = 'lgs-widget-container'
+        cropZone.dataset.widget = 'video-crop-zone'
+        const cropZoneInput = vi.fn()
+        cropZone.addEventListener('pointerdown', cropZoneInput)
+        document.body.append(cropZone)
         const $video = lgs.stores.ui.video
         $video.replayExpertMockupActive = true
 
-        const blockedEvent = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})
-        canvas.dispatchEvent(blockedEvent)
-        expect(blockedEvent.defaultPrevented).toBe(true)
-        expect(canvasInput).not.toHaveBeenCalled()
+        expect(cropZone.classList.contains('replay-crop-zone-input-shield')).toBe(false)
+        const cropEvent = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})
+        cropZone.dispatchEvent(cropEvent)
+        expect(cropZoneInput).toHaveBeenCalledOnce()
+        expect(cropEvent.defaultPrevented).toBe(false)
+
+        const previewEvent = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})
+        canvas.dispatchEvent(previewEvent)
+        expect(previewEvent.defaultPrevented).toBe(false)
+        expect(canvasInput).toHaveBeenCalledOnce()
+        expect(viewer.scene.screenSpaceCameraController.enableInputs).toBe(true)
 
         lgs.stores.replay.playing = true
         $video.replayExpertMockupActive = false
         expect(viewer.scene.screenSpaceCameraController.enableRotate).toBe(false)
+        expect(cropZone.classList.contains('replay-crop-zone-input-shield')).toBe(true)
+        const blockedCropEvent = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})
+        cropZone.dispatchEvent(blockedCropEvent)
+        expect(blockedCropEvent.defaultPrevented).toBe(true)
 
         lgs.stores.replay.playing = false
+        expect(cropZone.classList.contains('replay-crop-zone-input-shield')).toBe(false)
         canvas.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true}))
-        expect(canvasInput).toHaveBeenCalledOnce()
+        expect(canvasInput).toHaveBeenCalledTimes(2)
         expect(viewer.scene.screenSpaceCameraController.enableRotate).toBe(true)
+        cropZone.remove()
     })
 
     it.each(['active', 'playing', 'paused'])('blocks canvas and crop-zone input while Replay is %s', replayState => {

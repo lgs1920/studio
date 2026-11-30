@@ -8,11 +8,32 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
+
+:root {
+    /* Keep Replay Expert tools above the application canvas. */
+    --replay-expert-editor-tools-zindex: 10001;
+    /* Keep the editor surface one layer above its tools host. */
+    --replay-expert-editor-shell-zindex: calc(var(--replay-expert-editor-tools-zindex) + 1);
+    /* Keep crop handles above the editor surface. */
+    --replay-expert-preview-crop-controls-zindex: calc(var(--replay-expert-editor-shell-zindex) + 1);
+    /* Keep the CamBall above crop handles in the preview stack. */
+    --replay-expert-preview-cam-ball-zindex: calc(var(--replay-expert-preview-crop-controls-zindex) + 1);
+}
+
+body.lgs-replay-expert-mockup-active {
+    /* Replace aspect-ratio letterboxing with a theme-aware surface behind the viewer. */
+    background-color: var(--wa-color-surface-default);
+    background-image: radial-gradient(
+        ellipse at center,
+        color-mix(in oklab, var(--wa-color-brand-fill-quiet) 26%, transparent),
+        transparent 78%
+    );
+}
 
 #lgs1920-container.lgs-replay-expert-editor-active {
     /* Remove surrounding map toolbar offsets while the editor owns the viewport. */
@@ -38,20 +59,27 @@
     }
 
     & #lgs-tools-ui {
-        z-index: 10001;
+        z-index: var(--replay-expert-editor-tools-zindex);
+    }
+
+    & #camera-target {
+        /* Keep the draggable pivot marker visible above the crop preview layers. */
+        z-index: calc(var(--replay-expert-editor-shell-zindex) + 1);
     }
 
     & .replay-camera-cam-ball-layer {
-        /* Match the map widget to the scaled viewer while preserving its logical coordinates. */
-        width: var(--replay-expert-preview-surface-width, 100vw);
-        height: var(--replay-expert-preview-surface-height, 100vh);
-        transform: var(--replay-expert-preview-surface-transform, none);
+        /* Keep the independent CamBall in screen coordinates and clip it to the viewer. */
+        z-index: var(--replay-expert-preview-cam-ball-zindex) !important;
+        width: 100vw;
+        height: 100vh;
+        transform: none;
         transform-origin: top left;
-        clip-path: var(--replay-expert-preview-surface-clip, inset(50%));
+        clip-path: var(--replay-expert-preview-cam-ball-clip, inset(50%));
         pointer-events: none !important;
     }
 
     & .replay-camera-cam-ball-layer > .replay-camera-cam-ball-shell {
+        /* Let the CamBall receive input above the preview surface. */
         pointer-events: auto !important;
     }
 }
@@ -69,17 +97,17 @@
     transform-origin: top left;
     /* Clip the scaled map to the workspace before the crop overlay is drawn. */
     clip-path: var(--replay-expert-preview-surface-clip, inset(50%));
-    pointer-events: none;
+    pointer-events: auto;
 
     & .cesium-widget,
     & .cesium-widget canvas {
-        pointer-events: none;
+        pointer-events: auto;
     }
 }
 
 .replay-expert-editor-mockup {
     position: absolute;
-    z-index: 10002;
+    z-index: var(--replay-expert-editor-shell-zindex);
     inset: 0;
     display: flex;
     flex-direction: column;
@@ -388,14 +416,17 @@
         min-width: 0;
         min-height: 0;
         place-items: center;
-        pointer-events: auto;
+        /* Let gestures outside the widgets and crop handles reach Cesium directly. */
+        pointer-events: none;
     }
 
     & .replay-expert-editor-mockup__cropper-surface {
-        position: absolute;
+        /* Keep a screen-space root so the crop mask can follow the measured viewer bounds. */
+        position: fixed;
         z-index: var(--replay-expert-preview-crop-zindex);
         inset: 0;
-        clip-path: var(--replay-expert-preview-area-clip, inset(50%));
+        /* Use insets measured from this box so resized shells cannot shift the mask. */
+        clip-path: var(--replay-expert-preview-cropper-clip, inset(50%));
         pointer-events: none;
     }
 
@@ -431,6 +462,7 @@
         gap: var(--wa-space-s, 0.75rem);
         color: var(--wa-color-text-quiet);
         font-size: var(--wa-font-size-2xs);
+        pointer-events: none;
     }
 
     & .replay-expert-editor-mockup__right-panel {

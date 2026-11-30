@@ -26,9 +26,14 @@ vi.mock('@Components/MainUI/widgets/list/ReplayTimelineContent', () => ({
 }))
 
 vi.mock('@Components/ToolsUI/cropper/Cropper', () => ({
-    Cropper: ({forceInteractiveCrop, boundsContainer}) => (
+    Cropper: ({forceInteractiveCrop, boundsContainer, overlay, blockOutsideCrop, hideWidgetPanel, renderRatioWidget, options}) => (
         <div data-testid="live-crop"
              data-interactive={forceInteractiveCrop}
+             data-overlay={overlay}
+             data-block-outside-crop={blockOutsideCrop}
+             data-hide-widget-panel={hideWidgetPanel}
+             data-render-ratio-widget={renderRatioWidget}
+             data-has-info={Boolean(options?.infoComponent)}
              data-bounds-class={boundsContainer?.className}
              data-has-bounds={boundsContainer?.isConnected}>
             <div className="crop-overlay"/>
@@ -185,15 +190,23 @@ describe('Replay Expert editor preview', () => {
         ['Story', '9x16', new DOMRect(220, 60, 720, 245), new DOMRect(450, 60, 210, 480)],
     ])('preserves all four ground points as the %s preview shrinks and expands', async (_format, ratio, shorter, narrower) => {
         lgs.stores.ui.video.ratio = ratio
-        render(<ReplayExpertEditorMockup/>, {container: root})
+        const {unmount} = render(<ReplayExpertEditorMockup/>, {container: root})
         await resize(bounds)
         const original = readCrop()
+        const initialCamBallClip = document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip')
+        const initialVisibleViewerClip = document.body.style.getPropertyValue('--replay-expert-preview-visible-viewer-clip')
+        expect(initialCamBallClip).toMatch(/^inset\(/)
+        expect(initialCamBallClip).not.toBe('inset(50%)')
+        expect(initialVisibleViewerClip).toBe(initialCamBallClip)
         const pose = Matrix4.clone(camera.viewMatrix)
         const projection = Matrix4.clone(camera.frustum.projectionMatrix)
 
         for (const nextBounds of [shorter, narrower]) {
             await resize(nextBounds)
             const resized = readCrop()
+            expect(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip')).not.toBe(initialCamBallClip)
+            expect(document.body.style.getPropertyValue('--replay-expert-preview-visible-viewer-clip'))
+                .toBe(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip'))
             expect(resized.scale).toBeLessThan(original.scale)
             resized.corners.forEach((corner, index) => {
                 expect(Cartesian3.distance(corner, original.corners[index])).toBeLessThan(1e-7)
@@ -204,6 +217,8 @@ describe('Replay Expert editor preview', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Expand'}))
         const expanded = readCrop()
         expect(expanded.scale).toBeGreaterThan(original.scale)
+        expect(document.body.style.getPropertyValue('--replay-expert-preview-visible-viewer-clip'))
+            .toBe(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip'))
         expanded.corners.forEach((corner, index) => {
             expect(Cartesian3.distance(corner, original.corners[index])).toBeLessThan(1e-7)
         })
@@ -212,6 +227,8 @@ describe('Replay Expert editor preview', () => {
         expect(container.style.getPropertyValue('--replay-expert-preview-surface-width')).toBe('1280px')
         expect(container.style.getPropertyValue('--replay-expert-preview-surface-height')).toBe('720px')
         expect(viewer.forceResize).not.toHaveBeenCalled()
+        unmount()
+        expect(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip')).toBe('')
     })
 
     it('uses viewer-sized crop bounds and publishes edits to the video widgets', async () => {
@@ -219,6 +236,13 @@ describe('Replay Expert editor preview', () => {
         await resize(bounds)
         expect(screen.getByTestId('live-crop').dataset).toMatchObject({interactive: 'true', hasBounds: 'true'})
         expect(screen.getByTestId('live-crop').dataset.boundsClass).toBe('replay-expert-editor-mockup__cropper-bounds')
+        expect(screen.getByTestId('live-crop').dataset).toMatchObject({
+            blockOutsideCrop: 'false',
+            hasInfo: 'true',
+            hideWidgetPanel: 'true',
+            overlay: 'true',
+            renderRatioWidget: 'false',
+        })
         expect(document.body.style.getPropertyValue('--replay-expert-preview-surface-width')).toBe('1280px')
         expect(document.body.style.getPropertyValue('--replay-expert-preview-surface-height')).toBe('720px')
         const board = root.querySelector('[data-replay-expert-preview-video-board]')
@@ -256,38 +280,39 @@ describe('Replay Expert editor preview', () => {
         expect(shouldApply()).toBe(false)
     })
 
-    it('translates the preview camera when dragging while keeping its orientation', () => {
+    it('routes preview gestures to the native Cesium input controller without a replacement controller', () => {
         const {unmount} = render(<ReplayExpertEditorMockup/>, {container: root})
         const {scene} = viewer
         const preview = screen.getByRole('main', {name: 'Video preview'})
-        preview.setPointerCapture = vi.fn()
-        vi.spyOn(scene.canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(220, 97.5, 720, 405))
-        scene.controllerHost.update(scene)
-        const position = Cartesian3.clone(camera.positionWC)
-        const direction = Cartesian3.clone(camera.directionWC)
-        const up = Cartesian3.clone(camera.upWC)
+        const controller = scene.screenSpaceCameraController
+        const canvasInput = vi.fn()
+        scene.canvas.addEventListener('pointerdown', canvasInput)
+        const event = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})
+        scene.canvas.dispatchEvent(event)
 
-        const pointer = {pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1}
-        fireEvent.pointerDown(preview, {...pointer, clientX: 530, clientY: 290})
-        fireEvent.pointerMove(preview, {...pointer, clientX: 590, clientY: 290})
-        scene.controllerHost.update(scene)
-        fireEvent.pointerUp(preview, {...pointer, clientX: 590, clientY: 290, buttons: 0})
+        expect(event.defaultPrevented).toBe(false)
+        expect(canvasInput).toHaveBeenCalledOnce()
+        expect(controller.enableInputs).toBe(true)
+        expect(controller.enableTranslate).toBe(true)
+        expect(controller.enableZoom).toBe(true)
+        expect(controller.enableRotate).toBe(true)
+        expect(controller.enableTilt).toBe(true)
+        expect(controller.enableLook).toBe(true)
+        expect(preview.style.pointerEvents).toBe('none')
+        expect(scene.controllerHost.controllerCount).toBe(0)
 
-        expect(Cartesian3.distance(camera.positionWC, position)).toBeGreaterThan(1)
-        expect(Cartesian3.equalsEpsilon(camera.directionWC, direction, 1e-10)).toBe(true)
-        expect(Cartesian3.equalsEpsilon(camera.upWC, up, 1e-10)).toBe(true)
         unmount()
         expect(scene.controllerHost.controllerCount).toBe(0)
     })
 
-    it('stops the map orbit and restores input and layout on exit', () => {
+    it('keeps the native camera inputs enabled while restoring the preview layout on exit', () => {
         const {unmount} = render(<ReplayExpertEditorMockup/>, {container: root})
         const controller = viewer.scene.screenSpaceCameraController
         expect(__.ui.cameraManager.stopRotate).toHaveBeenCalledOnce()
-        expect(controller.enableRotate).toBe(false)
-        expect(controller.enableTilt).toBe(false)
-        expect(controller.enableLook).toBe(false)
-        expect(controller.enableInputs).toBe(false)
+        expect(controller.enableRotate).toBe(true)
+        expect(controller.enableTilt).toBe(true)
+        expect(controller.enableLook).toBe(true)
+        expect(controller.enableInputs).toBe(true)
 
         unmount()
 
