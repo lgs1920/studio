@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-12
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@
  */
 import { LGS_ANIMATION_RESIZING, VIDEO_CROP_ZONE } from '@Core/constants'
 import { constrainWidgetDimensions } from './widgetResizeUtils'
+import {constrainCropResizeDimensions, resolveCropResizeLimits} from './widgetCropBounds'
 import {readWidgetLayoutRect} from './widgetLayoutRect'
 
 /**
@@ -215,8 +216,29 @@ export class WidgetResizable {
             height: currentHeight,
         })
         const preferredAxis = direction[0] === 0 && direction[1] !== 0 ? 'height' : 'width'
+        const cropStart = this.#resizeStartCropDimensions ?? {
+            left: baseLeft,
+            top: baseTop,
+            width: currentWidth,
+            height: currentHeight,
+        }
+        const cropBounds = config.isCropper
+            ? resolveCropResizeLimits({
+                bounds: config.bounds,
+                crop: cropStart,
+                direction,
+                resizeFromCenter: config.resizeFromCenter,
+                margin: config.margin,
+            })
+            : directionalBounds
         const constrainedDimensions = config.isCropper
-            ? {width: requestedWidth, height: requestedHeight}
+            ? constrainCropResizeDimensions({
+                config,
+                width: requestedWidth,
+                height: requestedHeight,
+                preferredAxis,
+                ...cropBounds,
+            })
             : constrainWidgetDimensions({
                 config,
                 element: target,
@@ -229,24 +251,13 @@ export class WidgetResizable {
         const width = Math.round(constrainedDimensions.width)
         const height = Math.round(constrainedDimensions.height)
         const prevCropDimensions = config.isCropper ? {...config.cropDimensions} : {}
-        const resizeOffsetX = Number.isFinite(event?.drag?.beforeDist?.[0]) ? Math.round(event.drag.beforeDist[0]) : null
-        const resizeOffsetY = Number.isFinite(event?.drag?.beforeDist?.[1]) ? Math.round(event.drag.beforeDist[1]) : null
         let finalLeft
         let finalTop
 
         // Adjust position for center-based resizing
-        if (config?.resizeFromCenter && resizeOffsetX !== null && resizeOffsetY !== null) {
-            finalLeft = this.#resizeStartPosition.left + resizeOffsetX
-            finalTop = this.#resizeStartPosition.top + resizeOffsetY
-            const container = config.container.getBoundingClientRect()
-            config.centerRatio = {
-                x: (finalLeft - container.left + width / 2) / container.width,
-                y: (finalTop - container.top + height / 2) / container.height,
-            }
-        }
-        else if (config?.resizeFromCenter) {
-            finalLeft = Math.round(baseLeft + (currentWidth - width) / 2)
-            finalTop = Math.round(baseTop + (currentHeight - height) / 2)
+        if (config?.resizeFromCenter) {
+            finalLeft = Math.round(cropStart.left + ((cropStart.width - width) / 2))
+            finalTop = Math.round(cropStart.top + ((cropStart.height - height) / 2))
             const container = config.container.getBoundingClientRect()
             config.centerRatio = {
                 x: (finalLeft - container.left + width / 2) / container.width,
@@ -271,11 +282,14 @@ export class WidgetResizable {
             finalTop = d.top
         }
 
-        // Constrain position within bounds
-        const maxLeft = Math.max(config.bounds.left, config.bounds.right - width)
-        const maxTop = Math.max(config.bounds.top, config.bounds.bottom - height)
-        finalLeft = Math.min(Math.max(finalLeft, config.bounds.left), maxLeft)
-        finalTop = Math.min(Math.max(finalTop, config.bounds.top), maxTop)
+        // Constrain the full crop rectangle, including its resize margin, to the viewer.
+        const boundsMargin = config.isCropper ? Math.max(0, Number(config.margin) || 0) : 0
+        const minLeft = config.bounds.left + boundsMargin
+        const minTop = config.bounds.top + boundsMargin
+        const maxLeft = Math.max(minLeft, config.bounds.right - boundsMargin - width)
+        const maxTop = Math.max(minTop, config.bounds.bottom - boundsMargin - height)
+        finalLeft = Math.min(Math.max(finalLeft, minLeft), maxLeft)
+        finalTop = Math.min(Math.max(finalTop, minTop), maxTop)
 
         // Apply styles
         target.style.left = `${finalLeft}px`

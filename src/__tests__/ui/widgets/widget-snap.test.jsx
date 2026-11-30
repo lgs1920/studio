@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-18
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 import { proxyMap } from 'valtio/utils'
 import { LGS_TOOLBAR, LGS_WIDGET, LGS_VISUAL_WIDGET, VIDEO_WIDGETS_BOARD } from '@Core/constants'
+import { WidgetDraggable } from '@Core/ui/widget-manager/WidgetDraggable'
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 
 const moveableState = vi.hoisted(() => ({
@@ -752,6 +753,124 @@ describe('Widget snap behavior', () => {
         expect(manager.onResizeStart).toHaveBeenCalledWith(event)
         expect(manager.onResize).toHaveBeenCalledWith(event, expect.anything(), expect.any(Function))
         expect(manager.onResizeEnd).toHaveBeenCalledWith(event)
+    })
+
+    it('clamps crop drags to the active Basic or Expert viewer before transforming the cropzone', async () => {
+        installGlobals()
+        const manager = __.ui.widgetManager
+        let activeCropConfig = null
+        const preparedConfigs = []
+        const cropperBounds = {
+            applyCropToOverlay: vi.fn(),
+            dispatchCropUpdate: vi.fn(),
+        }
+        const draggable = new WidgetDraggable(manager, cropperBounds, {})
+        manager.getWidgetConfig.mockImplementation(id => activeCropConfig?.id === id
+            ? activeCropConfig
+            : {id, ratio: {locked: false}})
+        manager.onDrag.mockImplementation(event => draggable.onDrag(event))
+        manager.setupElement.mockImplementation(async (element, config, setBounds, _setPosition, moveable) => {
+            const viewerBounds = config.container.getBoundingClientRect()
+            const bounds = {
+                left: viewerBounds.left,
+                top: viewerBounds.top,
+                right: viewerBounds.right,
+                bottom: viewerBounds.bottom,
+            }
+            act(() => setBounds(bounds))
+            preparedConfigs.push(config)
+            activeCropConfig = {
+                ...config,
+                bounds,
+                outsideOverlay: {style: {}},
+            }
+            element.id = config.id
+            moveable.current = {...(moveable.current ?? {}), target: element}
+            return true
+        })
+
+        const cases = [
+            {
+                mode: 'Basic',
+                crop: {left: 50, top: 40, width: 100, height: 50},
+                translation: [500, 500],
+                expected: [52, 22],
+                expectedContainer: () => lgs.canvas,
+            },
+            {
+                mode: 'Expert',
+                crop: {left: 1160, top: 650, width: 100, height: 50},
+                translation: [200, 100],
+                expected: [12, 12],
+                expectedContainer: () => expertViewer,
+            },
+        ]
+        const expertViewer = document.createElement('div')
+        expertViewer.getBoundingClientRect = vi.fn(() => ({
+            left: 0,
+            top: 0,
+            right: 1280,
+            bottom: 720,
+            width: 1280,
+            height: 720,
+        }))
+        document.body.append(expertViewer)
+
+        try {
+            for (const {mode, crop, translation, expected, expectedContainer} of cases) {
+                const expert = mode === 'Expert'
+                lgs.stores.ui.video.replayExpertMockupActive = expert
+                const view = renderWidget({
+                    id: 'video-crop-zone',
+                    type: LGS_VISUAL_WIDGET,
+                    isCropper: true,
+                    resizable: true,
+                    forceControlBox: true,
+                    allowInteractionDuringReplay: expert,
+                    ...(expert ? {container: expertViewer} : {}),
+                    cropDimensions: crop,
+                    margin: 8,
+                })
+
+                await waitFor(() => expect(preparedConfigs).toHaveLength(expert ? 2 : 1))
+                const prepared = preparedConfigs.at(-1)
+                expect(prepared.container).toBe(expectedContainer())
+                expect(prepared.boundsContainer).toBe(expectedContainer())
+                const target = view.container.querySelector('.lgs-widget')
+                Object.assign(target.style, {
+                    left: `${crop.left}px`,
+                    top: `${crop.top}px`,
+                    width: `${crop.width}px`,
+                    height: `${crop.height}px`,
+                })
+                activeCropConfig.cropDimensions = {...crop}
+
+                const event = {
+                    target,
+                    translate: [...translation],
+                    inputEvent: {
+                        clientX: 40,
+                        clientY: 40,
+                        pointerType: 'mouse',
+                        target,
+                        composedPath: () => [target],
+                    },
+                }
+                act(() => latestMoveableProps().onDrag(event))
+
+                expect(event.translate).toEqual(expected)
+                expect(target.style.transform).toContain(`translate(${expected[0]}px, ${expected[1]}px)`)
+                expect(activeCropConfig.cropDimensions.left + activeCropConfig.cropDimensions.width)
+                    .toBeLessThanOrEqual(activeCropConfig.bounds.right - 8)
+                expect(activeCropConfig.cropDimensions.top + activeCropConfig.cropDimensions.height)
+                    .toBeLessThanOrEqual(activeCropConfig.bounds.bottom - 8)
+
+                view.unmount()
+            }
+        }
+        finally {
+            expertViewer.remove()
+        }
     })
 
     it('keeps a selected frameless widget draggable without exposing its control box', () => {

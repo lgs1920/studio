@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-12
- * Last modified: 2026-09-13
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@
  * Singleton class that manages draggable functionality for widgets.
  */
 import { LGS_ANIMATION_DRAGGING } from '@Core/constants'
+import {constrainCropTranslation} from './widgetCropBounds'
 
 export class WidgetDraggable {
     // Singleton instance
@@ -118,15 +119,26 @@ export class WidgetDraggable {
     onDrag = event => {
         const config = this.#widgetManager.getWidgetConfig(this.#widgetManager.retrieveElementId(event.target))
         if (config?.isCropper && config.outsideOverlay) {
-            const [dx, dy] = event.translate || [0, 0]
             const baseLeft = __.app.parsePx(event.target.style.left || '0')
             const baseTop = __.app.parsePx(event.target.style.top || '0')
+            const width = Number.isFinite(config.cropDimensions?.width)
+                ? config.cropDimensions.width
+                : __.app.parsePx(event.target.style.width || '0') || event.target.getBoundingClientRect().width || 200
+            const height = Number.isFinite(config.cropDimensions?.height)
+                ? config.cropDimensions.height
+                : __.app.parsePx(event.target.style.height || '0') || event.target.getBoundingClientRect().height || 200
+            const translate = constrainCropTranslation({
+                bounds: config.bounds,
+                crop: {left: baseLeft, top: baseTop, width, height},
+                translate: event.translate || [0, 0],
+                margin: config.margin,
+            })
+            event.translate = translate
+            const [dx, dy] = translate
             const previousCrop = this.#pendingCropUpdatePrevious
                 ?? (config.cropDimensions ? {...config.cropDimensions} : null)
             const left = baseLeft + dx
             const top = baseTop + dy
-            const width = Number.isFinite(config.cropDimensions?.width) ? config.cropDimensions.width : __.app.parsePx(event.target.style.width || '0') || event.target.getBoundingClientRect().width || 200
-            const height = Number.isFinite(config.cropDimensions?.height) ? config.cropDimensions.height : __.app.parsePx(event.target.style.height || '0') || event.target.getBoundingClientRect().height || 200
             if (Number.isFinite(left) && Number.isFinite(top) && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
                 config.cropDimensions = {left, top, width, height}
                 this.#schedulePendingCropUpdate(config, previousCrop)

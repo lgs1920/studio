@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-28
- * Last modified: 2026-10-22
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -152,6 +152,8 @@ describe('Cropper pointer pass-through', () => {
             width:  640,
             height: 360,
         })
+        expect(cropZoneWidgetHarness.props.boundsContainer).toBeNull()
+        expect(cropZoneWidgetHarness.props.allowInteractionDuringReplay).toBe(false)
     })
 
 })

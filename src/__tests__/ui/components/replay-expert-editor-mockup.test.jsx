@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-29
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,6 +29,7 @@ vi.mock('@Components/ToolsUI/cropper/Cropper', () => ({
     Cropper: ({forceInteractiveCrop, boundsContainer}) => (
         <div data-testid="live-crop"
              data-interactive={forceInteractiveCrop}
+             data-bounds-class={boundsContainer?.className}
              data-has-bounds={boundsContainer?.isConnected}>
             <div className="crop-overlay"/>
         </div>
@@ -213,9 +214,13 @@ describe('Replay Expert editor preview', () => {
         expect(viewer.forceResize).not.toHaveBeenCalled()
     })
 
-    it('uses an interactive crop and publishes its edited bounds to the video widgets', () => {
+    it('uses viewer-sized crop bounds and publishes edits to the video widgets', async () => {
         render(<ReplayExpertEditorMockup/>, {container: root})
+        await resize(bounds)
         expect(screen.getByTestId('live-crop').dataset).toMatchObject({interactive: 'true', hasBounds: 'true'})
+        expect(screen.getByTestId('live-crop').dataset.boundsClass).toBe('replay-expert-editor-mockup__cropper-bounds')
+        expect(document.body.style.getPropertyValue('--replay-expert-preview-surface-width')).toBe('1280px')
+        expect(document.body.style.getPropertyValue('--replay-expert-preview-surface-height')).toBe('720px')
         const board = root.querySelector('[data-replay-expert-preview-video-board]')
         expect(board.style.width).toBe('640px')
 

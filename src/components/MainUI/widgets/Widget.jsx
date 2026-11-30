@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-11-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -1145,6 +1145,8 @@ const WidgetHost = ({
             _dragConfirmed.current = true
             setIsDragging(true)
         }
+        // Crop drag handling clamps the Moveable translation before the target is transformed.
+        __.ui.widgetManager.onDrag(event)
         const element = _widget.current
         if (element) {
             const {scale, rotate} = __.ui.widgetManager.getTransform(element)
@@ -1161,7 +1163,6 @@ const WidgetHost = ({
                 config.transform = transform
             }
         }
-        __.ui.widgetManager.onDrag(event)
         _children.current?.handleDrag?.(event)
     }, [canDrag, shiftDragEnabled, _children])
 

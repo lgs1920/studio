@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-23
- * Last modified: 2026-09-30
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -123,12 +123,17 @@ describe('WidgetResizable crop lifecycle', () => {
 
             expect(widgetManager.retrieveConfig).not.toHaveBeenCalled()
             expect(config.cropDimensions).toEqual({
-                left:   10,
-                top:    20,
-                width:  240,
+                left:   0,
+                top:    9,
+                width:  220,
                 height: 135,
             })
-            expect(widgetCropper.dispatchCropUpdate).toHaveBeenCalledWith(config, 'end')
+            expect(widgetCropper.dispatchCropUpdate).toHaveBeenCalledWith(config, 'end', {
+                left: 10,
+                top: 20,
+                width: 200,
+                height: 112,
+            })
             expect(lgs.stores.ui.video.cropper.resizing).toBe(true)
             expect(pendingFrame).toEqual(expect.any(Function))
             pendingFrame()
