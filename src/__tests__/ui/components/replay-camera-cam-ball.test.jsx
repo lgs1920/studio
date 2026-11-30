@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,11 +22,6 @@ import {ReplayCameraCamBall} from '@Components/JourneyReplay/ReplayCameraCamBall
 import {CamBallSettings} from '@Components/Settings/application/style/CamBallSettings'
 import {getMainSceneCameraPivot, setMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
 
-vi.mock('@Components/MainUI/widgets/Widget', () => ({
-    Widget: ({children, containerClassName, config}) => (
-        <div className={containerClassName} style={{zIndex: config.zIndex}}>{children}</div>
-    ),
-}))
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaIcon: ({name, ...props}) => <span data-icon={name} {...props}/>,
     WaDivider: () => <hr/>,
@@ -62,20 +57,30 @@ const install = () => {
 }
 
 /** Dispatch a pointer using CSS coordinates without relying on jsdom's missing PointerEvent. */
-const pointer = (target, type, x, y, pointerId = 1, ctrlKey = false, pointerType = 'mouse', shiftKey = false) => {
+const pointer = (target, type, x, y, pointerId = 1, ctrlKey = false, pointerType = 'mouse', shiftKey = false,
+    hitSelector = '.replay-camera-cam-ball-dome-hit') => {
     const event = new Event(type, {bubbles: true, cancelable: true})
     Object.defineProperties(event, {
         pointerType: {value: pointerType},
         shiftKey: {value: shiftKey},
         button: {value: 0}, clientX: {value: x}, clientY: {value: y}, pointerId: {value: pointerId}, ctrlKey: {value: ctrlKey},
     })
-    const grip = type === 'pointerdown' ? target.querySelector('.replay-camera-cam-ball-dome-hit') : null
-    fireEvent(grip ?? target, event)
+    const hitTarget = type === 'pointerdown' && hitSelector ? target.querySelector(hitSelector) : null
+    fireEvent(hitTarget ?? target, event)
+    return event
 }
 
 afterEach(() => {
     cleanup()
     document.querySelectorAll('.replay-pivot-test-canvas-parent').forEach(element => element.remove())
+    for (const property of [
+        '--replay-expert-preview-visible-viewer-left',
+        '--replay-expert-preview-visible-viewer-top',
+        '--replay-expert-preview-visible-viewer-right',
+        '--replay-expert-preview-visible-viewer-bottom',
+    ]) {
+        document.body.style.removeProperty(property)
+    }
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
 })
@@ -198,10 +203,118 @@ describe('Replay camera CamBall', () => {
         expect(Cartesian3.distance(camera.positionWC, pivot)).toBeCloseTo(17000, 5)
     })
 
+    it('keeps the CamBall camera gestures available alongside native Cesium input in the Expert preview', async () => {
+        const {video} = install()
+        video.editing = false
+        video.replayExpertMockupActive = true
+        const pivot = Cartesian3.fromDegrees(7.25, 46.7, 550)
+        const controller = {
+            enableInputs: true,
+            enableTranslate: true,
+            enableZoom: true,
+            enableRotate: true,
+            enableTilt: true,
+            minimumZoomDistance: 1,
+            maximumZoomDistance: Infinity,
+            enableCollisionDetection: false,
+        }
+        const scene = {
+            mode: SceneMode.SCENE3D, canvas: {clientWidth: 800, clientHeight: 600},
+            drawingBufferWidth: 800, drawingBufferHeight: 600,
+            mapProjection: new GeographicProjection(), ellipsoid: Ellipsoid.WGS84,
+            globe: {ellipsoid: Ellipsoid.WGS84, getHeight: () => 0},
+            screenSpaceCameraController: controller,
+            pickPositionSupported: true, pickPosition: () => pivot, requestRender: vi.fn(),
+        }
+        const camera = new Camera(scene)
+        camera.update(SceneMode.SCENE3D)
+        camera.lookAt(pivot, new HeadingPitchRange(0.7, -0.8, 17000))
+        lgs.scene = scene
+        lgs.camera = camera
+        const initialView = Matrix4.clone(camera.viewMatrix)
+        const initialRange = Cartesian3.distance(camera.positionWC, pivot)
+        const view = render(<ReplayCameraCamBall mainScene/>)
+        const pad = view.getByRole('group', {name: /adjust pitch/})
+        const ring = view.getByRole('group', {name: 'Rotate camera with the grip ring'})
+        const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
+        const initialPosition = {left: shell.style.left, top: shell.style.top}
+        pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
+
+        pointer(pad, 'pointerdown', 50, 50)
+        pointer(pad, 'pointermove', 70, 50)
+        pointer(pad, 'pointerup', 70, 50)
+        expect(Cartesian3.distance(camera.positionWC, pivot)).toBeLessThan(initialRange)
+        expect(shell.style).toMatchObject(initialPosition)
+
+        pointer(ring, 'pointerdown', 76, 54)
+        pointer(ring, 'pointermove', 50, 79)
+        expect(Matrix4.equals(camera.viewMatrix, initialView)).toBe(false)
+        expect(shell.style).toMatchObject(initialPosition)
+        expect(controller.enableInputs).toBe(true)
+        expect(controller.enableZoom).toBe(true)
+        expect(controller.enableRotate).toBe(true)
+        expect(controller.enableTilt).toBe(true)
+    })
+
+    it('moves the dedicated CamBall across the full viewer and clamps it at both corners', () => {
+        const {video} = install()
+        video.editing = false
+        const canvas = document.createElement('canvas')
+        canvas.getBoundingClientRect = () => ({left: 100, top: 80, right: 700, bottom: 480, width: 600, height: 400})
+        lgs.canvas = canvas
+        const view = render(<ReplayCameraCamBall mainScene/>)
+        const pad = view.getByRole('group', {name: /adjust pitch/})
+        const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
+        expect(view.container.querySelector('.lgs-widget-container')).toBeNull()
+
+        pointer(pad, 'pointerdown', 20, 20, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointermove', 2020, 2020, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointerup', 2020, 2020, 1, false, 'mouse', false, null)
+
+        expect(shell.style.left).toBe('556px')
+        expect(shell.style.top).toBe('336px')
+
+        pointer(pad, 'pointerdown', 2020, 2020, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointermove', -2020, -2020, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointerup', -2020, -2020, 1, false, 'mouse', false, null)
+
+        expect(shell.style.left).toBe('100px')
+        expect(shell.style.top).toBe('80px')
+    })
+
+    it('uses the expanded preview bounds for CamBall movement', () => {
+        const {video} = install()
+        video.editing = false
+        video.replayExpertMockupActive = true
+        const canvas = document.createElement('canvas')
+        canvas.getBoundingClientRect = () => ({left: 0, top: 0, right: 200, bottom: 160, width: 200, height: 160})
+        lgs.canvas = canvas
+        for (const [edge, value] of Object.entries({left: 300, top: 120, right: 1200, bottom: 780})) {
+            document.body.style.setProperty(`--replay-expert-preview-visible-viewer-${edge}`, `${value}px`)
+        }
+
+        const view = render(<ReplayCameraCamBall mainScene/>)
+        const pad = view.getByRole('group', {name: /adjust pitch/})
+        const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
+        pointer(pad, 'pointerdown', 500, 400, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointermove', 3000, 3000, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointerup', 3000, 3000, 1, false, 'mouse', false, null)
+
+        expect(shell.style.left).toBe('1056px')
+        expect(shell.style.top).toBe('636px')
+
+        pointer(pad, 'pointerdown', 500, 400, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointermove', -3000, -3000, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointerup', -3000, -3000, 1, false, 'mouse', false, null)
+
+        expect(shell.style.left).toBe('300px')
+        expect(shell.style.top).toBe('120px')
+    })
+
     it.each([
         {modifier: 'Shift', ctrlKey: false, shiftKey: true},
         {modifier: 'Ctrl', ctrlKey: true, shiftKey: false},
-    ])('ignores $modifier drags on the CamBall face', ({ctrlKey, shiftKey}) => {
+    ])('keeps $modifier drags on the CamBall face as camera gestures', ({ctrlKey, shiftKey}) => {
         const {video} = install()
         video.editing = false
         const moveRight = vi.fn()
@@ -221,7 +334,8 @@ describe('Replay camera CamBall', () => {
         pointer(pad, 'pointerup', 75, 70, 1, ctrlKey, 'mouse', shiftKey)
         expect(moveRight).not.toHaveBeenCalled()
         expect(moveUp).not.toHaveBeenCalled()
-        expect(zoomIn).not.toHaveBeenCalled()
+        expect(zoomIn).toHaveBeenCalledOnce()
+        expect(zoomIn.mock.calls[0][0]).toBeGreaterThan(0)
     })
 
     it('uses a circular drag from the grip ring to rotate without changing pitch or altitude', () => {
@@ -267,15 +381,24 @@ describe('Replay camera CamBall', () => {
         expect(rotationOnlyUpdates).toBe(true)
     })
 
-    it('leaves the outer crown display-only when clicked or dragged', () => {
-        const {frames, updatePreparationCamera} = install()
+    it('moves from the outer crown and handles its double click on the CamBall', () => {
+        const {frames, replay, updatePreparationCamera} = install()
+        lgs.camera = {heading: Math.PI}
         const view = render(<ReplayCameraCamBall/>)
         const crown = view.container.querySelector('.replay-camera-cam-ball-crown-band')
+        const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
+        const initialLeft = Number.parseFloat(shell.style.left)
         pointer(crown, 'pointerdown', 84, 54)
         pointer(crown, 'pointermove', 50, 86)
         pointer(crown, 'pointerup', 50, 86)
-        fireEvent.doubleClick(crown)
+        expect(Number.parseFloat(shell.style.left)).not.toBe(initialLeft)
         expect(updatePreparationCamera).not.toHaveBeenCalled()
+        const doubleClickEvent = new MouseEvent('dblclick', {bubbles: true, cancelable: true})
+        fireEvent(crown, doubleClickEvent)
+        expect(doubleClickEvent.cancelBubble).toBe(false)
+        expect(doubleClickEvent.defaultPrevented).toBe(true)
+        expect(updatePreparationCamera).toHaveBeenCalledOnce()
+        expect(replay.camera.cameraAngle).toBe(-115)
         expect(frames.size).toBe(0)
     })
 
@@ -577,8 +700,6 @@ describe('Replay camera CamBall', () => {
         const pad = view.getByRole('group', {name: /adjust pitch/})
         pad.getBoundingClientRect = () => ({width: 100, height: 100})
 
-        fireEvent.pointerDown(pad, {button: 0})
-        expect(__.ui.cameraManager.stopRotate).not.toHaveBeenCalled()
         pointer(pad, 'pointerdown', 50, 50)
         pointer(pad, 'pointermove', 65, 50)
         await frame(40)
@@ -588,22 +709,23 @@ describe('Replay camera CamBall', () => {
         expect(updatePreparationCamera).not.toHaveBeenCalled()
     })
 
-    it('leaves the area outside the dome and crown available for widget dragging', () => {
+    it('moves the CamBall from its outer surface without changing the camera', () => {
         const {frames, updatePreparationCamera} = install()
         const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByLabelText('Drag up or down to adjust pitch, and left or right to zoom')
-        const sphere = view.container.querySelector('.replay-camera-cam-ball')
-        const hostDrag = vi.fn()
-        sphere.addEventListener('pointerdown', hostDrag)
-        try {
-            fireEvent(pad, new Event('pointerdown', {bubbles: true, cancelable: true}))
-            expect(hostDrag).toHaveBeenCalledOnce()
-            expect(pad.closest('.lgs-widget-no-drag')).toBeNull()
-            expect(pad.querySelector('.replay-camera-cam-ball-dome-hit').classList.contains('lgs-widget-no-drag')).toBe(true)
-            expect(frames.size).toBe(0)
-            expect(updatePreparationCamera).not.toHaveBeenCalled()
-        }
-        finally { sphere.removeEventListener('pointerdown', hostDrag) }
+        const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
+        const initialPosition = {left: shell.style.left, top: shell.style.top}
+
+        const pointerDownEvent = pointer(pad, 'pointerdown', 30, 30, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointermove', 70, 55, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointerup', 70, 55, 1, false, 'mouse', false, null)
+
+        expect(pointerDownEvent.cancelBubble).toBe(false)
+        expect(shell.style.left).toBe(`${Number.parseFloat(initialPosition.left) + 40}px`)
+        expect(shell.style.top).toBe(`${Number.parseFloat(initialPosition.top) + 25}px`)
+        expect(view.container.querySelector('.lgs-widget-container')).toBeNull()
+        expect(frames.size).toBe(0)
+        expect(updatePreparationCamera).not.toHaveBeenCalled()
     })
 
     it.each(['horizontal', 'vertical'])('locks Ctrl dragging to its initial %s axis and unlocks without a jump', async axis => {

@@ -7,19 +7,23 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-11-24
- * Last modified: 2026-11-24
+ * Created on: 2026-10-29
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-.lgs-widget-container.replay-camera-cam-ball-layer {
-    /* Keep this map control under drawers and dialogs when the widget manager changes its order. */
+.replay-camera-cam-ball-layer {
+    /* Keep the camera control independent from widget positioning and bounds. */
+    position: fixed;
+    inset: 0;
     z-index: var(--lgs-tools-ui-zindex) !important;
+    pointer-events: none;
 }
 
 .replay-camera-cam-ball-shell {
+    position: absolute;
     width: auto !important;
     height: auto !important;
     padding: 0 !important;
@@ -28,10 +32,11 @@
     background: transparent !important;
     box-shadow: none !important;
     overflow: visible !important;
+    pointer-events: auto;
 }
 
 .replay-camera-cam-ball {
-    /* Tilt of the widget face driven by the live Cesium camera pitch. */
+    /* Tilt of the dial face driven by the live Cesium camera pitch. */
     --lgs-cam-ball-view-tilt: 0deg;
     /* Distance to the dial face, shortened as the camera approaches the horizon. */
     --lgs-cam-ball-view-perspective: 560px;

@@ -8,14 +8,12 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-11-26
+ * Last modified: 2026-11-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {Widget} from '@Components/MainUI/widgets/Widget'
-import {LGS_WIDGET, SCENE_WIDGETS, SCENE_WIDGETS_BOARD} from '@Core/constants'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {getMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
 import {normalizeJourneyReplayCamera} from '@Core/ui/replay/JourneyReplayProgressionStyle'
@@ -29,32 +27,6 @@ import {
 import {useCallback, useEffect, useRef, useState} from 'react'
 import './replayCameraCamBall.css'
 
-const CONFIG = {
-    id: 'replay-camera-joystick-widget',
-    type: LGS_WIDGET,
-    widgetsBoard: SCENE_WIDGETS_BOARD,
-    group: SCENE_WIDGETS,
-    left: '90%',
-    top: '55%',
-    attachTo: 'right',
-    margin: 24,
-    draggable: true,
-    shiftDragEnabled: false,
-    canReduce: false,
-    canLock: false,
-    contextMenu: {canRemove: false},
-    persist: false,
-    transient: true,
-    stopPropagation: true,
-    resizable: false,
-    scalable: false,
-    rotatable: false,
-    showControlBox: false,
-    zIndex: 'var(--lgs-tools-ui-zindex)',
-}
-
-const MAIN_SCENE_CONFIG = {...CONFIG, id: 'main-camera-joystick-widget'}
-
 /** Scale pointer-held CamBall gestures into a gentler Replay camera adjustment rate. */
 const CAM_BALL_POINTER_SENSITIVITY = 0.7
 const CAM_BALL_CAMERA_SPEED = 1.4
@@ -67,6 +39,7 @@ const CAM_BALL_MAX_VISUAL_TILT_DEGREES = 60
 const CAM_BALL_FLAT_PERSPECTIVE = 560
 const CAM_BALL_TILTED_PERSPECTIVE = 240
 const CAM_BALL_LAYOUT_SIZE = 144
+const CAM_BALL_INITIAL_MARGIN = 24
 
 /** Match crown displacement to the visible map rotation in radians. */
 const CROWN_SENSITIVITY = 1
@@ -76,6 +49,70 @@ const TAP_TRAVEL_LIMIT = 8
 const CAM_BALL_DIRECTION_REVERSAL_DISTANCE = 1
 const CAM_BALL_ROTATION_SURFACE = '.replay-camera-cam-ball-grip-hit'
 const CAM_BALL_CAMERA_SURFACE = `.replay-camera-cam-ball-dome-hit, ${CAM_BALL_ROTATION_SURFACE}`
+
+/** Resolve the visible map area used by this screen-space control. */
+const getCamBallViewerBounds = () => {
+    const expertPreview = globalThis.lgs?.stores?.ui?.video?.replayExpertMockupActive === true
+        && typeof document !== 'undefined'
+    if (expertPreview) {
+        const previewLayout = document.body?.style
+        const visibleViewerBounds = {
+            left: Number.parseFloat(previewLayout?.getPropertyValue('--replay-expert-preview-visible-viewer-left')),
+            top: Number.parseFloat(previewLayout?.getPropertyValue('--replay-expert-preview-visible-viewer-top')),
+            right: Number.parseFloat(previewLayout?.getPropertyValue('--replay-expert-preview-visible-viewer-right')),
+            bottom: Number.parseFloat(previewLayout?.getPropertyValue('--replay-expert-preview-visible-viewer-bottom')),
+        }
+        if (Object.values(visibleViewerBounds).every(Number.isFinite)
+            && visibleViewerBounds.right > visibleViewerBounds.left
+            && visibleViewerBounds.bottom > visibleViewerBounds.top) {
+            return visibleViewerBounds
+        }
+    }
+
+    const canvas = globalThis.lgs?.canvas ?? globalThis.lgs?.viewer?.scene?.canvas
+    const rect = canvas?.getBoundingClientRect?.()
+    if (!rect || !(rect.width > 0) || !(rect.height > 0)) {
+        const width = globalThis.window?.innerWidth ?? CAM_BALL_LAYOUT_SIZE
+        const height = globalThis.window?.innerHeight ?? CAM_BALL_LAYOUT_SIZE
+        return {left: 0, top: 0, right: width, bottom: height}
+    }
+
+    let bounds = {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
+    if (expertPreview) {
+        const previewBounds = document.querySelector('.replay-expert-editor-mockup__preview-area')?.getBoundingClientRect?.()
+        if (previewBounds?.width > 0 && previewBounds?.height > 0) {
+            bounds = {
+                left: Math.max(bounds.left, previewBounds.left),
+                top: Math.max(bounds.top, previewBounds.top),
+                right: Math.min(bounds.right, previewBounds.right),
+                bottom: Math.min(bounds.bottom, previewBounds.bottom),
+            }
+        }
+    }
+
+    return bounds.right > bounds.left && bounds.bottom > bounds.top
+        ? bounds
+        : {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
+}
+
+/** Keep the complete CamBall surface within the visible viewer. */
+const constrainCamBallPosition = (position, bounds = getCamBallViewerBounds()) => {
+    const maxLeft = Math.max(bounds.left, bounds.right - CAM_BALL_LAYOUT_SIZE)
+    const maxTop = Math.max(bounds.top, bounds.bottom - CAM_BALL_LAYOUT_SIZE)
+    return {
+        left: Math.min(Math.max(position.left, bounds.left), maxLeft),
+        top: Math.min(Math.max(position.top, bounds.top), maxTop),
+    }
+}
+
+/** Start near the right side of the visible map, matching the former default anchor. */
+const getInitialCamBallPosition = () => {
+    const bounds = getCamBallViewerBounds()
+    return constrainCamBallPosition({
+        left: bounds.left + (bounds.right - bounds.left) * 0.9 - CAM_BALL_LAYOUT_SIZE - CAM_BALL_INITIAL_MARGIN,
+        top: bounds.top + (bounds.bottom - bounds.top) * 0.55 - CAM_BALL_LAYOUT_SIZE / 2,
+    }, bounds)
+}
 
 /** Use a faster normal rate and a finer rate while Ctrl is held. */
 const cameraAdjustmentSpeed = precision => CAM_BALL_CAMERA_SPEED * (precision ? CAM_BALL_PRECISION_FACTOR : 1)
@@ -96,12 +133,13 @@ const mainCameraContext = ({allowOrbit = false} = {}) => {
     const scene = studio?.scene
     const camera = studio?.camera
     const controller = scene?.screenSpaceCameraController
-    if (!camera || !controller || !controller.enableInputs || scene.mode === SceneMode.MORPHING
+    const camBallPreviewInput = video?.replayExpertMockupActive === true
+    if (!camera || !controller || (!controller.enableInputs && !camBallPreviewInput) || scene.mode === SceneMode.MORPHING
         || video?.editing || video?.preRecording || video?.exporting || video?.snapshot || video?.finalizing
         || (!allowOrbit && ui?.mainUI?.rotate?.running)
         || ui?.mainUI?.panorama?.active || ui?.mainUI?.cameraFlight?.running
         || isJourneyReplayCameraActive(studio.stores.replay) || isCameraOwnedByReplay(camera)) return null
-    return {scene, camera, controller}
+    return {scene, camera, controller, camBallPreviewInput}
 }
 
 /** Hand normal camera control back to the user when a CamBall gesture starts. */
@@ -121,13 +159,13 @@ const adjustMainCamera = (x, y, scale, gesture) => {
     if (!context) return
     const {scene, camera, controller} = context
     let changed = false
-    if (y && scene.mode === SceneMode.SCENE3D && controller.enableTilt) {
+    if (y && scene.mode === SceneMode.SCENE3D && (controller.enableTilt || context.camBallPreviewInput)) {
         const orbit = gesture
             ? (gesture.mainOrbit ??= resolveMainCameraOrbit(context))
             : resolveMainCameraOrbit(context)
         changed = orbit?.tilt(-y * CesiumMath.toRadians(CAM_BALL_PITCH_DEGREES_PER_SECOND) * scale, context) ?? false
     }
-    if (x && controller.enableZoom) {
+    if (x && (controller.enableZoom || context.camBallPreviewInput)) {
         const position = camera.positionCartographic
         const terrainHeight = scene.mode === SceneMode.SCENE3D ? scene.globe?.getHeight(position) ?? 0 : 0
         const distance = position.height - terrainHeight
@@ -212,7 +250,8 @@ const resolveMainCameraOrbit = (context = mainCameraContext()) => {
     /** Orbit left or right around the local vertical. */
     const rotate = delta => {
         const current = mainCameraContext()
-        if (!current?.controller.enableRotate || !rotatePose(axis, delta, current)) return false
+        if ((!current?.controller.enableRotate && !current?.camBallPreviewInput)
+            || !rotatePose(axis, delta, current)) return false
         scene.requestRender()
         return true
     }
@@ -348,8 +387,8 @@ const projectCamBallHits = ({tiltRadians, perspective}, layoutHeight) => {
 const FLAT_CAM_BALL_PROJECTION = {tiltRadians: 0, perspective: CAM_BALL_FLAT_PERSPECTIVE}
 const FLAT_CAM_BALL_HITS = projectCamBallHits(FLAT_CAM_BALL_PROJECTION, CAM_BALL_LAYOUT_SIZE)
 
-/** Consume CamBall input before the widget host or map handles it. */
-const consumeInput = event => {
+/** Keep CamBall commands from reaching widgets or map gestures underneath it. */
+const preventBrowserDefault = event => {
     event.preventDefault()
     event.stopPropagation()
 }
@@ -363,6 +402,8 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     const camBall = uiSettings.camBall
     const followPitch = camBall?.followPitch === true
     const _gesture = useRef(null)
+    const [position, setPosition] = useState(getInitialCamBallPosition)
+    const _position = useRef(position)
     const _frame = useRef(null)
     const _surface = useRef(null)
     const _projection = useRef(FLAT_CAM_BALL_PROJECTION)
@@ -381,6 +422,12 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     const [stick, setStick] = useState({x: 0, y: 0})
     const [action, setAction] = useState({x: 0, y: 0})
     const [sceneReady, setSceneReady] = useState(false)
+    /** Clamp an absolute CamBall position to the currently visible viewer bounds. */
+    const setConstrainedPosition = useCallback(nextPosition => {
+        const next = constrainCamBallPosition(nextPosition)
+        _position.current = next
+        setPosition(current => current.left === next.left && current.top === next.top ? current : next)
+    }, [])
     const available = camBall?.visible !== false
         && (mainScene ? !video.editing : video.editing === true && Boolean(journeySlug))
         && !video.preRecording && !video.exporting
@@ -392,6 +439,23 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     /** Begin direct input only after any normal map orbit has stopped. */
     const beginInteraction = useCallback(() => mainScene ? beginMainCameraInput() : canAdjustCamera(), [mainScene])
 
+    /** Reposition the CamBall from its non-interactive outer surface. */
+    const startPositionDrag = useCallback(event => {
+        if (event.button !== 0 || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)
+            || _gesture.current
+            || event.target.closest?.(CAM_BALL_CAMERA_SURFACE)) return false
+        preventBrowserDefault(event)
+        const target = _pad.current
+        const origin = _position.current
+        _gesture.current = {
+            mode: 'move', target, pointerId: event.pointerId,
+            originClientX: event.clientX, originClientY: event.clientY,
+            originLeft: origin.left, originTop: origin.top,
+        }
+        target?.setPointerCapture?.(event.pointerId)
+        return true
+    }, [])
+
     /** Stop queued input and release capture without recentering the rolling ball. */
     const stop = useCallback(() => {
         const gesture = _gesture.current
@@ -399,8 +463,9 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         gesture?.cleanup?.()
         if (_frame.current !== null) cancelAnimationFrame(_frame.current)
         _frame.current = null
-        if (gesture?.target.hasPointerCapture?.(gesture.pointerId)) {
-            gesture.target.releasePointerCapture(gesture.pointerId)
+        const captureTarget = gesture?.captureTarget ?? gesture?.target
+        if (captureTarget?.hasPointerCapture?.(gesture.pointerId)) {
+            captureTarget.releasePointerCapture(gesture.pointerId)
         }
         setAction({x: 0, y: 0})
     }, [])
@@ -461,20 +526,16 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         }
     }, [beginInteraction, mainScene, syncCrownNorth, turnCrown])
 
-    /** Handle mouse double clicks on either camera control. */
+    /** Reset the camera orientation for a double click anywhere on the CamBall. */
     const doubleClick = useCallback(event => {
-        if (event.shiftKey || !event.target.closest?.(CAM_BALL_CAMERA_SURFACE)) return
-        consumeInput(event)
+        preventBrowserDefault(event)
         if (event.timeStamp - _touchResetTime.current > DOUBLE_TAP_INTERVAL) resetNorth()
     }, [resetNorth])
 
     /** Capture a rotation-only gesture from the grip ring until its pointer is released. */
     const startGrip = useCallback(event => {
         if (event.button !== 0 || _gesture.current) return
-        if (event.shiftKey || (mainScene && event.ctrlKey)) {
-            return
-        }
-        consumeInput(event)
+        preventBrowserDefault(event)
         const rect = _pad.current.getBoundingClientRect()
         const projection = {
             ..._projection.current,
@@ -485,9 +546,10 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         const mainOrbit = mainScene ? resolveMainCameraOrbit() : null
         const rotate = mainScene ? mainOrbit?.rotate : rotateReplayCamera
         if (!rotate) return
-        const target = event.currentTarget
+        const target = event.target.closest?.(CAM_BALL_ROTATION_SURFACE)
+        const captureTarget = _pad.current
         _gesture.current = {
-            mode: 'rotate', target, pointerId: event.pointerId, rect, projection, angle, rotate, mainOrbit,
+            mode: 'rotate', target, captureTarget, pointerId: event.pointerId, rect, projection, angle, rotate, mainOrbit,
             pressX: event.clientX, pressY: event.clientY, pressTime: event.timeStamp,
             x: 0, y: 0, lastFrameTime: null,
             reversalAxis: null, reversalDistance: 0,
@@ -495,18 +557,18 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
             originClientX: event.clientX, originClientY: event.clientY,
             originStickX: 0, originStickY: 0, axis: null,
         }
-        target.setPointerCapture?.(event.pointerId)
+        captureTarget.setPointerCapture?.(event.pointerId)
     }, [beginInteraction, mainScene])
 
     /** Let focused keyboard users rotate the map in five degree steps. */
     const gripKeyDown = useCallback(event => {
         if (event.key === 'Escape') {
-            consumeInput(event)
+            preventBrowserDefault(event)
             stop()
             return
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-        consumeInput(event)
+        preventBrowserDefault(event)
         if (_gesture.current || !beginInteraction()) return
         const rotate = mainScene ? resolveMainCameraOrbit()?.rotate : rotateReplayCamera
         if (rotate) turnCrown(CesiumMath.toRadians(event.key === 'ArrowRight' ? 5 : -5), rotate)
@@ -561,7 +623,14 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     const move = useCallback(event => {
         const gesture = _gesture.current
         if (!gesture || gesture.pointerId !== event.pointerId) return
-        consumeInput(event)
+        preventBrowserDefault(event)
+        if (gesture.mode === 'move') {
+            setConstrainedPosition({
+                left: gesture.originLeft + event.clientX - gesture.originClientX,
+                top: gesture.originTop + event.clientY - gesture.originClientY,
+            })
+            return
+        }
         if (gesture.mode !== 'rotate' && !isPointerInsideCamBall(event, gesture.rect)) {
             stop()
             return
@@ -691,19 +760,19 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
             _frame.current = null
             gesture.lastFrameTime = null
         }
-    }, [applyHeld, canInteract, stop, turnCrown])
+    }, [canInteract, setConstrainedPosition, stop, turnCrown])
 
-    /** Capture input on the full dome surface. */
+    /** Capture input on the dome hit area for pitch and zoom. */
     const start = useCallback(event => {
         const target = event.target.closest?.('.replay-camera-cam-ball-dome-hit')
         if (event.button !== 0 || _gesture.current || !target) return
-        if (event.shiftKey || (mainScene && event.ctrlKey)) return
         if (!beginInteraction()) return
-        consumeInput(event)
+        preventBrowserDefault(event)
         // Capture the selected map pivot before any held camera frame can run.
         const mainOrbit = mainScene ? resolveMainCameraOrbit() : null
+        const captureTarget = _pad.current
         _gesture.current = {
-            mode: 'adjust', target, precision: event.ctrlKey, pointerId: event.pointerId, rect: event.currentTarget.getBoundingClientRect(),
+            mode: 'adjust', target, captureTarget, precision: event.ctrlKey, pointerId: event.pointerId, rect: event.currentTarget.getBoundingClientRect(),
             pressX: event.clientX, pressY: event.clientY, pressTime: event.timeStamp,
             x: 0, y: 0, lastFrameTime: null, applyHeld,
             reversalAxis: null, reversalDistance: 0,
@@ -713,14 +782,18 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
             originClientX: event.clientX, originClientY: event.clientY,
             originStickX: 0, originStickY: 0, axis: null,
         }
-        target.setPointerCapture?.(event.pointerId)
+        captureTarget.setPointerCapture?.(event.pointerId)
     }, [applyHeld, beginInteraction, mainScene])
 
     /** End only the pointer gesture owned by this CamBall. */
     const end = useCallback(event => {
         const gesture = _gesture.current
         if (gesture?.pointerId !== event.pointerId) return
-        consumeInput(event)
+        preventBrowserDefault(event)
+        if (gesture.mode === 'move') {
+            stop()
+            return
+        }
         const released = event.type === 'pointerup'
         const insideCamBall = isPointerInsideCamBall(event, gesture.rect)
         if (!insideCamBall) {
@@ -750,12 +823,12 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
             ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
         }[event.key]
         if (event.key === 'Escape') {
-            consumeInput(event)
+            preventBrowserDefault(event)
             stop()
             return
         }
         if (!direction || !beginInteraction()) return
-        consumeInput(event)
+        preventBrowserDefault(event)
         setStick({x: direction[0], y: direction[1]})
         setAction({x: direction[0], y: direction[1]})
         adjust(direction[0], direction[1], 0.1 * cameraAdjustmentSpeed(event.ctrlKey))
@@ -764,7 +837,7 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     /** Clear transient keyboard feedback while keeping the ball at its rolled position. */
     const keyUp = useCallback(event => {
         if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
-        consumeInput(event)
+        preventBrowserDefault(event)
         setAction({x: 0, y: 0})
     }, [])
 
@@ -774,6 +847,12 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         const activeElement = event.currentTarget.ownerDocument.activeElement
         if (event.currentTarget.contains(activeElement)) activeElement.blur()
     }, [])
+
+    /** Route outer-surface drags to positioning without intercepting camera controls. */
+    const pointerDownCapture = useCallback(event => {
+        clearPointerFocus(event)
+        startPositionDrag(event)
+    }, [clearPointerFocus, startPositionDrag])
 
     const handleSceneContextLost = useCallback(() => setSceneReady(false), [])
     const handleSceneContextRestored = useCallback(() => setSceneReady(true), [])
@@ -797,6 +876,37 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
             stop()
         }
     }, [available, mainScene, journeySlug, replay.userMode, stop])
+
+    useEffect(() => {
+        if (!available) return undefined
+        const canvas = globalThis.lgs?.canvas ?? globalThis.lgs?.viewer?.scene?.canvas
+        const viewer = globalThis.lgs?.viewer?.container
+        const preview = document.querySelector('.replay-expert-editor-mockup__preview-area')
+        let frame = null
+        /** Clamp the existing screen position after a viewer layout change. */
+        const updatePosition = () => {
+            frame = null
+            setConstrainedPosition(_position.current)
+        }
+        /** Coalesce repeated resize notifications into one animation frame. */
+        const scheduleUpdate = () => {
+            if (frame === null) frame = requestAnimationFrame(updatePosition)
+        }
+        const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleUpdate)
+        if (canvas) resizeObserver?.observe(canvas)
+        if (preview) resizeObserver?.observe(preview)
+        const mutationObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(scheduleUpdate)
+        if (viewer) mutationObserver?.observe(viewer, {attributes: true, attributeFilter: ['style']})
+        window.addEventListener('resize', scheduleUpdate)
+        updatePosition()
+
+        return () => {
+            if (frame !== null) cancelAnimationFrame(frame)
+            resizeObserver?.disconnect()
+            mutationObserver?.disconnect()
+            window.removeEventListener('resize', scheduleUpdate)
+        }
+    }, [available, setConstrainedPosition, video.replayExpertMockupActive])
 
     useEffect(() => {
         if (!available) return
@@ -848,52 +958,54 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     if (!available) return null
 
     return (
-        <Widget key={mainScene ? MAIN_SCENE_CONFIG.id : CONFIG.id} isVisible
-                config={mainScene ? MAIN_SCENE_CONFIG : CONFIG} className="replay-camera-cam-ball-shell"
-                containerClassName="replay-camera-cam-ball-layer">
-            <div ref={_surface} className="replay-camera-cam-ball">
-                <div ref={_pad} className={`replay-camera-cam-ball-pad lgs-card wa-theme-lgs1920-on-map${sceneReady ? ' is-threejs-ready' : ''}`}
-                     role="group" tabIndex={0}
-                     aria-label="Drag up or down to adjust pitch, and left or right to zoom" aria-roledescription="camera control"
-                     onKeyDown={keyDown} onKeyUp={keyUp} onBlur={stop}
-                     onPointerDownCapture={clearPointerFocus} onPointerDown={start} onPointerMove={move} onPointerUp={end}
-                     onPointerCancel={end} onLostPointerCapture={stop} onContextMenu={consumeInput}
-                     onDoubleClick={doubleClick} onWheel={consumeInput}>
-                    <div className="replay-camera-cam-ball-visual" aria-hidden="true">
-                        <canvas ref={_canvas} className="replay-camera-cam-ball-canvas"/>
-                        <svg className="replay-camera-cam-ball-crown" viewBox="0 0 100 100">
-                            <ellipse className="replay-camera-cam-ball-crown-fallback replay-camera-cam-ball-crown-band"
-                                     cx="50" cy="54" rx="34" ry="32" aria-hidden="true"/>
-                            <ellipse className="replay-camera-cam-ball-crown-fallback replay-camera-cam-ball-crown-band replay-camera-cam-ball-grip-band"
-                                     cx="50" cy="54" rx="28.5" ry="26.5" aria-hidden="true"/>
-                            <g className="replay-camera-cam-ball-crown-fallback replay-camera-cam-ball-compass-marks"
-                               transform="translate(50 54) scale(0.83 0.78)" aria-hidden="true">
-                                <path ref={_crownMarks}
-                                      d="M27.8 -27.8 30.2 -30.2 M38 0 44 0 M27.8 27.8 30.2 30.2 M0 38 0 44 M-27.8 27.8 -30.2 30.2 M-38 0 -44 0 M-27.8 -27.8 -30.2 -30.2"/>
-                                <path ref={_northMark} className="replay-camera-cam-ball-north-mark"
-                                      d="M-3 -39 0 -44 3 -39 Z"/>
-                            </g>
-                            <g className="replay-camera-cam-ball-crown-fallback replay-camera-cam-ball-grip-marks"
-                               transform="translate(50 54) scale(1 0.93)" aria-hidden="true">
-                                <circle ref={_gripMarks} r="28.5"/>
-                            </g>
+        <div className="replay-camera-cam-ball-layer" style={{zIndex: 'var(--lgs-tools-ui-zindex)'}}>
+            <div className="replay-camera-cam-ball-shell" style={{left: `${position.left}px`, top: `${position.top}px`}}>
+                <div ref={_surface} className="replay-camera-cam-ball">
+                    <div ref={_pad} className={`replay-camera-cam-ball-pad lgs-card wa-theme-lgs1920-on-map${sceneReady ? ' is-threejs-ready' : ''}`}
+                         role="group" tabIndex={0}
+                         aria-label="Drag up or down to adjust pitch, and left or right to zoom"
+                         aria-description="Drag the outer edge to move the camera control."
+                         aria-roledescription="camera control"
+                         onKeyDown={keyDown} onKeyUp={keyUp} onBlur={stop}
+                         onPointerDownCapture={pointerDownCapture} onPointerDown={start} onPointerMove={move} onPointerUp={end}
+                         onPointerCancel={end} onLostPointerCapture={stop} onContextMenu={preventBrowserDefault}
+                         onDoubleClick={doubleClick} onWheel={preventBrowserDefault}>
+                        <div className="replay-camera-cam-ball-visual" aria-hidden="true">
+                            <canvas ref={_canvas} className="replay-camera-cam-ball-canvas"/>
+                            <svg className="replay-camera-cam-ball-crown" viewBox="0 0 100 100">
+                                <ellipse className="replay-camera-cam-ball-crown-fallback replay-camera-cam-ball-crown-band"
+                                         cx="50" cy="54" rx="34" ry="32" aria-hidden="true"/>
+                                <ellipse className="replay-camera-cam-ball-crown-fallback replay-camera-cam-ball-crown-band replay-camera-cam-ball-grip-band"
+                                         cx="50" cy="54" rx="28.5" ry="26.5" aria-hidden="true"/>
+                                <g className="replay-camera-cam-ball-crown-fallback replay-camera-cam-ball-compass-marks"
+                                   transform="translate(50 54) scale(0.83 0.78)" aria-hidden="true">
+                                    <path ref={_crownMarks}
+                                          d="M27.8 -27.8 30.2 -30.2 M38 0 44 0 M27.8 27.8 30.2 30.2 M0 38 0 44 M-27.8 27.8 -30.2 30.2 M-38 0 -44 0 M-27.8 -27.8 -30.2 -30.2"/>
+                                    <path ref={_northMark} className="replay-camera-cam-ball-north-mark"
+                                          d="M-3 -39 0 -44 3 -39 Z"/>
+                                </g>
+                                <g className="replay-camera-cam-ball-crown-fallback replay-camera-cam-ball-grip-marks"
+                                   transform="translate(50 54) scale(1 0.93)" aria-hidden="true">
+                                    <circle ref={_gripMarks} r="28.5"/>
+                                </g>
+                            </svg>
+                            <span className="replay-camera-cam-ball-dome-fallback"/>
+                        </div>
+                        <svg className="replay-camera-cam-ball-touch-surface" viewBox="0 0 100 100">
+                            <path ref={_gripHit} className="replay-camera-cam-ball-grip-hit"
+                                  d={FLAT_CAM_BALL_HITS.grip} fillRule="evenodd" role="group" tabIndex={0}
+                                  aria-label={UI_ACTIONS.camBallGripRing.label}
+                                  onPointerDown={startGrip} onKeyDown={gripKeyDown}/>
+                            <path ref={_domeHit} className="replay-camera-cam-ball-dome-hit"
+                                  d={FLAT_CAM_BALL_HITS.dome} aria-hidden="true"/>
                         </svg>
-                        <span className="replay-camera-cam-ball-dome-fallback"/>
+                        {action.y !== 0 && <WaIcon className={`replay-camera-cam-ball-action ${action.y < 0 ? 'action-top' : 'action-bottom'}`}
+                            name={action.y < 0 ? 'arrow-up' : 'arrow-down'} aria-hidden="true"/>}
+                        {action.x !== 0 && <WaIcon className={`replay-camera-cam-ball-action ${action.x < 0 ? 'action-left' : 'action-right'}`}
+                            name={action.x < 0 ? 'magnifying-glass-minus' : 'magnifying-glass-plus'} aria-hidden="true"/>}
                     </div>
-                    <svg className="replay-camera-cam-ball-touch-surface" viewBox="0 0 100 100">
-                        <path ref={_gripHit} className="replay-camera-cam-ball-grip-hit lgs-widget-no-drag"
-                              d={FLAT_CAM_BALL_HITS.grip} fillRule="evenodd" role="group" tabIndex={0}
-                              aria-label={UI_ACTIONS.camBallGripRing.label}
-                              onPointerDown={startGrip} onKeyDown={gripKeyDown}/>
-                        <path ref={_domeHit} className="replay-camera-cam-ball-dome-hit lgs-widget-no-drag"
-                              d={FLAT_CAM_BALL_HITS.dome} aria-hidden="true"/>
-                    </svg>
-                    {action.y !== 0 && <WaIcon className={`replay-camera-cam-ball-action ${action.y < 0 ? 'action-top' : 'action-bottom'}`}
-                        name={action.y < 0 ? 'arrow-up' : 'arrow-down'} aria-hidden="true"/>}
-                    {action.x !== 0 && <WaIcon className={`replay-camera-cam-ball-action ${action.x < 0 ? 'action-left' : 'action-right'}`}
-                        name={action.x < 0 ? 'magnifying-glass-minus' : 'magnifying-glass-plus'} aria-hidden="true"/>}
                 </div>
             </div>
-        </Widget>
+        </div>
     )
 }
