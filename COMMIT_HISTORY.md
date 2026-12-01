@@ -5369,3 +5369,31 @@
 ## 2026-11-29 — [`fix(replay): restore Expert video widget composition`](https://github.com/lgs1920/studio/commit/6156599cec04dfe5d9178ebff77a4620671b86fd)
 
 - Recorded automatically from Git history.
+
+## 2026-11-30 — [`fix(replay): constrain crop zone to viewer bounds`](https://github.com/lgs1920/studio/commit/04f2216b9b93742f18265aeb0624931e4b7503a1)
+
+- Recorded automatically from Git history.
+
+## 2026-11-30 — [`feat(replay): enable Expert preview map interaction`](https://github.com/lgs1920/studio/commit/b04cd45ed8848fd2416aebca8f4d2a90293736cd)
+
+- Recorded automatically from Git history.
+
+## 2026-11-30 — [`fix(replay): retain map camera controls in Expert preview`](https://github.com/lgs1920/studio/commit/e0d6f2047e9eb7eaaa8a8f79bc89d5db9c64f939)
+
+- Recorded automatically from Git history.
+
+## 2026-11-30 — [`feat(camera): make CamBall movable within viewer bounds`](https://github.com/lgs1920/studio/commit/eb358fb5f5149692da9cf40ce0884418382aa41b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-01 — [`feat(map): add point details and pivot actions`](https://github.com/lgs1920/studio/commit/2b377e1e3643e3f974ba6478e5274276e50877a5)
+
+- Recorded automatically from Git history.
+
+## 2026-12-01 — [`fix(replay): preserve camera pivot during preparation`](https://github.com/lgs1920/studio/commit/1a081ed825d03e34cdcfe2319a5e2cba13139f4f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-01 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor-mockup' into feat/replay-expert-editor-mockup`](https://github.com/lgs1920/studio/commit/6e30fcbf91646aa921cdd68619782d04a0f30a3c)
+
+- Recorded automatically from Git history.
