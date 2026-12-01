@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -229,6 +229,21 @@ describe('camera focus defaults', () => {
         )).toBe(true)
     })
 
+    it('preserves the geographic pivot when framing a Replay preview', async () => {
+        const journey = makeJourney()
+        installFocusGlobals(journey)
+        const previousPivot = Cartesian3.fromDegrees(7, 46, 250)
+        setMainSceneCameraPivot(lgs.scene, lgs.camera, previousPivot)
+
+        await SceneUtils.focus({longitude: 10, latitude: 20, height: 300}, {
+            preserveCameraPivot: true,
+            range: 1000,
+        })
+        await lgs.camera.flyToBoundingSphere.mock.calls[0][1].complete()
+
+        expect(Cartesian3.equals(getMainSceneCameraPivot(lgs.scene, lgs.camera), previousPivot)).toBe(true)
+    })
+
     it('frames every track when focusing a full journey', async () => {
         const journey = makeJourney()
         installFocusGlobals(journey)
@@ -242,6 +257,16 @@ describe('camera focus defaults', () => {
         expect(focusOptions.range).toBe(10000)
         expect(focusOptions.boundingSphereRange).toBe(0)
         expect(lgs.camera.flyToBoundingSphere).toHaveBeenCalledTimes(1)
+    })
+
+    it('forwards pivot preservation while focusing a Replay journey', async () => {
+        const journey = makeJourney()
+        installFocusGlobals(journey)
+        const focusSpy = vi.spyOn(SceneUtils, 'focus')
+
+        await SceneUtils.focusOnJourney({journey, resetCamera: true, preserveCameraPivot: true})
+
+        expect(focusSpy.mock.calls[0][1].preserveCameraPivot).toBe(true)
     })
 
     it('allows the preview to frame the journey instantly or cancel before moving the camera', async () => {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,6 +32,19 @@ export const setMainSceneCameraPivot = (scene, camera, position) => {
 export const getMainSceneCameraPivot = (scene, camera) => {
     const state = scene && pivotsByScene.get(scene)
     return state?.camera === camera ? Cartesian3.clone(state.position) : null
+}
+
+/** Keep an existing pivot, or capture the current viewport center before the camera moves. */
+export const ensureMainSceneCameraPivot = (scene, camera) => {
+    const currentPivot = getMainSceneCameraPivot(scene, camera)
+    if (currentPivot) return currentPivot
+    const canvas = scene?.canvas
+    const bounds = canvas?.getBoundingClientRect?.()
+    const width = canvas?.clientWidth || bounds?.width
+    const height = canvas?.clientHeight || bounds?.height
+    if (!(width > 0 && height > 0)) return null
+    const position = pickMainSceneWorldPosition(scene, camera, new Cartesian2(width / 2, height / 2))
+    return position && setMainSceneCameraPivot(scene, camera, position) ? position : null
 }
 
 /** Pick the rendered map surface at a screen position, with globe and ellipsoid fallbacks. */

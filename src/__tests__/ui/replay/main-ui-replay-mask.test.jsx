@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-14
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,6 +43,7 @@ vi.mock('@Components/MainUI/geocoding/GeocodingButton', () => ({
 vi.mock('@Components/MainUI/geocoding/GeocodingWidget', () => ({
     GeocodingWidget: () => <div data-testid="geocoding-widget"/>,
 }))
+vi.mock('@Components/MainUI/geocoding/GeocodingPOIAddOverlay', () => ({GeocodingPOIAddOverlay: () => null}))
 vi.mock('@Components/MainUI/MapPOI/MapPOIMonitor', () => ({
     MapPOIMonitor: () => <div data-testid="map-poi-monitor"/>,
 }))
@@ -79,7 +80,7 @@ vi.mock('@Components/MainUI/SceneModeSelector', () => ({
     SceneModeSelector: () => null,
 }))
 vi.mock('@Components/MainUI/CameraTarget', () => ({
-    CameraTarget: () => null,
+    CameraTarget: () => <div data-testid="camera-target"/>,
 }))
 vi.mock('@Components/MainUI/credits/CreditsBar', () => ({
     CreditsBar: () => null,
@@ -319,6 +320,7 @@ describe('MainUI replay mask', () => {
         const {container} = render(<MainUI/>)
 
         expect(container.querySelector('#lgs-main-ui')).toBeNull()
+        expect(screen.queryByTestId('camera-target')).toBeNull()
         expect(screen.getByTestId('replay-controls')).not.toBeNull()
         expect(screen.getByTestId('map-poi-monitor')).not.toBeNull()
     })
@@ -331,6 +333,29 @@ describe('MainUI replay mask', () => {
 
         expect(container.querySelector('#lgs-main-ui')).toBeNull()
         expect(screen.getByTestId('camera-adjustment-overlay')).not.toBeNull()
+    })
+
+    it.each([
+        ['standard viewer', {mainUiHidden: false, video: {}}],
+        ['Basic Replay preparation', {mainUiHidden: true, video: {editing: true}, basicPreparationActive: true}],
+        ['Expert Replay preparation', {mainUiHidden: true, video: {replayExpertMockupActive: true}}],
+    ])('mounts the same target marker in the %s', (_phase, state) => {
+        lgs.stores.replay.mainUiHidden = state.mainUiHidden
+        lgs.stores.replay.basicPreparationActive = state.basicPreparationActive ?? false
+        Object.assign(lgs.stores.ui.video, state.video)
+
+        render(<MainUI/>)
+
+        expect(screen.getByTestId('camera-target')).not.toBeNull()
+    })
+
+    it('keeps the target marker out of capture UI', () => {
+        lgs.stores.replay.mainUiHidden = false
+        lgs.stores.ui.video.preRecording = true
+
+        render(<MainUI/>)
+
+        expect(screen.queryByTestId('camera-target')).toBeNull()
     })
 
     it('does not expose the Text widget entry in the visible main UI', () => {

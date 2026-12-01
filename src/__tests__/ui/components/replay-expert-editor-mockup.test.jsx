@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-29
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -270,7 +270,11 @@ describe('Replay Expert editor preview', () => {
         await act(async () => {
             $flight.running = false
         })
-        expect(focus).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({rotate: false, flyingTime: 0}))
+        expect(focus).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            flyingTime: 0,
+            preserveCameraPivot: true,
+            rotate: false,
+        }))
         const {shouldApply} = focus.mock.lastCall[0]
         expect(shouldApply()).toBe(true)
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-06
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -475,7 +475,8 @@ export class SceneUtils {
 
             const activeScene = lgs.scene ?? lgs.viewer?.scene
             const activeCamera = lgs.camera ?? lgs.viewer?.camera
-            if (activeScene && activeCamera && !isCameraOwnedByReplay(activeCamera)) {
+            if (activeScene && activeCamera && !isCameraOwnedByReplay(activeCamera)
+                && options.preserveCameraPivot !== true) {
                 setMainSceneCameraPivot(activeScene, activeCamera, targetCartesian)
             }
 
@@ -956,6 +957,7 @@ export class SceneUtils {
                 resetCamera: options.resetCamera,
                 callback:    options.callback,
                 initializer: options.initializer,
+                preserveCameraPivot: options.preserveCameraPivot,
                 cameraPosition: savedCameraPosition,
                 boundingSphere: focusBoundingSphere,
                 boundingSphereRange: focusBoundingSphere?.radius > 0 ? 0 : undefined,

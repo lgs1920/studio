@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,6 +37,7 @@ import { TracksEditor }                         from '@Components/TracksEditor/T
 import { JourneyGroupsDrawer }                  from '@Editor/groups/JourneyGroupsDrawer'
 import { JourneyReplayButton }         from '@Components/JourneyReplay/JourneyReplayButton'
 import { REPLAY_USER_MODE_BASIC, REPLAY_USER_MODE_EXPERT } from '@Core/ui/replay/ReplayUserModes'
+import { isJourneyReplayCameraActive } from '@Core/ui/replay/JourneyReplayRuntime'
 import { JourneyReplayDrawer }         from '@Components/JourneyReplay/JourneyReplayDrawer'
 import {
     BOTTOM, END, EVENTS, MENU_BOTTOM_END, MENU_BOTTOM_START, MENU_END_END, MENU_END_START, MENU_START_END,
@@ -233,6 +234,13 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
     const {primaryEntrance, secondaryEntrance} = arrangeDrawers()
     const videoCaptureActive = video.preRecording || video.exporting || video.snapshot || video.finalizing
     const isJourneyReplayUiHidden = replay.mainUiHidden === true
+    const replayCameraActive = isJourneyReplayCameraActive(replay)
+    const basicReplayPreparationActive = replay.basicPreparationActive === true
+    const shouldMountCameraTarget = !videoCaptureActive
+        && (!isJourneyReplayUiHidden || video.editing || video.replayExpertMockupActive
+            || basicReplayPreparationActive || replayCameraActive)
+    const forceReplayCameraTargetVisible = video.editing || video.replayExpertMockupActive
+        || basicReplayPreparationActive || replayCameraActive
 
     return (
         <>
@@ -337,7 +345,7 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                     {mainUI.callForActions.active && <CallForActions/>}
                 </>
             )}
-            {video.replayExpertMockupActive && <CameraTarget forceVisible/>}
+            {shouldMountCameraTarget && <CameraTarget forceVisible={forceReplayCameraTargetVisible}/>}
             {(video.editing || video.replayExpertMockupActive) && !videoCaptureActive && <CameraAdjustmentOverlay/>}
             <ReplayCameraCamBall key={video.editing ? 'replay' : 'main'} mainScene={!video.editing}/>
             <ContextMenuRenderer/>

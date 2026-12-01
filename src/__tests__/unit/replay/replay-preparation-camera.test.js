@@ -8,12 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-26
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {getMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
 import {Cartesian3, Matrix4} from 'cesium'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {defaultJourneyReplaySettings} from '@Core/ui/replay/JourneyReplayProgressionStyle'
@@ -443,6 +444,21 @@ describe('replay preparation camera', () => {
     it('waits for scene restoration before rebuilding the canonical preparation view', async () => {
         const settings = defaultJourneyReplaySettings()
         const sample = {longitude: 2, latitude: 48, altitude: 120, progress: 0}
+        const initialPivot = Cartesian3.fromDegrees(5, 45, 50)
+        const scene = {
+            canvas: {clientWidth: 1000, clientHeight: 1000},
+            ellipsoid: {},
+            requestRender: vi.fn(),
+        }
+        const camera = {
+            positionWC: Cartesian3.fromDegrees(2, 48, 1200),
+            pitch: -0.4,
+            getPickRay: vi.fn(() => ({})),
+            pickEllipsoid: vi.fn(() => initialPivot),
+            setView: vi.fn(),
+            cancelFlight: vi.fn(),
+        }
+        scene.camera = camera
         const frame = {
             destination: Cartesian3.fromDegrees(2, 47.99, 1200),
             direction: new Cartesian3(0, 1, -1),
@@ -492,7 +508,9 @@ describe('replay preparation camera', () => {
         const stopRotate = vi.fn(() => rotationStopped)
         globalThis.__ = {ui: {cameraManager: {stopRotate}}}
         globalThis.lgs = {
-            camera: {positionWC: Cartesian3.fromDegrees(2, 48, 1200), pitch: -0.4, setView: vi.fn(), cancelFlight: vi.fn()},
+            scene,
+            camera,
+            viewer: {scene, camera},
             settings: {ui: {replay: settings}},
             stores: {replay: {camera: settings.camera, marker: settings.marker}},
         }
@@ -524,6 +542,7 @@ describe('replay preparation camera', () => {
         expect(call.applyJourneyReplayPOIPreparationVisibility).toHaveBeenCalledTimes(2)
         expect(call.setReplayPreparationPivot).not.toHaveBeenCalled()
         expect(call.lockReplayCameraToAnchor).not.toHaveBeenCalled()
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), initialPivot)).toBe(true)
     })
 
     it('does not reorient or configure a cancelled preparation after rotation shutdown', async () => {

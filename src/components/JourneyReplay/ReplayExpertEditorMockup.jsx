@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -339,6 +339,7 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
             resetCamera: true,
             flyingTime: 0,
             rotate: false,
+            preserveCameraPivot: true,
             // The mockup places the camera immediately, without a normal navigation flight.
             initializer: () => null,
             shouldApply: () => _previewSurface.current === surface && currentReplayJourney() === journey,

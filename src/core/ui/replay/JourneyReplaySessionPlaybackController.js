@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,6 +22,7 @@ import {
 } from './JourneyReplayBasicFocus'
 import {getBasicReplaySettings} from './ReplayModeSettings'
 import {fixPathRevisionKey} from '@Utils/cesium/fixPathCorrections'
+import {ensureMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
 
 /** Return the export renderer and the main-scene mirror while Native HQ is active. */
 const replayExportRenderersFor = mode => {
@@ -629,6 +630,8 @@ export const enterReplayPreparation = async (mode, {
             // framing changes the live Cesium camera. Each Journey owns this value.
             const startPosition = savedStartPosition
                 ?? persistReplayStartPositionFromCamera(mode, journey, sample)
+            // Keep the current geographic target stable while Replay moves to its departure.
+            ensureMainSceneCameraPivot(globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene, camera)
             call.placeCameraAtPlaybackStart?.(sample, 0, {
                 desiredPosition: startPosition,
                 journey,
