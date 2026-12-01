@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-11-28
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -212,6 +212,14 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Search location',
         icon: UI_ICONS.mapLocation,
     },
+    mapPointDetails: {
+        label: 'Location info',
+        icon: iconProps('location-question', 'solid'),
+    },
+    setMapPivotHere: {
+        label: 'Map Pivot here',
+        icon: iconProps('bullseye', 'solid'),
+    },
     setAsStarter: {
         label: 'Set as Starter',
         icon: {name: 'flag', variant: 'regular'},
@@ -331,6 +339,10 @@ export const UI_ACTIONS = Object.freeze({
     copyCoordinates: {
         label: 'Copy Coords',
         icon: UI_ICONS.copyCoordinates,
+    },
+    copyMapPointCoordinates: {
+        label: 'Copy Coords',
+        icon: iconProps('clipboard', 'solid'),
     },
     copyToastMessage: {
         label: 'Copy error message',

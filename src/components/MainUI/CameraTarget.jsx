@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,6 +30,26 @@ const PIVOT_DRAG_THRESHOLD = 5
 const PIVOT_LONG_PRESS_DURATION = 500
 const PIVOT_DOUBLE_TAP_INTERVAL = 350
 const PIVOT_DOUBLE_TAP_DISTANCE = 24
+const CAMERA_TARGET_PIVOT_COMPLETION_EVENT = 'lgs:camera-target-pivot-completion'
+
+/**
+ * Ask the mounted pivot marker to show its completion pulse for the active map camera.
+ * @param {Object} scene - The Cesium scene whose pivot was changed.
+ * @param {Object} camera - The Cesium camera associated with the changed pivot.
+ * @returns {boolean} Whether the animation request was dispatched.
+ */
+export const requestCameraTargetPivotCompletionAnimation = (scene, camera) => {
+    const eventTarget = globalThis.window
+    if (!scene || !camera || typeof eventTarget?.dispatchEvent !== 'function'
+        || typeof globalThis.CustomEvent !== 'function') {
+        return false
+    }
+
+    eventTarget.dispatchEvent(new globalThis.CustomEvent(CAMERA_TARGET_PIVOT_COMPLETION_EVENT, {
+        detail: {camera, scene},
+    }))
+    return true
+}
 
 /** Return the pointer's distance from the start of its pivot gesture. */
 const getPointerDistance = (event, currentDrag) => Math.hypot(
@@ -95,7 +115,7 @@ const clientToCanvasPosition = (canvas, clientX, clientY) => {
 }
 
 /** The Cesium map reticle owns pivot selection independently of the CamBall widget.
- * @param {{forceVisible?: boolean}} props - Optional preview visibility override.
+ * @param {{forceVisible?: boolean}} props - Keep the pivot visible during Replay.
  * @returns {JSX.Element} Interactive map camera pivot marker.
  */
 export const CameraTarget = ({forceVisible = false}) => {
@@ -142,7 +162,7 @@ export const CameraTarget = ({forceVisible = false}) => {
     }, [])
 
     useEffect(() => {
-        const context = mainCameraContext()
+        const context = mapCameraContext()
         updateMarkerPosition()
         const removePostRender = context?.scene.postRender?.addEventListener(updateMarkerPosition)
         window.addEventListener('resize', updateMarkerPosition)
@@ -186,6 +206,17 @@ export const CameraTarget = ({forceVisible = false}) => {
             element.classList.remove('is-pivot-pulse')
             void element.offsetWidth
             element.classList.add('is-pivot-pulse')
+        }
+
+        /**
+         * Reposition the marker and pulse it after a pivot is selected outside its pointer gesture.
+         * @param {CustomEvent} event - The pivot completion animation request.
+         */
+        const handlePivotCompletionAnimation = event => {
+            const context = mapCameraContext()
+            if (event.detail?.scene !== context?.scene || event.detail?.camera !== context?.camera) return
+            updateMarkerPosition()
+            playPivotPulse()
         }
 
         /** Detect a second tap candidate without consuming it, for press-time feedback. */
@@ -437,8 +468,10 @@ export const CameraTarget = ({forceVisible = false}) => {
         }
 
         window.addEventListener('pointerdown', onPointerDown, {capture: true, passive: false})
+        window.addEventListener(CAMERA_TARGET_PIVOT_COMPLETION_EVENT, handlePivotCompletionAnimation)
         return () => {
             window.removeEventListener('pointerdown', onPointerDown, true)
+            window.removeEventListener(CAMERA_TARGET_PIVOT_COMPLETION_EVENT, handlePivotCompletionAnimation)
             lastTap.current = null
             if (drag.current) {
                 const currentDrag = drag.current
@@ -448,22 +481,25 @@ export const CameraTarget = ({forceVisible = false}) => {
     }, [updateMarkerPosition])
 
     return (
-        <div show={camera.targetIcon.show || forceVisible ? 'true' : 'false'} id="camera-target" ref={box} style={{
+        <div show={camera.targetIcon.show || forceVisible ? 'true' : 'false'}
+             className={forceVisible ? 'camera-target--replay-visible' : undefined}
+             id="camera-target" ref={box} style={{
             width: camera.targetIcon.size,
             height: camera.targetIcon.size,
             color: camera.targetIcon.color,
             background: camera.targetIcon.background,
         }} aria-label="Map camera pivot. Hold Shift and drag or Shift-double-click to center it on desktop. Long-press and drag or double-tap on touch devices.">
-            <svg className="camera-target__marker" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <svg className="camera-target__marker" width="48" height="48" viewBox="0 0 48 48"
+                 aria-hidden="true" focusable="false">
                 <circle className="camera-target__marker-halo" cx="24" cy="24" r="15.2"
-                        fill="var(--wa-color-brand, currentColor)" opacity="0.28"/>
+                        fill="color-mix(in oklab, var(--wa-color-brand-fill-loud) 30%, transparent)"/>
                 <circle className="camera-target__marker-pulse camera-target__marker-pulse--first"
-                        cx="24" cy="24" r="24" fill="var(--wa-color-brand, currentColor)" opacity="0"/>
+                        cx="24" cy="24" r="24" fill="var(--wa-color-brand-fill-loud)" opacity="0"/>
                 <circle className="camera-target__marker-pulse camera-target__marker-pulse--second"
-                        cx="24" cy="24" r="24" fill="var(--wa-color-brand, currentColor)" opacity="0"/>
-                <circle className="camera-target__marker-core" cx="24" cy="24" r="6.2"
-                        fill="var(--wa-color-brand, currentColor)"
-                        stroke="var(--wa-color-surface-default, currentColor)" strokeWidth="2"/>
+                        cx="24" cy="24" r="24" fill="var(--wa-color-brand-fill-loud)" opacity="0"/>
+                <circle className="camera-target__marker-core" cx="24" cy="24" r="7.2"
+                        fill="var(--wa-color-brand-fill-loud)"
+                        stroke="var(--wa-color-surface-default, white)" strokeWidth="2"/>
             </svg>
         </div>
     )

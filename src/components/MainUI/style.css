@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-02
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -1328,4 +1328,54 @@ body.mobile .orbit-widget-body {
 
 .scene-mode-selector[waiting-mode="true"] sl-button {
     display: flex;
+}
+
+.map-point-context-menu-details-popup {
+    font-size: var(--lgs-font-size) !important;
+    /* Match the popover panel corners to the on-map context menu. */
+    --wa-panel-border-radius: var(--lgs-on-map-border-radius, var(--lgs-border-radius-s));
+
+    &::part(body) {
+        color: var(--lgs-text-on-color);
+        border: 1px solid var(--lgs-card-on-map-border-color);
+        background-color: var(--lgs-card-on-map-bg-color);
+        background-image: var(--lgs-card-on-map-bg-image);
+        box-shadow: var(--wa-shadow-m);
+        background-blend-mode: var(--lgs-card-on-map-bg-blend-mode);
+        backdrop-filter: blur(var(--lgs-blur));
+        padding: var(--lgs-gutter-xs);
+    }
+}
+
+.wa-theme-lgs1920-on-map.lgs-context-menu li[role="button"]:focus-visible,
+.wa-theme-lgs1920-on-map .lgs-context-menu li[role="button"]:focus-visible {
+    color: var(--lgs-card-on-map-hover-color);
+    border-color: transparent !important;
+    outline-color: var(--lgs-card-on-map-hover-outline-color);
+    background: var(--lgs-card-on-map-hover-bg-color) !important;
+    background-color: var(--lgs-card-on-map-hover-bg-color) !important;
+    background-image: none !important;
+}
+
+.map-point-context-menu-copy-button {
+    display: block;
+    width: 100%;
+    font-size: inherit !important;
+
+    & > wa-button {
+        display: block;
+        width: 100%;
+        margin: 0 !important;
+        font-size: inherit !important;
+
+        &::part(button) {
+            display: flex;
+            justify-content: flex-start;
+            width: 100%;
+            height: auto;
+            padding: 2px;
+            font: inherit !important;
+            text-align: left;
+        }
+    }
 }

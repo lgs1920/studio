@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -348,6 +348,8 @@ body.lgs-app-booting #cesium-viewer {
 
 #camera-target {
     position: absolute;
+    /* Render above the Cesium surface while leaving application controls on top. */
+    z-index: 2;
     display: none !important;
     align-items: center;
     justify-content: center;
@@ -368,27 +370,37 @@ body.lgs-app-booting #cesium-viewer {
     }
 }
 
+#lgs1920-container.lgs-video-crop-input-mode #camera-target {
+    /* Keep the pivot marker above the Replay crop mask, frame, and controls. */
+    z-index: calc(var(--lgs-ui-layer-zindex) + 10);
+}
+
+#camera-target.camera-target--replay-visible {
+    /* Keep the active Replay pivot above the on-map Replay widget layer. */
+    z-index: calc(var(--lgs-ui-layer-zindex) + 10);
+}
+
 .camera-target__marker {
     width: 3rem;
     height: 3rem;
+    flex: 0 0 3rem;
     overflow: visible;
     pointer-events: none;
 
     & .camera-target__marker-halo {
-        fill: var(--wa-color-brand, currentColor);
-        opacity: 0.28;
+        fill: color-mix(in oklab, var(--wa-color-brand-fill-loud) 30%, transparent);
     }
 
     & .camera-target__marker-pulse {
-        fill: var(--wa-color-brand, currentColor);
+        fill: var(--wa-color-brand-fill-loud);
         opacity: 0;
         transform-box: view-box;
         transform-origin: center;
     }
 
     & .camera-target__marker-core {
-        fill: var(--wa-color-brand, currentColor);
-        stroke: var(--wa-color-surface-default, currentColor);
+        fill: var(--wa-color-brand-fill-loud);
+        stroke: var(--wa-color-surface-default, white);
         stroke-width: 2px;
     }
 }

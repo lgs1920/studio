@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-27
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import {
     SCENE_WIDGETS_BOARD,
     VIDEO_CROP_ZONE,
 } from '@Core/constants'
+import { requestCameraTargetPivotCompletionAnimation } from '@Components/MainUI/CameraTarget'
 import { openPOIEditor } from '@Components/MainUI/MapPOI/openPOIEditor'
 import { focusPOIInOpenList } from '@Components/MainUI/MapPOI/focusPOIInOpenList'
 import { POICreationToastContent } from '@Components/MainUI/MapPOI/POICreationToastContent'
@@ -28,13 +29,15 @@ import {
     openWidgetManagementDrawer,
 }                                                                                  from '@Components/MainUI/widgets/openWidgetManagementDrawer'
 import { getOrbitSettings, setOrbitStoreSettings }                                 from '@Core/OrbitSettings'
+import { setMainSceneCameraPivot }                                                  from '@Core/ui/MainSceneCameraPivot'
 import { UI_ACTIONS }                                                              from '@Core/ui/metadata/uiActionCatalog'
 import { ELEVATION_UNITS, UnitUtils }                                              from '@Utils/UnitUtils'
 import { POIUtils }                                                                from '@Utils/cesium/POIUtils'
 import { UIToast }                                                                 from '@Utils/UIToast'
 import { useProxyValue }                                                            from '@Utils/ValtioUtils'
-import { WaDivider, WaIcon }                                                       from '@awesome.me/webawesome/dist/react'
-import { useCallback, useMemo }                                                    from 'react'
+import { WaButton, WaCopyButton, WaDivider, WaIcon }                                from '@awesome.me/webawesome/dist/react'
+import { Cartesian3 }                                                               from 'cesium'
+import { useCallback, useMemo }                                                     from 'react'
 import { useSnapshot }                                                             from 'valtio'
 
 const DEFAULT_POI_TITLE = 'Point Of Interest'
@@ -154,18 +157,57 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
         hideMenu()
     }, [hideMenu, openEditDrawer, target])
 
-    const copyCoordinates = useCallback(() => {
+    /** Show confirmation and close the context menu after Web Awesome copies the coordinates. */
+    const handleCoordinatesCopied = useCallback(() => {
+        UIToast.success({
+                            caption: UI_ACTIONS.mapPointDetails.label,
+                            text:    'Coordinates copied to clipboard<br/>Format: latitude, longitude',
+                        })
+        hideMenu()
+    }, [hideMenu])
+
+    /** Activate the location-details row with Enter while retaining its menu-row appearance. */
+    const handleLocationInfoKeyDown = useCallback((event) => {
+        if (event.key === 'Enter' && !event.repeat) {
+            event.preventDefault()
+            event.currentTarget.click()
+        }
+        else if (event.key === ' ') {
+            event.preventDefault()
+        }
+    }, [])
+
+    /** Activate the location-details row with Space after its key is released. */
+    const handleLocationInfoKeyUp = useCallback((event) => {
+        if (event.key === ' ' && !event.repeat) {
+            event.preventDefault()
+            event.currentTarget.click()
+        }
+    }, [])
+
+    /** Set the map camera pivot to the point selected by the context menu. */
+    const setMapPivotHere = useCallback(() => {
         if (!target) {
             return
         }
 
-        __.ui.poiManager.copyCoordinatesToClipboard(target).then(() => {
-            UIToast.success({
-                                caption: 'Map point',
-                                text:    'Coordinates copied to clipboard<br/>Format: latitude, longitude',
-                            })
-            hideMenu()
-        })
+        const longitude = Number(target.longitude)
+        const latitude = Number(target.latitude)
+        const height = Number(target.simulatedHeight ?? target.height ?? 0)
+        if (![longitude, latitude, height].every(Number.isFinite)) {
+            return
+        }
+
+        const scene = lgs.scene ?? lgs.viewer?.scene
+        const camera = lgs.camera ?? lgs.viewer?.camera
+        const position = Cartesian3.fromDegrees(longitude, latitude, height)
+        if (!setMainSceneCameraPivot(scene, camera, position)) {
+            return
+        }
+
+        __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
+        requestCameraTargetPivotCompletionAnimation(scene, camera)
+        hideMenu()
     }, [hideMenu, target])
 
     const rotateAroundPoint = useCallback(async () => {
@@ -265,7 +307,7 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
         () => target ? UnitUtils.formatCoordinate(target.longitude, coordinateSystem) : '',
         [coordinateSystem, target],
     )
-    const simulatedAltitude = useMemo(() => {
+    const estimatedAltitude = useMemo(() => {
         if (!target) {
             return ''
         }
@@ -286,27 +328,58 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
             style={{'--lgs-on-map-ui-opacity': toolbars.opacity}}
             onContextMenu={(event) => event.preventDefault()}
         >
-            <div className="map-point-context-menu-summary">
-                <div className="map-point-context-menu-title">{'Map point'}</div>
-                <div className="map-point-context-menu-row">
-                    <span>{'Latitude'}</span>
-                    <strong>{latitudeLabel}</strong>
-                </div>
-                <div className="map-point-context-menu-row">
-                    <span>{'Longitude'}</span>
-                    <strong>{longitudeLabel}</strong>
-                </div>
-                <div className="map-point-context-menu-row">
-                    <span>{'Simulated Alt.'}</span>
-                    <strong>{simulatedAltitude}</strong>
-                </div>
-                <WaDivider/>
-            </div>
-
             <ul>
-                <li onClick={copyCoordinates}>
-                    <WaIcon {...UI_ACTIONS.copyCoordinates.icon}/>{UI_ACTIONS.copyCoordinates.label}
+                <li
+                    id="map-point-details-trigger"
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={handleLocationInfoKeyDown}
+                    onKeyUp={handleLocationInfoKeyUp}
+                >
+                    <WaIcon {...UI_ACTIONS.mapPointDetails.icon}/>{UI_ACTIONS.mapPointDetails.label}
+                    <wa-popover
+                        className="map-point-context-menu-details-popup"
+                        for="map-point-details-trigger"
+                        placement="right-start"
+                        without-arrow
+                    >
+                        <div className="map-point-context-menu-summary">
+                            <div className="map-point-context-menu-row">
+                                <span>{'Latitude'}</span>
+                                <strong>{latitudeLabel}</strong>
+                            </div>
+                            <div className="map-point-context-menu-row">
+                                <span>{'Longitude'}</span>
+                                <strong>{longitudeLabel}</strong>
+                            </div>
+                            <div className="map-point-context-menu-row">
+                                <span>{'Estimated Alt.'}</span>
+                                <strong>{estimatedAltitude}</strong>
+                            </div>
+                        </div>
+                        <WaDivider/>
+                        <WaCopyButton
+                            className="map-point-context-menu-copy-button"
+                            value={`${latitudeLabel}, ${longitudeLabel}`}
+                            copyLabel={UI_ACTIONS.copyMapPointCoordinates.label}
+                            tooltip="copy"
+                            onWaCopy={handleCoordinatesCopied}
+                        >
+                            <WaButton
+                                appearance="plain"
+                                variant="neutral"
+                            >
+                                <WaIcon {...UI_ACTIONS.copyMapPointCoordinates.icon}/>
+                                {UI_ACTIONS.copyMapPointCoordinates.label}
+                            </WaButton>
+                        </WaCopyButton>
+                    </wa-popover>
                 </li>
+                {!hideVideoActions && (
+                    <li onClick={setMapPivotHere}>
+                        <WaIcon {...UI_ACTIONS.setMapPivotHere.icon}/>{UI_ACTIONS.setMapPivotHere.label}
+                    </li>
+                )}
                 {!hideVideoActions && (
                     <>
                         <li onClick={createPOI}>

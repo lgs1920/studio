@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-01
  *
  *
  * Copyright © 2026 LGS1920
@@ -139,6 +139,25 @@ describe('Cesium camera pivot marker', () => {
 
         expect(marker.style.left).toBe('586px')
         expect(marker.style.top).toBe('386px')
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
+
+        cleanup()
+        lgs.stores.ui.video.editing = true
+        projectedPivot = new Cartesian2(430, 330)
+        const preparationView = render(<CameraTarget/>, {container: mainUI})
+        const preparationMarker = preparationView.container.querySelector('#camera-target')
+        Object.defineProperties(preparationMarker, {
+            offsetWidth: {value: 48},
+            offsetHeight: {value: 48},
+        })
+        await act(async () => refreshMarker?.())
+        expect(preparationMarker.style.left).toBe('506px')
+        expect(scene.postRender.addEventListener).toHaveBeenCalledTimes(2)
+
+        projectedPivot = new Cartesian2(510, 360)
+        await act(async () => refreshMarker?.())
+        expect(preparationMarker.style.left).toBe('586px')
+        expect(preparationMarker.style.top).toBe('386px')
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
         canvas.removeEventListener('pointerdown', mapPointerDown)
     })
