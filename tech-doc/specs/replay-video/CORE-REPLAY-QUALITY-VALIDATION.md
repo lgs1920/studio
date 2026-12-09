@@ -3,7 +3,7 @@
 Status: validation contract for interactive Replay and deterministic Replay
 video export
 
-Date: 2026-11-06
+Date: 2026-12-09
 
 ## Purpose
 
@@ -183,6 +183,27 @@ narrow crop, and at least one high-resolution output profile.
 - Encoder keep-alive behavior does not add product frames or alter duration.
 
 ## Required visual validation
+
+### Replay preparation preview
+
+- Confirm the prepared trace starts at 30% of total route distance, follows the
+  source geometry across ordered journey segments, and preserves segment gaps.
+- Confirm the rounded SVG trace uses crisp Replay dashes, sits 1.5 metres above
+  rendered terrain, and updates after route-length, source-trace, terrain, and
+  trace-color changes.
+- Pan, zoom, and rotate the map; confirm the rounded SVG route and its SVG
+  arrowhead stay aligned with the same Cesium camera frame without visible
+  follow-up movement.
+- Zoom until the route endpoint moves outside the viewport; keep any route
+  portion that still crosses the viewport visible.
+- On a long route, confirm projected subpixel vertices are simplified and
+  small camera movements do not trigger repeated depth reads or visible path
+  lag.
+- Place relief between the camera and the departure; confirm only occluded
+  route sections disappear while later visible sections remain. Confirm an
+  occluded route endpoint hides its arrowhead without hiding the trace.
+- Confirm no drone icon appears at the departure. Start Record and leave
+  preparation; confirm the trace is absent from captured frames.
 
 ### Basic Replay Dry run
 

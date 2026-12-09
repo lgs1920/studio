@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-11-04
+Date: 2026-12-09
 
 ## Purpose
 
@@ -36,9 +36,18 @@ changes do not move the Cesium camera or alter persisted Replay settings. During
 video preparation, dragging the camera-angle guide applies the selected angle
 and altitude to Cesium live while consuming the mouse gesture so Cesium's
 navigation controller does not also act on it. The normal camera snapshot is
-retained and restored when preparation closes. The simulated route defaults to
-1,000 metres, capped by the available track length; its arrow uses Replay fill
-color for both its arrow and dotted stroke.
+retained and restored when preparation closes. During video preparation, the
+simulated route starts at 30% of total journey distance across ordered track
+segments. Its adjustable range reaches the full journey length. Detailed route
+positions 1.5 metres above rendered terrain are projected into a rounded SVG
+polyline with the Replay dash style, preserving section gaps. Depth checks split
+the SVG where relief hides the route, so an occluded departure does not suppress
+later visible portions. Its SVG marker arrowhead stays at the visible route end.
+Camera movement reprojects the SVG from
+the latest Cesium post-render frame without a trailing interpolation. Route
+edits, source changes, terrain loads, and Replay fill-color changes refresh the
+trace. The temporary SVG is removed before Record and when preparation closes;
+no drone icon is shown at the departure.
 Mounting and crop-element replacement resolve the live crop even when React
 has not yet supplied its element reference.
 The simulated departure trace uses sampled terrain height and is reprojected whenever Cesium's

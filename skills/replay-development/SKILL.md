@@ -57,6 +57,19 @@ Preserve these boundaries:
   projection, including perspective foreshortening. Crop fitting may further
   reduce the complete guide. Never derive its nominal size from Replay altitude or persist crop
   layout adjustments into camera settings.
+  The preparation route preview starts at 30% of total journey distance across
+  ordered track segments. Keep its distance adjustment bounded by the full
+  journey length. Project detailed route positions from 1.5 metres above
+  rendered terrain into a rounded SVG polyline with the Replay dash style,
+  preserving gaps between track segments. Check depth along the route and split
+  the SVG wherever relief hides it; a hidden departure must not hide later
+  visible portions. Keep the arrowhead as an SVG marker on the visible route
+  endpoint. Reproject the path directly from the latest Cesium
+  camera frame during post-render updates; never ease the SVG toward a camera
+  projection after the map has moved. Update the route when its window, source
+  trace, terrain, or trace color changes. Remove the preparation trace before
+  Record and when the guide closes. Never show a drone icon at the route
+  departure, persist this temporary graphic, or include it in exported frames.
   Playback saves the current normal view before applying the configured
   Replay pose, then restores that view and its Cesium reference frame on every terminal path. Keep the normal
   return snapshot separate from the Replay entry pose and export context.

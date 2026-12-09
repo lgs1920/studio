@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-10-29
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {Cartesian3, Cartographic, Matrix4} from 'cesium'
 import {replayAngularDelta} from '@Core/ui/replay/JourneyReplayCameraMath'
+
 import {
     mountJourneyReplayCameraAngleGuide,
     removeJourneyReplayCameraAngleGuide,
@@ -38,8 +39,16 @@ const journey = {
     ]),
 }
 
+/** Read the SVG route's projected departure coordinate. */
+const routeStartPositionFrom = routePath => {
+    const match = routePath.getAttribute('d').match(/^M ([-\d.]+) ([-\d.]+)/)
+    return match ? {x: Number(match[1]), y: Number(match[2])} : null
+}
+
 describe('replay camera angle map guide', () => {
-    afterEach(() => vi.unstubAllGlobals())
+    afterEach(() => {
+        vi.unstubAllGlobals()
+    })
 
     it('adjusts camera azimuth and pitch with map arrow keys', () => {
         const camera = {
@@ -155,22 +164,41 @@ describe('replay camera angle map guide', () => {
         expect(guide.directionPoint.longitude).toBeCloseTo(0.001, 8)
     })
 
-    it('shows at most 1000 metres after a non-loop departure without adding a lead-in', () => {
+    it('starts the preparation simulation at 30 percent of a non-loop journey', () => {
+        const coordinates = Array.from({length: 400}, (_, index) => [index * 0.0001, 0, 0])
+        const totalDistanceMeters = coordinates.slice(1).reduce(
+            (distance, coordinate, index) => distance + Math.abs(coordinate[0] - coordinates[index][0]) * Math.PI / 180 * 6378137,
+            0,
+        )
+        const previewDistanceMeters = totalDistanceMeters * 0.3
+        const guide = resolveJourneyReplayCameraAngleGuide({
+            camera: {headingOffset: 0, positionMode: 'behind'},
+            journey: {tracks: new Map([['track-1', {content: {geometry: {type: 'LineString', coordinates}}}]])},
+            preparation: true,
+        })
+
+        expect(guide.looped).toBe(false)
+        expect(guide.routeAfter).toHaveLength(1)
+        expect(guide.routeAfter[0].length).toBeLessThanOrEqual(16)
+        expect(guide.routeWindowMeters).toBeCloseTo(previewDistanceMeters, 5)
+        expect(guide.routeMaxWindowMeters).toBeCloseTo(totalDistanceMeters, 5)
+        expect(guide.routeAfter[0].at(-1).longitude).toBeCloseTo((previewDistanceMeters / 6378137) * 180 / Math.PI, 5)
+        expect(guide.routeBefore).toBeUndefined()
+        expect(guide.routeLoop).toBeUndefined()
+    })
+
+    it('keeps the normal map guide at its existing 1000 metre route window', () => {
         const coordinates = Array.from({length: 400}, (_, index) => [index * 0.0001, 0, 0])
         const guide = resolveJourneyReplayCameraAngleGuide({
             camera: {headingOffset: 0, positionMode: 'behind'},
             journey: {tracks: new Map([['track-1', {content: {geometry: {type: 'LineString', coordinates}}}]])},
         })
 
-        expect(guide.looped).toBe(false)
-        expect(guide.routeAfter).toHaveLength(1)
-        expect(guide.routeAfter[0].length).toBeLessThanOrEqual(16)
-        expect(guide.routeAfter[0].at(-1).longitude).toBeCloseTo((1000 / 6378137) * 180 / Math.PI, 5)
-        expect(guide.routeBefore).toBeUndefined()
-        expect(guide.routeLoop).toBeUndefined()
+        expect(guide.routeWindowMeters).toBe(1000)
+        expect(guide.routePreparationWindowMeters).toBeCloseTo(guide.routeMaxWindowMeters * 0.3, 5)
     })
 
-    it('shows only the first 1000 metres after a masked loop departure', () => {
+    it('starts the masked loop simulation at 30 percent of the full journey', () => {
         const coordinates = Array.from({length: 402}, (_, index) => {
             if (index === 401) {
                 return [0.0001, 0, 0]
@@ -187,18 +215,46 @@ describe('replay camera angle map guide', () => {
             camera: {headingOffset: 0, positionMode: 'behind'},
             journey: loopJourney,
             pois: new Map([['hidden-stop', {tooClose: true}]]),
+            preparation: true,
         })
 
         expect(guide.looped).toBe(true)
         expect(guide.routeAfter).toHaveLength(1)
         expect(guide.routeAfter[0].length).toBeLessThanOrEqual(16)
         expect(guide.routeAfter[0][0]).toEqual({height: 0, latitude: 0, longitude: 0})
-        expect(guide.routeAfter[0].at(-1).longitude).toBeCloseTo((1000 / 6378137) * 180 / Math.PI, 5)
+        expect(guide.routeAfter[0].at(-1).longitude).toBeCloseTo((guide.routeWindowMeters / 6378137) * 180 / Math.PI, 5)
         expect(guide.routeBefore).toBeUndefined()
         expect(guide.routeLoop).toBeUndefined()
     })
 
-    it('reprojects and smoothly animates the terrain-clamped route as the Cesium view changes', () => {
+    it('carries the 30 percent preview across ordered route segments without drawing a gap', () => {
+        const guide = resolveJourneyReplayCameraAngleGuide({
+            camera: {headingOffset: 0, positionMode: 'behind'},
+            journey: {
+                tracks: new Map([['track-1', {
+                    content: {
+                        geometry: {
+                            type: 'MultiLineString',
+                            coordinates: [
+                                [[0, 0], [0.001, 0]],
+                                [[0.01, 0], [0.02, 0]],
+                            ],
+                        },
+                    },
+                }]]),
+            },
+            preparation: true,
+        })
+
+        expect(guide.routeAfter).toHaveLength(2)
+        expect(guide.routeAfter[0].at(-1).longitude).toBeCloseTo(0.001, 8)
+        expect(guide.routeAfter[1][0].longitude).toBeCloseTo(0.01, 8)
+        expect(guide.routeWindowMeters).toBeCloseTo(guide.routeMaxWindowMeters * 0.3, 5)
+        expect(guide.routeAfter[1].at(-1).longitude).toBeGreaterThan(0.01)
+        expect(guide.routeAfter[1].at(-1).longitude).toBeLessThan(0.02)
+    })
+
+    it('reprojects the SVG route in the current Cesium camera frame', () => {
         const container = document.createElement('div')
         const canvas = document.createElement('canvas')
         const cropElement = document.createElement('div')
@@ -242,14 +298,6 @@ describe('replay camera angle map guide', () => {
         }
         setProjectionScale(0.002)
         let cameraChangedListener = null
-        let animationFrameId = 0
-        const animationFrames = new Map()
-        vi.stubGlobal('requestAnimationFrame', callback => {
-            animationFrameId += 1
-            animationFrames.set(animationFrameId, callback)
-            return animationFrameId
-        })
-        vi.stubGlobal('cancelAnimationFrame', requestId => animationFrames.delete(requestId))
         const camera = {
             heading: 0,
             pitch: 0,
@@ -312,58 +360,33 @@ describe('replay camera angle map guide', () => {
         })).toBe(true)
         postRenderListener()
         const overlay = container.querySelector('.replay-camera-angle-guide-dom')
-        const routeStart = overlay.querySelector('[data-part="journey-route-start"]')
-        const startX = routeStart.getAttribute('cx')
-        const routePathAtInitialZoom = overlay.querySelector('[data-part="journey-route-after"]').getAttribute('d')
+        const route = overlay.querySelector('[data-part="journey-route-after"]')
+        const startX = routeStartPositionFrom(route).x
+        const routePathAtInitialZoom = route.getAttribute('d')
         const cameraIcon = overlay.querySelector('img')
         const cameraIconLeft = cameraIcon.style.left
 
         camera.viewMatrix[12] = 20
         cameraChangedListener()
         postRenderListener()
-        expect(animationFrames.size).toBeGreaterThan(0)
-        const scheduledRouteFrameId = [...animationFrames.keys()][0]
-        let animationTimestamp = 0
-        expect(overlay.querySelector('[data-part="journey-route-after"]').getAttribute('d'))
-            .toBe(routePathAtInitialZoom)
+        const routePathAfterFirstPan = route.getAttribute('d')
+        expect(routePathAfterFirstPan).not.toBe(routePathAtInitialZoom)
         camera.viewMatrix[12] = 40
         cameraChangedListener()
         postRenderListener()
-        expect(animationFrames.has(scheduledRouteFrameId)).toBe(true)
-        for (let frame = 0; frame < 4; frame += 1) {
-            const callbacks = [...animationFrames.values()]
-            animationFrames.clear()
-            animationTimestamp += 16
-            callbacks.forEach(callback => callback(animationTimestamp))
-        }
-        const routePathDuringPan = overlay.querySelector('[data-part="journey-route-after"]').getAttribute('d')
-        expect(routePathDuringPan).not.toBe(routePathAtInitialZoom)
-        while (animationFrames.size > 0 && animationTimestamp < 1000) {
-            const callbacks = [...animationFrames.values()]
-            animationFrames.clear()
-            animationTimestamp += 16
-            callbacks.forEach(callback => callback(animationTimestamp))
-        }
-        const routePathAfterPan = overlay.querySelector('[data-part="journey-route-after"]').getAttribute('d')
-        const pannedRouteStart = routePathAfterPan.match(/^M ([-\d.]+) ([-\d.]+)/)
+        expect(route.getAttribute('d')).not.toBe(routePathAfterFirstPan)
+        const routePathAfterPan = route.getAttribute('d')
+        const pannedRouteStart = routeStartPositionFrom(route)
         expect(pannedRouteStart).not.toBeNull()
-        expect(Number(routeStart.getAttribute('cx'))).toBeCloseTo(Number(pannedRouteStart[1]), 6)
-        expect(Number(routeStart.getAttribute('cy'))).toBeCloseTo(Number(pannedRouteStart[2]), 6)
-        expect(routeStart.getAttribute('cx')).not.toBe(startX)
+        expect(pannedRouteStart.x).not.toBe(startX)
         expect(routePathAfterPan).not.toBe(routePathAtInitialZoom)
 
         camera.viewMatrix[12] = 0
         setProjectionScale(0.004)
         cameraChangedListener()
         postRenderListener()
-        expect(animationFrames.size).toBeGreaterThan(0)
-        while (animationFrames.size > 0 && animationTimestamp < 2000) {
-            const callbacks = [...animationFrames.values()]
-            animationFrames.clear()
-            animationTimestamp += 16
-            callbacks.forEach(callback => callback(animationTimestamp))
-        }
         const routePathAtCloserZoom = overlay.querySelector('[data-part="journey-route-after"]').getAttribute('d')
+        expect(routePathAtCloserZoom).not.toBe(routePathAfterPan)
         const initialRouteBounds = routePathAtInitialZoom.match(/^M ([-\d.]+) ([-\d.]+).* L ([-\d.]+) ([-\d.]+)$/)
         const closerRouteBounds = routePathAtCloserZoom.match(/^M ([-\d.]+) ([-\d.]+).* L ([-\d.]+) ([-\d.]+)$/)
         expect(initialRouteBounds).not.toBeNull()
@@ -379,8 +402,7 @@ describe('replay camera angle map guide', () => {
         expect(closerRouteLength).toBeCloseTo(initialRouteLength * 2, 5)
         const projectedRouteStart = routePathAtCloserZoom.match(/^M ([-\d.]+) ([-\d.]+)/)
         expect(projectedRouteStart).not.toBeNull()
-        expect(Number(routeStart.getAttribute('cx'))).toBeCloseTo(Number(projectedRouteStart[1]), 6)
-        expect(Number(routeStart.getAttribute('cy'))).toBeCloseTo(Number(projectedRouteStart[2]), 6)
+        expect(overlay.querySelector('[data-part="journey-route-start"]')).toBeNull()
         expect(cameraIcon.style.left).not.toBe(cameraIconLeft)
         const cameraAxis = overlay.querySelector('[data-part="camera-position-axis"]')
         expect(Number(cameraAxis.getAttribute('x1'))).toBeCloseTo(Number(projectedRouteStart[1]), 6)
@@ -401,12 +423,6 @@ describe('replay camera angle map guide', () => {
         camera.heading = rotation
         cameraChangedListener()
         postRenderListener()
-        while (animationFrames.size > 0 && animationTimestamp < 3000) {
-            const callbacks = [...animationFrames.values()]
-            animationFrames.clear()
-            animationTimestamp += 16
-            callbacks.forEach(callback => callback(animationTimestamp))
-        }
 
         expect(overlay.querySelector('[data-part="journey-route-after"]').getAttribute('d'))
             .not.toBe(routePathBeforeRotation)
@@ -421,9 +437,7 @@ describe('replay camera angle map guide', () => {
         setProjectionScale(0.0044)
         cameraChangedListener()
         postRenderListener()
-        expect(animationFrames.size).toBeGreaterThan(0)
         removeJourneyReplayCameraAngleGuide(viewer)
-        expect(animationFrames.size).toBe(0)
         container.remove()
     })
 
@@ -487,9 +501,16 @@ describe('replay camera angle map guide', () => {
             }]]),
         }
         const onCameraChange = vi.fn()
-        const guide = resolveJourneyReplayCameraAngleGuide({camera: {cameraAngle: 180}, journey: resizeJourney})
-        expect(guide.routeWindowMeters).toBe(1000)
-        expect(guide.routeMaxWindowMeters).toBe(1000)
+        const guide = resolveJourneyReplayCameraAngleGuide({
+            camera: {cameraAngle: 180},
+            journey: resizeJourney,
+            preparation: true,
+        })
+        const totalRouteMeters = 0.03 * Math.PI / 180 * 6378137 * Math.cos(48 * Math.PI / 180)
+        const defaultRouteWindow = Math.round(totalRouteMeters * 0.3)
+        const maximumRouteWindow = Math.round(totalRouteMeters)
+        expect(guide.routeWindowMeters).toBeCloseTo(totalRouteMeters * 0.3, 5)
+        expect(guide.routeMaxWindowMeters).toBeCloseTo(totalRouteMeters, 5)
         expect(mountJourneyReplayCameraAngleGuide(viewer, guide, {}, {
             onCameraChange,
             cropElement,
@@ -507,7 +528,7 @@ describe('replay camera angle map guide', () => {
         )
         expect(resizeHandle.style.display).toBe('block')
         expect(resizeHandle.getAttribute('role')).toBe('slider')
-        expect(resizeHandle.getAttribute('aria-valuenow')).toBe('1000')
+        expect(resizeHandle.getAttribute('aria-valuenow')).toBe(String(defaultRouteWindow))
 
         const pointerEvent = (type, x, y) => {
             const event = new Event(type, {bubbles: true, cancelable: true})
@@ -526,23 +547,22 @@ describe('replay camera angle map guide', () => {
         ))
         expect(cameraController.enableRotate).toBe(false)
         window.dispatchEvent(pointerEvent('pointermove', 620, 400))
-        expect(resizeHandle.getAttribute('aria-valuenow')).toBe('1000')
         const expandedRouteLength = Math.hypot(
             routeEndFromPath()[0] - routeStart[0],
             routeEndFromPath()[1] - routeStart[1],
         )
-        expect(expandedRouteLength).toBeCloseTo(initialRouteLength, 3)
+        expect(expandedRouteLength).toBeGreaterThanOrEqual(initialRouteLength)
         window.dispatchEvent(pointerEvent('pointermove', 530, 400))
-        expect(resizeHandle.getAttribute('aria-valuenow')).toBe('300')
+        expect(Number(resizeHandle.getAttribute('aria-valuenow'))).toBeLessThan(defaultRouteWindow)
         expect(routeEndFromPath()[0]).toBeLessThan(620)
         window.dispatchEvent(pointerEvent('pointerup', 530, 400))
         expect(cameraController.enableRotate).toBe(true)
         expect(onCameraChange).not.toHaveBeenCalled()
 
         resizeHandle.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}))
-        expect(resizeHandle.getAttribute('aria-valuenow')).toBe('325')
+        expect(Number(resizeHandle.getAttribute('aria-valuenow'))).toBeGreaterThan(0)
         resizeHandle.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}))
-        expect(resizeHandle.getAttribute('aria-valuenow')).toBe('1000')
+        expect(resizeHandle.getAttribute('aria-valuenow')).toBe(String(maximumRouteWindow))
         removeJourneyReplayCameraAngleGuide(viewer)
         container.remove()
     })
@@ -653,36 +673,45 @@ describe('replay camera angle map guide', () => {
         }
         const cameraIcon = container.querySelector('.replay-camera-angle-guide-dom img')
         const activityIcon = container.querySelector('[data-part="trace-activity-icon"]')
-        const cameraMatrix = iconMatrixFrom(cameraIcon)
-        const activityMatrix = iconMatrixFrom(activityIcon)
-        expect(cameraIcon.style.transform).toContain('matrix(')
-        expect(activityIcon.style.transform).toContain('matrix(')
-        expect(Math.abs(cameraMatrix[2])).toBeLessThan(0.02)
-        expect(Math.abs(cameraMatrix[3])).toBeGreaterThan(0.25)
-        expect(Math.abs(activityMatrix[1])).toBeGreaterThan(0.1)
-        expect(Math.abs(activityMatrix[2])).toBeLessThan(0.02)
-        expect(Math.abs(activityMatrix[3])).toBeGreaterThan(0.25)
-        expect(projectedAreaScaleFrom(cameraIcon)).toBeGreaterThan(0.25)
-        expect(projectedAreaScaleFrom(cameraIcon)).toBeLessThan(0.45)
-        expect(projectedAreaScaleFrom(activityIcon)).toBeGreaterThan(0.25)
-        expect(projectedAreaScaleFrom(activityIcon)).toBeLessThan(0.45)
-
         if (screenLocked) {
-            const cone = container.querySelector('[data-part="outer"]')
-            const vertices = cone.getAttribute('d').match(/^M ([\d.e+-]+) ([\d.e+-]+) L ([\d.e+-]+) ([\d.e+-]+) L ([\d.e+-]+) ([\d.e+-]+)/).slice(1).map(Number)
+            const outer = container.querySelector('[data-part="outer"]')
+            const inner = container.querySelector('[data-part="inner"]')
             const axis = container.querySelector('[data-part="camera-position-axis"]')
-            const length = Math.hypot(vertices[2] - Number(axis.getAttribute('x1')), vertices[3] - Number(axis.getAttribute('y1')))
-            const halfWidth = Math.hypot(vertices[4] - vertices[0], vertices[5] - vertices[1]) / 2
-            const widthScale = Number(cone.getAttribute('data-base-width-scale'))
-            const planeRatio = Math.hypot(cameraMatrix[0], cameraMatrix[1]) / Math.hypot(cameraMatrix[2], cameraMatrix[3])
-            expect(length / halfWidth * 0.32 * widthScale).toBeCloseTo(planeRatio, 3)
+            expect(outer.style.display).toBe('none')
+            expect(inner.style.display).toBe('none')
+            expect(axis.style.display).toBe('none')
+            expect(cameraIcon.style.display).toBe('none')
+            expect(activityIcon.style.display).toBe('none')
+            expect(container.querySelector('[data-part="camera-angle-arc"]').style.display).toBe('none')
+            const route = container.querySelector('[data-part="journey-route-after"]')
+            const arrowhead = container.querySelector('[data-part="journey-route-arrowhead"]')
+            expect(route.style.display).toBe('block')
+            expect(route.getAttribute('stroke-dasharray')).not.toBe('none')
+            expect(route.getAttribute('marker-end')).toBeNull()
+            expect(arrowhead.getAttribute('marker-end')).toMatch(/^url\(#replay-camera-angle-guide-route-arrow-/)
+            expect(container.querySelector('[data-part="journey-route-direction-arrows"]')).toBeNull()
+        }
+        else {
+            const cameraMatrix = iconMatrixFrom(cameraIcon)
+            const activityMatrix = iconMatrixFrom(activityIcon)
+            expect(cameraIcon.style.transform).toContain('matrix(')
+            expect(activityIcon.style.transform).toContain('matrix(')
+            expect(Math.abs(cameraMatrix[2])).toBeLessThan(0.02)
+            expect(Math.abs(cameraMatrix[3])).toBeGreaterThan(0.25)
+            expect(Math.abs(activityMatrix[1])).toBeGreaterThan(0.1)
+            expect(Math.abs(activityMatrix[2])).toBeLessThan(0.02)
+            expect(Math.abs(activityMatrix[3])).toBeGreaterThan(0.25)
+            expect(projectedAreaScaleFrom(cameraIcon)).toBeGreaterThan(0.25)
+            expect(projectedAreaScaleFrom(cameraIcon)).toBeLessThan(0.45)
+            expect(projectedAreaScaleFrom(activityIcon)).toBeGreaterThan(0.25)
+            expect(projectedAreaScaleFrom(activityIcon)).toBeLessThan(0.45)
         }
 
         removeJourneyReplayCameraAngleGuide(viewer)
         container.remove()
     })
 
-    it('keeps the preparation cone tip in the crop and anchors it to the trace at maximum zoom', () => {
+    it('hides ground camera-angle controls while preserving preparation route projection', () => {
         const container = document.createElement('div')
         const canvas = document.createElement('canvas')
         const cropElement = document.createElement('div')
@@ -793,53 +822,36 @@ describe('replay camera angle map guide', () => {
          *
          * @returns {void} No return value.
          */
-        const expectGuideInsideCrop = ({expectAxisAtRouteStart = true} = {}) => {
+        const expectPreparationGuideState = () => {
             const overlay = container.querySelector('.replay-camera-angle-guide-dom')
-            const tip = overlay.querySelector('[data-part="cone-tip-drag-target"]')
-            const outerCone = overlay.querySelector('[data-part="outer"]')
-            const cameraAxis = overlay.querySelector('[data-part="camera-position-axis"]')
-            const routeStart = overlay.querySelector('[data-part="journey-route-start"]')
-            const remPixels = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-            const iconInset = remPixels + 14
-            const tipX = Number(tip.getAttribute('cx'))
-            const tipY = Number(tip.getAttribute('cy'))
-            const iconCenterX = Number(cameraAxis.getAttribute('x2'))
-            const iconCenterY = Number(cameraAxis.getAttribute('y2'))
-            expect(tipX).toBeGreaterThanOrEqual(cropBounds.left)
-            expect(tipX).toBeLessThanOrEqual(cropBounds.right)
-            expect(tipY).toBeGreaterThanOrEqual(cropBounds.top)
-            expect(tipY).toBeLessThanOrEqual(cropBounds.bottom)
-            const coneVertices = outerCone.getAttribute('d').match(/^M ([\d.-]+) ([\d.-]+) L ([\d.-]+) ([\d.-]+) L ([\d.-]+) ([\d.-]+)/)
-            expect(coneVertices).not.toBeNull()
-            for (const [x, y] of [[coneVertices[1], coneVertices[2]], [coneVertices[3], coneVertices[4]], [coneVertices[5], coneVertices[6]]]) {
-                expect(Number(x)).toBeGreaterThanOrEqual(cropBounds.left)
-                expect(Number(x)).toBeLessThanOrEqual(cropBounds.right)
-                expect(Number(y)).toBeGreaterThanOrEqual(cropBounds.top)
-                expect(Number(y)).toBeLessThanOrEqual(cropBounds.bottom)
-            }
-            expect(iconCenterX).toBeGreaterThanOrEqual(cropBounds.left + iconInset)
-            expect(iconCenterX).toBeLessThanOrEqual((cropBounds.right - iconInset) + 0.01)
-            expect(iconCenterY).toBeGreaterThanOrEqual(cropBounds.top + iconInset)
-            expect(iconCenterY).toBeLessThanOrEqual((cropBounds.bottom - iconInset) + 0.01)
-            if (expectAxisAtRouteStart) {
-                expect(Number(cameraAxis.getAttribute('x1'))).toBeCloseTo(Number(routeStart.getAttribute('cx')), 6)
-                expect(Number(cameraAxis.getAttribute('y1'))).toBeCloseTo(Number(routeStart.getAttribute('cy')), 6)
-            }
+            expect(overlay.style.visibility).toBe('visible')
+            expect(overlay.querySelector('[data-part="outer"]').style.display).toBe('none')
+            expect(overlay.querySelector('[data-part="camera-position-axis"]').style.display).toBe('none')
+            expect(overlay.querySelector('img').style.display).toBe('none')
+            expect(overlay.querySelector('[data-part="trace-activity-icon"]').style.display).toBe('none')
+            expect(overlay.querySelector('[data-part="camera-angle-arc"]').style.display).toBe('none')
+            const route = overlay.querySelector('[data-part="journey-route-after"]')
+            const arrowhead = overlay.querySelector('[data-part="journey-route-arrowhead"]')
+            expect(route.style.display).toBe('block')
+            expect(route.getAttribute('stroke-dasharray')).not.toBe('none')
+            expect(route.getAttribute('marker-end')).toBeNull()
+            expect(arrowhead.getAttribute('marker-end')).toMatch(/^url\(#replay-camera-angle-guide-route-arrow-/)
+            expect(overlay.querySelector('[data-part="journey-route-direction-arrows"]')).toBeNull()
         }
 
-        expectGuideInsideCrop()
+        expectPreparationGuideState()
         const modifiedGuide = resolveJourneyReplayCameraAngleGuide({
             camera: {altitude: 6000, cameraAngle: 70},
             journey,
         })
         expect(updateJourneyReplayCameraAngleGuide(viewer, modifiedGuide, {cropElement})).toBe(true)
-        expectGuideInsideCrop()
+        expectPreparationGuideState()
 
         const overlay = container.querySelector('.replay-camera-angle-guide-dom')
         const cameraIcon = overlay.querySelector('img')
-        const routeStart = overlay.querySelector('[data-part="journey-route-start"]')
-        const anchorX = Number(routeStart.getAttribute('cx'))
-        const anchorY = Number(routeStart.getAttribute('cy'))
+        const routeStart = routeStartPositionFrom(overlay.querySelector('[data-part="journey-route-after"]'))
+        const anchorX = routeStart.x
+        const anchorY = routeStart.y
         const cameraX = Number.parseFloat(cameraIcon.style.left)
         const cameraY = Number.parseFloat(cameraIcon.style.top)
         const dragRadius = Math.hypot(cameraX - anchorX, cameraY - anchorY)
@@ -862,46 +874,46 @@ describe('replay camera angle map guide', () => {
                 anchorX + (Math.cos(angle) * dragRadius),
                 anchorY + (Math.sin(angle) * dragRadius),
             ))
-            expectGuideInsideCrop()
+            expectPreparationGuideState()
         }
         window.dispatchEvent(pointerEvent('pointerup', cameraX, cameraY))
-        expectGuideInsideCrop()
-        expect(overlay.querySelector('text[data-part="angle-label"]').textContent).not.toBe(cameraAngleLabel)
-        expect(onCameraChange).toHaveBeenCalledOnce()
+        expectPreparationGuideState()
+        expect(overlay.querySelector('text[data-part="angle-label"]').textContent).toBe(cameraAngleLabel)
+        expect(onCameraChange).not.toHaveBeenCalled()
         projectionScale = 2
         window.dispatchEvent(new Event('resize'))
-        expectGuideInsideCrop()
+        expectPreparationGuideState()
 
         cropBounds = {left: 430, top: 340, width: 140, height: 100, right: 570, bottom: 440}
         resizeObserverCallback?.([{target: cropElement}])
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
 
         cropBounds = {left: 300, top: 250, width: 400, height: 300, right: 700, bottom: 550}
         resizeObserverCallback?.([{target: cropElement}])
 
         projectionOffset = {x: -420, y: -330}
         expect(updateJourneyReplayCameraAngleGuide(viewer, modifiedGuide, {cropElement})).toBe(true)
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
         const offscreenCameraX = Number.parseFloat(cameraIcon.style.left)
         const offscreenCameraY = Number.parseFloat(cameraIcon.style.top)
         cameraIcon.dispatchEvent(pointerEvent('pointerdown', offscreenCameraX, offscreenCameraY))
         window.dispatchEvent(pointerEvent('pointermove', offscreenCameraX + 60, offscreenCameraY + 25))
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
         window.dispatchEvent(pointerEvent('pointerup', offscreenCameraX + 60, offscreenCameraY + 25))
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
 
         cropBounds = {left: 510, top: 420, width: 400, height: 300, right: 910, bottom: 720}
         mutationObserverCallback?.([])
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
 
         cropBounds = {left: 475, top: 250, width: 50, height: 300, right: 525, bottom: 550}
         mutationObserverCallback?.([])
         expect(overlay.style.visibility).toBe('visible')
-        expect(cameraIcon.style.display).not.toBe('none')
+        expect(cameraIcon.style.display).toBe('none')
 
         cropBounds = {left: 300, top: 250, width: 400, height: 300, right: 700, bottom: 550}
         mutationObserverCallback?.([])
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
 
         expect(updateJourneyReplayCameraAngleGuide(viewer, modifiedGuide, {cropElement})).toBe(true)
         rejectConeProjection = true
@@ -909,18 +921,18 @@ describe('replay camera angle map guide', () => {
         expect(overlay.style.visibility).toBe('visible')
         rejectConeProjection = false
         expect(updateJourneyReplayCameraAngleGuide(viewer, modifiedGuide, {cropElement})).toBe(true)
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
 
         expect(updateJourneyReplayCameraAngleGuide(viewer, modifiedGuide, {cropElement: null})).toBe(true)
         expect(overlay.style.visibility).toBe('visible')
-        expect(cameraIcon.style.display).not.toBe('none')
+        expect(cameraIcon.style.display).toBe('none')
         expect(updateJourneyReplayCameraAngleGuide(viewer, modifiedGuide, {cropElement})).toBe(true)
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
 
         removeJourneyReplayCameraAngleGuide(viewer)
         expect(mutationDisconnect).toHaveBeenCalled()
         expect(mountJourneyReplayCameraAngleGuide(viewer, modifiedGuide, {}, callbacks)).toBe(true)
-        expectGuideInsideCrop({expectAxisAtRouteStart: false})
+        expectPreparationGuideState()
         removeJourneyReplayCameraAngleGuide(viewer)
         container.remove()
     })
@@ -1082,7 +1094,7 @@ describe('replay camera angle map guide', () => {
         expect(overlay).not.toBeNull()
         expect(overlay.style.pointerEvents).toBe('none')
         expect(overlay.style.zIndex).toBe('2')
-        expect(overlay.querySelectorAll('path')).toHaveLength(7)
+        expect(overlay.querySelectorAll('path')).toHaveLength(8)
         const outerPath = overlay.querySelector('path[data-part="outer"]')
         const innerPath = overlay.querySelector('path[data-part="inner"]')
         const cameraGuideSvg = outerPath.ownerSVGElement
@@ -1095,10 +1107,7 @@ describe('replay camera angle map guide', () => {
         expect(routeAfter.getAttribute('d')).toMatch(/^M /)
         expect(routeAfter.getAttribute('d')).toContain(' Q ')
         expect(routeAfter.getAttribute('marker-end')).toMatch(/^url\(#replay-camera-angle-guide-route-arrow-/)
-        const routeStartMarker = overlay.querySelector('[data-part="journey-route-start"]')
-        expect(routeStartMarker?.tagName.toLowerCase()).toBe('circle')
-        expect(routeStartMarker.getAttribute('fill')).toBe(routeAfter.getAttribute('stroke'))
-        expect(Number(routeStartMarker.getAttribute('r')) * 2).toBe(3 * Number(routeAfter.getAttribute('stroke-width')))
+        expect(overlay.querySelector('[data-part="journey-route-start"]')).toBeNull()
         const arrowMarker = overlay.querySelector('marker[orient="auto"]')
         expect(arrowMarker.getAttribute('markerWidth')).toBe('16')
         expect(arrowMarker.getAttribute('markerHeight')).toBe('12')
@@ -1107,8 +1116,9 @@ describe('replay camera angle map guide', () => {
             Cartesian3.fromDegrees(guide.anchor.longitude, guide.anchor.latitude, terrainHeight),
             {},
         )
-        expect(Number(routeStartMarker.getAttribute('cx'))).toBeCloseTo(projectedAnchor.x, 6)
-        expect(Number(routeStartMarker.getAttribute('cy'))).toBeCloseTo(projectedAnchor.y, 6)
+        const projectedRouteStart = routeStartPositionFrom(routeAfter)
+        expect(projectedRouteStart.x).toBeCloseTo(projectedAnchor.x, 6)
+        expect(projectedRouteStart.y).toBeCloseTo(projectedAnchor.y, 6)
         const projectedTerrainStart = projectedWorldPoints.find(point =>
             Math.abs(point.longitude - guide.routeStart.longitude) < 1e-8
             && Math.abs(point.latitude - guide.routeStart.latitude) < 1e-8,

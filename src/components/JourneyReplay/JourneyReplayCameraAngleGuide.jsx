@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-10-29
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -122,6 +122,11 @@ export const JourneyReplayCameraAngleGuide = () => {
         || video.finalizing === true
         || isJourneyReplayVideoCaptureActive()
     )
+    const preparationTraceCaptureActive = video.preRecording === true
+        || video.exporting === true
+        || video.snapshot === true
+        || video.finalizing === true
+        || isJourneyReplayVideoCaptureActive()
     const guideVisible = !captureActive
                          && !dryRunActive
                          && (video.editing === true || drawers.open === REPLAY_DRAWER || replaying)
@@ -134,6 +139,7 @@ export const JourneyReplayCameraAngleGuide = () => {
         isPreparingReplay ? getCropElementSnapshot : getNoCropElementSnapshot,
         getNoCropElementSnapshot,
     )
+    const preparationTraceVisible = isPreparingReplay && !preparationTraceCaptureActive
 
     useEffect(() => {
         _cameraSettings.current = camera
@@ -192,18 +198,20 @@ export const JourneyReplayCameraAngleGuide = () => {
             camera: _cameraSettings.current,
             journey,
             pois: lgs.stores.main.components?.pois?.list,
+            preparation: isPreparingReplay,
         })
         if (!mountJourneyReplayCameraAngleGuide(viewer, guide, {routeFillColor, routeBorderColor}, {
             onCameraChange: updateCameraFromGuide,
             cropElement,
             screenLocked: isPreparingReplay,
             previewCesiumCamera,
+            preparationTraceVisible,
         })) {
             removeJourneyReplayCameraAngleGuide(viewer)
         }
 
         return () => removeJourneyReplayCameraAngleGuide(viewer)
-    }, [cropElement, guideVisible, isPreparingReplay, journeySlug, routeBorderColor, routeFillColor, previewCesiumCamera, updateCameraFromGuide])
+    }, [cropElement, preparationTraceVisible, guideVisible, isPreparingReplay, journeySlug, routeBorderColor, routeFillColor, previewCesiumCamera, updateCameraFromGuide])
 
     useEffect(() => {
         if (!guideVisible) {
@@ -216,6 +224,7 @@ export const JourneyReplayCameraAngleGuide = () => {
             journey: lgs.stores.main.theJourney,
             pois: lgs.stores.main.components?.pois?.list,
             sample: replaySample,
+            preparation: isPreparingReplay,
         })
         if (!guide) {
             removeJourneyReplayCameraAngleGuide(viewer)
@@ -227,6 +236,7 @@ export const JourneyReplayCameraAngleGuide = () => {
             previewCesiumCamera,
             routeBorderColor,
             routeFillColor,
+            preparationTraceVisible,
         }
         if (!updateJourneyReplayCameraAngleGuide(viewer, guide, callbacks)) {
             mountJourneyReplayCameraAngleGuide(viewer, guide, {routeFillColor, routeBorderColor}, {
@@ -234,9 +244,10 @@ export const JourneyReplayCameraAngleGuide = () => {
                 cropElement,
                 screenLocked: isPreparingReplay,
                 previewCesiumCamera,
+                preparationTraceVisible,
             })
         }
-    }, [camera.altitude, cameraAngle, cropElement, guideVisible, isPreparingReplay, journeySlug, replaySample, routeBorderColor, routeFillColor, previewCesiumCamera, updateCameraFromGuide,
+    }, [camera.altitude, cameraAngle, cropElement, preparationTraceVisible, guideVisible, isPreparingReplay, journeySlug, replaySample, routeBorderColor, routeFillColor, previewCesiumCamera, updateCameraFromGuide,
         replay.videoCropRect?.left, replay.videoCropRect?.top, replay.videoCropRect?.width, replay.videoCropRect?.height,
     ])
 

@@ -2,7 +2,7 @@
 
 Status: current implementation inventory; see the implementation status for known gaps
 
-Date: 2026-11-10
+Date: 2026-12-09
 
 ## Purpose
 
@@ -187,8 +187,18 @@ guide consumes its mouse and keyboard events so Cesium navigation does not also
 handle them. Camera-icon dragging changes only azimuth and preserves Replay
 height regardless of pointer radius; only the cone-tip handle edits height.
 Preparation still restores the saved normal camera view when it
-closes. The simulated route defaults to 1,000 metres, capped by the available
-track length; its arrow and dotted stroke use Replay fill color.
+closes. The route preview starts at 30% of total journey distance across
+ordered track segments. Its draggable and keyboard-adjustable range extends to
+the full journey length. Detailed route positions 1.5 metres above rendered
+terrain are projected into a rounded SVG polyline with the Replay dash style,
+preserving section gaps while keeping the dashes crisp. The route is depth-tested
+along its length and split at relief occlusion, so a hidden departure does not
+hide later visible portions. The route-end arrowhead is an SVG marker attached
+to the visible path endpoint. On camera movement, the SVG is reprojected
+directly from the latest Cesium post-render camera frame, without a follow-up
+interpolation that makes it trail the map. Route edits, source-trace changes,
+terrain loads, and Replay fill-color changes refresh the route. The preparation
+trace is removed before Record and when the guide ends.
 An on-map preparation joystick controls pitch (vertical axis) and height/zoom
 (horizontal axis) independently of azimuth. Held thumb deflection controls the
 adjustment rate: maintaining a displaced thumb continues zooming or pitching.
