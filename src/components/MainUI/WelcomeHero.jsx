@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -187,12 +187,27 @@ export const WelcomeHero = ({
     const _ctaAnimation = useRef(null)
     const _crossfadeTimer = useRef(null)
     const [activeVideoSlot, setActiveVideoSlot] = useState('primary')
-    const [primaryVideoChoice, setPrimaryVideoChoice] = useState(() => backgroundMedia.id
-        ? bannerMediaCatalog.outdoor.find(choice => choice.id === backgroundMedia.id)
-        : null)
+    const videoChoices = bannerMediaCatalog.outdoor.filter(choice => choice.type === 'video')
+    const splashPlaybackAvailable = document.body?.classList?.contains('lgs-app-booting') ?? false
+    const startupSplashVideo = splashPlaybackAvailable
+        ? document.querySelector('#lgs-boot-splash video')
+        : null
+    const startupSplashVideoSource = startupSplashVideo?.currentSrc
+        || startupSplashVideo?.querySelector('source')?.src
+        || null
+    const isMobileBackground = backgroundMedia.variant === 'mobile'
+    const startupSplashVideoChoice = startupSplashVideoSource
+        ? videoChoices.find(choice => new URL(getBannerMediaSource(choice, isMobileBackground), document.baseURI).href
+            === new URL(startupSplashVideoSource, document.baseURI).href)
+        : null
+    const [primaryVideoChoice, setPrimaryVideoChoice] = useState(() => startupSplashVideoChoice
+        ?? (backgroundMedia.id
+            ? videoChoices.find(choice => choice.id === backgroundMedia.id)
+            : null))
     const [secondaryVideoChoice, setSecondaryVideoChoice] = useState(null)
     const [videoTransitioning, setVideoTransitioning] = useState(false)
     const [incomingVideoReady, setIncomingVideoReady] = useState(false)
+    const [startupVideoHandoffComplete, setStartupVideoHandoffComplete] = useState(false)
     const [videoState, setVideoState] = useState(
         backgroundMedia.videoSources.length > 0 ? 'loading' : 'unavailable'
     )
@@ -222,24 +237,33 @@ export const WelcomeHero = ({
         })
     }
     const splashInitializationMessage = useRef(INITIALIZATION_MESSAGES.application)
+    const startupVideoHandoffActive = showMedia
+        && Boolean(startupSplashVideo && startupSplashVideoSource)
+        && !startupVideoHandoffComplete
     const videoReady = showMedia && videoState === 'ready'
-    const imageVisible = showMedia && !videoReady && imageState === 'ready'
+    const imageVisible = showMedia && !videoReady && imageState === 'ready' && !startupVideoHandoffActive
     const studioVersion = lgs.versions?.studio ?? 'Unknown version'
     const buildDate = lgs.build?.date ?? lgs.build?.buildTime
     const buildInfo = formatBuildInfo(lgs.build)
-    const videoChoices = bannerMediaCatalog.outdoor.filter(choice => choice.type === 'video')
-    const activeVideoChoice = activeVideoSlot === 'primary' ? primaryVideoChoice : secondaryVideoChoice
+    const activeVideoChoice = activeVideoSlot === 'primary'
+        ? startupVideoHandoffActive && startupSplashVideoChoice
+            ? startupSplashVideoChoice
+            : primaryVideoChoice
+        : secondaryVideoChoice
     const incomingVideoChoice = activeVideoSlot === 'primary' ? secondaryVideoChoice : primaryVideoChoice
-    const currentVideoSource = activeVideoChoice
-        ? getBannerMediaSource(activeVideoChoice)
+    const currentVideoSource = startupVideoHandoffActive && startupSplashVideoSource
+        ? startupSplashVideoSource
+        : activeVideoChoice
+        ? getBannerMediaSource(activeVideoChoice, isMobileBackground)
         : backgroundMedia.videoSources[0]?.src
     const primaryVideoSource = activeVideoSlot === 'primary'
         ? currentVideoSource
-        : getBannerMediaSource(primaryVideoChoice)
+        : getBannerMediaSource(primaryVideoChoice, isMobileBackground)
     const secondaryVideoSource = activeVideoSlot === 'secondary'
         ? currentVideoSource
-        : getBannerMediaSource(secondaryVideoChoice)
+        : getBannerMediaSource(secondaryVideoChoice, isMobileBackground)
     const canChangeVideo = videoChoices.length > 1 && Boolean(activeVideoChoice)
+    const activeMediaCredit = activeVideoChoice?.credit ?? backgroundMedia.credit
 
     useEffect(() => {
         const reducedMotionQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -466,6 +490,62 @@ export const WelcomeHero = ({
         }
     }, [changeWelcomeVideo])
 
+    /** Reveals a loaded video only after startup playback has been handed off successfully. */
+    const handleWelcomeVideoReady = useCallback(() => {
+        if (!startupVideoHandoffActive) {
+            setVideoState('ready')
+        }
+    }, [startupVideoHandoffActive])
+
+    /** Aligns the React welcome player with the in-progress splash video before playback starts. */
+    const alignWelcomeVideoWithStartupPlayback = useCallback(event => {
+        if (!startupVideoHandoffActive || !startupSplashVideo) {
+            return
+        }
+
+        const welcomeVideo = event.currentTarget
+        const currentTime = Number(startupSplashVideo.currentTime)
+        const duration = Number(welcomeVideo.duration)
+        if (Number.isFinite(currentTime) && currentTime >= 0
+            && (!Number.isFinite(duration) || currentTime < duration)) {
+            try {
+                welcomeVideo.currentTime = currentTime
+            }
+            catch {
+                // Keep the splash video visible if the browser cannot seek the welcome player.
+            }
+        }
+
+        const playbackRate = Number(startupSplashVideo.playbackRate)
+        if (Number.isFinite(playbackRate) && playbackRate > 0) {
+            welcomeVideo.playbackRate = playbackRate
+        }
+
+        try {
+            const playbackPromise = welcomeVideo.play()
+            if (playbackPromise?.catch) {
+                void playbackPromise.catch(() => {})
+            }
+        }
+        catch {
+            // Keep the splash video visible if the welcome player cannot start.
+        }
+    }, [startupSplashVideo, startupVideoHandoffActive])
+
+    /** Completes the handoff after the synchronized welcome player starts. */
+    const completeWelcomeVideoHandoff = useCallback(() => {
+        setVideoState('ready')
+        if (!startupVideoHandoffActive) {
+            return
+        }
+
+        if (startupSplashVideoChoice) {
+            setPrimaryVideoChoice(startupSplashVideoChoice)
+        }
+        startupSplashVideo?.pause()
+        setStartupVideoHandoffComplete(true)
+    }, [startupSplashVideo, startupSplashVideoChoice, startupVideoHandoffActive])
+
     const startWelcomeVideoCrossfade = useCallback(event => {
         if (_crossfadeTimer.current || !incomingVideoChoice) {
             return
@@ -567,7 +647,7 @@ export const WelcomeHero = ({
              className={`lgs-theme${videoReady ? ' welcome-hero-video-ready' : ''}${imageVisible ? ' welcome-hero-image-visible' : ''}${videoTransitioning ? ' welcome-hero-video-transitioning' : ''}${incomingVideoReady ? ' welcome-hero-video-crossfade-ready' : ''}`}
              aria-busy={!readyToEnter}>
             {showMedia && <div className="welcome-hero-media"
-                               style={{backgroundColor: backgroundMedia.fallbackColor}}
+                               style={{backgroundColor: startupVideoHandoffActive ? 'transparent' : backgroundMedia.fallbackColor}}
                                aria-hidden="true">
                 {backgroundMedia.imageSources[0] && (
                     <img
@@ -583,16 +663,17 @@ export const WelcomeHero = ({
                     <video
                         ref={_welcomeVideo}
                         className={`welcome-hero-video ${activeVideoSlot === 'primary' ? 'welcome-hero-video-active' : 'welcome-hero-video-incoming'}`}
-                        autoPlay={activeVideoSlot === 'primary'}
+                        autoPlay={activeVideoSlot === 'primary' && !startupVideoHandoffActive}
                         muted
                         loop={!canChangeVideo}
                         playsInline
                         preload="auto"
                         onEnded={activeVideoSlot === 'primary' ? changeWelcomeVideo : undefined}
                         onTimeUpdate={activeVideoSlot === 'primary' ? handleWelcomeVideoTimeUpdate : undefined}
-                        onLoadedData={activeVideoSlot === 'primary' ? () => setVideoState('ready') : startWelcomeVideoCrossfade}
-                        onCanPlay={activeVideoSlot === 'primary' ? () => setVideoState('ready') : startWelcomeVideoCrossfade}
-                        onPlaying={activeVideoSlot === 'primary' ? () => setVideoState('ready') : undefined}
+                        onLoadedMetadata={activeVideoSlot === 'primary' ? alignWelcomeVideoWithStartupPlayback : undefined}
+                        onLoadedData={activeVideoSlot === 'primary' ? handleWelcomeVideoReady : startWelcomeVideoCrossfade}
+                        onCanPlay={activeVideoSlot === 'primary' ? handleWelcomeVideoReady : startWelcomeVideoCrossfade}
+                        onPlaying={activeVideoSlot === 'primary' ? completeWelcomeVideoHandoff : undefined}
                         onError={activeVideoSlot === 'primary' ? () => setVideoState('failed') : undefined}
                     >
                         {primaryVideoSource && <source src={primaryVideoSource} type="video/mp4"/>}
@@ -617,14 +698,14 @@ export const WelcomeHero = ({
                     </>
                 )}
             </div>}
-            {showMedia && backgroundMedia.credit?.label && backgroundMedia.credit?.url && (
+            {showMedia && activeMediaCredit?.label && activeMediaCredit?.url && (
                 <div className="welcome-hero-media-credit">
                     <a
-                        href={backgroundMedia.credit.url}
+                        href={activeMediaCredit.url}
                         target="_blank"
                         rel="noreferrer noopener"
                     >
-                        {backgroundMedia.credit.label}
+                        {activeMediaCredit.label}
                     </a>
                 </div>
             )}

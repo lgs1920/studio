@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,11 @@
 
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react'
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {
+    bannerMediaCatalog,
+    getBannerMediaSource,
+    resolveWelcomeBackgroundMedia,
+} from '@Assets/media/welcome-background-media'
 
 vi.mock('@Components/MainUI/WelcomeHeroControls', () => ({
     WelcomeHeroControls: () => <div aria-label="Welcome hero controls"/>,
@@ -78,6 +83,9 @@ describe('WelcomeHero', () => {
     afterEach(() => {
         cleanup()
         stopWelcomeHeroRouteInSplash()
+        vi.restoreAllMocks()
+        document.body.classList.remove('lgs-app-booting', 'lgs-app-visible')
+        document.querySelector('#lgs-boot-splash')?.remove()
         vi.unstubAllGlobals()
         document.querySelector('#lgs-boot-splash-status')?.remove()
         vi.useRealTimers()
@@ -197,6 +205,63 @@ describe('WelcomeHero', () => {
         fireEvent.click(button)
 
         expect(onEnter).not.toHaveBeenCalled()
+    })
+
+    it('hands off the splash video source and playhead when Enter Studio becomes available', () => {
+        const onEnter = vi.fn()
+        const splashChoice = bannerMediaCatalog.outdoor[0]
+        const splashSource = getBannerMediaSource(splashChoice)
+        const backgroundMedia = resolveWelcomeBackgroundMedia({selectedId: splashChoice.id, isMobile: false})
+        const splashElement = document.createElement('div')
+        splashElement.id = 'lgs-boot-splash'
+        const splashVideo = document.createElement('video')
+        const splashSourceElement = document.createElement('source')
+        splashSourceElement.src = splashSource
+        splashVideo.append(splashSourceElement)
+        Object.defineProperty(splashVideo, 'currentTime', {configurable: true, writable: true, value: 12.5})
+        splashVideo.playbackRate = 0.75
+        const pauseSplashVideo = vi.fn()
+        splashVideo.pause = pauseSplashVideo
+        splashElement.append(splashVideo)
+        document.body.append(splashElement)
+        document.body.classList.add('lgs-app-booting')
+        globalThis.lgs = {
+            versions: {studio: '1.0.0'},
+            configuration: {website: {domain: 'lgs1920.fr', protocol: 'https'}},
+        }
+
+        render(<WelcomeHero initComplete appReady onEnter={onEnter} backgroundMedia={backgroundMedia}/>)
+
+        const enterButton = screen.getByRole('button', {name: /Enter Studio/})
+        const welcomeVideo = document.querySelector('.welcome-hero-video-active')
+        Object.defineProperty(welcomeVideo, 'currentTime', {configurable: true, writable: true, value: 0})
+        welcomeVideo.play = vi.fn(() => Promise.resolve())
+        expect(enterButton.disabled).toBe(false)
+        expect(welcomeVideo.autoplay).toBe(false)
+        expect(welcomeVideo.querySelector('source')?.src).toBe(splashSourceElement.src)
+        expect(document.querySelector('.welcome-hero-media').style.backgroundColor).toBe('transparent')
+        expect(document.querySelector('#welcome-hero').classList.contains('welcome-hero-image-visible')).toBe(false)
+
+        fireEvent.loadedMetadata(welcomeVideo)
+
+        expect(welcomeVideo.currentTime).toBe(12.5)
+        expect(welcomeVideo.play).toHaveBeenCalledOnce()
+        expect(pauseSplashVideo).not.toHaveBeenCalled()
+
+        fireEvent.canPlay(welcomeVideo)
+
+        expect(document.querySelector('#welcome-hero').classList.contains('welcome-hero-video-ready')).toBe(false)
+        expect(document.querySelector('.welcome-hero-media').style.backgroundColor).toBe('transparent')
+        expect(pauseSplashVideo).not.toHaveBeenCalled()
+
+        fireEvent.playing(welcomeVideo)
+
+        fireEvent.click(enterButton)
+
+        expect(pauseSplashVideo).toHaveBeenCalledOnce()
+        expect(document.querySelector('#welcome-hero').classList.contains('welcome-hero-video-ready')).toBe(true)
+        expect(onEnter).toHaveBeenCalledOnce()
+        expect(splashVideo.currentTime).toBe(12.5)
     })
 
     it('removes the initialization callout when Studio is ready', () => {
