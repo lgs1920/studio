@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,6 +38,10 @@
 .replay-camera-cam-ball {
     /* Tilt of the dial face driven by the live Cesium camera pitch. */
     --lgs-cam-ball-view-tilt: 0deg;
+    /* Terrain-aligned inclination around the dial's horizontal screen axis. */
+    --lgs-cam-ball-terrain-tilt-x: 0deg;
+    /* Terrain-aligned inclination around the dial's vertical screen axis. */
+    --lgs-cam-ball-terrain-tilt-y: 0deg;
     /* Distance to the dial face, shortened as the camera approaches the horizon. */
     --lgs-cam-ball-view-perspective: 560px;
     position: relative;
@@ -71,7 +75,9 @@
         position: absolute;
         inset: 0;
         pointer-events: none;
-        transform: perspective(var(--lgs-cam-ball-view-perspective)) rotateX(var(--lgs-cam-ball-view-tilt));
+        transform: perspective(var(--lgs-cam-ball-view-perspective))
+            rotateX(calc(var(--lgs-cam-ball-view-tilt) + var(--lgs-cam-ball-terrain-tilt-x)))
+            rotateY(var(--lgs-cam-ball-terrain-tilt-y));
     }
 
     & .replay-camera-cam-ball-canvas {
@@ -191,9 +197,10 @@
         filter: drop-shadow(0 1px 2px var(--lgs-on-map-dark-color, var(--lgs-dark-color)));
         pointer-events: none;
 
-        &.action-top { top: -22px; left: calc(50% - 8px); }
-        &.action-bottom { bottom: -22px; left: calc(50% - 8px); }
-        &.action-left { left: -22px; top: calc(50% - 8px); }
-        &.action-right { right: -22px; top: calc(50% - 8px); }
+        &.is-plane-aligned {
+            transform: perspective(var(--lgs-cam-ball-view-perspective))
+                rotateX(calc(var(--lgs-cam-ball-view-tilt) + var(--lgs-cam-ball-terrain-tilt-x)))
+                rotateY(var(--lgs-cam-ball-terrain-tilt-y));
+        }
     }
 }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -189,18 +189,16 @@ describe('Replay camera CamBall', () => {
         const view = render(<ReplayCameraCamBall mainScene/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
         pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
-        const normal = scene.ellipsoid.geodeticSurfaceNormal(pivot)
+        const initialRange = Cartesian3.distance(camera.positionWC, pivot)
+        const normal = scene.ellipsoid.geodeticSurfaceNormal(pivot, new Cartesian3())
         pointer(pad, 'pointerdown', 50, 50)
         pointer(pad, 'pointermove', 50, 80)
         for (let step = 0; step < 46; step++) await frame(step * 100)
-        const cameraUp = scene.ellipsoid.geodeticSurfaceNormal(camera.positionWC, new Cartesian3())
-        expect(Cartesian3.dot(camera.directionWC, normal)).toBeCloseTo(-Math.cos(Math.PI / 180), 5)
-        expect(Cartesian3.dot(camera.directionWC, cameraUp)).toBeLessThan(0)
+        expect(Cartesian3.dot(camera.directionWC, normal)).toBeLessThan(0)
         pointer(pad, 'pointermove', 50, 20)
         for (let step = 46; step < 100; step++) await frame(step * 100)
-        scene.ellipsoid.geodeticSurfaceNormal(camera.positionWC, cameraUp)
-        expect(Cartesian3.dot(camera.directionWC, cameraUp)).toBeLessThanOrEqual(-Math.sin(Math.PI / 180) + 1e-8)
-        expect(Cartesian3.distance(camera.positionWC, pivot)).toBeCloseTo(17000, 5)
+        expect(Cartesian3.dot(camera.directionWC, normal)).toBeCloseTo(-Math.sin(Math.PI / 180), 4)
+        expect(Cartesian3.distance(camera.positionWC, pivot)).toBeCloseTo(initialRange, 5)
     })
 
     it('keeps the CamBall camera gestures available alongside native Cesium input in the Expert preview', async () => {
@@ -406,7 +404,7 @@ describe('Replay camera CamBall', () => {
         {gesture: 'double click', pitch: -0.65, depthPick: false},
         {gesture: 'double tap', pitch: -0.65, depthPick: false},
         {gesture: 'double click', pitch: -Math.PI / 2, depthPick: true},
-    ])('keeps the viewport center fixed during camera gestures and $gesture reset (pitch $pitch)', async ({gesture, pitch, depthPick}) => {
+    ])('keeps the active pivot fixed through pitch, crown rotation, and $gesture reset (pitch $pitch)', async ({gesture, pitch, depthPick}) => {
         const {frame, video} = install()
         video.editing = false
         const scene = {
@@ -439,13 +437,14 @@ describe('Replay camera CamBall', () => {
         const pad = view.getByRole('group', {name: /adjust pitch/})
         pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
         const center = new Cartesian2(400.5, 301.5)
-        const startRange = Cartesian3.distance(camera.positionWC, pivot)
+        let orbitPivot = pivot
+        let startRange = Cartesian3.distance(camera.positionWC, orbitPivot)
 
         /** Check the original world point, not the location of a subsequent pick. */
         const expectStationaryPivot = () => {
-            const projected = SceneTransforms.worldToWindowCoordinates(scene, pivot)
+            const projected = SceneTransforms.worldToWindowCoordinates(scene, orbitPivot)
             expect(Cartesian2.distance(projected, center)).toBeLessThan(0.001)
-            expect(Math.abs(Cartesian3.distance(camera.positionWC, pivot) - startRange)).toBeLessThan(0.001)
+            expect(Math.abs(Cartesian3.distance(camera.positionWC, orbitPivot) - startRange)).toBeLessThan(0.001)
         }
 
         expectStationaryPivot()
@@ -482,7 +481,13 @@ describe('Replay camera CamBall', () => {
         if (depthPick) expect(scene.pickPosition).toHaveBeenCalledTimes(2)
         expectStationaryPivot()
         expect(Math.min(camera.heading, 2 * Math.PI - camera.heading)).toBeLessThan(0.00001)
-        const north = Cartesian3.fromDegrees(7.25, 46.701, depthPick ? 550 : 0)
+        const orbitCartographic = scene.ellipsoid.cartesianToCartographic(orbitPivot)
+        const north = Cartesian3.fromRadians(
+            orbitCartographic.longitude,
+            orbitCartographic.latitude + 0.001,
+            orbitCartographic.height,
+            scene.ellipsoid,
+        )
         const projectedNorth = SceneTransforms.worldToWindowCoordinates(scene, north)
         expect(projectedNorth.x).toBeCloseTo(center.x, 3)
         expect(projectedNorth.y).toBeLessThan(center.y)
@@ -644,13 +649,19 @@ describe('Replay camera CamBall', () => {
         const pad = view.getByRole('group', {name: /adjust pitch/})
         pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
         expect(getMainSceneCameraPivot(scene, camera)).toEqual(selectedPivot)
+        const initialSelectedProjection = SceneTransforms.worldToWindowCoordinates(scene, selectedPivot)
         const selectedRange = Cartesian3.distance(camera.positionWC, selectedPivot)
         const initialRange = Cartesian3.distance(camera.positionWC, initialPivot)
+        const initialPitch = camera.pitch
         pointer(pad, 'pointerdown', 50, 50)
         pointer(pad, 'pointermove', 50, 30)
         await frame(40)
         expect(Cartesian3.distance(camera.positionWC, selectedPivot)).toBeCloseTo(selectedRange, 5)
+        expect(camera.pitch).toBeGreaterThan(initialPitch)
         expect(Cartesian3.distance(camera.positionWC, initialPivot)).not.toBeCloseTo(initialRange, 2)
+        const movedSelectedProjection = SceneTransforms.worldToWindowCoordinates(scene, selectedPivot)
+        expect(Cartesian2.distance(movedSelectedProjection, initialSelectedProjection)).toBeLessThan(0.001)
+        expect(getMainSceneCameraPivot(scene, camera)).toEqual(selectedPivot)
         pointer(pad, 'pointerup', 50, 30)
 
         view.unmount()
@@ -766,7 +777,9 @@ describe('Replay camera CamBall', () => {
         expect(view.container.querySelector('[data-icon]')).toBeNull()
         pointer(pad, 'pointerdown', 54, 50)
         pointer(pad, 'pointermove', 90, 50)
-        expect(view.container.querySelector('[data-icon="magnifying-glass-plus"]')).not.toBeNull()
+        const zoomIndicator = view.container.querySelector('[data-icon="circle-plus"]')
+        expect(zoomIndicator).not.toBeNull()
+        expect(zoomIndicator?.getAttribute('variant')).toBe('solid')
         expect(view.container.querySelector('[data-icon="arrow-rotate-right"]')).toBeNull()
         await frame(0)
         pointer(pad, 'pointerup', 90, 50)
@@ -900,6 +913,27 @@ describe('Replay camera CamBall', () => {
             expect(view.container.querySelector('[data-icon]')).toBeNull()
         }
         finally { document.removeEventListener('pointerdown', bubbled) }
+    })
+
+    it('applies held pitch frames directly without restarting camera transitions', async () => {
+        const {frame, replay, updatePreparationCamera} = install()
+        const view = render(<ReplayCameraCamBall/>)
+        const pad = view.getByLabelText('Drag up or down to adjust pitch, and left or right to zoom')
+        pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
+
+        pointer(pad, 'pointerdown', 50, 50)
+        pointer(pad, 'pointermove', 50, 30)
+        await frame(0)
+        await frame(1000 / 60)
+
+        expect(replay.camera.pitch).toBeGreaterThan(-40)
+        expect(updatePreparationCamera).toHaveBeenCalledTimes(2)
+        expect(updatePreparationCamera.mock.calls.map(([, options]) => options)).toEqual([
+            {preserveCameraRange: true},
+            {preserveCameraRange: true},
+        ])
+
+        pointer(pad, 'pointerup', 50, 30)
     })
 
     it.each([

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -167,6 +167,22 @@ export const UI_ACTIONS = Object.freeze({
     camBallFollowPitch: {
         label: 'Follow camera pitch',
         icon: UI_ICONS.orbit,
+    },
+    camBallPitchUp: {
+        label: 'Tilt camera up',
+        icon: iconProps('circle-up', 'solid'),
+    },
+    camBallPitchDown: {
+        label: 'Tilt camera down',
+        icon: iconProps('circle-down', 'solid'),
+    },
+    camBallZoomIn: {
+        label: 'Zoom in',
+        icon: iconProps('circle-plus', 'solid'),
+    },
+    camBallZoomOut: {
+        label: 'Zoom out',
+        icon: iconProps('circle-minus', 'solid'),
     },
     showProfileWidget: {
         label: 'Show Profile',

@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
+import {requestCameraTargetPivotCompletionAnimation} from '@Components/MainUI/CameraTarget'
 import {getMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
 import {normalizeJourneyReplayCamera} from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {currentJourneyReplayCameraSettings, isJourneyReplayCameraActive} from '@Core/ui/replay/JourneyReplayRuntime'
@@ -34,12 +35,23 @@ const CAM_BALL_PRECISION_FACTOR = 0.35
 
 /** Limit full-deflection pitch adjustment to 22.5 degrees per second. */
 const CAM_BALL_PITCH_DEGREES_PER_SECOND = 22.5
-const CAM_BALL_HORIZON_MARGIN = CesiumMath.toRadians(1)
 const CAM_BALL_MAX_VISUAL_TILT_DEGREES = 60
 const CAM_BALL_FLAT_PERSPECTIVE = 560
 const CAM_BALL_TILTED_PERSPECTIVE = 240
 const CAM_BALL_LAYOUT_SIZE = 144
+/** Keep action glyph centers on the projected CamBall rim. */
+const CAM_BALL_ACTION_ICON_SIZE = 16
 const CAM_BALL_INITIAL_MARGIN = 24
+/** Limit local terrain alignment so the control remains readable beside cliffs. */
+const CAM_BALL_MAX_TERRAIN_TILT_RADIANS = CesiumMath.toRadians(25)
+/** Bound rendered-terrain sampling while the map camera moves. */
+const CAM_BALL_TERRAIN_SAMPLE_INTERVAL_MS = 120
+/** Measure terrain across the central portion of the visible control footprint. */
+const CAM_BALL_TERRAIN_SAMPLE_RADIUS = 0.30
+/** Ease terrain changes over a short interval to hide tile and camera updates. */
+const CAM_BALL_TERRAIN_SMOOTHING_MS = 180
+/** Keep the last stable terrain orientation briefly while crossing an edge or horizon. */
+const CAM_BALL_TERRAIN_LOST_GRACE_MS = 400
 
 /** Match crown displacement to the visible map rotation in radians. */
 const CROWN_SENSITIVITY = 1
@@ -47,8 +59,171 @@ const DOUBLE_TAP_INTERVAL = 320
 const TAP_TRAVEL_LIMIT = 8
 /** Require a one-pixel reverse movement before changing a held camera adjustment. */
 const CAM_BALL_DIRECTION_REVERSAL_DISTANCE = 1
+const CAM_BALL_PIVOT_PULSE_INTERVAL_MS = 1100
 const CAM_BALL_ROTATION_SURFACE = '.replay-camera-cam-ball-grip-hit'
 const CAM_BALL_CAMERA_SURFACE = `.replay-camera-cam-ball-dome-hit, ${CAM_BALL_ROTATION_SURFACE}`
+
+/** Fit a local height plane and reject samples that cross a sharp terrain break. */
+const fitCamBallTerrainPlane = samples => {
+    if (samples.length < 5) return null
+    const meanEast = samples.reduce((sum, sample) => sum + sample.east, 0) / samples.length
+    const meanNorth = samples.reduce((sum, sample) => sum + sample.north, 0) / samples.length
+    const meanHeight = samples.reduce((sum, sample) => sum + sample.height, 0) / samples.length
+    let eastEast = 0
+    let northNorth = 0
+    let eastNorth = 0
+    let eastHeight = 0
+    let northHeight = 0
+    let minimumHeight = Infinity
+    let maximumHeight = -Infinity
+
+    samples.forEach(sample => {
+        const east = sample.east - meanEast
+        const north = sample.north - meanNorth
+        const height = sample.height - meanHeight
+        eastEast += east * east
+        northNorth += north * north
+        eastNorth += east * north
+        eastHeight += east * height
+        northHeight += north * height
+        minimumHeight = Math.min(minimumHeight, sample.height)
+        maximumHeight = Math.max(maximumHeight, sample.height)
+    })
+
+    const determinant = eastEast * northNorth - eastNorth * eastNorth
+    if (!Number.isFinite(determinant) || determinant <= 1e-6) return null
+    const slopeEast = (eastHeight * northNorth - northHeight * eastNorth) / determinant
+    const slopeNorth = (northHeight * eastEast - eastHeight * eastNorth) / determinant
+    if (!Number.isFinite(slopeEast) || !Number.isFinite(slopeNorth)) return null
+
+    let squaredResiduals = 0
+    let maximumResidual = 0
+    samples.forEach(sample => {
+        const predictedHeight = meanHeight + slopeEast * (sample.east - meanEast)
+            + slopeNorth * (sample.north - meanNorth)
+        const residual = Math.abs(sample.height - predictedHeight)
+        squaredResiduals += residual * residual
+        maximumResidual = Math.max(maximumResidual, residual)
+    })
+
+    const heightRange = maximumHeight - minimumHeight
+    const rootMeanSquareResidual = Math.sqrt(squaredResiduals / samples.length)
+    if (rootMeanSquareResidual > Math.max(8, heightRange * 0.3)
+        || maximumResidual > Math.max(16, heightRange * 0.5)) return null
+
+    return {slopeEast, slopeNorth}
+}
+
+/** Sample the rendered globe under the control and derive a bounded terrain tilt. */
+const sampleCamBallTerrainTilt = (scene, camera, element) => {
+    if (!scene || scene.mode !== SceneMode.SCENE3D || !camera
+        || typeof camera.getPickRay !== 'function' || !element) return null
+    const globe = scene.globe
+    const canvas = scene.canvas
+    const ellipsoid = globe?.ellipsoid ?? scene.ellipsoid
+    const canvasRect = canvas?.getBoundingClientRect?.()
+    const elementRect = element.getBoundingClientRect?.()
+    if (!globe?.pick || !canvasRect || !elementRect || !ellipsoid
+        || !(canvasRect.width > 0) || !(canvasRect.height > 0)
+        || !(elementRect.width > 0) || !(elementRect.height > 0)) return null
+
+    const centerX = elementRect.left + elementRect.width / 2
+    const centerY = elementRect.top + elementRect.height / 2
+    const radius = Math.min(elementRect.width, elementRect.height) * CAM_BALL_TERRAIN_SAMPLE_RADIUS
+    const centerWindowPosition = new Cartesian2(centerX - canvasRect.left, centerY - canvasRect.top)
+    if (centerWindowPosition.x < 0 || centerWindowPosition.y < 0
+        || centerWindowPosition.x > canvasRect.width || centerWindowPosition.y > canvasRect.height) return null
+    const centerRay = camera.getPickRay(centerWindowPosition)
+    const anchor = centerRay && globe.pick(centerRay, scene)
+    const anchorCartographic = anchor && ellipsoid.cartesianToCartographic(anchor)
+    if (!anchor || !anchorCartographic || !Number.isFinite(anchorCartographic.height)) return null
+
+    const longitude = anchorCartographic.longitude
+    const latitude = anchorCartographic.latitude
+    const sinLongitude = Math.sin(longitude)
+    const cosLongitude = Math.cos(longitude)
+    const sinLatitude = Math.sin(latitude)
+    const cosLatitude = Math.cos(latitude)
+    const east = new Cartesian3(-sinLongitude, cosLongitude, 0)
+    const north = new Cartesian3(-sinLatitude * cosLongitude, -sinLatitude * sinLongitude, cosLatitude)
+    const up = ellipsoid.geodeticSurfaceNormal(anchor, new Cartesian3())
+    const samples = []
+
+    for (const offsetY of [-1, 0, 1]) {
+        for (const offsetX of [-1, 0, 1]) {
+            const windowPosition = new Cartesian2(
+                centerWindowPosition.x + offsetX * radius,
+                centerWindowPosition.y + offsetY * radius,
+            )
+            if (windowPosition.x < 0 || windowPosition.y < 0
+                || windowPosition.x > canvasRect.width || windowPosition.y > canvasRect.height) continue
+            const ray = camera.getPickRay(windowPosition)
+            const point = ray && globe.pick(ray, scene)
+            if (!point) continue
+            const cartographic = ellipsoid.cartesianToCartographic(point)
+            if (!cartographic || !Number.isFinite(cartographic.height)) continue
+            const offset = Cartesian3.subtract(point, anchor, new Cartesian3())
+            samples.push({
+                east:    Cartesian3.dot(offset, east),
+                north:   Cartesian3.dot(offset, north),
+                height:  cartographic.height - anchorCartographic.height,
+            })
+        }
+    }
+
+    const plane = fitCamBallTerrainPlane(samples)
+    if (!plane || !up) return null
+    if (!camera.directionWC || !camera.upWC || !camera.rightWC) return null
+
+    const slopeMagnitude = Math.hypot(plane.slopeEast, plane.slopeNorth)
+    const maximumSlope = Math.tan(CAM_BALL_MAX_TERRAIN_TILT_RADIANS)
+    const slopeScale = slopeMagnitude > maximumSlope ? maximumSlope / slopeMagnitude : 1
+    const terrainNormal = Cartesian3.normalize(new Cartesian3(
+        up.x - east.x * plane.slopeEast * slopeScale - north.x * plane.slopeNorth * slopeScale,
+        up.y - east.y * plane.slopeEast * slopeScale - north.y * plane.slopeNorth * slopeScale,
+        up.z - east.z * plane.slopeEast * slopeScale - north.z * plane.slopeNorth * slopeScale,
+    ), new Cartesian3())
+    const towardCamera = Cartesian3.negate(camera.directionWC, new Cartesian3())
+    const flatFacing = Cartesian3.dot(up, towardCamera)
+    const terrainFacing = Cartesian3.dot(terrainNormal, towardCamera)
+    if (flatFacing <= 0.01 || terrainFacing <= 0.01) return null
+
+    const flatTiltX = Math.atan2(Cartesian3.dot(up, camera.upWC), flatFacing)
+    const terrainTiltX = Math.atan2(Cartesian3.dot(terrainNormal, camera.upWC), terrainFacing)
+    const flatTiltY = Math.atan2(Cartesian3.dot(up, camera.rightWC), flatFacing)
+    const terrainTiltY = Math.atan2(Cartesian3.dot(terrainNormal, camera.rightWC), terrainFacing)
+    let tiltX = CesiumMath.negativePiToPi(terrainTiltX - flatTiltX)
+    let tiltY = CesiumMath.negativePiToPi(terrainTiltY - flatTiltY)
+    if (!Number.isFinite(tiltX + tiltY)) return null
+    const visualMagnitude = Math.hypot(tiltX, tiltY)
+    if (visualMagnitude > CAM_BALL_MAX_TERRAIN_TILT_RADIANS) {
+        const visualScale = CAM_BALL_MAX_TERRAIN_TILT_RADIANS / visualMagnitude
+        tiltX *= visualScale
+        tiltY *= visualScale
+    }
+
+    return {tiltX, tiltY}
+}
+
+/** Ease terrain orientation while holding briefly through missing or discontinuous samples. */
+const advanceCamBallTerrainTilt = (state, measuredTilt, now) => {
+    if (measuredTilt) {
+        state.targetX = measuredTilt.tiltX
+        state.targetY = measuredTilt.tiltY
+        state.lastValidTime = now
+    }
+    else if (now - state.lastValidTime > CAM_BALL_TERRAIN_LOST_GRACE_MS) {
+        state.targetX = 0
+        state.targetY = 0
+    }
+
+    const elapsed = state.lastUpdateTime === null ? 0 : Math.max(0, Math.min(0.1, now - state.lastUpdateTime))
+    state.lastUpdateTime = now
+    const smoothing = 1 - Math.exp(-elapsed / CAM_BALL_TERRAIN_SMOOTHING_MS)
+    state.tiltX += (state.targetX - state.tiltX) * smoothing
+    state.tiltY += (state.targetY - state.tiltY) * smoothing
+    return state
+}
 
 /** Resolve the visible map area used by this screen-space control. */
 const getCamBallViewerBounds = () => {
@@ -153,19 +328,17 @@ const beginMainCameraInput = () => {
     return Boolean(mainCameraContext())
 }
 
-/** Apply pitch and distance-relative zoom in the main Cesium scene. */
+/** Apply Cesium-style pivot tilt and horizontal zoom in the main scene. */
 const adjustMainCamera = (x, y, scale, gesture) => {
     const context = mainCameraContext()
     if (!context) return
     const {scene, camera, controller} = context
     let changed = false
     if (y && scene.mode === SceneMode.SCENE3D && (controller.enableTilt || context.camBallPreviewInput)) {
-        const orbit = gesture
-            ? (gesture.mainOrbit ??= resolveMainCameraOrbit(context))
-            : resolveMainCameraOrbit(context)
+        const orbit = gesture?.mainOrbit ?? resolveMainCameraOrbit(context)
         changed = orbit?.tilt(-y * CesiumMath.toRadians(CAM_BALL_PITCH_DEGREES_PER_SECOND) * scale, context) ?? false
     }
-    if (x && (controller.enableZoom || context.camBallPreviewInput)) {
+    if (x && !y && (controller.enableZoom || context.camBallPreviewInput)) {
         const position = camera.positionCartographic
         const terrainHeight = scene.mode === SceneMode.SCENE3D ? scene.globe?.getHeight(position) ?? 0 : 0
         const distance = position.height - terrainHeight
@@ -221,7 +394,6 @@ const resolveMainCameraOrbit = (context = mainCameraContext()) => {
         minimumPitch,
         maximumPitch,
     )
-
     /** Rotate the world pose around the pivot without changing the camera reference frame. */
     const rotatePose = (rotationAxis, delta, current, checkTerrain = false) => {
         if (current?.camera !== camera || current.scene !== scene || scene.mode !== SceneMode.SCENE3D) return false
@@ -256,45 +428,14 @@ const resolveMainCameraOrbit = (context = mainCameraContext()) => {
         return true
     }
 
-    /** Tilt around the camera's right axis through the pivot instead of looking up in place. */
+    /** Rotate around the active pivot as Cesium's native 3D tilt gesture does. */
     const tilt = (delta, current) => {
         if (current?.camera !== camera || current.scene !== scene || scene.mode !== SceneMode.SCENE3D) return false
-        const right = camera.rightWC
         const nextPitch = CesiumMath.clamp(pitch + delta, minimumPitch, maximumPitch)
-        let appliedDelta = nextPitch - pitch
+        const appliedDelta = nextPitch - pitch
         if (Math.abs(appliedDelta) <= 1e-8) return false
-        const currentUp = ellipsoid.geodeticSurfaceNormal(camera.positionWC, new Cartesian3())
-        const currentHorizonDot = Cartesian3.dot(camera.directionWC, currentUp)
-        const maximumHorizonDot = -Math.sin(CAM_BALL_HORIZON_MARGIN)
-        const candidateHorizonDot = angle => {
-            Matrix3.fromQuaternion(Quaternion.fromAxisAngle(right, angle, quaternion), rotation)
-            Cartesian3.subtract(camera.positionWC, pivot, offset)
-            Matrix3.multiplyByVector(rotation, offset, destination)
-            Cartesian3.add(pivot, destination, destination)
-            Matrix3.multiplyByVector(rotation, camera.directionWC, direction)
-            const candidateUp = ellipsoid.geodeticSurfaceNormal(destination, new Cartesian3())
-            return Cartesian3.dot(direction, candidateUp)
-        }
-        let nextHorizonDot = candidateHorizonDot(appliedDelta)
-        if (nextHorizonDot > maximumHorizonDot) {
-            if (currentHorizonDot > maximumHorizonDot) {
-                if (nextHorizonDot >= currentHorizonDot) return false
-            }
-            else {
-                let allowedFraction = 0
-                let blockedFraction = 1
-                for (let index = 0; index < 24; index++) {
-                    const fraction = (allowedFraction + blockedFraction) / 2
-                    const candidateDot = candidateHorizonDot(appliedDelta * fraction)
-                    if (candidateDot <= maximumHorizonDot) allowedFraction = fraction
-                    else blockedFraction = fraction
-                }
-                appliedDelta *= allowedFraction
-                if (Math.abs(appliedDelta) <= 1e-8) return false
-            }
-        }
-        if (!rotatePose(right, appliedDelta, current, true)) return false
-        pitch += appliedDelta
+        if (!rotatePose(camera.rightWC, appliedDelta, current, true)) return false
+        pitch = nextPitch
         return true
     }
 
@@ -337,13 +478,38 @@ const pointerPositionOnCamBall = (event, rect, projection) => {
     let localY = event.clientY - rect.top - rect.height / 2
     if (projection) {
         const {tiltRadians, perspective} = projection
-        const depthSlope = Math.sin(tiltRadians) / perspective
-        const denominator = Math.cos(tiltRadians) + localY * depthSlope
-        if (denominator <= 0.000001) return null
-        localY /= denominator
-        localX *= 1 - localY * depthSlope
+        const tiltYRadians = projection.tiltYRadians ?? 0
+        const sineX = Math.sin(tiltRadians)
+        const cosineX = Math.cos(tiltRadians)
+        const sineY = Math.sin(tiltYRadians)
+        const cosineY = Math.cos(tiltYRadians)
+        const perspectiveSlopeX = sineY * cosineX / perspective
+        const perspectiveSlopeY = -sineX / perspective
+        const firstX = cosineY - localX * perspectiveSlopeX
+        const firstY = -localX * perspectiveSlopeY
+        const secondX = -localY * perspectiveSlopeX - sineY * sineX
+        const secondY = cosineX - localY * perspectiveSlopeY
+        const determinant = firstX * secondY - firstY * secondX
+        if (Math.abs(determinant) <= 0.000001) return null
+        const projectedX = localX
+        const projectedY = localY
+        localX = (projectedX * secondY - firstY * projectedY) / determinant
+        localY = (firstX * projectedY - projectedX * secondX) / determinant
+        if (!Number.isFinite(localX + localY)) return null
     }
     return {x: localX / rect.width, y: localY / rect.height}
+}
+
+/** Scale the CamBall's CSS perspective to the live element bounds. */
+const camBallProjectionFor = (projection, rect, element) => ({
+    ...projection,
+    perspective: projection.perspective * rect.height / (element?.clientHeight || rect.height || CAM_BALL_LAYOUT_SIZE),
+})
+
+/** Resolve a pointer in pixels on the unprojected CamBall plane. */
+const camBallPointerPixels = (event, rect, projection) => {
+    const point = pointerPositionOnCamBall(event, rect, projection)
+    return point ? {x: point.x * rect.width, y: point.y * rect.height} : null
 }
 
 /** Measure the grip ring angle after undoing the CamBall perspective. */
@@ -365,26 +531,86 @@ const isPointerInsideCamBall = (event, rect) => {
     return Math.hypot(event.clientX - centerX, event.clientY - centerY) <= radius
 }
 
+/** Project a point on the CamBall plane through its active two-axis CSS transform. */
+const projectCamBallOffset = (x, y, {tiltRadians, tiltYRadians = 0, perspective}) => {
+    const sineX = Math.sin(tiltRadians)
+    const cosineX = Math.cos(tiltRadians)
+    const sineY = Math.sin(tiltYRadians)
+    const cosineY = Math.cos(tiltYRadians)
+    const rotatedX = x * cosineY
+    const rotatedY = x * sineY * sineX + y * cosineX
+    const depth = -x * sineY * cosineX + y * sineX
+    const denominator = 1 - depth / perspective
+    if (denominator <= 0.000001) return null
+    return {x: rotatedX / denominator, y: rotatedY / denominator}
+}
+
 /** Project the visible hit areas into an ordinary two-dimensional SVG. */
-const projectCamBallHits = ({tiltRadians, perspective}, layoutHeight) => {
-    const sine = Math.sin(tiltRadians)
-    const cosine = Math.cos(tiltRadians)
-    const depthSlope = sine * layoutHeight / (100 * perspective)
+const projectCamBallHits = ({tiltRadians, tiltYRadians = 0, perspective}, layoutHeight) => {
+    const layoutWidth = layoutHeight
+    /** Apply the same two-axis perspective transform used by the visible dial. */
+    const projectPoint = (x, y) => {
+        const localX = (x - 50) * layoutWidth / 100
+        const localY = (y - 50) * layoutHeight / 100
+        const projected = projectCamBallOffset(localX, localY, {tiltRadians, tiltYRadians, perspective})
+        if (!projected) return null
+        return {
+            x: 50 + projected.x * 100 / layoutWidth,
+            y: 50 + projected.y * 100 / layoutHeight,
+        }
+    }
+    /** Project one ellipse boundary into the untransformed pointer surface. */
     const ellipse = (centerY, radiusX, radiusY) => {
         let path = ''
         for (let index = 0; index < 64; index++) {
             const angle = index * Math.PI / 32
-            const y = centerY - 50 + radiusY * Math.sin(angle)
-            const projection = 1 / (1 - y * depthSlope)
-            const x = 50 + radiusX * Math.cos(angle) * projection
-            path += `${index ? 'L' : 'M'}${x.toFixed(2)} ${(50 + y * cosine * projection).toFixed(2)}`
+            const point = projectPoint(50 + radiusX * Math.cos(angle), centerY + radiusY * Math.sin(angle))
+            if (!point) continue
+            path += `${path ? 'L' : 'M'}${point.x.toFixed(2)} ${point.y.toFixed(2)}`
         }
         return path + 'Z'
     }
     return {dome: ellipse(53, 25, 23.5), grip: ellipse(54, 32, 30) + ellipse(54, 25, 23)}
 }
 
-const FLAT_CAM_BALL_PROJECTION = {tiltRadians: 0, perspective: CAM_BALL_FLAT_PERSPECTIVE}
+/** Resolve the screen position of an action icon anchored to the projected rim. */
+const camBallActionPosition = (projection, direction, width, height) => {
+    const rimPositions = {
+        top:    {x: 0, y: -height / 2},
+        bottom: {x: 0, y: height / 2},
+        left:   {x: -width / 2, y: 0},
+        right:  {x: width / 2, y: 0},
+    }
+    const rim = rimPositions[direction]
+    if (!rim) return {}
+    const projected = projectCamBallOffset(rim.x, rim.y, projection) ?? rim
+    return {
+        left: `${width / 2 + projected.x - CAM_BALL_ACTION_ICON_SIZE / 2}px`,
+        top: `${height / 2 + projected.y - CAM_BALL_ACTION_ICON_SIZE / 2}px`,
+    }
+}
+
+/** Update mounted indicators when Cesium changes the CamBall's projected tilt. */
+const updateCamBallActionPositions = (projection, padElement) => {
+    if (!padElement) return
+    const width = padElement.clientWidth || CAM_BALL_LAYOUT_SIZE
+    const height = padElement.clientHeight || CAM_BALL_LAYOUT_SIZE
+    const indicators = {
+        top: padElement.querySelector('.replay-camera-cam-ball-action.action-top'),
+        bottom: padElement.querySelector('.replay-camera-cam-ball-action.action-bottom'),
+        left: padElement.querySelector('.replay-camera-cam-ball-action.action-left'),
+        right: padElement.querySelector('.replay-camera-cam-ball-action.action-right'),
+    }
+
+    Object.entries(indicators).forEach(([direction, indicator]) => {
+        if (!indicator) return
+        const position = camBallActionPosition(projection, direction, width, height)
+        if (indicator.style.left !== position.left) indicator.style.left = position.left
+        if (indicator.style.top !== position.top) indicator.style.top = position.top
+    })
+}
+
+const FLAT_CAM_BALL_PROJECTION = {tiltRadians: 0, tiltYRadians: 0, perspective: CAM_BALL_FLAT_PERSPECTIVE}
 const FLAT_CAM_BALL_HITS = projectCamBallHits(FLAT_CAM_BALL_PROJECTION, CAM_BALL_LAYOUT_SIZE)
 
 /** Keep CamBall commands from reaching widgets or map gestures underneath it. */
@@ -416,6 +642,11 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     const _northMark = useRef(null)
     const _gripMarks = useRef(null)
     const _crownAngle = useRef(0)
+    const _lastPivotPulseTime = useRef(-Infinity)
+    const _terrainTilt = useRef({
+        tiltX: 0, tiltY: 0, targetX: 0, targetY: 0,
+        lastSampleTime: -Infinity, lastUpdateTime: null, lastValidTime: -Infinity,
+    })
     const _lastTap = useRef(null)
     const _touchResetTime = useRef(-Infinity)
     const _visualPosition = useRef({x: 0, y: 0})
@@ -487,31 +718,74 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         if (Number.isFinite(heading)) placeCrown(-heading)
     }, [placeCrown])
 
-    /** Tilt the entire dial with the camera while keeping a usable hit surface at the horizon. */
+    /** Align the dial with camera pitch and the local terrain without changing its input surface. */
     const syncCamBallView = useCallback(() => {
         syncCrownNorth()
+        const now = globalThis.performance?.now?.() ?? Date.now()
+        const terrain = _terrainTilt.current
+        if (now - terrain.lastSampleTime >= CAM_BALL_TERRAIN_SAMPLE_INTERVAL_MS) {
+            terrain.lastSampleTime = now
+            const measured = sampleCamBallTerrainTilt(
+                globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene,
+                globalThis.lgs?.camera ?? globalThis.lgs?.viewer?.camera,
+                _pad.current,
+            )
+            advanceCamBallTerrainTilt(terrain, measured, now)
+        }
+        else {
+            advanceCamBallTerrainTilt(terrain, null, now)
+        }
         const livePitch = followPitch ? globalThis.lgs?.camera?.pitch : undefined
         const pitch = Number.isFinite(livePitch) ? livePitch : -CesiumMath.PI_OVER_TWO
         const progress = CesiumMath.clamp(1 + pitch / CesiumMath.PI_OVER_TWO, 0, 1)
         const tilt = Number((progress * CAM_BALL_MAX_VISUAL_TILT_DEGREES).toFixed(2))
+        const terrainTiltX = Number(CesiumMath.toDegrees(terrain.tiltX).toFixed(2))
+        const terrainTiltY = Number(CesiumMath.toDegrees(terrain.tiltY).toFixed(2))
         const perspective = Math.round(CesiumMath.lerp(CAM_BALL_FLAT_PERSPECTIVE, CAM_BALL_TILTED_PERSPECTIVE, progress))
         const style = _surface.current?.style
-        if (style?.getPropertyValue('--lgs-cam-ball-view-tilt') !== tilt.toFixed(2) + 'deg') {
-            style?.setProperty('--lgs-cam-ball-view-tilt', tilt.toFixed(2) + 'deg')
-            style?.setProperty('--lgs-cam-ball-view-perspective', `${perspective}px`)
-            _projection.current = {tiltRadians: CesiumMath.toRadians(tilt), perspective}
+        const viewTiltValue = tilt.toFixed(2) + 'deg'
+        const terrainTiltXValue = terrainTiltX.toFixed(2) + 'deg'
+        const terrainTiltYValue = terrainTiltY.toFixed(2) + 'deg'
+        const perspectiveValue = `${perspective}px`
+        if (style?.getPropertyValue('--lgs-cam-ball-view-tilt') !== viewTiltValue
+            || style?.getPropertyValue('--lgs-cam-ball-terrain-tilt-x') !== terrainTiltXValue
+            || style?.getPropertyValue('--lgs-cam-ball-terrain-tilt-y') !== terrainTiltYValue
+            || style?.getPropertyValue('--lgs-cam-ball-view-perspective') !== perspectiveValue) {
+            style?.setProperty('--lgs-cam-ball-view-tilt', viewTiltValue)
+            style?.setProperty('--lgs-cam-ball-terrain-tilt-x', terrainTiltXValue)
+            style?.setProperty('--lgs-cam-ball-terrain-tilt-y', terrainTiltYValue)
+            style?.setProperty('--lgs-cam-ball-view-perspective', perspectiveValue)
+            _projection.current = {
+                tiltRadians: CesiumMath.toRadians(Number((tilt + terrainTiltX).toFixed(2))),
+                tiltYRadians: CesiumMath.toRadians(terrainTiltY),
+                perspective,
+            }
             const hits = projectCamBallHits(_projection.current, _pad.current?.clientHeight || CAM_BALL_LAYOUT_SIZE)
             _domeHit.current?.setAttribute('d', hits.dome)
             _gripHit.current?.setAttribute('d', hits.grip)
+            updateCamBallActionPositions(_projection.current, _pad.current)
         }
     }, [followPitch, syncCrownNorth])
 
+    /** Pulse the fixed departure marker when Replay azimuth rotates around it. */
+    const animateReplayPivot = useCallback(() => {
+        const now = globalThis.performance?.now?.() ?? Date.now()
+        if (now - _lastPivotPulseTime.current < CAM_BALL_PIVOT_PULSE_INTERVAL_MS) return
+        _lastPivotPulseTime.current = now
+        requestCameraTargetPivotCompletionAnimation(
+            globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene,
+            globalThis.lgs?.camera ?? globalThis.lgs?.viewer?.camera,
+        )
+    }, [])
+
     /** Apply angular input and keep the fallback responsive without a Cesium camera. */
     const turnCrown = useCallback((delta, rotate) => {
-        if (!Number.isFinite(delta) || Math.abs(delta) < 1e-6 || !rotate(delta)) return
+        if (!Number.isFinite(delta) || Math.abs(delta) < 1e-6 || !rotate(delta)) return false
+        if (rotate === rotateReplayCamera) animateReplayPivot()
         if (Number.isFinite(globalThis.lgs?.camera?.heading)) syncCrownNorth()
         else placeCrown(_crownAngle.current + delta)
-    }, [placeCrown, syncCrownNorth])
+        return true
+    }, [animateReplayPivot, placeCrown, syncCrownNorth])
 
     /** Restore geographic north while keeping Replay's persisted angle relative to the route. */
     const resetNorth = useCallback(() => {
@@ -537,10 +811,7 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         if (event.button !== 0 || _gesture.current) return
         preventBrowserDefault(event)
         const rect = _pad.current.getBoundingClientRect()
-        const projection = {
-            ..._projection.current,
-            perspective: _projection.current.perspective * rect.height / (_pad.current.clientHeight || rect.height || CAM_BALL_LAYOUT_SIZE),
-        }
+        const projection = camBallProjectionFor(_projection.current, rect, _pad.current)
         const angle = crownPointerAngle(event, rect, projection)
         if (angle === null || !beginInteraction()) return
         const mainOrbit = mainScene ? resolveMainCameraOrbit() : null
@@ -651,20 +922,22 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         }
         gesture.precision = event.ctrlKey
         const radius = Math.max(1, Math.min(gesture.rect.width, gesture.rect.height) * 0.2)
-        let deltaClientX = event.clientX - gesture.originClientX
-        let deltaClientY = event.clientY - gesture.originClientY
-        const movementX = event.clientX - gesture.lastClientX
-        const movementY = event.clientY - gesture.lastClientY
+        const pointer = camBallPointerPixels(event, gesture.rect, gesture.projection)
+        if (!pointer) return
+        let deltaPlaneX = pointer.x - gesture.originPlaneX
+        let deltaPlaneY = pointer.y - gesture.originPlaneY
+        const movementX = pointer.x - gesture.lastPlaneX
+        const movementY = pointer.y - gesture.lastPlaneY
         const movementMagnitude = Math.max(Math.abs(movementX), Math.abs(movementY))
         const movementAxis = Math.abs(movementX) >= Math.abs(movementY) ? 'horizontal' : 'vertical'
         const directionAxis = event.ctrlKey ? gesture.axis : gesture.axis ? null : gesture.activeAxis
         const directionMovement = directionAxis === 'horizontal' ? movementX : movementY
         const directionDeflection = directionAxis === 'horizontal' ? gesture.x : gesture.y
-        const projectedX = gesture.originStickX + deltaClientX / radius
-        const projectedY = gesture.originStickY + deltaClientY / radius
+        const projectedX = gesture.originStickX + deltaPlaneX / radius
+        const projectedY = gesture.originStickY + deltaPlaneY / radius
         const projectedAxis = Math.abs(projectedX) >= Math.abs(projectedY) ? 'horizontal' : 'vertical'
         const pointerSelectsAnotherAxis = !event.ctrlKey && directionAxis && projectedAxis !== directionAxis
-        const returnedToOrigin = Math.hypot(deltaClientX, deltaClientY) < 0.5
+        const returnedToOrigin = Math.hypot(deltaPlaneX, deltaPlaneY) < 0.5
         const directionReversed = directionAxis && !pointerSelectsAnotherAxis && !returnedToOrigin && directionDeflection !== 0
             && Math.sign(directionMovement) !== Math.sign(directionDeflection)
         if (directionReversed) {
@@ -679,12 +952,12 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         }
         if (directionReversed && gesture.reversalDistance >= CAM_BALL_DIRECTION_REVERSAL_DISTANCE) {
             // Rebase at the latest pointer sample when the drag reverses, so it responds immediately.
-            gesture.originClientX = gesture.lastClientX
-            gesture.originClientY = gesture.lastClientY
+            gesture.originPlaneX = gesture.lastPlaneX
+            gesture.originPlaneY = gesture.lastPlaneY
             gesture.originStickX = 0
             gesture.originStickY = 0
-            deltaClientX = movementX
-            deltaClientY = movementY
+            deltaPlaneX = movementX
+            deltaPlaneY = movementY
             gesture.reversalAxis = null
             gesture.reversalDistance = 0
         }
@@ -693,8 +966,8 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         if (event.ctrlKey) {
             if (!gesture.axis) {
                 // Wait for a deliberate movement, then retain that axis until Ctrl is released.
-                if (Math.max(Math.abs(deltaClientX), Math.abs(deltaClientY)) >= 3) {
-                    gesture.axis = Math.abs(deltaClientX) >= Math.abs(deltaClientY) ? 'horizontal' : 'vertical'
+                if (Math.max(Math.abs(deltaPlaneX), Math.abs(deltaPlaneY)) >= 3) {
+                    gesture.axis = Math.abs(deltaPlaneX) >= Math.abs(deltaPlaneY) ? 'horizontal' : 'vertical'
                 }
                 else {
                     nextX = gesture.x
@@ -702,35 +975,35 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
                 }
             }
             if (gesture.axis === 'horizontal') {
-                nextX = Math.max(-1, Math.min(1, gesture.originStickX + deltaClientX / radius))
+                nextX = Math.max(-1, Math.min(1, gesture.originStickX + deltaPlaneX / radius))
                 nextY = 0
             }
             else if (gesture.axis === 'vertical') {
                 nextX = 0
-                nextY = Math.max(-1, Math.min(1, gesture.originStickY + deltaClientY / radius))
+                nextY = Math.max(-1, Math.min(1, gesture.originStickY + deltaPlaneY / radius))
             }
         }
         else {
             if (movementMagnitude >= 3 && gesture.activeAxis && movementAxis !== gesture.activeAxis) {
-                gesture.originClientX = gesture.lastClientX
-                gesture.originClientY = gesture.lastClientY
+                gesture.originPlaneX = gesture.lastPlaneX
+                gesture.originPlaneY = gesture.lastPlaneY
                 gesture.originStickX = 0
                 gesture.originStickY = 0
                 // Rebase the current sample too, so the previous axis stops contributing immediately.
-                deltaClientX = event.clientX - gesture.originClientX
-                deltaClientY = event.clientY - gesture.originClientY
+                deltaPlaneX = pointer.x - gesture.originPlaneX
+                deltaPlaneY = pointer.y - gesture.originPlaneY
             }
             if (gesture.axis) {
-                gesture.originClientX = event.clientX
-                gesture.originClientY = event.clientY
+                gesture.originPlaneX = pointer.x
+                gesture.originPlaneY = pointer.y
                 gesture.originStickX = gesture.x
                 gesture.originStickY = gesture.y
                 gesture.axis = null
-                deltaClientX = 0
-                deltaClientY = 0
+                deltaPlaneX = 0
+                deltaPlaneY = 0
             }
-            nextX = gesture.originStickX + deltaClientX / radius
-            nextY = gesture.originStickY + deltaClientY / radius
+            nextX = gesture.originStickX + deltaPlaneX / radius
+            nextY = gesture.originStickY + deltaPlaneY / radius
             // Give each direction a 90-degree sector, with exact diagonals assigned to zoom.
             if (Math.abs(nextX) >= Math.abs(nextY)) {
                 nextX = CesiumMath.clamp(nextX, -1, 1)
@@ -743,8 +1016,8 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
             if (movementMagnitude >= 3) gesture.activeAxis = movementAxis
             else if (nextX !== 0 || nextY !== 0) gesture.activeAxis = Math.abs(nextX) >= Math.abs(nextY) ? 'horizontal' : 'vertical'
         }
-        gesture.lastClientX = event.clientX
-        gesture.lastClientY = event.clientY
+        gesture.lastPlaneX = pointer.x
+        gesture.lastPlaneY = pointer.y
         gesture.x = nextX
         gesture.y = nextY
         gesture.moved ||= nextX !== gesture.originStickX || nextY !== gesture.originStickY
@@ -768,18 +1041,22 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         if (event.button !== 0 || _gesture.current || !target) return
         if (!beginInteraction()) return
         preventBrowserDefault(event)
-        // Capture the selected map pivot before any held camera frame can run.
+        const rect = event.currentTarget.getBoundingClientRect()
+        const projection = camBallProjectionFor(_projection.current, rect, event.currentTarget)
+        const origin = camBallPointerPixels(event, rect, projection)
+        if (!origin) return
+        // Start from the current camera view before any held pitch frame can run.
         const mainOrbit = mainScene ? resolveMainCameraOrbit() : null
         const captureTarget = _pad.current
         _gesture.current = {
-            mode: 'adjust', target, captureTarget, precision: event.ctrlKey, pointerId: event.pointerId, rect: event.currentTarget.getBoundingClientRect(),
+            mode: 'adjust', target, captureTarget, precision: event.ctrlKey, pointerId: event.pointerId, rect, projection,
             pressX: event.clientX, pressY: event.clientY, pressTime: event.timeStamp,
             x: 0, y: 0, lastFrameTime: null, applyHeld,
             reversalAxis: null, reversalDistance: 0,
             mainOrbit,
-            lastClientX: event.clientX, lastClientY: event.clientY,
+            lastPlaneX: origin.x, lastPlaneY: origin.y,
             activeAxis: null,
-            originClientX: event.clientX, originClientY: event.clientY,
+            originPlaneX: origin.x, originPlaneY: origin.y,
             originStickX: 0, originStickY: 0, axis: null,
         }
         captureTarget.setPointerCapture?.(event.pointerId)
@@ -999,10 +1276,24 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
                             <path ref={_domeHit} className="replay-camera-cam-ball-dome-hit"
                                   d={FLAT_CAM_BALL_HITS.dome} aria-hidden="true"/>
                         </svg>
-                        {action.y !== 0 && <WaIcon className={`replay-camera-cam-ball-action ${action.y < 0 ? 'action-top' : 'action-bottom'}`}
-                            name={action.y < 0 ? 'arrow-up' : 'arrow-down'} aria-hidden="true"/>}
-                        {action.x !== 0 && <WaIcon className={`replay-camera-cam-ball-action ${action.x < 0 ? 'action-left' : 'action-right'}`}
-                            name={action.x < 0 ? 'magnifying-glass-minus' : 'magnifying-glass-plus'} aria-hidden="true"/>}
+                        {action.y !== 0 && <WaIcon
+                            {...(action.y < 0 ? UI_ACTIONS.camBallPitchUp.icon : UI_ACTIONS.camBallPitchDown.icon)}
+                            className={`replay-camera-cam-ball-action ${action.y < 0 ? 'action-top' : 'action-bottom'}${
+                                followPitch ? ' is-plane-aligned' : ''
+                            }`}
+                            style={camBallActionPosition(_projection.current, action.y < 0 ? 'top' : 'bottom',
+                                _pad.current?.clientWidth || CAM_BALL_LAYOUT_SIZE,
+                                _pad.current?.clientHeight || CAM_BALL_LAYOUT_SIZE)}
+                            aria-hidden="true"/>}
+                        {action.x !== 0 && <WaIcon
+                            {...(action.x < 0 ? UI_ACTIONS.camBallZoomOut.icon : UI_ACTIONS.camBallZoomIn.icon)}
+                            className={`replay-camera-cam-ball-action ${action.x < 0 ? 'action-left' : 'action-right'}${
+                                followPitch ? ' is-plane-aligned' : ''
+                            }`}
+                            style={camBallActionPosition(_projection.current, action.x < 0 ? 'left' : 'right',
+                                _pad.current?.clientWidth || CAM_BALL_LAYOUT_SIZE,
+                                _pad.current?.clientHeight || CAM_BALL_LAYOUT_SIZE)}
+                            aria-hidden="true"/>}
                     </div>
                 </div>
             </div>
