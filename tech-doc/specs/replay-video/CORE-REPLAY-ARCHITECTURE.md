@@ -189,7 +189,7 @@ height regardless of pointer radius; only the cone-tip handle edits height.
 Preparation still restores the saved normal camera view when it
 closes. The route preview shows a fixed first 25% of total journey distance
 across ordered track segments. It has no pointer or keyboard length control and
-no arrowhead. The preview batches 8-metre dashes separated by 4-metre gaps
+no arrowhead. The preview batches 10-metre dashes separated by 5-metre gaps
 in a Cesium polyline collection. Each 3-pixel line follows the source track
 1.5 metres above the resolved terrain height. The pattern restarts at each
 track break. Cesium tests the lines against scene depth as the camera moves.

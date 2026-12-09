@@ -218,6 +218,10 @@ describe('Replay preparation route guide with a real Cesium camera', () => {
             .toBe('hidden')
 
         const firstLine = lines.get(0)
+        const [dashStart, dashEnd] = firstLine.positions
+        const nextDashStart = lines.get(1).positions[0]
+        expect(Cartesian3.distance(dashStart, dashEnd)).toBeCloseTo(10, 1)
+        expect(Cartesian3.distance(dashEnd, nextDashStart)).toBeCloseTo(5, 1)
         setMapView(4000)
         expect(lines.get(0)).toBe(firstLine)
         updateJourneyReplayCameraAngleGuide(viewer, guide, {routeFillColor: '#ff0000'})

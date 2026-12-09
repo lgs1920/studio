@@ -402,7 +402,7 @@ changes camera height. The Expert drawer angle control edits the same
 `cameraAngle` value. In preparation, the displayed source-trace window is fixed
 to the first 25% of total route distance. It has no arrowhead or length control,
 and the route is recalculated from the journey coordinates. The dotted line
-uses Replay fill color, 8-metre dashes, and 4-metre gaps. Cesium hides occluded
+uses Replay fill color, 10-metre dashes, and 5-metre gaps. Cesium hides occluded
 portions while leaving later visible portions of the route on screen.
 
 In Expert preparation, the Replay keyboard handler listens globally, so the

@@ -86,7 +86,7 @@ The Replay drawer's camera-angle control and the icon drag both update the same
 keyboard events, then applies the selected camera pose through Replay so Cesium
 does not also interpret those inputs as map navigation. The displayed trace is
 fixed to the first 25% of total journey distance and has no arrowhead or length
-control. It uses Replay fill color in 8-metre dashes separated by 4-metre gaps,
+control. It uses Replay fill color in 10-metre dashes separated by 5-metre gaps,
 drawn 1.5 metres above resolved terrain. Cesium clips the trace to the viewport
 and hides only the sections occluded by the scene.
 

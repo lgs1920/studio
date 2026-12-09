@@ -189,7 +189,7 @@ narrow crop, and at least one high-resolution output profile.
 - Confirm the prepared trace stays fixed to the first 25% of total route
   distance, follows the source geometry across ordered journey segments, and
   preserves segment gaps without an arrowhead or resize control.
-- Confirm the dashes measure 8 metres with 4-metre gaps along the route,
+- Confirm the dashes measure 10 metres with 5-metre gaps along the route,
   keep a 3-pixel width, and sit 1.5 metres above the resolved terrain height.
   Check that source-route geometry, terrain, and trace-color changes are reflected.
 - Pan, zoom, and rotate the map. Confirm the dashes follow bends and shrink

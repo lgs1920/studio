@@ -39,7 +39,7 @@ navigation controller does not also act on it. The normal camera snapshot is
 retained and restored when preparation closes. During video preparation, the
 simulated route is fixed to the first 25% of total journey distance across
 ordered track segments. It has no pointer or keyboard length control and no
-arrowhead. Cesium draws 8-metre dashes with 4-metre gaps and a width of 3 pixels.
+arrowhead. Cesium draws 10-metre dashes with 5-metre gaps and a width of 3 pixels.
 The lines sit 1.5 metres above the resolved terrain height and are depth-tested
 against the scene. The preparation trace is removed before Record and when
 preparation closes. No drone icon is shown at the departure.
@@ -57,7 +57,7 @@ Only dragging the camera icon adjusts its azimuth, preserving the prepared
 height even when the pointer moves toward or away from the cone anchor. The
 cone tip alone adjusts height. During preparation, the displayed source-trace
 distance is fixed to 25% of the journey length. It has no resize control or
-arrowhead. Cesium draws 8-metre dashes separated by 4-metre gaps at a 3-pixel
+arrowhead. Cesium draws 10-metre dashes separated by 5-metre gaps at a 3-pixel
 width, 1.5 metres above resolved terrain, and depth-tests them against the
 scene so visible route sections remain when other sections are occluded.
 Basic and Expert video preparation also mount a transient on-map camera

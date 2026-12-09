@@ -59,7 +59,7 @@ Preserve these boundaries:
   layout adjustments into camera settings.
   The preparation route preview shows a fixed first 25% of total journey
   distance across ordered track segments. Do not expose pointer or keyboard
-  controls for changing its length. Draw 8-metre dashes separated by 4-metre
+  controls for changing its length. Draw 10-metre dashes separated by 5-metre
   gaps, restarting the pattern at track breaks. Place their vertices 1.5 metres
   above resolved terrain in a Cesium polyline collection with a 3-pixel width,
   using scene depth to hide only occluded sections. Do not draw arrowheads on
