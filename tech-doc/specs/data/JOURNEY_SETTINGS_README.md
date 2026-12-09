@@ -2,6 +2,15 @@
 
 This note summarizes the `Journey` settings that matter for metrics, profile cleaning, and rendering.
 
+## Track dash lengths on the map
+
+The Journey drawer stores dash length and gap length in `track.renderStyle.dash`.
+For a dashed track, the map interprets both lengths in metres along the rendered
+path. Existing saved values are read as metres. The pattern restarts at each
+track section, and bicolor styles paint the gap with the configured second color.
+The map draws the resulting sections with terrain-clamped polylines. The distant
+line and locator retain the existing visibility rules.
+
 ## What the profiles do
 
 `Journey` settings are organized by activity profile:

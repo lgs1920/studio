@@ -28,11 +28,11 @@ import {
     SceneMode,
 } from 'cesium'
 import {VIDEO_CROP_ZONE} from '@Core/constants'
+import {resolveMetricRouteDashes} from '@Utils/cesium/metricRouteDashes'
 import {
     mountJourneyReplayCameraAngleGuide,
     removeJourneyReplayCameraAngleGuide,
     resolveJourneyReplayCameraAngleGuide,
-    resolveMetricRouteDashes,
     updateJourneyReplayCameraAngleGuide,
 } from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
 

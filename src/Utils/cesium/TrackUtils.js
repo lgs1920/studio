@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-03
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -34,6 +34,7 @@ import {
 import {
     getTrackDashPattern, normalizeTrackRenderStyle, TRACK_RENDER_WIDTH_UNITS,
 }                                                      from '@Utils/cesium/trackRenderStyle'
+import { resolveMetricRouteDashes }                     from '@Utils/cesium/metricRouteDashes'
 import { CountApi }                                     from '@Utils/CountApi'
 import {
     BoundingSphere, BufferPolyline, BufferPolylineMaterial, CallbackProperty, Cartesian2, Cartesian3, Cartographic,
@@ -1280,15 +1281,13 @@ export class TrackUtils {
         const baseEntities = source.entities.values.filter(entity => (
             entity.polyline && !isTrackStyleEntity(entity)
         ))
-        const mainMaterial = TrackUtils.createTrackMaterial(style)
+        const solidStyle = {...style, dash: {...style.dash, enabled: false}}
+        const mainMaterial = TrackUtils.createTrackMaterial(solidStyle, style.dash.enabled ? style.dash.color : style.color)
+        const gapMaterial = style.dash.enabled && style.dash.biColor
+                            ? TrackUtils.createTrackMaterial(solidStyle, style.dash.gapColor)
+                            : null
         const underlayMaterial = style.underlay.enabled
-                               ? TrackUtils.createTrackMaterial({
-                                                                    ...style,
-                                                                    dash: {
-                                                                        ...style.dash,
-                                                                        enabled: false,
-                                                                    },
-                                                                }, style.underlay.color)
+                               ? TrackUtils.createTrackMaterial(solidStyle, style.underlay.color)
                                : null
         const entities = {
             main:         [],
@@ -1296,13 +1295,7 @@ export class TrackUtils {
             underlayCaps: [],
             far:          [],
         }
-        const farMaterial = TrackUtils.createTrackMaterial({
-            ...style,
-            dash: {
-                ...style.dash,
-                enabled: false,
-            },
-        })
+        const farMaterial = TrackUtils.createTrackMaterial(solidStyle)
         const activeStyleEntityIds = new Set()
 
         const updateStyleEntity = (entityId, positions, material, zIndex) => {
@@ -1383,51 +1376,96 @@ export class TrackUtils {
             })
         }
 
-        baseEntities.forEach(entity => {
-            const positions = entity.polyline.positions
-            const endpointPositions = getPolylinePositions(entity)
-            TrackUtils.setPolylineVisibility(entity, false)
+        /**
+         * Add ground-clamped lines for a single color phase of the metric pattern.
+         *
+         * @param {string} entityId - Identifier of the source track section.
+         * @param {Array<Object>} section - Geographic route positions.
+         * @param {object} material - Solid Cesium line material.
+         * @param {number} length - Painted interval in metres.
+         * @param {number} gap - Unpainted interval in metres.
+         * @param {number} offset - First interval offset in metres.
+         */
+        const addMetricLines = (entityId, section, material, length, gap, offset) => {
+            resolveMetricRouteDashes([section], Infinity, length, gap, offset).forEach((dash, index) => {
+                entities.main.push(updateStyleEntity(
+                    `${entityId}${TRACK_STYLE_ENTITY_MARKER}main#${offset}#${index}`,
+                    dash.map(point => Cartesian3.fromDegrees(point.longitude, point.latitude, point.height)),
+                    material,
+                    20,
+                ))
+            })
+        }
 
-            if (style.underlay.enabled) {
-                entities.underlay.push(updateStyleEntity(
-                    `${entity.id}${TRACK_STYLE_ENTITY_MARKER}underlay`,
+        // Notify Cesium once after replacing the sections of a metric dash pattern.
+        if (style.dash.enabled) {
+            source.entities.suspendEvents()
+        }
+        try {
+            baseEntities.forEach(entity => {
+                const positions = entity.polyline.positions
+                const endpointPositions = getPolylinePositions(entity)
+                TrackUtils.setPolylineVisibility(entity, false)
+
+                if (style.underlay.enabled) {
+                    entities.underlay.push(updateStyleEntity(
+                        `${entity.id}${TRACK_STYLE_ENTITY_MARKER}underlay`,
+                        positions,
+                        underlayMaterial,
+                        10,
+                    ))
+
+                    if (endpointPositions.length >= 2) {
+                        entities.underlayCaps.push(updateUnderlayCap(
+                            `${entity.id}${TRACK_STYLE_ENTITY_MARKER}underlay-cap#start`,
+                            entity,
+                            'start',
+                        ))
+                        entities.underlayCaps.push(updateUnderlayCap(
+                            `${entity.id}${TRACK_STYLE_ENTITY_MARKER}underlay-cap#end`,
+                            entity,
+                            'end',
+                        ))
+                    }
+                }
+
+                entities.far.push(updateStyleEntity(
+                    `${entity.id}${TRACK_STYLE_ENTITY_MARKER}far`,
                     positions,
-                    underlayMaterial,
-                    10,
+                    farMaterial,
+                    15,
                 ))
 
-                if (endpointPositions.length >= 2) {
-                    entities.underlayCaps.push(updateUnderlayCap(
-                        `${entity.id}${TRACK_STYLE_ENTITY_MARKER}underlay-cap#start`,
-                        entity,
-                        'start',
-                    ))
-                    entities.underlayCaps.push(updateUnderlayCap(
-                        `${entity.id}${TRACK_STYLE_ENTITY_MARKER}underlay-cap#end`,
-                        entity,
-                        'end',
-                    ))
+                if (style.dash.enabled) {
+                    const section = endpointPositions.map(position => {
+                        const {longitude, latitude, height} = Cartographic.fromCartesian(position)
+                        return {longitude: M.toDegrees(longitude), latitude: M.toDegrees(latitude), height}
+                    })
+                    const {dashLength, gapLength} = style.dash
+                    addMetricLines(entity.id, section, mainMaterial, dashLength, gapLength, 0)
+                    if (gapMaterial) {
+                        addMetricLines(entity.id, section, gapMaterial, gapLength, dashLength, dashLength)
+                    }
+                    return
                 }
+
+                entities.main.push(updateStyleEntity(
+                    `${entity.id}${TRACK_STYLE_ENTITY_MARKER}main`,
+                    positions,
+                    mainMaterial,
+                    20,
+                ))
+            })
+
+            source.entities.values
+                  .filter(entity => isTrackStyleEntity(entity) && !activeStyleEntityIds.has(entity.id))
+                  .forEach(entity => source.entities.remove(entity))
+        }
+        finally {
+            if (style.dash.enabled) {
+                source.entities.resumeEvents()
             }
-
-            entities.far.push(updateStyleEntity(
-                `${entity.id}${TRACK_STYLE_ENTITY_MARKER}far`,
-                positions,
-                farMaterial,
-                15,
-            ))
-
-            entities.main.push(updateStyleEntity(
-                `${entity.id}${TRACK_STYLE_ENTITY_MARKER}main`,
-                positions,
-                mainMaterial,
-                20,
-            ))
-        })
-
-        source.entities.values
-              .filter(entity => isTrackStyleEntity(entity) && !activeStyleEntityIds.has(entity.id))
-              .forEach(entity => source.entities.remove(entity))
+        }
 
         TrackUtils.installTrackWidthUpdater(source, track, style, entities)
         source.__lgsTrackStyleKey = trackStyleSignature(style)

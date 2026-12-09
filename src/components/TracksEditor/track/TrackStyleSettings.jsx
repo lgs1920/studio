@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-04-26
- * Last modified: 2026-11-02
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -427,8 +427,8 @@ export const TrackStyleSettings = ({showTitle = true}) => {
     const dashLengthField = {
         key:     'dash-length',
         label:   'Dash length',
-        unit:    'px',
-        hint:    'Visible dash segment length.',
+        unit:    'm',
+        hint:    'Visible dash length along the track.',
         min:     4,
         max:     96,
         step:    1,
@@ -438,8 +438,8 @@ export const TrackStyleSettings = ({showTitle = true}) => {
     const gapLengthField = {
         key:     'gap-length',
         label:   'Gap Length',
-        unit:    'px',
-        hint:    'Gap segment length.',
+        unit:    'm',
+        hint:    'Gap length along the track.',
         min:     4,
         max:     96,
         step:    1,
