@@ -214,6 +214,7 @@ describe('Replay preparation route guide with a real Cesium camera', () => {
         expect(lines.length).toBeGreaterThan(1)
         expect(Cartographic.fromCartesian(lines.get(0).positions[0]).height).toBeCloseTo(121.5)
         expect(lines.get(0).width).toBe(3)
+        expect(lines.get(0).material.uniforms.color.alpha).toBe(1)
         expect(overlay.querySelector('[data-part="journey-route-after"]').ownerSVGElement.style.visibility)
             .toBe('hidden')
 
@@ -224,8 +225,8 @@ describe('Replay preparation route guide with a real Cesium camera', () => {
         expect(Cartesian3.distance(dashEnd, nextDashStart)).toBeCloseTo(5, 1)
         setMapView(4000)
         expect(lines.get(0)).toBe(firstLine)
-        updateJourneyReplayCameraAngleGuide(viewer, guide, {routeFillColor: '#ff0000'})
-        expect(lines.get(0).material.uniforms.color.equals(Color.RED)).toBe(true)
+        updateJourneyReplayCameraAngleGuide(viewer, guide, {routeFillColor: 'rgba(255, 0, 0, 0.5)'})
+        expect(lines.get(0).material.uniforms.color.equals(Color.RED.withAlpha(0.5))).toBe(true)
 
         updateJourneyReplayCameraAngleGuide(viewer, guide, {preparationTraceVisible: false})
         expect(primitives.length).toBe(0)

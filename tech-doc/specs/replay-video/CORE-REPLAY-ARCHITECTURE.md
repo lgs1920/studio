@@ -194,7 +194,10 @@ in a Cesium polyline collection. Each 3-pixel line follows the source track
 1.5 metres above the resolved terrain height. The pattern restarts at each
 track break. Cesium tests the lines against scene depth as the camera moves.
 Route edits, terrain loads, and Replay fill-color changes refresh the trace.
-The collection is removed before Record and when the guide ends.
+The collection is removed before Record and when the guide ends. During preparation, the
+underlying journey lines use 20% of their configured opacity. The preview
+dashes retain their configured opacity. The journey materials recover their
+original opacity on exit.
 An on-map preparation joystick controls pitch (vertical axis) and height/zoom
 (horizontal axis) independently of azimuth. Held thumb deflection controls the
 adjustment rate: maintaining a displaced thumb continues zooming or pitching.
