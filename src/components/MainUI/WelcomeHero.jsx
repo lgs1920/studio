@@ -647,7 +647,7 @@ export const WelcomeHero = ({
              className={`lgs-theme${videoReady ? ' welcome-hero-video-ready' : ''}${imageVisible ? ' welcome-hero-image-visible' : ''}${videoTransitioning ? ' welcome-hero-video-transitioning' : ''}${incomingVideoReady ? ' welcome-hero-video-crossfade-ready' : ''}`}
              aria-busy={!readyToEnter}>
             {showMedia && <div className="welcome-hero-media"
-                               style={{backgroundColor: startupVideoHandoffActive ? 'transparent' : backgroundMedia.fallbackColor}}
+                               style={{backgroundColor: startupSplashVideo ? 'transparent' : backgroundMedia.fallbackColor}}
                                aria-hidden="true">
                 {backgroundMedia.imageSources[0] && (
                     <img
