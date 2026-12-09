@@ -15,20 +15,26 @@
  ******************************************************************************/
 
 import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
+import {snapdom} from '@zumer/snapdom'
 import {
     getMainSceneCameraPivot,
     pickMainSceneWorldPosition,
+    registerMainSceneCameraPivotBillboard,
     recenterMainSceneCameraPivot,
     setMainSceneCameraPivot,
 } from '@Core/ui/MainSceneCameraPivot'
 import {
+    BillboardGraphics,
     Cartesian2,
     Cartesian3,
     Cartographic,
+    HeightReference,
+    HorizontalOrigin,
     Math as CesiumMath,
     SceneMode,
+    VerticalOrigin,
 } from 'cesium'
-import {useCallback, useEffect, useRef} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useRef} from 'react'
 import {proxy, useSnapshot} from 'valtio/index'
 
 const PIVOT_DRAG_HIT_SLOP = 14
@@ -36,6 +42,8 @@ const PIVOT_DRAG_THRESHOLD = 5
 const PIVOT_LONG_PRESS_DURATION = 500
 const PIVOT_DOUBLE_TAP_INTERVAL = 350
 const PIVOT_DOUBLE_TAP_DISTANCE = 24
+const PIVOT_BILLBOARD_CAPTURE_SCALE = 2
+const PIVOT_BILLBOARD_ID = 'lgs1920.camera-target-pivot'
 const CAMERA_TARGET_PIVOT_COMPLETION_EVENT = 'lgs:camera-target-pivot-completion'
 
 /**
@@ -92,7 +100,7 @@ const mapCameraContext = () => {
     const scene = studio?.scene ?? studio?.viewer?.scene
     const camera = studio?.camera ?? studio?.viewer?.camera
     const canvas = scene?.canvas
-    return scene && camera && canvas ? {scene, camera, canvas} : null
+    return scene && camera && canvas ? {scene, camera, canvas, viewer: studio?.viewer} : null
 }
 
 /**
@@ -166,9 +174,16 @@ export const CameraTarget = ({forceVisible = false}) => {
     const box = useRef(null)
     const drag = useRef(null)
     const lastTap = useRef(null)
+    const billboard = useRef(null)
+    const billboardCaptureRequest = useRef(0)
     const camera = useSnapshot(proxy(lgs.settings.ui.camera))
+    const markerVisible = camera.targetIcon.show || forceVisible
+    const activeMapContext = mapCameraContext()
+    const activeScene = activeMapContext?.scene
+    const activeCamera = activeMapContext?.camera
+    const activeViewer = activeMapContext?.viewer
 
-    /** Position the marker at the selected world's current screen projection. */
+    /** Position the standard pivot marker at the active map or Replay pivot. */
     const updateMarkerPosition = useCallback(() => {
         const element = box.current
         const context = mapCameraContext()
@@ -195,10 +210,37 @@ export const CameraTarget = ({forceVisible = false}) => {
                 ? context.scene.cartesianToCanvasCoordinates?.(pivot)
                 : new Cartesian2(canvasWidth / 2, canvasHeight / 2)
         if (!Number.isFinite(screenPosition?.x) || !Number.isFinite(screenPosition?.y)) {
+            const state = billboard.current
+            if (state?.scene === context.scene && state.camera === context.camera && state.visible) {
+                state.visible = false
+                state.visibility?.setVisible(false)
+            }
+            if (forceVisible) {
+                element.classList.add('camera-target--billboard-dom-fallback')
+                element.style.visibility = ''
+                return
+            }
             if (pivot) element.style.visibility = 'hidden'
             return
         }
         element.style.visibility = ''
+        const state = billboard.current
+        if (state?.scene === context.scene && state.camera === context.camera) {
+            const worldPosition = currentDrag || !pivot
+                ? pickMainSceneWorldPosition(context.scene, context.camera, screenPosition)
+                : pivot
+            const shouldShow = markerVisible && Boolean(worldPosition)
+            if (worldPosition && !Cartesian3.equals(state.position, worldPosition)) {
+                state.position = Cartesian3.clone(worldPosition, state.position ?? new Cartesian3())
+                state.entity.position = Cartesian3.clone(state.position)
+                context.scene.requestRender?.()
+            }
+            if (state.visible !== shouldShow) {
+                state.visible = shouldShow
+                state.visibility?.setVisible(shouldShow)
+            }
+            element.classList.toggle('camera-target--billboard-dom-fallback', !worldPosition)
+        }
         const parent = element.offsetParent ?? element.parentElement
         const parentRect = parent?.getBoundingClientRect?.()
         if (!parentRect) return
@@ -208,7 +250,145 @@ export const CameraTarget = ({forceVisible = false}) => {
         const scaleY = parent.clientHeight && parentRect.height ? parent.clientHeight / parentRect.height : 1
         element.style.left = `${(clientX - parentRect.left) * scaleX - parent.clientLeft - element.offsetWidth / 2}px`
         element.style.top = `${(clientY - parentRect.top) * scaleY - parent.clientTop - element.offsetHeight / 2}px`
-    }, [forceVisible])
+    }, [forceVisible, markerVisible])
+
+    /** Keep one map-owned Cesium Billboard for the reticle's visual while DOM keeps its gestures. */
+    useLayoutEffect(() => {
+        const markerElement = box.current
+        const context = mapCameraContext()
+        const entities = context?.viewer?.entities
+        if (!context || !entities?.add || !entities?.remove) return undefined
+
+        const graphics = new BillboardGraphics({
+            heightReference: HeightReference.NONE,
+            horizontalOrigin: HorizontalOrigin.CENTER,
+            verticalOrigin: VerticalOrigin.CENTER,
+            show: markerVisible,
+            // Keep Cesium depth testing enabled so terrain can occlude the pivot marker.
+            disableDepthTestDistance: 0,
+        })
+        let entity
+        try {
+            entity = entities.add({
+                id: PIVOT_BILLBOARD_ID,
+                position: Cartesian3.ZERO,
+                show: markerVisible,
+                billboard: graphics,
+            })
+        }
+        catch (error) {
+            console.error('Could not create Cesium camera pivot Billboard:', error)
+            return undefined
+        }
+
+        const state = {
+            scene: context.scene,
+            camera: context.camera,
+            entities,
+            entity,
+            graphics: entity.billboard ?? graphics,
+            visibility: registerMainSceneCameraPivotBillboard(context.scene, context.camera, entity),
+            position: null,
+            visible: markerVisible,
+        }
+        billboard.current = state
+        updateMarkerPosition()
+
+        return () => {
+            if (billboard.current === state) billboard.current = null
+            markerElement?.classList.remove('camera-target--billboard-source', 'camera-target--billboard-dom-fallback')
+            state.visibility?.unregister()
+            entities.remove(entity)
+            context.scene.requestRender?.()
+        }
+    }, [activeCamera, activeScene, activeViewer, markerVisible, updateMarkerPosition])
+
+    /** Rasterize the same themed reticle DOM as POIs, then use that canvas as the Billboard image. */
+    const captureBillboardImage = useCallback(async () => {
+        const source = box.current
+        const state = billboard.current
+        if (!source || !state || !markerVisible) return
+        const requestId = ++billboardCaptureRequest.current
+        const surface = document.createElement('div')
+        surface.setAttribute('aria-hidden', 'true')
+        Object.assign(surface.style, {
+            position: 'fixed',
+            left: '-10000px',
+            top: '0',
+            pointerEvents: 'none',
+        })
+        const clone = source.cloneNode(true)
+        clone.classList.remove(
+            'camera-target--billboard-source',
+            'camera-target--billboard-dom-fallback',
+            'is-pivot-pulse',
+            'is-pivot-grabbed',
+            'is-pivot-dragging',
+        )
+        clone.setAttribute('show', 'true')
+        Object.assign(clone.style, {
+            position: 'relative',
+            left: '0',
+            top: '0',
+            zIndex: 'auto',
+            transition: 'none',
+            pointerEvents: 'none',
+        })
+        surface.append(clone)
+        const captureHost = source.parentElement ?? document.body
+        captureHost.append(surface)
+        try {
+            const capture = await snapdom(clone, {
+                scale: PIVOT_BILLBOARD_CAPTURE_SCALE,
+                dpr: 1,
+                outerShadows: 'subtree',
+                fast: false,
+            })
+            const canvas = await capture.toCanvas()
+            if (requestId !== billboardCaptureRequest.current || billboard.current !== state
+                || !markerVisible || state.scene.isDestroyed?.()) return
+
+            state.graphics.image = canvas
+            state.graphics.width = canvas.width / PIVOT_BILLBOARD_CAPTURE_SCALE
+            state.graphics.height = canvas.height / PIVOT_BILLBOARD_CAPTURE_SCALE
+            source.classList.add('camera-target--billboard-source')
+            state.scene.requestRender?.()
+        }
+        catch (error) {
+            console.error('Could not capture camera pivot Billboard with SnapDOM:', error)
+            if (requestId === billboardCaptureRequest.current) {
+                source.classList.remove('camera-target--billboard-source')
+            }
+        }
+        finally {
+            surface.remove()
+        }
+    }, [markerVisible])
+
+    useEffect(() => {
+        if (!markerVisible) return undefined
+        const markerElement = box.current
+        const observer = new MutationObserver(() => void captureBillboardImage())
+        if (document.documentElement) {
+            observer.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['class', 'data-season-theme', 'style'],
+            })
+        }
+        if (document.body) {
+            observer.observe(document.body, {
+                attributes: true,
+                attributeFilter: ['class', 'data-on-map-theme', 'style'],
+            })
+        }
+        if (markerElement?.parentElement) {
+            observer.observe(markerElement.parentElement, {attributes: true, attributeFilter: ['class', 'style']})
+        }
+        void captureBillboardImage()
+        return () => {
+            observer.disconnect()
+        }
+    }, [camera.targetIcon.background, camera.targetIcon.color, camera.targetIcon.size, captureBillboardImage, markerVisible])
 
     useEffect(() => {
         const context = mapCameraContext()
@@ -246,6 +426,7 @@ export const CameraTarget = ({forceVisible = false}) => {
             element.style.top = `${(centerY - parentRect.top) * scaleY - parent.clientTop - element.offsetHeight / 2}px`
             currentDrag.lastClientX = clientX
             currentDrag.lastClientY = clientY
+            updateMarkerPosition()
         }
 
         /** Play one pulse when a pivot gesture starts or is recognized. */
@@ -283,7 +464,6 @@ export const CameraTarget = ({forceVisible = false}) => {
                 lastTap.current = null
                 return false
             }
-            const previousTap = lastTap.current
             const isDoubleTap = isPotentialSecondTap(currentDrag.pointerType, event)
             lastTap.current = isDoubleTap
                 ? null

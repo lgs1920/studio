@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-11-06
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -240,6 +240,7 @@ export class JourneyReplayPlaybackController {
             markerSettings: replayState?.marker,
             startAnchor: this.#sampler?.atProgress?.(startProgress) ?? null,
         })
+        if (replayState) replayState.replayStartSample = cameraDefinition.anchor.start
         this.#replayDefinition = createReplayDefinition({
             journeyId: this.#sampler?.journey?.slug ?? null,
             direction: this.#direction,

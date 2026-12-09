@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -407,6 +407,15 @@ body.lgs-app-booting #cesium-viewer {
 
 #camera-target[show="true"] {
     display: flex !important;
+}
+
+#camera-target.camera-target--billboard-source:not(.camera-target--billboard-dom-fallback) {
+    background: transparent !important;
+
+    & .camera-target__marker-halo,
+    & .camera-target__marker-core {
+        opacity: 0;
+    }
 }
 
 @keyframes camera-pivot-pulse {

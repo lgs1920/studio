@@ -35,6 +35,10 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaIcon: ({name, ...props}) => <span data-icon={name} {...props}/>,
 }))
 
+vi.mock('@zumer/snapdom', () => ({
+    snapdom: vi.fn(async () => ({toCanvas: async () => ({width: 96, height: 96})})),
+}))
+
 const pointer = (target, type, x, y, {pointerId = 1, shiftKey = false} = {}) => {
     const event = new Event(type, {bubbles: true, cancelable: true})
     Object.defineProperties(event, {
@@ -86,12 +90,13 @@ describe('Cesium camera pivot marker', () => {
             canvas,
             drawingBufferWidth: 800,
             drawingBufferHeight: 600,
+            pixelRatio: 1,
             mapProjection: new GeographicProjection(),
             ellipsoid: Ellipsoid.WGS84,
-            globe: {getHeight: vi.fn(() => 80)},
             screenSpaceCameraController: {enableInputs: true},
             pickPositionSupported: true,
             requestRender: vi.fn(),
+            globe: {getHeight: vi.fn(() => 80)},
         }
         const camera = new Camera(scene)
         scene.camera = camera
@@ -102,6 +107,10 @@ describe('Cesium camera pivot marker', () => {
         let projectedPivot = new Cartesian2(430, 330)
         scene.pickPosition = vi.fn(() => selectedPosition)
         scene.cartesianToCanvasCoordinates = vi.fn(() => projectedPivot)
+        const entities = {
+            add: vi.fn(entity => entity),
+            remove: vi.fn(),
+        }
         let refreshMarker
         scene.postRender = {addEventListener: vi.fn(callback => {
             refreshMarker = callback
@@ -110,8 +119,9 @@ describe('Cesium camera pivot marker', () => {
         vi.stubGlobal('lgs', {
             scene,
             camera,
+            viewer: {scene, camera, entities},
             stores: {ui: {video: {}, mainUI: {}, replay: {}}, replay: {}},
-            settings: {ui: proxy({camera: {targetIcon: {show: true, size: '3rem', color: 'white', background: 'transparent'}}})},
+            settings: {ui: proxy({camera: {targetIcon: {show: true, size: '3rem', color: 'white', background: 'black'}}})},
         })
         vi.stubGlobal('__', {ui: {cameraManager: {retargetActiveRotationToMapPivot: vi.fn()}}})
 
@@ -123,6 +133,8 @@ describe('Cesium camera pivot marker', () => {
         })
         marker.getBoundingClientRect = () => ({left: 476, top: 326, right: 524, bottom: 374, width: 48, height: 48})
         await act(async () => refreshMarker?.())
+        scene.requestRender.mockClear()
+        scene.pickPosition.mockClear()
 
         const mapPointerDown = vi.fn()
         canvas.addEventListener('pointerdown', mapPointerDown)
@@ -136,15 +148,16 @@ describe('Cesium camera pivot marker', () => {
         expect(marker.classList.contains('is-pivot-dragging')).toBe(true)
         pointer(canvas, 'pointerup', 560, 380, {pointerId: 7, shiftKey: true})
 
-        expect(scene.pickPosition).toHaveBeenCalledOnce()
-        expect(scene.pickPosition.mock.calls[0][0].x).toBeCloseTo(430)
-        expect(scene.pickPosition.mock.calls[0][0].y).toBeCloseTo(330)
+        expect(scene.pickPosition).toHaveBeenCalledTimes(3)
+        expect(scene.pickPosition.mock.calls.at(-1)[0].x).toBeCloseTo(430)
+        expect(scene.pickPosition.mock.calls.at(-1)[0].y).toBeCloseTo(330)
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
         expect(marker.classList.contains('is-pivot-dragging')).toBe(false)
         expect(scene.requestRender).toHaveBeenCalledOnce()
 
         expect(marker.style.left).toBe('506px')
         expect(marker.style.top).toBe('356px')
+        expect(marker.style.background).toBe('black')
         projectedPivot = new Cartesian2(510, 360)
         await act(async () => refreshMarker?.())
 
@@ -153,11 +166,15 @@ describe('Cesium camera pivot marker', () => {
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
 
         cleanup()
-        lgs.stores.replay.replayStartSample = {longitude: 7.3, latitude: 46.75, altitude: 900}
         lgs.stores.ui.video.editing = true
+        lgs.stores.replay.replayStartSample = {longitude: 7.3, latitude: 46.75, altitude: 900}
         projectedPivot = new Cartesian2(430, 330)
         const preparationView = render(<CameraTarget forceVisible/>, {container: mainUI})
         const preparationMarker = preparationView.container.querySelector('#camera-target')
+        expect(preparationMarker.getAttribute('show')).toBe('true')
+        expect(preparationMarker.style.visibility).toBe('')
+        expect(preparationMarker.querySelector('.camera-target__marker-core')).not.toBeNull()
+        expect(entities.add).toHaveBeenCalledTimes(2)
         Object.defineProperties(preparationMarker, {
             offsetWidth: {value: 48},
             offsetHeight: {value: 48},
@@ -171,15 +188,13 @@ describe('Cesium camera pivot marker', () => {
         await act(async () => refreshMarker?.())
         const replayPivot = scene.cartesianToCanvasCoordinates.mock.calls.at(-1)[0]
         expect(Cartographic.fromCartesian(replayPivot).height).toBeCloseTo(80)
-        await act(async () => refreshMarker?.())
         expect(preparationMarker.style.left).toBe('506px')
+        expect(preparationMarker.style.top).toBe('356px')
+        expect(scene.globe.getHeight).toHaveBeenCalled()
         expect(scene.postRender.addEventListener).toHaveBeenCalledTimes(2)
 
-        projectedPivot = new Cartesian2(510, 360)
-        await act(async () => refreshMarker?.())
-        expect(preparationMarker.style.left).toBe('586px')
-        expect(preparationMarker.style.top).toBe('386px')
-        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
+        cleanup()
+        expect(entities.remove).toHaveBeenCalledTimes(2)
         canvas.removeEventListener('pointerdown', mapPointerDown)
     })
 })

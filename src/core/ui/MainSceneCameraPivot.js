@@ -17,6 +17,61 @@
 import {Cartesian2, Cartesian3, Matrix4, SceneMode} from 'cesium'
 
 const pivotsByScene = new WeakMap()
+const billboardsByScene = new WeakMap()
+
+/** Register the scene's visual pivot marker so captures can mask its canvas rendering. */
+export const registerMainSceneCameraPivotBillboard = (scene, camera, entity) => {
+    if (!scene || !camera || !entity) return null
+    const state = {
+        camera,
+        entity,
+        visible: entity.show === true,
+        captureDepth: 0,
+        registered: true,
+    }
+    const updateVisibility = () => {
+        if (!state.registered || billboardsByScene.get(scene) !== state) return
+        const visible = state.visible && state.captureDepth === 0
+        entity.show = visible
+        if (entity.billboard) entity.billboard.show = visible
+        scene.requestRender?.()
+    }
+    billboardsByScene.set(scene, state)
+
+    return {
+        setVisible: visible => {
+            state.visible = visible === true
+            updateVisibility()
+        },
+        unregister: () => {
+            state.registered = false
+            if (billboardsByScene.get(scene) === state) billboardsByScene.delete(scene)
+        },
+    }
+}
+
+/** Hide the Cesium pivot marker while a canvas capture is rendered. */
+export const withMainSceneCameraPivotBillboardHidden = async (scene, capture) => {
+    const state = scene && billboardsByScene.get(scene)
+    if (!state?.registered) return capture()
+    state.captureDepth++
+    const visible = state.visible && state.captureDepth === 0
+    state.entity.show = visible
+    if (state.entity.billboard) state.entity.billboard.show = visible
+    scene.requestRender?.()
+    try {
+        return await capture()
+    }
+    finally {
+        state.captureDepth = Math.max(0, state.captureDepth - 1)
+        if (state.registered && billboardsByScene.get(scene) === state) {
+            const restoredVisible = state.visible && state.captureDepth === 0
+            state.entity.show = restoredVisible
+            if (state.entity.billboard) state.entity.billboard.show = restoredVisible
+            scene.requestRender?.()
+        }
+    }
+}
 
 /** Keep the selected map pivot with the Cesium scene rather than a UI widget. */
 export const setMainSceneCameraPivot = (scene, camera, position) => {

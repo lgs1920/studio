@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-20
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,6 +20,7 @@
  ******************************************************************************/
 
 import { VIDEO_CROP_ZONE } from '@Core/constants'
+import {withMainSceneCameraPivotBillboardHidden} from '@Core/ui/MainSceneCameraPivot'
 import { buildReplayVideoComposerOverlays } from '@Core/ui/replay/ReplayVideoOverlayComposer'
 import { CanvasOverlayComposer } from '@Core/ui/screen-media-recorder/composer/CanvasOverlayComposer'
 import { UIToast }       from '@Utils/UIToast'
@@ -82,8 +83,11 @@ export const captureReplayCropSnapshot = async () => {
             composer,
             cropRect: crop,
         })
-        await composer.renderFrame()
-        const blob = await toBlob(composer.getCanvas())
+        const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
+        const blob = await withMainSceneCameraPivotBillboardHidden(scene, async () => {
+            await composer.renderFrame()
+            return toBlob(composer.getCanvas())
+        })
         const filename = `${filenamePart(globalThis.lgs?.theJourney?.title)}-replay-snapshot.png`
         download(blob, filename)
         UIToast.success({caption: 'Export success', text: `Exported to ${filename}`})

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -428,6 +428,7 @@ export const configure = (mode, options = {}) => {
             })
             state.samplerConfigKey = samplerConfigKey
             state.replayPreparationSample = null
+            if (store) store.replayStartSample = null
             call.resetCameraController({preserveConstrainedPath: false})
         }
 
@@ -511,6 +512,7 @@ export const prepareReplayCamera = async (mode, {
         return false
     }
     state.replayPreparationSample = sample
+    if (store) store.replayStartSample = sample
 
     const replayPreparationActive = store?.basicPreparationActive === true
         || globalThis.lgs?.stores?.ui?.video?.editing === true
@@ -702,6 +704,8 @@ export const leaveReplayPreparation = (mode) => {
     call.stopReplayCameraAltitudeTracking?.()
     state.replayCameraPrepared = false
     state.replayPreparationSample = null
+    const store = replayStore()
+    if (store) store.replayStartSample = null
     state.replayEntryCameraState = null
     state.savedCameraState = null
     state.preparationExitCameraState = null
@@ -1286,6 +1290,7 @@ const refreshPreparationCamera = (mode, sample, options = {}) => {
         call.placeCameraAtPlaybackStart?.(sample, 0, {
             preserveScreenPosition: true,
             journey: currentReplayJourney(),
+            animateCamera: options.animateCamera === true,
         })
     }
 
@@ -1303,9 +1308,10 @@ const refreshPreparationCamera = (mode, sample, options = {}) => {
  * @param {Object} updates - Prepared camera settings to merge.
  * @param {Object} [options] - Preparation camera framing options.
  * @param {boolean} [options.preserveCameraRange=false] - Keep CamBall pitch changes from changing zoom.
+ * @param {boolean} [options.animateCamera=false] - Smoothly transition the prepared camera view.
  * @returns {Object|null} Saved pose, or null outside idle video preparation.
  */
-export const updatePreparationCamera = (mode, updates, {preserveCameraRange = false} = {}) => {
+export const updatePreparationCamera = (mode, updates, {preserveCameraRange = false, animateCamera = false} = {}) => {
     const video = globalThis.lgs?.stores?.ui?.video
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
@@ -1356,7 +1362,12 @@ export const updatePreparationCamera = (mode, updates, {preserveCameraRange = fa
     call.cancelPreparationCameraGesture?.()
     const camera = call.persistCameraSettings?.(cameraUpdates)
     if (camera) {
-        refreshCamera(mode, {preparation: true, suppressMoveEvents: true, source: 'preparation-cam-ball'})
+        refreshCamera(mode, {
+            preparation: true,
+            suppressMoveEvents: true,
+            source: 'preparation-cam-ball',
+            animateCamera,
+        })
     }
     return camera ?? null
 }

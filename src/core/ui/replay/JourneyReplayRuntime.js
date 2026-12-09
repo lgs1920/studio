@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-04
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -462,6 +462,7 @@ export const resetRuntimeProgress = store => {
     store.elapsedMillis = null
     store.durationMillis = null
     store.sample = null
+    store.replayStartSample = null
     store.totalDistance = 0
     store.toolbarVisible = false
     store.mainUiHidden = false

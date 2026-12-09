@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-05
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -947,6 +947,7 @@ export const placeCameraAtPlaybackStart = (mode, sample, progress = 0, {
     preserveScreenPosition = false,
     desiredPosition = null,
     journey = null,
+    animateCamera = false,
 } = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
@@ -1019,8 +1020,30 @@ export const placeCameraAtPlaybackStart = (mode, sample, progress = 0, {
                 aspectRatio: finiteNumber(camera.frustum?.aspectRatio),
                 desiredPoint,
             })
-            cameraPlaced = call.applyCameraFrame?.(constrainedFrame) === true
-            if (cameraPlaced) {
+            if (animateCamera && typeof call.startCameraTransition === 'function') {
+                const transitionFrame = {
+                    ...frame,
+                    ...constrainedFrame,
+                    target: frame.target,
+                    correctedUp: constrainedFrame.up ?? frame.correctedUp,
+                }
+                void call.startCameraTransition({
+                    sample: view.sample,
+                    cameraAnchorSample: view.cameraAnchorSample,
+                    heading: view.heading,
+                    pitch: view.pitch,
+                    roll: view.roll,
+                    cameraSettings,
+                    cameraHeight: view.cameraHeight,
+                    endFrame: transitionFrame,
+                    duration: 0.12,
+                })
+                cameraPlaced = true
+            }
+            else {
+                cameraPlaced = call.applyCameraFrame?.(constrainedFrame) === true
+            }
+            if (cameraPlaced && !animateCamera) {
                 const actualPosition = call.trackingWindowPositionForSample?.(view.sample)
                 if (actualPosition && viewport?.width > 0 && viewport?.height > 0) {
                     syncJourneyReplayStartPosition({
