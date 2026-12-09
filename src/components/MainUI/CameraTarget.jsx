@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,7 +21,13 @@ import {
     recenterMainSceneCameraPivot,
     setMainSceneCameraPivot,
 } from '@Core/ui/MainSceneCameraPivot'
-import {Cartesian2, Math as CesiumMath, SceneMode} from 'cesium'
+import {
+    Cartesian2,
+    Cartesian3,
+    Cartographic,
+    Math as CesiumMath,
+    SceneMode,
+} from 'cesium'
 import {useCallback, useEffect, useRef} from 'react'
 import {proxy, useSnapshot} from 'valtio/index'
 
@@ -89,6 +95,44 @@ const mapCameraContext = () => {
     return scene && camera && canvas ? {scene, camera, canvas} : null
 }
 
+/**
+ * Resolve the Replay departure anchor on rendered terrain without changing the saved map pivot.
+ * Use ellipsoid height until its rendered terrain tile supplies a surface height.
+ * @returns {Cartesian3|null} World-space position for the Replay departure marker.
+ */
+const replayCameraPivotPosition = scene => {
+    const replay = globalThis.lgs?.stores?.replay
+    const frameState = replay?.dynamicFrameState
+    const targets = [
+        replay?.replayStartSample,
+        frameState?.intent?.scene?.cameraCommand?.target,
+        frameState?.intent?.scene?.cameraPose?.target,
+        frameState?.intent?.replay?.sample,
+        frameState?.sample,
+        replay?.liveSample,
+        replay?.sample,
+    ]
+    for (const target of targets) {
+        if (target?.longitude === null || target?.longitude === undefined || target?.longitude === ''
+            || target?.latitude === null || target?.latitude === undefined || target?.latitude === '') {
+            continue
+        }
+        const longitude = Number(target.longitude)
+        const latitude = Number(target.latitude)
+        if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) continue
+        const cartographic = Cartographic.fromDegrees(longitude, latitude)
+        const globe = scene?.globe
+        const terrainHeight = globe?.getHeight?.(cartographic)
+        return Cartesian3.fromDegrees(
+            longitude,
+            latitude,
+            Number.isFinite(terrainHeight) ? terrainHeight : 0,
+        )
+    }
+
+    return null
+}
+
 const mainCameraContext = () => {
     const studio = globalThis.lgs
     const context = mapCameraContext()
@@ -135,7 +179,12 @@ export const CameraTarget = ({forceVisible = false}) => {
         const canvasHeight = canvas.clientHeight || canvasRect.height
         if (!canvasRect.width || !canvasRect.height || !canvasWidth || !canvasHeight) return
         const currentDrag = drag.current
-        const pivot = currentDrag ? null : getMainSceneCameraPivot(context.scene, context.camera)
+        const pivot = currentDrag
+            ? null
+            : forceVisible
+                ? replayCameraPivotPosition(context.scene)
+                    ?? getMainSceneCameraPivot(context.scene, context.camera)
+                : getMainSceneCameraPivot(context.scene, context.camera)
         const screenPosition = currentDrag
             ? clientToCanvasPosition(
                 canvas,
@@ -159,7 +208,7 @@ export const CameraTarget = ({forceVisible = false}) => {
         const scaleY = parent.clientHeight && parentRect.height ? parent.clientHeight / parentRect.height : 1
         element.style.left = `${(clientX - parentRect.left) * scaleX - parent.clientLeft - element.offsetWidth / 2}px`
         element.style.top = `${(clientY - parentRect.top) * scaleY - parent.clientTop - element.offsetHeight / 2}px`
-    }, [])
+    }, [forceVisible])
 
     useEffect(() => {
         const context = mapCameraContext()

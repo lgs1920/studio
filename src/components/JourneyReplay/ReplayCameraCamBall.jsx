@@ -16,7 +16,7 @@
 
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {requestCameraTargetPivotCompletionAnimation} from '@Components/MainUI/CameraTarget'
-import {getMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
+import {getMainSceneCameraPivot, pickMainSceneWorldPosition} from '@Core/ui/MainSceneCameraPivot'
 import {normalizeJourneyReplayCamera} from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {currentJourneyReplayCameraSettings, isJourneyReplayCameraActive} from '@Core/ui/replay/JourneyReplayRuntime'
 import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
@@ -360,9 +360,7 @@ const adjustMainCamera = (x, y, scale, gesture) => {
 const resolveMainCameraPivot = (scene, camera, screenPosition) => {
     const ray = camera.getPickRay(screenPosition)
     const ellipsoid = scene.globe?.ellipsoid ?? scene.ellipsoid
-    const picked = (scene.pickPositionSupported ? scene.pickPosition(screenPosition) : undefined)
-        ?? (ray ? scene.globe?.pick(ray, scene) : undefined)
-        ?? camera.pickEllipsoid(screenPosition, ellipsoid)
+    const picked = pickMainSceneWorldPosition(scene, camera, screenPosition, ray)
     if (!picked || !ellipsoid) return null
     const distance = ray && Cartesian3.dot(
         Cartesian3.subtract(picked, ray.origin, new Cartesian3()),

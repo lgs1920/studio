@@ -8,14 +8,24 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {act, cleanup, fireEvent, render} from '@testing-library/react'
-import {Camera, Cartesian2, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, SceneMode} from 'cesium'
+import {
+    Camera,
+    Cartesian2,
+    Cartesian3,
+    Cartographic,
+    Ellipsoid,
+    GeographicProjection,
+    HeadingPitchRange,
+    Matrix4,
+    SceneMode,
+} from 'cesium'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {CameraTarget} from '@Components/MainUI/CameraTarget'
@@ -78,6 +88,7 @@ describe('Cesium camera pivot marker', () => {
             drawingBufferHeight: 600,
             mapProjection: new GeographicProjection(),
             ellipsoid: Ellipsoid.WGS84,
+            globe: {getHeight: vi.fn(() => 80)},
             screenSpaceCameraController: {enableInputs: true},
             pickPositionSupported: true,
             requestRender: vi.fn(),
@@ -99,7 +110,7 @@ describe('Cesium camera pivot marker', () => {
         vi.stubGlobal('lgs', {
             scene,
             camera,
-            stores: {ui: {video: {}, mainUI: {}, replay: {}}},
+            stores: {ui: {video: {}, mainUI: {}, replay: {}}, replay: {}},
             settings: {ui: proxy({camera: {targetIcon: {show: true, size: '3rem', color: 'white', background: 'transparent'}}})},
         })
         vi.stubGlobal('__', {ui: {cameraManager: {retargetActiveRotationToMapPivot: vi.fn()}}})
@@ -142,14 +153,24 @@ describe('Cesium camera pivot marker', () => {
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
 
         cleanup()
+        lgs.stores.replay.replayStartSample = {longitude: 7.3, latitude: 46.75, altitude: 900}
         lgs.stores.ui.video.editing = true
         projectedPivot = new Cartesian2(430, 330)
-        const preparationView = render(<CameraTarget/>, {container: mainUI})
+        const preparationView = render(<CameraTarget forceVisible/>, {container: mainUI})
         const preparationMarker = preparationView.container.querySelector('#camera-target')
         Object.defineProperties(preparationMarker, {
             offsetWidth: {value: 48},
             offsetHeight: {value: 48},
         })
+        scene.globe.getHeight.mockReturnValueOnce(undefined)
+        await act(async () => refreshMarker?.())
+        const ellipsoidFallback = scene.cartesianToCanvasCoordinates.mock.calls.at(-1)[0]
+        expect(Cartographic.fromCartesian(ellipsoidFallback).height).toBeCloseTo(0)
+
+        scene.globe.getHeight.mockReturnValue(80)
+        await act(async () => refreshMarker?.())
+        const replayPivot = scene.cartesianToCanvasCoordinates.mock.calls.at(-1)[0]
+        expect(Cartographic.fromCartesian(replayPivot).height).toBeCloseTo(80)
         await act(async () => refreshMarker?.())
         expect(preparationMarker.style.left).toBe('506px')
         expect(scene.postRender.addEventListener).toHaveBeenCalledTimes(2)

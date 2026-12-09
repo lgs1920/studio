@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -47,22 +47,41 @@ export const ensureMainSceneCameraPivot = (scene, camera) => {
     return position && setMainSceneCameraPivot(scene, camera, position) ? position : null
 }
 
-/** Pick the rendered map surface at a screen position, with globe and ellipsoid fallbacks. */
-export const pickMainSceneWorldPosition = (scene, camera, screenPosition) => {
+/**
+ * Pick rendered terrain before depth-buffer surfaces, with depth and ellipsoid fallbacks.
+ * @param {Object} scene - Cesium scene.
+ * @param {Object} camera - Cesium camera.
+ * @param {Cartesian2} screenPosition - Window position to pick.
+ * @param {Object|null} [pickRay] - Reusable world-space ray through the window position.
+ * @returns {Cartesian3|null} Picked world position, or null when no surface is available.
+ */
+export const pickMainSceneWorldPosition = (scene, camera, screenPosition, pickRay = null) => {
     if (!scene || !camera || !screenPosition) return null
-    const ray = camera.getPickRay(screenPosition)
+    const ray = pickRay ?? camera.getPickRay(screenPosition)
     const ellipsoid = scene.globe?.ellipsoid ?? scene.ellipsoid
     let picked = null
-    if (scene.pickPositionSupported) {
+
+    if (ray && scene.globe?.pick) {
         try {
-            picked = scene.pickPosition(screenPosition)
+            picked = scene.globe.pick(ray, scene)
         }
         catch {
             picked = null
         }
     }
-    picked ??= (ray ? scene.globe?.pick(ray, scene) : null)
-        ?? camera.pickEllipsoid(screenPosition, ellipsoid)
+
+    if (scene.pickPositionSupported) {
+        if (!picked) {
+            try {
+                picked = scene.pickPosition(screenPosition)
+            }
+            catch {
+                picked = null
+            }
+        }
+    }
+
+    picked ??= camera.pickEllipsoid(screenPosition, ellipsoid)
     return picked && ellipsoid ? Cartesian3.clone(picked) : null
 }
 

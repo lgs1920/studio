@@ -15,7 +15,7 @@
  ******************************************************************************/
 
 import {act, cleanup, fireEvent, render} from '@testing-library/react'
-import {Camera, Cartesian2, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, SceneMode, SceneTransforms} from 'cesium'
+import {Camera, Cartesian2, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, Ray, SceneMode, SceneTransforms} from 'cesium'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {ReplayCameraCamBall} from '@Components/JourneyReplay/ReplayCameraCamBall'
@@ -576,7 +576,14 @@ describe('Replay camera CamBall', () => {
     it('uses one geographic pivot and preserves the main camera range during crown rotation', () => {
         const {video, updatePreparationCamera} = install()
         video.editing = false
-        const pivot = Cartesian3.fromDegrees(0, 0)
+        const pivot = Cartesian3.fromDegrees(0, 0, 80)
+        const depthPosition = Cartesian3.fromDegrees(0, 0, 900)
+        const rayOrigin = Cartesian3.fromDegrees(0, 0, 5000)
+        const rayDirection = Cartesian3.normalize(
+            Cartesian3.subtract(pivot, rayOrigin, new Cartesian3()),
+            new Cartesian3(),
+        )
+        const pickRay = new Ray(rayOrigin, rayDirection)
         const positionWC = Cartesian3.add(pivot, new Cartesian3(100, 0, -100), new Cartesian3())
         const directionWC = Cartesian3.normalize(new Cartesian3(-1, 0, 1), new Cartesian3())
         const upWC = new Cartesian3(0, 1, 0)
@@ -584,11 +591,13 @@ describe('Replay camera CamBall', () => {
             positionWC, directionWC, upWC,
             position: positionWC, direction: directionWC, up: upWC, right: new Cartesian3(),
             inverseTransform: Matrix4.IDENTITY,
-            getPickRay: vi.fn(),
+            getPickRay: vi.fn(() => pickRay),
         }
         lgs.scene = {
             mode: SceneMode.SCENE3D, canvas: {clientWidth: 800, clientHeight: 600},
-            ellipsoid: Ellipsoid.WGS84, pickPositionSupported: true, pickPosition: vi.fn(() => pivot),
+            ellipsoid: Ellipsoid.WGS84,
+            globe: {ellipsoid: Ellipsoid.WGS84, pick: vi.fn(() => pivot)},
+            pickPositionSupported: true, pickPosition: vi.fn(() => depthPosition),
             screenSpaceCameraController: {enableInputs: true, enableRotate: true},
             requestRender: vi.fn(),
         }
@@ -599,7 +608,8 @@ describe('Replay camera CamBall', () => {
         pointer(rim, 'pointermove', 50, 79)
         expect(lgs.camera.positionWC.y).toBeCloseTo(100)
         pointer(rim, 'pointermove', 24, 54)
-        expect(lgs.scene.pickPosition).toHaveBeenCalledOnce()
+        expect(lgs.scene.globe.pick).toHaveBeenCalledOnce()
+        expect(lgs.scene.pickPosition).not.toHaveBeenCalled()
         expect(lgs.scene.requestRender).toHaveBeenCalledTimes(2)
         expect(Cartesian3.distance(lgs.camera.positionWC, pivot)).toBeCloseTo(Math.sqrt(20000))
         const towardPivot = Cartesian3.subtract(pivot, lgs.camera.positionWC, new Cartesian3())
