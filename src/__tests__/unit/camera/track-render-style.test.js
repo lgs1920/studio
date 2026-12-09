@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-05-04
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,11 +17,23 @@
 import { describe, expect, it } from 'vitest'
 import {
     TRACK_RENDER_STYLE_DEFAULT_GAP_COLOR,
+    TRACK_RENDER_STYLE_PRESETS,
     TRACK_RENDER_STYLE_TRANSPARENT_GAP_COLOR,
     normalizeTrackRenderStyle,
 } from '@Utils/cesium/trackRenderStyle'
 
 describe('track render style', () => {
+    it('defaults dash and gap lengths to 20 metres and clamps saved lengths below 5 metres', () => {
+        expect(normalizeTrackRenderStyle().dash).toMatchObject({dashLength: 20, gapLength: 20})
+        expect(normalizeTrackRenderStyle({dash: {dashLength: 3, gapLength: 4}}).dash)
+            .toMatchObject({dashLength: 5, gapLength: 5})
+        expect(normalizeTrackRenderStyle({dash: {dashLength: 10, gapLength: 15}}).dash)
+            .toMatchObject({dashLength: 10, gapLength: 15})
+        for (const {style} of TRACK_RENDER_STYLE_PRESETS.filter(preset => preset.style.dash?.enabled)) {
+            expect(style.dash).toMatchObject({dashLength: 20, gapLength: 20})
+        }
+    })
+
     it('keeps dash gap transparent unless bicolor is enabled', () => {
         const style = normalizeTrackRenderStyle({
                                                     dash: {

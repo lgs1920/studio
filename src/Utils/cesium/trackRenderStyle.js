@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-03
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,6 +26,9 @@ export const TRACK_RENDER_STYLE_CUSTOM_PRESET = 'custom'
 export const TRACK_RENDER_STYLE_TRANSPARENT_GAP_COLOR = 'rgba(255, 255, 255, 0)'
 export const TRACK_RENDER_STYLE_DEFAULT_GAP_COLOR = 'rgba(255, 255, 255, 1)'
 
+/** Supported lengths for the Journey dash and gap controls, measured in metres. */
+export const TRACK_DASH_LENGTH_METERS = Object.freeze({min: 5, max: 96, default: 20})
+
 export const TRACK_RENDER_STYLE_DEFAULT = Object.freeze({
     presetKey:           TRACK_RENDER_STYLE_CUSTOM_PRESET,
     widthUnit:           TRACK_RENDER_WIDTH_UNITS.METERS,
@@ -42,8 +45,8 @@ export const TRACK_RENDER_STYLE_DEFAULT = Object.freeze({
         enabled:     false,
         biColor:     false,
         gapColor:    TRACK_RENDER_STYLE_TRANSPARENT_GAP_COLOR,
-        dashLength:  16,
-        gapLength:   16,
+        dashLength:  TRACK_DASH_LENGTH_METERS.default,
+        gapLength:   TRACK_DASH_LENGTH_METERS.default,
         dashPattern: 255,
     },
 })
@@ -113,8 +116,8 @@ export const TRACK_RENDER_STYLE_PRESETS = Object.freeze([
                 enabled:    true,
                 biColor:    false,
                 gapColor:   TRACK_RENDER_STYLE_TRANSPARENT_GAP_COLOR,
-                dashLength: 18,
-                gapLength:  18,
+                dashLength: TRACK_DASH_LENGTH_METERS.default,
+                gapLength:  TRACK_DASH_LENGTH_METERS.default,
             },
         },
     },
@@ -134,8 +137,8 @@ export const TRACK_RENDER_STYLE_PRESETS = Object.freeze([
                 enabled:    true,
                 biColor:    true,
                 gapColor:   'rgba(30, 144, 255, 0.85)',
-                dashLength: 16,
-                gapLength:  16,
+                dashLength: TRACK_DASH_LENGTH_METERS.default,
+                gapLength:  TRACK_DASH_LENGTH_METERS.default,
             },
         },
     },
@@ -186,8 +189,9 @@ export const normalizeTrackRenderStyle = (value = undefined, legacy = {}) => {
     const meterWidth = clamp(style.meterWidth, 0.1, 20, defaultStyle.meterWidth)
     const underlay = style.underlay && typeof style.underlay === 'object' ? style.underlay : {}
     const dash = style.dash && typeof style.dash === 'object' ? style.dash : {}
-    const dashLength = clamp(dash.dashLength, 4, 96, defaultStyle.dash.dashLength)
-    const gapLength = clamp(dash.gapLength, 4, 96, defaultStyle.dash.gapLength)
+    const {min, max} = TRACK_DASH_LENGTH_METERS
+    const dashLength = clamp(dash.dashLength, min, max, defaultStyle.dash.dashLength)
+    const gapLength = clamp(dash.gapLength, min, max, defaultStyle.dash.gapLength)
     const rawGapColor = dash.gapColor ?? defaultStyle.dash.gapColor
     const legacyBiColor = dash.biColor === undefined && !isTransparentTrackColor(rawGapColor)
     const biColor = dash.biColor === true || legacyBiColor

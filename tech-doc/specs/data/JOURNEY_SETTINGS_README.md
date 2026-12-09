@@ -6,7 +6,8 @@ This note summarizes the `Journey` settings that matter for metrics, profile cle
 
 The Journey drawer stores dash length and gap length in `track.renderStyle.dash`.
 For a dashed track, the map interprets both lengths in metres along the rendered
-path. Existing saved values are read as metres. The pattern restarts at each
+path. Both fields default to 20 metres and accept values from 5 to 96 metres.
+Existing saved values are read as metres. The pattern restarts at each
 track section, and bicolor styles paint the gap with the configured second color.
 The map draws the resulting sections with terrain-clamped polylines. The distant
 line and locator retain the existing visibility rules.
