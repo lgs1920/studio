@@ -11,3 +11,7 @@
 ### Joystick
 
 A merger et tester
+
+### Timeline
+
+- Integrate the Points of Interest (POIs) with the Timeline.
