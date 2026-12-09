@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-11-05
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -589,7 +589,7 @@ describe('POI move interaction', () => {
         expect($poiMove.session).toBeNull()
     })
 
-    it('inlines the loaded custom SVG category icon in a transparent move preview', async () => {
+    it('renders the custom SVG category icon directly in a transparent move preview', async () => {
         const poi = createPOI({
             expanded: false,
             background: false,
@@ -607,13 +607,13 @@ describe('POI move interaction', () => {
         startMoveSession(poi)
         rerender(<><MapPOIContent poi={poi.id}/><MapPOIMoveOverlay/></>)
 
-        const clonedPOI = document.querySelector('.poi-move-preview')
-        await act(async () => {
-            await Promise.resolve()
-        })
-        expect(clonedPOI.querySelector('.poi-card-inner').classList.contains('poi-card-inner--background-hidden')).toBe(true)
-        expect(clonedPOI.querySelector('svg.poi-as-flag path[data-duotone-primary]')).toBeTruthy()
-        expect(mocks.stylePOIDuotoneIcon).toHaveBeenCalledWith(sourceIcon)
+        const movePreview = document.querySelector('.poi-move-preview')
+        const previewIcon = movePreview.querySelector('wa-icon[src]')
+        expect(movePreview.querySelector('.poi-card-inner').classList.contains('poi-card-inner--background-hidden')).toBe(true)
+        expect(previewIcon).toBeTruthy()
+        expect(previewIcon).not.toBe(sourceIcon)
+        expect(previewIcon.getAttribute('src')).toBe(sourceIcon.getAttribute('src'))
+        expect(mocks.stylePOIDuotoneIcon).not.toHaveBeenCalledWith(sourceIcon)
     })
 
     it('cancels with Escape and restores the POI state without saving coordinates', () => {
@@ -700,7 +700,7 @@ describe('POI move geometry', () => {
             .toEqual({x: 40, y: 0})
     })
 
-    it('uses the cloned expanded POI geographic anchor when one is available', async () => {
+    it('uses the expanded POI geographic anchor when one is available', async () => {
         const {measurePOIMoveMarkerGeometry} = await import('@Components/MainUI/MapPOI/poiMoveGeometry')
         const marker = measurePOIMoveMarkerGeometry(
             {left: 100, top: 100, right: 140, bottom: 140},

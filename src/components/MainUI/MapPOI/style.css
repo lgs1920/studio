@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-16
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -688,6 +688,9 @@
     max-width: 100%;
     min-width: 0;
     gap: var(--lgs-gutter-xs);
+    /* Keep map labels independent of the move button's text styling. */
+    text-align: start;
+    text-transform: none;
 
     & > * {
         max-width: 100%;
@@ -1854,69 +1857,69 @@
     overflow: hidden;
     pointer-events: none;
 
-    & .poi-move-marker-pulse,
+    & .poi-move-preview-pulse,
     & .poi-move-release-pulse {
-        color: var(--lgs-poi-color, var(--wa-color-brand));
         pointer-events: none;
-        z-index: 2;
+        z-index: 3;
     }
 
-    & .poi-move-marker-pulse {
+    & .poi-move-preview-pulse {
         position: absolute;
         inset: 0;
+        border-radius: 50%;
     }
 
     & .poi-move-release-pulse {
         position: absolute;
-        width: calc(0.8 * var(--poi-reduce-dimension));
-        height: calc(0.8 * var(--poi-reduce-dimension));
         transform: translate(-50%, -50%);
     }
 
-    & .poi-move-marker-pulse::before,
-    & .poi-move-marker-pulse::after,
-    & .poi-move-release-pulse::before,
-    & .poi-move-release-pulse::after {
+    & .poi-move-preview-pulse::before,
+    & .poi-move-preview-pulse::after {
         position: absolute;
-        inset: 24%;
-        border: 2px solid currentColor;
+        inset: -50%;
         border-radius: 50%;
-        box-shadow: 0 0 7px 2px color-mix(in srgb, currentColor 62%, transparent),
-            inset 0 0 4px color-mix(in srgb, currentColor 48%, transparent);
+        transform-origin: center;
+        background-color: var(--lgs-poi-color, var(--wa-color-brand));
         content: '';
         opacity: 0;
     }
 
-    & .poi-move-marker-pulse::after,
+    & .poi-move-release-pulse::before,
     & .poi-move-release-pulse::after {
-        inset: 14%;
-        border-width: 1.5px;
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        transform-origin: center;
+        background-color: var(--lgs-poi-color, var(--wa-color-brand));
+        content: '';
+        opacity: 0;
     }
 
-    & .poi-move-marker-pulse.is-poi-move-grabbed::before {
-        animation: camera-pivot-pulse 1100ms ease-out infinite;
+    & .poi-move-preview-pulse::after,
+    & .poi-move-release-pulse::after {
+        background-color: var(--lgs-poi-border-color, var(--lgs-poi-color, var(--wa-color-brand)));
     }
 
-    & .poi-move-marker-pulse.is-poi-move-grabbed::after {
-        animation: camera-pivot-pulse 1100ms 180ms ease-out infinite;
+    & wa-button.poi-move-marker[aria-pressed="true"] .poi-move-preview-pulse::before {
+        animation: camera-pivot-pulse 800ms 1 cubic-bezier(0.36, 0.11, 0.89, 0.32);
     }
 
-    & .poi-move-marker-pulse.is-poi-move-dragging {
-        color: var(--wa-color-brand);
-        filter: drop-shadow(0 0 7px var(--wa-color-brand));
+    & wa-button.poi-move-marker[aria-pressed="true"] .poi-move-preview-pulse::after {
+        animation: camera-pivot-pulse 800ms 1 200ms cubic-bezier(0.36, 0.11, 0.89, 0.32);
     }
 
     & .poi-move-release-pulse::before {
-        animation: camera-pivot-pulse 1100ms ease-out both;
+        animation: camera-pivot-pulse 800ms 1 cubic-bezier(0.36, 0.11, 0.89, 0.32);
     }
 
     & .poi-move-release-pulse::after {
-        animation: camera-pivot-pulse 1100ms 180ms ease-out both;
+        animation: camera-pivot-pulse 800ms 1 200ms cubic-bezier(0.36, 0.11, 0.89, 0.32);
     }
 
     @media (prefers-reduced-motion: reduce) {
-        & .poi-move-marker-pulse.is-poi-move-grabbed::before,
-        & .poi-move-marker-pulse.is-poi-move-grabbed::after,
+        & .poi-move-preview-pulse::before,
+        & .poi-move-preview-pulse::after,
         & .poi-move-release-pulse::before,
         & .poi-move-release-pulse::after {
             animation: none;
@@ -1924,7 +1927,7 @@
     }
 
     & wa-button.poi-move-marker {
-        /* Keep the drag target centered on the map anchor while cloned contents define its visible bounds. */
+        /* Keep the drag target centered on the map anchor while live POI content defines its visible bounds. */
         --dimension: calc(0.8 * var(--poi-reduce-dimension));
         --lgs-button-plain-bg-hover-color: transparent; /* Keep the theme's important hover background transparent. */
         --lgs-card-on-map-selected-bg-color: transparent; /* Dragging must not paint the theme's selected button fill. */
@@ -1981,13 +1984,21 @@
             drop-shadow(var(--wa-shadow-offset-x-l) var(--wa-shadow-offset-y-l) var(--wa-shadow-blur-l) var(--wa-color-shadow));
     }
 
+    & wa-button.poi-move-marker[aria-pressed="true"] .poi-move-preview.poi-shrinked .poi-reduced-pin-shape,
+    & wa-button.poi-move-marker[aria-pressed="true"] .poi-move-preview:not(.poi-shrinked) .poi-card {
+        /* Keep the POI visually close to the map surface while its position is changing. */
+        filter:
+            drop-shadow(0 0 0.18rem color-mix(in srgb, var(--wa-color-shadow) 65%, transparent))
+            drop-shadow(0 0.08rem 0.16rem color-mix(in srgb, var(--wa-color-shadow) 80%, transparent));
+    }
+
     & .poi-icon-wrapper.poi-move-preview {
         position: relative;
         top: auto;
         left: auto;
         pointer-events: none;
 
-        /* MapPOIContent captures .poi-card without its wrapper's inverse rotation. */
+        /* Keep the compact move preview aligned with the pin shape rendered by MapPOIContent. */
         &.poi-shrinked {
             transform: none;
         }

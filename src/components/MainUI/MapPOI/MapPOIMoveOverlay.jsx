@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,8 +22,7 @@ import {
 } from '@Components/MainUI/MapPOI/poiMoveGeometry'
 import {calculatePOIReducedPinAnchor} from '@Components/MainUI/MapPOI/poiCanvasGeometry'
 import { $poiMove, getPOIMoveSession, startPOIMove, subscribeToPOIMove } from '@Components/MainUI/MapPOI/poiMoveStore'
-import { stylePOIDuotoneIcon } from '@Components/MainUI/MapPOI/duotoneIconUtils'
-import {poiCaptureSurfaceStore, usePOICaptureSurface} from '@Components/MainUI/MapPOI/poiCaptureSurfaceStore'
+import { MapPOIContent } from '@Components/MainUI/MapPOI/MapPOIContent'
 import { MapOverlaySurface } from '@Components/MainUI/MapOverlaySurface'
 import { POI_TMP_TYPE } from '@Core/constants'
 import { isCesiumInputBlocked } from '@Core/events/CesiumInputGate'
@@ -39,10 +38,14 @@ import { useSnapshot } from 'valtio'
 import './style.css'
 
 const MOVE_OVERLAY_GAP = 8
-const MOVE_RELEASE_PULSE_DURATION = 1400
+const MOVE_RELEASE_PULSE_DURATION = 1000
 const DEFAULT_MARKER_GEOMETRY = {
     anchorOffset: {x: 0, y: 0},
     markerBounds: {left: -19, top: -19, right: 19, bottom: 19},
+    pulseCenterOffset: {x: 0, y: 0},
+    pulseWidth: 38,
+    pulseHeight: 38,
+    pulseRotation: '0deg',
 }
 
 /**
@@ -141,41 +144,32 @@ const pickTerrainLocation = (viewer, clientX, clientY) => {
  */
 export const MapPOIMoveOverlay = () => {
     const session = useSyncExternalStore(subscribeToPOIMove, getPOIMoveSession, getPOIMoveSession)
-    const captureSurfaceActive = usePOICaptureSurface(session?.poiId)
     const journeyEditor = useOptionalSnapshot(lgs.stores.journeyEditor)
     const $pois = lgs.stores.main.components.pois
     const poiListSnapshot = useSnapshot($pois.list)
     const poi = session?.poiId ? poiListSnapshot.get(session.poiId) ?? {} : {}
-    const poiColor = poi.borderColor ?? poi.color ?? lgs.colors.poiDefault
+    const poiColor = poi.color ?? lgs.colors.poiDefault
+    const poiBorderColor = poi.borderColor ?? poiColor
     const coordinateSettings = useSnapshot(lgs.settings.coordinateSystem)
     const unitSettings = useSnapshot(lgs.settings.unitSystem)
     const _marker = useRef(null)
-    const _markerContent = useRef(null)
     const _details = useRef(null)
     const _entity = useRef(null)
     const _entityState = useRef(null)
     const _drag = useRef(null)
     const _pointerHandlers = useRef(null)
     const _suppressClick = useRef(false)
+    const _releasePulseElement = useRef(null)
     const [anchor, setAnchor] = useState(null)
     const [candidate, setCandidate] = useState(null)
     const [overlayPoint, setOverlayPoint] = useState(null)
     const [dragging, setDragging] = useState(false)
-    const [moveAnimation, setMoveAnimation] = useState('idle')
     const [releasePulse, setReleasePulse] = useState(null)
     const [markerGeometry, setMarkerGeometry] = useState(DEFAULT_MARKER_GEOMETRY)
     const [viewportRevision, setViewportRevision] = useState(0)
-    const [captureSourceRevision, setCaptureSourceRevision] = useState(0)
     const _releasePulseTimer = useRef(null)
 
     const viewer = lgs.viewer
-
-    useLayoutEffect(() => {
-        if (!session?.poiId) {
-            return undefined
-        }
-        return poiCaptureSurfaceStore.retain(session.poiId, {priority: true})
-    }, [session?.poiId])
     const container = viewer?.container
     const canvas = viewer?.canvas
     const viewportRect = canvas?.getBoundingClientRect?.()
@@ -246,7 +240,6 @@ export const MapPOIMoveOverlay = () => {
         const drag = _drag.current
         _drag.current = null
         setDragging(false)
-        setMoveAnimation('idle')
         if (drag?.captureElement?.hasPointerCapture?.(drag.pointerId)) {
             drag.captureElement.releasePointerCapture(drag.pointerId)
         }
@@ -266,6 +259,34 @@ export const MapPOIMoveOverlay = () => {
             ? {x: point.x - activeViewport.left, y: point.y - activeViewport.top}
             : point
     }, [])
+
+    useEffect(() => {
+        const pulseElement = _releasePulseElement.current
+        const worldPosition = releasePulse?.worldPosition
+        const anchorOffset = releasePulse?.anchorOffset
+        const postRender = viewer?.scene?.postRender
+        if (!pulseElement || !worldPosition || !postRender) {
+            return undefined
+        }
+
+        /** Keep the completion pulse attached to its POI as the map camera moves. */
+        const updatePulsePosition = () => {
+            const projected = projectWorldPosition(viewer, worldPosition)
+            if (!projected) {
+                pulseElement.style.visibility = 'hidden'
+                return
+            }
+
+            const point = toViewportPoint(projected)
+            pulseElement.style.left = `${point.x + (anchorOffset?.x ?? 0)}px`
+            pulseElement.style.top = `${point.y + (anchorOffset?.y ?? 0)}px`
+            pulseElement.style.visibility = 'visible'
+        }
+
+        updatePulsePosition()
+        const removePostRender = postRender.addEventListener(updatePulsePosition)
+        return () => removePostRender?.()
+    }, [releasePulse?.anchorOffset, releasePulse?.worldPosition, toViewportPoint, viewer])
 
     /** Clamp the geographic anchor to the map while keeping the visible POI card inside it. */
     const clampAnchor = useCallback(point => {
@@ -303,8 +324,8 @@ export const MapPOIMoveOverlay = () => {
         return terrain
     }, [clampAnchor, container, viewer])
 
-    /** Save the final terrain point and close the move session. */
-    const commitMove = useCallback(async location => {
+    /** Persist the final terrain point and pulse only after the POI update succeeds. */
+    const commitMove = useCallback(async (location, releasePoint) => {
         if (!session?.poiId || !location) {
             cancelMove()
             return
@@ -365,99 +386,13 @@ export const MapPOIMoveOverlay = () => {
         _entityState.current = null
         clearDrag()
         $poiMove.session = null
-    }, [cancelMove, clearDrag, restoreEntityVisibility, session])
-
-    useLayoutEffect(() => {
-        const markerContent = _markerContent.current
-        if (!session?.poiId || !hasAnchor || !markerContent || !captureSurfaceActive) {
-            return undefined
-        }
-
-        const sourceId = globalThis.CSS?.escape?.(session.poiId)
-            ?? String(session.poiId).replaceAll('\\', '\\\\').replaceAll('"', '\\"')
-        const findSource = () => document.querySelector(`[data-poi-canvas-source="${sourceId}"]`)
-        let source = findSource()
-        let sourceObserver
-        if (!source) {
-            const observeRoot = document.getElementById('map-poi-list') ?? document.body
-            if (typeof MutationObserver === 'function' && observeRoot) {
-                sourceObserver = new MutationObserver(() => {
-                    if (!findSource()) {
-                        return
-                    }
-                    sourceObserver.disconnect()
-                    setCaptureSourceRevision(revision => revision + 1)
-                })
-                sourceObserver.observe(observeRoot, {childList: true, subtree: true})
-                source = findSource()
-                if (source) sourceObserver.disconnect()
-            }
-            if (!source) {
-                return () => sourceObserver?.disconnect()
-            }
-        }
-
-        const clone = source.cloneNode(true)
-        clone.removeAttribute('data-poi-canvas-source')
-        clone.classList.add('poi-move-preview')
-
-        const sourceSvgLoadListeners = []
-        const sourceSvgInlineCallbacks = []
-        const sourceIcons = source.querySelectorAll('wa-icon')
-        clone.querySelectorAll('wa-icon').forEach((icon, index) => {
-            const sourceIcon = sourceIcons[index]
-            if (sourceIcon && icon.getAttribute('src')?.toLowerCase().endsWith('.svg')) {
-                /** Inline the loaded source SVG because cloneNode does not copy a custom element's shadow root. */
-                const inlineSourceSvg = () => {
-                    if (!icon.isConnected) {
-                        return
-                    }
-                    const sourceSvg = sourceIcon.shadowRoot?.querySelector('[part="svg"]')
-                    if (!sourceSvg) {
-                        return
-                    }
-
-                    const svg = sourceSvg.cloneNode(true)
-                    svg.setAttribute('class', icon.getAttribute('class') ?? '')
-                    svg.style.height = '1em'
-                    svg.style.width = 'auto'
-                    svg.style.overflow = 'visible'
-                    icon.replaceWith(svg)
-                }
-
-                /** Reuse the source SVG's loaded and styled vector paths in the move preview. */
-                const styleAndInlineSourceSvg = () => {
-                    void stylePOIDuotoneIcon(sourceIcon)
-                        .then(inlineSourceSvg)
-                        .catch(error => console.error('Error inlining cloned POI SVG:', error))
-                }
-                sourceIcon.addEventListener('wa-load', styleAndInlineSourceSvg, {once: true})
-                sourceSvgLoadListeners.push([sourceIcon, styleAndInlineSourceSvg])
-                sourceSvgInlineCallbacks.push(styleAndInlineSourceSvg)
-                return
-            }
-
-            /** Style both immediately available icons and SVG assets after their asynchronous load. */
-            const styleIcon = () => {
-                void stylePOIDuotoneIcon(icon)
-                    .catch(error => console.error('Error styling cloned POI icon:', error))
-            }
-            icon.addEventListener('wa-load', styleIcon, {once: true})
-            styleIcon()
-        })
-        markerContent.replaceChildren(clone)
-        sourceSvgInlineCallbacks.forEach(inlineSvg => inlineSvg())
-
-        return () => {
-            sourceObserver?.disconnect()
-            sourceSvgLoadListeners.forEach(([sourceIcon, listener]) => {
-                sourceIcon.removeEventListener('wa-load', listener)
+        if (releasePoint) {
+            showReleasePulse({
+                ...releasePoint,
+                worldPosition: Cartesian3.fromDegrees(location.longitude, location.latitude, location.height),
             })
-            if (clone.parentElement === markerContent) {
-                markerContent.removeChild(clone)
-            }
         }
-    }, [captureSourceRevision, captureSurfaceActive, hasAnchor, poi.id, session])
+    }, [cancelMove, clearDrag, restoreEntityVisibility, session, showReleasePulse])
 
     /** Begin dragging the marker with its geographic anchor beneath the pointer. */
     const handlePointerDown = useCallback(event => {
@@ -489,7 +424,6 @@ export const MapPOIMoveOverlay = () => {
         }
         _drag.current = drag
         setDragging(true)
-        setMoveAnimation('grabbed')
         clearReleasePulse()
         updateFromPointer(event, drag)
         event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -515,7 +449,6 @@ export const MapPOIMoveOverlay = () => {
         }
         if (drag.moved === false && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 3) {
             drag.moved = true
-            setMoveAnimation('dragging')
         }
         if (drag.moved !== false) {
             updateFromPointer(event, drag)
@@ -539,7 +472,6 @@ export const MapPOIMoveOverlay = () => {
         const pointerDistance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY)
         if (drag.moved === false && pointerDistance > 3) {
             drag.moved = true
-            setMoveAnimation('dragging')
         }
         if (drag.moved !== true) {
             cancelMove()
@@ -548,15 +480,19 @@ export const MapPOIMoveOverlay = () => {
         const location = updateFromPointer(event, drag)
         const releasePoint = drag.lastAnchor
             ? {
-                x: drag.lastAnchor.x - markerGeometry.anchorOffset.x,
-                y: drag.lastAnchor.y - markerGeometry.anchorOffset.y,
+                x: drag.lastAnchor.x + markerGeometry.pulseCenterOffset.x,
+                y: drag.lastAnchor.y + markerGeometry.pulseCenterOffset.y,
+                anchorOffset: markerGeometry.pulseCenterOffset,
+                width: markerGeometry.pulseWidth,
+                height: markerGeometry.pulseHeight,
+                rotation: markerGeometry.pulseRotation,
                 color: poiColor,
+                borderColor: poiBorderColor,
             }
             : null
         clearDrag()
-        showReleasePulse(releasePoint)
-        void commitMove(location)
-    }, [cancelMove, clearDrag, commitMove, markerGeometry.anchorOffset, poiColor, showReleasePulse, updateFromPointer])
+        void commitMove(location, releasePoint)
+    }, [cancelMove, clearDrag, commitMove, markerGeometry, poiBorderColor, poiColor, updateFromPointer])
 
     /** Cancel a drag when the browser interrupts pointer capture. */
     const handlePointerCancel = useCallback(event => {
@@ -620,7 +556,6 @@ export const MapPOIMoveOverlay = () => {
                 captureElement: canvas,
             }
             setDragging(true)
-            setMoveAnimation('grabbed')
             clearReleasePulse()
             event.preventDefault()
             event.stopImmediatePropagation()
@@ -768,7 +703,7 @@ export const MapPOIMoveOverlay = () => {
                         : {left: (pinShapeRect.left + pinShapeRect.right) / 2, top: pinShapeRect.bottom}
                 }
                 else {
-                    // Keep supporting cloned legacy POIs while their rounded pin used a rotated card.
+                    // Keep a fallback for compact POI content without a reduced pin shape.
                     const cardStyle = getComputedStyle(card)
                     const radiusValue = parseFloat(cardStyle.borderBottomRightRadius) || 0
                     const cornerRadius = cardStyle.borderBottomRightRadius.includes('%')
@@ -778,7 +713,22 @@ export const MapPOIMoveOverlay = () => {
                     geographicAnchorRect = {left: tip.x, top: tip.y}
                 }
             }
-            const nextGeometry = measurePOIMoveMarkerGeometry(hostRect, markerRect, cardRect, geographicAnchorRect)
+            const measuredGeometry = measurePOIMoveMarkerGeometry(hostRect, markerRect, cardRect, geographicAnchorRect)
+            const anchorX = hostRect.left + hostRect.width / 2 + measuredGeometry.anchorOffset.x
+            const anchorY = hostRect.top + hostRect.height / 2 + measuredGeometry.anchorOffset.y
+            const pulseRotation = isCompact
+                ? '0deg'
+                : preview.style.getPropertyValue('--poi-widget-rotation') || '0deg'
+            const nextGeometry = {
+                ...measuredGeometry,
+                pulseCenterOffset: {
+                    x: (cardRect.left + cardRect.right) / 2 - anchorX,
+                    y: (cardRect.top + cardRect.bottom) / 2 - anchorY,
+                },
+                pulseWidth: card.offsetWidth || cardRect.width,
+                pulseHeight: card.offsetHeight || cardRect.height,
+                pulseRotation,
+            }
             setMarkerGeometry(current => {
                 const isUnchanged = current.anchorOffset.x === nextGeometry.anchorOffset.x
                     && current.anchorOffset.y === nextGeometry.anchorOffset.y
@@ -786,6 +736,11 @@ export const MapPOIMoveOverlay = () => {
                     && current.markerBounds.top === nextGeometry.markerBounds.top
                     && current.markerBounds.right === nextGeometry.markerBounds.right
                     && current.markerBounds.bottom === nextGeometry.markerBounds.bottom
+                    && current.pulseCenterOffset.x === nextGeometry.pulseCenterOffset.x
+                    && current.pulseCenterOffset.y === nextGeometry.pulseCenterOffset.y
+                    && current.pulseWidth === nextGeometry.pulseWidth
+                    && current.pulseHeight === nextGeometry.pulseHeight
+                    && current.pulseRotation === nextGeometry.pulseRotation
                 return isUnchanged ? current : nextGeometry
             })
         }
@@ -883,10 +838,17 @@ export const MapPOIMoveOverlay = () => {
             >
                 <div
                     className="poi-move-release-pulse"
+                    ref={_releasePulseElement}
                     style={{
                         left: `${releasePulse.x}px`,
                         top: `${releasePulse.y}px`,
+                        width: `${releasePulse.width * 2}px`,
+                        height: `${releasePulse.height * 2}px`,
+                        transform: `translate(-50%, -50%) rotate(${releasePulse.rotation})`,
+                        // POI fill color used by the first pulse ring.
                         '--lgs-poi-color': releasePulse.color ?? lgs.colors.poiDefault,
+                        // POI outline color used by the second pulse ring.
+                        '--lgs-poi-border-color': releasePulse.borderColor ?? releasePulse.color ?? lgs.colors.poiDefault,
                     }}
                     aria-hidden="true"
                 />
@@ -925,9 +887,12 @@ export const MapPOIMoveOverlay = () => {
                     style={{
                         left: `${displayedPoint.x - markerGeometry.anchorOffset.x}px`,
                         top: `${displayedPoint.y - markerGeometry.anchorOffset.y}px`,
+                        // POI background fill retained by the dragged preview.
                         '--lgs-poi-background-color': poi.background === false ? 'transparent' : poi.bgColor ?? lgs.colors.poiDefaultBackground,
-                        '--lgs-poi-border-color': poi.borderColor ?? poi.color ?? lgs.colors.poiDefault,
-                        '--lgs-poi-color': poi.color ?? lgs.colors.poiDefault,
+                        // POI outline color used by the second pulse ring.
+                        '--lgs-poi-border-color': poiBorderColor,
+                        // POI fill color used by the first pulse ring.
+                        '--lgs-poi-color': poiColor,
                     }}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
@@ -935,23 +900,25 @@ export const MapPOIMoveOverlay = () => {
                     onPointerCancel={handlePointerCancel}
                     onLostPointerCapture={handlePointerCancel}
                 >
-                    <div className="poi-move-marker-content" ref={_markerContent}/>
-                    <span
-                        className={`poi-move-marker-pulse ${moveAnimation === 'grabbed'
-                            ? 'is-poi-move-grabbed'
-                            : moveAnimation === 'dragging' ? 'is-poi-move-dragging' : ''}`}
-                        style={{color: poiColor}}
-                        aria-hidden="true"
-                    />
+                    <div className="poi-move-marker-content">
+                        <MapPOIContent poi={session.poiId} movePreview/>
+                    </div>
                 </WaButton>
             )}
             {releasePulse && (
                 <div
                     className="poi-move-release-pulse"
+                    ref={_releasePulseElement}
                     style={{
                         left: `${releasePulse.x}px`,
                         top: `${releasePulse.y}px`,
+                        width: `${releasePulse.width * 2}px`,
+                        height: `${releasePulse.height * 2}px`,
+                        transform: `translate(-50%, -50%) rotate(${releasePulse.rotation})`,
+                        // POI fill color used by the first pulse ring.
                         '--lgs-poi-color': releasePulse.color ?? lgs.colors.poiDefault,
+                        // POI outline color used by the second pulse ring.
+                        '--lgs-poi-border-color': releasePulse.borderColor ?? releasePulse.color ?? lgs.colors.poiDefault,
                     }}
                     aria-hidden="true"
                 />

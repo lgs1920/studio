@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-24
- * Last modified: 2026-11-02
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -143,6 +143,15 @@ describe('Map POI style', () => {
         expect(moveStyles).toContain('--lgs-button-plain-bg-hover-color: transparent;')
         expect(moveStyles).toContain('--lgs-card-on-map-selected-bg-color: transparent;')
         expect(moveStyles).toContain('--lgs-card-on-map-selected-bg-image: none;')
+    })
+
+    it('keeps POI label alignment and casing independent of the move button', () => {
+        const css = loadMapPOIStyle()
+        const contentStyle = css.slice(css.indexOf('\n.poi-card-content {'), css.indexOf('\n.poi-card-content--title-only {'))
+
+        expect(contentStyle).toContain('text-align: start;')
+        expect(contentStyle).toContain('text-transform: none;')
+        expect(css).toMatch(/\.poi-card-content--title-only \.poi-title h3 \{[^}]*text-align: center;/)
     })
 
     it('provides the selected named card styles and full-width underline states', () => {

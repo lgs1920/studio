@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-16
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -175,6 +175,7 @@ const serializeCompactPOIIcon = wrapper => {
  * @property {boolean} [useInMenu=false] - Render the compact menu version.
  * @property {boolean} [domPreview=false] - Render a transient DOM preview without map event handlers.
  * @property {boolean} [collapsedPreview=false] - Render a transient collapsed DOM preview without map event handlers.
+ * @property {boolean} [movePreview=false] - Render the live POI content in the map move overlay.
  * @property {boolean} [managedCaptureSurface=false] - Let the map capture scheduler mount this POI's DOM surface on demand.
  * @property {object} [style] - Additional styles for the POI content wrapper.
  */
@@ -186,7 +187,7 @@ const serializeCompactPOIIcon = wrapper => {
  * @returns {import('react').ReactNode} The POI content.
  */
 export const MapPOIContent = memo(({poi, useInMenu = false, domPreview = false, collapsedPreview = false,
-    managedCaptureSurface = false, style}) => {
+    movePreview = false, managedCaptureSurface = false, style}) => {
     const rawTooltipId = useId()
     const tooltipIdPrefix = `map-poi-content-${rawTooltipId.replace(/:/g, '')}`
     const moveSession = useSyncExternalStore(subscribeToPOIMove, getPOIMoveSession, getPOIMoveSession)
@@ -206,7 +207,7 @@ export const MapPOIContent = memo(({poi, useInMenu = false, domPreview = false, 
     const $point = $pois.list.get(poi) ?? EMPTY_REPLAY_PROXY
     const point = useSnapshot($point)
     const replay = useSnapshot(lgs.stores?.replay ?? EMPTY_REPLAY_PROXY)
-    const isEmbedded = useInMenu || domPreview || collapsedPreview
+    const isEmbedded = useInMenu || domPreview || collapsedPreview || movePreview
     const captureSurfaceGranted = usePOICaptureSurface(managedCaptureSurface ? poi : null)
     const captureSurfaceActive = !managedCaptureSurface || isEmbedded || captureSurfaceGranted
     const isExpanded = !useInMenu && !collapsedPreview && (domPreview || point?.expanded === true)
@@ -253,7 +254,7 @@ export const MapPOIContent = memo(({poi, useInMenu = false, domPreview = false, 
     const replaySettings = normalizeJourneyReplayPOISettings(point?.replay)
     const replayMasked = !presentation.visible
     const replayAnimationActive = presentation.animationActive
-    const iconVisible = isEmbedded ? point?.visible : presentation.visible
+    const iconVisible = movePreview ? presentation.visible : isEmbedded ? point?.visible : presentation.visible
     const hiddenBecauseTooClose = point?.tooClose === true
     const hideJourneyReplayField = key => replayActive && replayNearbyPOI && replaySettings.hiddenFields[key] === true
     const displayCategory = shouldDisplayPOIField('category', displaySettings, replayActive)
@@ -1027,6 +1028,7 @@ export const MapPOIContent = memo(({poi, useInMenu = false, domPreview = false, 
             ref={_poiIconWrapper}
             className={classNames(
                 'poi-icon-wrapper',
+                movePreview && 'poi-move-preview',
                 (!isExpanded || useInMenu) && 'poi-shrinked',
                 !isExpanded && 'lgs--location-pin',
                 useInMenu && 'used-in-menu',
@@ -1065,7 +1067,7 @@ export const MapPOIContent = memo(({poi, useInMenu = false, domPreview = false, 
                 ...(typeof displaySettings.bold === 'boolean'
                     ? {'--poi-font-weight': displaySettings.bold ? 'bold' : 'normal'}
                     : {}),
-                ...(isExpanded && !isEmbedded
+                ...(isExpanded && (!isEmbedded || movePreview)
                     ? {'--poi-expanded-dimension': `${displaySettings.maxWidth}px`}
                     : {}),
                 ...style,
@@ -1202,7 +1204,10 @@ export const MapPOIContent = memo(({poi, useInMenu = false, domPreview = false, 
                             />
                          )}
                     </div>
-                    {isExpanded && (!isEmbedded || domPreview) && (
+                    {movePreview && (
+                        <span className="poi-move-preview-pulse" aria-hidden="true"/>
+                    )}
+                    {isExpanded && (!isEmbedded || domPreview || movePreview) && (
                         <div
                             className="poi-expanded-leader-space"
                             aria-hidden="true"
