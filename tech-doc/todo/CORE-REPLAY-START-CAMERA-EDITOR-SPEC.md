@@ -7,7 +7,7 @@ Target release: `1.0.0`
 The canonical camera command and clip continuity are implemented. The complete
 synchronized Replay drawer and map editor remains TODO.
 
-Date: 2026-08-05
+Date: 2026-12-09
 
 > The camera-position model and preparation interactions described below are
 > superseded by the current single-angle contract in
@@ -107,10 +107,10 @@ to their new positions over a short animation. A Cesium camera-orientation
 change refreshes the guide projection so its camera icon remains aligned to the
 trace at the unchanged `cameraAngle`. Cesium camera events do not write Replay
 settings. Dragging the camera icon is the explicit map interaction for changing
-`cameraAngle`; the cone tip changes camera height. During preparation, the route
-arrow resizes the displayed source-trace window from 60 to 1,000 metres, capped
-by the available track length. The guide is hidden if either route endpoint
-leaves the viewport or is terrain-occluded.
+`cameraAngle`; the cone tip changes camera height. During preparation, the
+displayed source trace is fixed to the first 25% of total journey distance and
+has no arrowhead or length control. Cesium clips it to the viewport and hides
+only route sections occluded by the scene.
 
 ## 3. Product contract
 

@@ -8,19 +8,31 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-15
- * Last modified: 2026-10-29
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {Camera, Cartesian3, Ellipsoid, Event, GeographicProjection, HeadingPitchRange, SceneMode} from 'cesium'
+import {
+    Camera,
+    Cartesian3,
+    Cartographic,
+    Color,
+    Ellipsoid,
+    Event,
+    GeographicProjection,
+    HeadingPitchRange,
+    PrimitiveCollection,
+    SceneMode,
+} from 'cesium'
 import {VIDEO_CROP_ZONE} from '@Core/constants'
 import {
     mountJourneyReplayCameraAngleGuide,
     removeJourneyReplayCameraAngleGuide,
     resolveJourneyReplayCameraAngleGuide,
+    resolveMetricRouteDashes,
     updateJourneyReplayCameraAngleGuide,
 } from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
 
@@ -33,7 +45,11 @@ afterEach(() => {
 })
 
 /** Install the production guide over a real Cesium Camera with a CSS-sized crop. */
-const installPreparationGuide = ({supplyCrop = true, altitude = 1200} = {}) => {
+const installPreparationGuide = ({supplyCrop = true, altitude = 1200, terrainHeight = 120, primitives} = {}) => {
+    if (primitives) {
+        vi.stubGlobal('ImageBitmap', class ImageBitmap {})
+        vi.stubGlobal('OffscreenCanvas', class OffscreenCanvas {})
+    }
     const container = document.createElement('div')
     const canvas = document.createElement('canvas')
     const crop = document.createElement('div')
@@ -59,28 +75,56 @@ const installPreparationGuide = ({supplyCrop = true, altitude = 1200} = {}) => {
         drawingBufferWidth: 2000,
         drawingBufferHeight: 1600,
         pixelRatio: 2,
-        globe: {getHeight: () => 120},
+        globe: {getHeight: () => terrainHeight},
+        primitives,
         postRender: new Event(),
         requestRender: vi.fn(),
         screenSpaceCameraController: {enableRotate: true},
+    }
+    const activeEntities = []
+    const entities = {
+        add: vi.fn(options => {
+            const entity = {...options}
+            activeEntities.push(entity)
+            return entity
+        }),
+        remove: vi.fn(entity => {
+            const entityIndex = activeEntities.indexOf(entity)
+            if (entityIndex >= 0) {
+                activeEntities.splice(entityIndex, 1)
+            }
+            return true
+        }),
+        values: activeEntities,
     }
     const camera = new Camera(scene)
     scene.camera = camera
     camera.update(SceneMode.SCENE3D)
     camera.frustum.aspectRatio = 1.25
     const departure = Cartesian3.fromDegrees(2, 48, 120)
-    const viewer = {container, scene, camera, canvas}
+    const viewer = {container, scene, camera, canvas, entities}
     const journey = {tracks: new Map([['track', {
-        content: {geometry: {type: 'LineString', coordinates: [[2, 48, 120], [2.0002, 48.0002, 120]]}},
+        content: {geometry: {type: 'LineString', coordinates: [[2, 48, 120], [2.01, 48.01, 120]]}},
     }]])}
-    const guide = resolveJourneyReplayCameraAngleGuide({journey, camera: {altitude, cameraAngle: 55}})
+    const guide = resolveJourneyReplayCameraAngleGuide({
+        journey,
+        camera: {altitude, cameraAngle: 55},
+    })
     const onCameraChange = vi.fn()
 
     /** Change map zoom without changing the prepared Replay configuration. */
-    const setMapView = (range, pitch = -1.2, heading = 0) => {
-        camera.lookAt(departure, new HeadingPitchRange(heading, pitch, range))
+    const setMapView = (range, pitch = -1.2, heading = 0, target = departure) => {
+        camera.lookAt(target, new HeadingPitchRange(heading, pitch, range))
         camera.changed.raiseEvent()
         scene.postRender.raiseEvent(scene)
+    }
+    const appendChild = container.appendChild.bind(container)
+    container.appendChild = element => {
+        const appendedElement = appendChild(element)
+        if (element.classList.contains('replay-camera-angle-guide-dom')) {
+            element.getBoundingClientRect = () => surface
+        }
+        return appendedElement
     }
     setMapView(8000)
     expect(mountJourneyReplayCameraAngleGuide(viewer, guide, {}, {
@@ -89,7 +133,6 @@ const installPreparationGuide = ({supplyCrop = true, altitude = 1200} = {}) => {
         onCameraChange,
     })).toBe(true)
     const overlay = container.querySelector('.replay-camera-angle-guide-dom')
-    overlay.getBoundingClientRect = () => surface
     updateJourneyReplayCameraAngleGuide(viewer, guide)
     cleanups.push(() => {
         removeJourneyReplayCameraAngleGuide(viewer)
@@ -139,41 +182,127 @@ const installPreparationGuide = ({supplyCrop = true, altitude = 1200} = {}) => {
         updateJourneyReplayCameraAngleGuide(viewer, guide)
     }
 
-    return {viewer, journey, guide, crop, overlay, camera, onCameraChange, setMapView, setCrop, readGuide, expectInsideCrop}
+    return {viewer, journey, guide, crop, overlay, canvas, camera, entities, onCameraChange, setMapView, setCrop, readGuide, expectInsideCrop}
 }
 
-describe('Replay preparation cone crop with a real Cesium camera', () => {
-    it('aligns the full cone and its rounded base with the camera icon as pitch and heading change', () => {
-        const fixture = installPreparationGuide()
-        for (const [pitch, heading] of [[-1.3, 0], [-0.4, 0.7], [-0.8, -1.2]]) {
-            fixture.setMapView(8000, pitch, heading)
-            const {anchor, length, points} = fixture.readGuide()
-            const icon = fixture.overlay.querySelector('img')
-            const [a, b, c, d] = icon.style.transform.match(/matrix\(([^)]+)\)/)[1].split(',').map(Number)
-            const baseHalfWidth = Math.hypot(points[2].x - points[0].x, points[2].y - points[0].y) / 2
-            const outer = fixture.overlay.querySelector('[data-part="outer"]')
-            const widthScale = Number(outer.getAttribute('data-base-width-scale'))
-            expect(length / baseHalfWidth * 0.32 * widthScale).toBeCloseTo(Math.hypot(a, b) / Math.hypot(c, d), 3)
-            const tip = points[1]
-            const cross = (tip.x - anchor.x) * b - (tip.y - anchor.y) * a
-            expect(Math.abs(cross) / length).toBeLessThan(0.00001)
-            expect(outer.getAttribute('d').match(/ C /g)).toHaveLength(2)
-            const arc = fixture.overlay.querySelector('[data-part="camera-angle-arc"]')
-            const arcPoints = [...arc.getAttribute('d').matchAll(/[ML] ([\d.e+-]+) ([\d.e+-]+)/g)]
-            expect(arcPoints.length).toBeGreaterThan(10)
-            const determinant = a * d - b * c
-            const radii = arcPoints.map(point => {
-                const x = Number(point[1]) - anchor.x
-                const y = Number(point[2]) - anchor.y
-                return Math.hypot((d * x - c * y) / determinant, (-b * x + a * y) / determinant)
-            })
-            expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(0.01)
-            fixture.expectInsideCrop()
-        }
+describe('Replay preparation route guide with a real Cesium camera', () => {
+    it('clips metric dashes at the preview distance and preserves bends and section gaps', () => {
+        /** Convert small offsets near the equator into geographic route positions. */
+        const point = (east, north) => ({
+            longitude: east * 180 / (Math.PI * 6378137),
+            latitude: north * 180 / (Math.PI * 6378137),
+            height: 0,
+        })
+        const dashes = resolveMetricRouteDashes([
+            [point(0, 0), point(5, 0), point(5, 9)],
+            [point(50, 0), point(70, 0)],
+        ], 17, 8, 4)
+        expect(dashes.map(dash => dash.map(({longitude, latitude}) => [
+            Math.round(longitude * Math.PI * 6378137 / 180),
+            Math.round(latitude * Math.PI * 6378137 / 180),
+        ]))).toEqual([
+            [[0, 0], [5, 0], [5, 3]],
+            [[5, 7], [5, 9]],
+            [[50, 0], [53, 0]],
+        ])
+    })
+
+    it('draws elevated Cesium polylines and removes them when the preview is hidden', () => {
+        const primitives = new PrimitiveCollection()
+        const {viewer, guide, overlay, setMapView} = installPreparationGuide({primitives})
+        const lines = primitives.get(0)
+        expect(lines.length).toBeGreaterThan(1)
+        expect(Cartographic.fromCartesian(lines.get(0).positions[0]).height).toBeCloseTo(121.5)
+        expect(lines.get(0).width).toBe(3)
+        expect(overlay.querySelector('[data-part="journey-route-after"]').ownerSVGElement.style.visibility)
+            .toBe('hidden')
+
+        const firstLine = lines.get(0)
+        setMapView(4000)
+        expect(lines.get(0)).toBe(firstLine)
+        updateJourneyReplayCameraAngleGuide(viewer, guide, {routeFillColor: '#ff0000'})
+        expect(lines.get(0).material.uniforms.color.equals(Color.RED)).toBe(true)
+
+        updateJourneyReplayCameraAngleGuide(viewer, guide, {preparationTraceVisible: false})
+        expect(primitives.length).toBe(0)
+        expect(lines.isDestroyed()).toBe(true)
+
+        updateJourneyReplayCameraAngleGuide(viewer, guide, {preparationTraceVisible: true})
+        expect(primitives.length).toBe(1)
+        removeJourneyReplayCameraAngleGuide(viewer)
+        expect(primitives.length).toBe(0)
+    })
+
+    it('keeps the dashed route while hiding the drawn drone, axes and journey-type markers', () => {
+        const primitives = new PrimitiveCollection()
+        const fixture = installPreparationGuide({primitives})
+        fixture.setMapView(8000, -0.8, -1.2)
+        const overlay = fixture.overlay
+        const routePath = overlay.querySelector('[data-part="journey-route-after"]')
+
+        expect(overlay.querySelector('[data-part="outer"]').style.display).toBe('none')
+        expect(overlay.querySelector('[data-part="camera-position-axis"]').style.display).toBe('none')
+        expect(overlay.querySelector('[data-part="camera-angle-arc"]').style.display).toBe('none')
+        expect(overlay.querySelector('img').style.display).toBe('none')
+        expect(overlay.querySelector('[data-part="trace-activity-icon"]').style.display).toBe('none')
+        expect(primitives.get(0).length).toBeGreaterThan(1)
+        expect(routePath.ownerSVGElement.style.visibility).toBe('hidden')
+        expect(routePath.getAttribute('marker-end')).toBeNull()
+        expect(overlay.querySelector('[data-part="journey-route-direction-arrows"]')).toBeNull()
+        expect(overlay.querySelector('[data-part="preparation-drone"]')).toBeNull()
+        expect(fixture.entities.add).not.toHaveBeenCalled()
+        expect(fixture.entities.values).toHaveLength(0)
         expect(fixture.onCameraChange).not.toHaveBeenCalled()
     })
 
-    it.each([0.2, 3])('preserves Replay height while dragging the camera angle at %sx its initial radius', radiusFactor => {
+    it('keeps Cesium free of drone and axis entities when Replay preparation settings change', () => {
+        const fixture = installPreparationGuide({altitude: 800})
+        const guide = resolveJourneyReplayCameraAngleGuide({
+            camera: {
+                altitude: 900,
+                cameraAngle: 35,
+                pitch: -45,
+            },
+            journey: fixture.journey,
+        })
+
+        expect(updateJourneyReplayCameraAngleGuide(fixture.viewer, guide)).toBe(true)
+        expect(fixture.entities.add).not.toHaveBeenCalled()
+        expect(fixture.entities.values).toHaveLength(0)
+
+        expect(removeJourneyReplayCameraAngleGuide(fixture.viewer)).toBe(true)
+        expect(fixture.entities.remove).not.toHaveBeenCalled()
+        expect(fixture.entities.values).toHaveLength(0)
+    })
+
+    it('starts the Cesium trace at the journey departure above rendered terrain', () => {
+        const primitives = new PrimitiveCollection()
+        const fixture = installPreparationGuide({terrainHeight: 80, primitives})
+        const routeStart = primitives.get(0).get(0).positions[0]
+        const departure = Cartesian3.fromDegrees(
+            fixture.guide.routeStart.longitude,
+            fixture.guide.routeStart.latitude,
+            81.5,
+        )
+
+        expect(fixture.overlay.querySelector('[data-part="journey-route-start"]')).toBeNull()
+        expect(Cartesian3.distance(routeStart, departure)).toBeCloseTo(0)
+    })
+
+    it('leaves route visibility to Cesium when the camera moves away from the departure', () => {
+        const primitives = new PrimitiveCollection()
+        const fixture = installPreparationGuide({primitives})
+        const lines = primitives.get(0)
+        const alongRouteTarget = Cartesian3.fromDegrees(2.0015, 48.0015, 120)
+
+        fixture.setMapView(70, -0.8, 0, alongRouteTarget)
+
+        expect(primitives.get(0)).toBe(lines)
+        expect(lines.show).toBe(true)
+        expect(lines.get(0).show).toBe(true)
+    })
+
+    it.each([0.2, 3])('does not handle hidden ground-camera angle gestures during preparation at %sx scale', radiusFactor => {
         const fixture = installPreparationGuide({altitude: 3454})
         updateJourneyReplayCameraAngleGuide(fixture.viewer, fixture.guide, {previewCesiumCamera: true})
         const cameraIcon = fixture.overlay.querySelector('img')
@@ -201,11 +330,8 @@ describe('Replay preparation cone crop with a real Cesium camera', () => {
             y: anchor.y + Math.sin(angle) * radius * radiusFactor,
         }
         dispatchPointer(window, 'pointermove', moved.x, moved.y)
-        expect(fixture.onCameraChange).toHaveBeenCalledOnce()
-        expect(fixture.onCameraChange.mock.lastCall[0].cameraAngle).not.toBe(fixture.guide.angleDegrees)
-        expect(fixture.onCameraChange.mock.lastCall[0].altitude).toBe(3454)
+        expect(fixture.onCameraChange).not.toHaveBeenCalled()
         dispatchPointer(window, 'pointerup', moved.x, moved.y)
-        expect(fixture.onCameraChange.mock.lastCall[0].altitude).toBe(3454)
         expect(fixture.viewer.scene.screenSpaceCameraController.enableRotate).toBe(true)
     })
 

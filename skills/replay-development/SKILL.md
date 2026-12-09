@@ -57,18 +57,18 @@ Preserve these boundaries:
   projection, including perspective foreshortening. Crop fitting may further
   reduce the complete guide. Never derive its nominal size from Replay altitude or persist crop
   layout adjustments into camera settings.
-  The preparation route preview starts at 30% of total journey distance across
-  ordered track segments. Keep its distance adjustment bounded by the full
-  journey length. Project detailed route positions from 1.5 metres above
-  rendered terrain into a rounded SVG polyline with the Replay dash style,
-  preserving gaps between track segments. Check depth along the route and split
-  the SVG wherever relief hides it; a hidden departure must not hide later
-  visible portions. Keep the arrowhead as an SVG marker on the visible route
-  endpoint. Reproject the path directly from the latest Cesium
-  camera frame during post-render updates; never ease the SVG toward a camera
-  projection after the map has moved. Update the route when its window, source
-  trace, terrain, or trace color changes. Remove the preparation trace before
-  Record and when the guide closes. Never show a drone icon at the route
+  The preparation route preview shows a fixed first 25% of total journey
+  distance across ordered track segments. Do not expose pointer or keyboard
+  controls for changing its length. Draw 8-metre dashes separated by 4-metre
+  gaps, restarting the pattern at track breaks. Place their vertices 1.5 metres
+  above resolved terrain in a Cesium polyline collection with a 3-pixel width,
+  using scene depth to hide only occluded sections. Do not draw arrowheads on
+  the preparation trace. Rebuild the collection when source-trace geometry,
+  its derived quarter distance, terrain, or trace color changes. Let Cesium
+  project the lines with the current scene camera; do not reproject an SVG
+  overlay or ease it toward the camera after map movement.
+  Remove the preparation trace before Record and when the guide closes. Never
+  show a drone icon at the route
   departure, persist this temporary graphic, or include it in exported frames.
   Playback saves the current normal view before applying the configured
   Replay pose, then restores that view and its Cesium reference frame on every terminal path. Keep the normal

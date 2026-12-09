@@ -37,17 +37,12 @@ video preparation, dragging the camera-angle guide applies the selected angle
 and altitude to Cesium live while consuming the mouse gesture so Cesium's
 navigation controller does not also act on it. The normal camera snapshot is
 retained and restored when preparation closes. During video preparation, the
-simulated route starts at 30% of total journey distance across ordered track
-segments. Its adjustable range reaches the full journey length. Detailed route
-positions 1.5 metres above rendered terrain are projected into a rounded SVG
-polyline with the Replay dash style, preserving section gaps. Depth checks split
-the SVG where relief hides the route, so an occluded departure does not suppress
-later visible portions. Its SVG marker arrowhead stays at the visible route end.
-Camera movement reprojects the SVG from
-the latest Cesium post-render frame without a trailing interpolation. Route
-edits, source changes, terrain loads, and Replay fill-color changes refresh the
-trace. The temporary SVG is removed before Record and when preparation closes;
-no drone icon is shown at the departure.
+simulated route is fixed to the first 25% of total journey distance across
+ordered track segments. It has no pointer or keyboard length control and no
+arrowhead. Cesium draws 8-metre dashes with 4-metre gaps and a width of 3 pixels.
+The lines sit 1.5 metres above the resolved terrain height and are depth-tested
+against the scene. The preparation trace is removed before Record and when
+preparation closes. No drone icon is shown at the departure.
 Mounting and crop-element replacement resolve the live crop even when React
 has not yet supplied its element reference.
 The simulated departure trace uses sampled terrain height and is reprojected whenever Cesium's
@@ -60,9 +55,11 @@ perpendicular to that plane and faces the angle camera marker at the cone tip;
 both follow the scene projection.
 Only dragging the camera icon adjusts its azimuth, preserving the prepared
 height even when the pointer moves toward or away from the cone anchor. The
-cone tip alone adjusts height. During preparation, dragging the simulated-route arrow changes the
-visible source-trace distance from 60 to 1,000 metres, capped by track length.
-The arrow and dotted route both use Replay fill color.
+cone tip alone adjusts height. During preparation, the displayed source-trace
+distance is fixed to 25% of the journey length. It has no resize control or
+arrowhead. Cesium draws 8-metre dashes separated by 4-metre gaps at a 3-pixel
+width, 1.5 metres above resolved terrain, and depth-tests them against the
+scene so visible route sections remain when other sections are occluded.
 Basic and Expert video preparation also mount a transient on-map camera
 joystick: vertical input changes pitch, horizontal input changes height/zoom,
 and diagonal input combines them without changing azimuth. Held deflection sets
@@ -98,8 +95,9 @@ retains it until released, without jumping when free movement resumes.
 Real Cesium camera tests cover Journey persistence, prepared-view updates,
 capture rejection, and return-view restoration;
 rendered browser validation remains pending.
-The complete DOM guide is
-hidden while either route endpoint is outside the viewport or terrain-occluded.
+The complete DOM guide is hidden while either route endpoint is outside the
+viewport or terrain-occluded outside preparation. During preparation, Cesium
+clips the depth-tested route to the viewport and hides only occluded sections.
 Basic Replay disables camera diagnostics and adds a configurable-duration
 trace-centroid focus phase after playback, rotating at one turn every five
 seconds. Expert Replay exposes the camera diagnostics setting and uses configured

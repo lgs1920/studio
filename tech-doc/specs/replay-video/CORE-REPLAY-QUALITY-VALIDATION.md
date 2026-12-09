@@ -186,22 +186,19 @@ narrow crop, and at least one high-resolution output profile.
 
 ### Replay preparation preview
 
-- Confirm the prepared trace starts at 30% of total route distance, follows the
-  source geometry across ordered journey segments, and preserves segment gaps.
-- Confirm the rounded SVG trace uses crisp Replay dashes, sits 1.5 metres above
-  rendered terrain, and updates after route-length, source-trace, terrain, and
-  trace-color changes.
-- Pan, zoom, and rotate the map; confirm the rounded SVG route and its SVG
-  arrowhead stay aligned with the same Cesium camera frame without visible
-  follow-up movement.
-- Zoom until the route endpoint moves outside the viewport; keep any route
-  portion that still crosses the viewport visible.
-- On a long route, confirm projected subpixel vertices are simplified and
-  small camera movements do not trigger repeated depth reads or visible path
-  lag.
+- Confirm the prepared trace stays fixed to the first 25% of total route
+  distance, follows the source geometry across ordered journey segments, and
+  preserves segment gaps without an arrowhead or resize control.
+- Confirm the dashes measure 8 metres with 4-metre gaps along the route,
+  keep a 3-pixel width, and sit 1.5 metres above the resolved terrain height.
+  Check that source-route geometry, terrain, and trace-color changes are reflected.
+- Pan, zoom, and rotate the map. Confirm the dashes follow bends and shrink
+  on screen as the camera zooms out.
+- Move the departure outside the viewport and confirm the portions that still
+  cross the viewport remain visible.
 - Place relief between the camera and the departure; confirm only occluded
-  route sections disappear while later visible sections remain. Confirm an
-  occluded route endpoint hides its arrowhead without hiding the trace.
+  route sections disappear while later visible sections remain, with no
+  arrowhead at the route endpoint.
 - Confirm no drone icon appears at the departure. Start Record and leave
   preparation; confirm the trace is absent from captured frames.
 

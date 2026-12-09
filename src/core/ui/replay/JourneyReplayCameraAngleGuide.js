@@ -30,6 +30,7 @@ import {
     Cartographic,
     Color,
     Matrix4,
+    PolylineCollection,
     Transforms,
 } from 'cesium'
 import {
@@ -60,13 +61,13 @@ const CAMERA_ANGLE_GUIDE_INNER_ARC_FLATTENING = 0.32
 const CAMERA_ANGLE_GUIDE_ICON_SIZE = 28
 const CAMERA_ANGLE_GUIDE_ICON_GAP_PIXELS = 28
 const CAMERA_ANGLE_GUIDE_ROUTE_STROKE_PIXELS = 3
+const CAMERA_ANGLE_GUIDE_PREPARATION_DASH_METERS = 8
+const CAMERA_ANGLE_GUIDE_PREPARATION_GAP_METERS = 4
 const CAMERA_ANGLE_GUIDE_ROUTE_DASH_LENGTH_PIXELS = 16
 const CAMERA_ANGLE_GUIDE_ROUTE_DASH_GAP_PIXELS = 4.8
 const CAMERA_ANGLE_GUIDE_MAX_ROUTE_POINTS = 16
 const CAMERA_ANGLE_GUIDE_ROUTE_SAMPLE_METERS = 1000
-const CAMERA_ANGLE_GUIDE_ROUTE_INITIAL_FRACTION = 0.3
-const CAMERA_ANGLE_GUIDE_ROUTE_MIN_WINDOW_METERS = 60
-const CAMERA_ANGLE_GUIDE_ROUTE_RESIZE_KEY_STEP_METERS = 25
+const CAMERA_ANGLE_GUIDE_ROUTE_INITIAL_FRACTION = 0.25
 const CAMERA_ANGLE_GUIDE_PREPARATION_ROUTE_HEIGHT_METERS = 1.5
 const CAMERA_ANGLE_GUIDE_PREPARATION_ROUTE_SAMPLE_METERS = 10
 const CAMERA_ANGLE_GUIDE_PREPARATION_ROUTE_MAX_POINTS = 4096
@@ -294,6 +295,67 @@ const interpolateRoutePointFrom = (start, end, ratio) => {
         latitude: start.latitude + ((end.latitude - start.latitude) * ratio),
         longitude: start.longitude + (longitudeDelta * ratio),
     }
+}
+
+/**
+ * Split a route window into metric dashes while keeping bends and track breaks.
+ *
+ * @param {Array<Array<Object>>} sections - Ordered geographic route sections.
+ * @param {number} windowMeters - Maximum cumulative visible route distance.
+ * @param {number} dashMeters - Length of a painted interval.
+ * @param {number} gapMeters - Length of an unpainted interval.
+ * @returns {Array<Array<Object>>} Geographic positions for each continuous dash.
+ */
+export const resolveMetricRouteDashes = (sections, windowMeters, dashMeters, gapMeters) => {
+    const period = dashMeters + gapMeters
+    if (![windowMeters, dashMeters, gapMeters, period].every(value => Number.isFinite(value) && value > 0)) {
+        return []
+    }
+
+    const dashes = []
+    let remainingDistance = windowMeters
+    for (const section of sections) {
+        let sectionDistance = 0
+        let dashStart = 0
+        let dash = []
+        for (let index = 1; index < section.length && sectionDistance < remainingDistance; index += 1) {
+            const start = section[index - 1]
+            const end = section[index]
+            const length = mapDistanceBetween(start, end)
+            if (!Number.isFinite(length) || length <= 0) {
+                continue
+            }
+            const segmentEnd = Math.min(sectionDistance + length, remainingDistance)
+            while (dashStart < segmentEnd) {
+                const dashEnd = dashStart + dashMeters
+                const from = Math.max(sectionDistance, dashStart)
+                const to = Math.min(segmentEnd, dashEnd)
+                if (to > from) {
+                    if (dash.length === 0) {
+                        dash.push(interpolateRoutePointFrom(start, end, (from - sectionDistance) / length))
+                    }
+                    dash.push(interpolateRoutePointFrom(start, end, (to - sectionDistance) / length))
+                }
+                if (segmentEnd < dashEnd) {
+                    break
+                }
+                if (dash.length > 1) {
+                    dashes.push(dash)
+                }
+                dash = []
+                dashStart += period
+            }
+            sectionDistance = segmentEnd
+        }
+        if (dash.length > 1) {
+            dashes.push(dash)
+        }
+        remainingDistance -= sectionDistance
+        if (remainingDistance <= 0) {
+            break
+        }
+    }
+    return dashes
 }
 
 /**
@@ -1605,49 +1667,6 @@ const closestRoutePointFrom = (points, target) => {
 }
 
 /**
- * Resolve the nearest along-route ratio for a projected pointer position.
- *
- * @param {Array<{x: number, y: number}>} points - Samples from the maximum route window.
- * @param {{x: number, y: number}} target - Pointer position in overlay coordinates.
- * @returns {number} Nearest route progress from zero to one.
- */
-const routeProgressFrom = (points, target) => {
-    if (points.length < 2) {
-        return 0
-    }
-
-    let totalLength = 0
-    const segmentLengths = points.slice(1).map((point, index) => {
-        const length = Math.hypot(point.x - points[index].x, point.y - points[index].y)
-        totalLength += length
-        return length
-    })
-    if (totalLength <= 0) {
-        return 0
-    }
-
-    let travelled = 0
-    let closestDistance = Infinity
-    let closestProgress = 0
-    points.slice(1).forEach((end, index) => {
-        const start = points[index]
-        const deltaX = end.x - start.x
-        const deltaY = end.y - start.y
-        const segmentLength = segmentLengths[index]
-        const ratio = segmentLength > 0
-            ? Math.max(0, Math.min(1, (((target.x - start.x) * deltaX) + ((target.y - start.y) * deltaY)) / (segmentLength ** 2)))
-            : 0
-        const distance = Math.hypot(target.x - (start.x + (ratio * deltaX)), target.y - (start.y + (ratio * deltaY)))
-        if (distance < closestDistance) {
-            closestDistance = distance
-            closestProgress = (travelled + (segmentLength * ratio)) / totalLength
-        }
-        travelled += segmentLength
-    })
-    return closestProgress
-}
-
-/**
  * Convert projected points to a straight SVG path.
  *
  * @param {Array<{x: number, y: number}>} points - Projected map-plane points.
@@ -1981,13 +2000,17 @@ const angleLabelFrom = angleDegrees => {
  * @returns {void}
  */
 const clearPreparationTraceWorldSections = record => {
+    if (record.preparationPolylines) {
+        record.preparationPrimitives.remove(record.preparationPolylines)
+        record.preparationPolylines = null
+    }
     record.preparationTraceWorldSections = []
     record.preparationTraceGeometryKey = null
     record.preparationTraceDepthVisibility?.clear?.()
 }
 
 /**
- * Cache elevated route positions for direct projection into the SVG overlay.
+ * Update depth-tested preparation polylines or cache positions for the SVG fallback.
  *
  * @param {Object} viewer - Cesium viewer.
  * @param {Object} record - Mounted guide record.
@@ -2003,6 +2026,7 @@ const updatePreparationTraceWorldSections = (viewer, record) => {
         record.guide.routePositionKey ?? '',
         record.routeWindowMeters.toFixed(2),
         record.preparationTerrainRevision ?? 0,
+        record.routeFillColor.toCssColorString(),
     ].join('|')
 
     if (record.preparationTraceGeometryKey === geometryKey) {
@@ -2011,6 +2035,27 @@ const updatePreparationTraceWorldSections = (viewer, record) => {
 
     record.preparationTraceDepthVisibility = new Map()
     const sourceSections = record.guide.routeSourceSections ?? [record.guide.routeSourcePoints ?? []]
+    if (record.preparationPrimitives) {
+        const dashes = resolveMetricRouteDashes(
+            sourceSections,
+            record.routeWindowMeters,
+            CAMERA_ANGLE_GUIDE_PREPARATION_DASH_METERS,
+            CAMERA_ANGLE_GUIDE_PREPARATION_GAP_METERS,
+        )
+        record.preparationPolylines ??= record.preparationPrimitives.add(new PolylineCollection())
+        record.preparationPolylines.removeAll()
+        dashes.forEach(dash => {
+            const line = record.preparationPolylines.add({
+                positions: dash.map(point => preparationRouteWorldPositionFrom(viewer, point)),
+                width: CAMERA_ANGLE_GUIDE_ROUTE_STROKE_PIXELS,
+            })
+            line.material.uniforms.color = record.routeFillColor
+        })
+        record.preparationTraceGeometryKey = geometryKey
+        viewer.scene.requestRender?.()
+        return
+    }
+
     const routeSections = preparationRouteSectionsFrom(sourceSections, record.routeWindowMeters)
     record.preparationTraceWorldSections = routeSections
         .map(section => section.map(point => preparationRouteWorldPositionFrom(viewer, point)))
@@ -2707,6 +2752,12 @@ const updateGuideOverlay = (viewer, record, checkDepth = true) => {
  */
 const updateRouteGuideOverlay = (viewer, record, width, height, angleCameraPosition, checkDepth) => {
     const {elements} = record
+    if (record.screenLocked && record.preparationPrimitives) {
+        elements.routeAfter.removeAttribute('marker-end')
+        elements.routeSvg.style.visibility = 'hidden'
+        elements.activityIcon.style.display = 'none'
+        return {sections: [], activityPosition: null}
+    }
     const projectionFrame = record.screenLocked
         ? record.preparationRouteProjectionFrame ?? record.screenProjectionFrame
         : record.screenProjectionFrame
@@ -2718,28 +2769,9 @@ const updateRouteGuideOverlay = (viewer, record, width, height, angleCameraPosit
         checkDepth,
     )
     const projectedRoute = routeProjectionState.sections
-    const routeEnd = projectedRoute.at(-1)?.at(-1) ?? null
     const routeAfterPath = record.screenLocked
         ? svgRoutePolylinePathFrom(projectedRoute)
         : svgRoutePathFrom(projectedRoute)
-    const routeEndWorldPosition = record.preparationTraceWorldSections.at(-1)?.at(-1) ?? null
-    const routeEndProjection = record.screenLocked && routeEndWorldPosition
-        ? guideProjectionFrom(viewer, record.overlay, routeEndWorldPosition, projectionFrame)
-        : null
-    const lastVisibleSection = projectedRoute.at(-1) ?? []
-    const visibleRouteEndsAtTraceEnd = Boolean(
-        lastVisibleSection.length > 1
-        && routeEndProjection
-        && isGuideProjectionInViewport(viewer, routeEndProjection)
-        && Math.hypot(
-            lastVisibleSection.at(-1).x - routeEndProjection.dom.x,
-            lastVisibleSection.at(-1).y - routeEndProjection.dom.y,
-        ) < 0.1,
-    )
-    const routeEndVisible = record.screenLocked ? visibleRouteEndsAtTraceEnd : Boolean(routeEnd)
-    const routeArrowPath = visibleRouteEndsAtTraceEnd
-        ? svgPolylinePathFrom(lastVisibleSection.slice(-2))
-        : ''
     const pivotWorldPosition = record.screenLocked
         ? null
         : terrainClampedPositionFrom(viewer, record.guide.routeStart ?? record.guide.anchor)
@@ -2768,23 +2800,6 @@ const updateRouteGuideOverlay = (viewer, record, width, height, angleCameraPosit
     elements.routeAfter.style.visibility = 'visible'
     if (record.screenLocked) {
         elements.routeAfter.removeAttribute('marker-end')
-        elements.routeArrowPath.setAttribute('d', routeArrowPath)
-        elements.routeArrowPath.style.display = routeArrowPath && record.preparationTraceVisible ? 'block' : 'none'
-    }
-    else {
-        elements.routeArrowPath.style.display = 'none'
-    }
-    if (routeEndVisible && routeEnd && record.screenLocked && record.preparationTraceVisible
-        && record.guide.routeMaxWindowMeters > CAMERA_ANGLE_GUIDE_ROUTE_MIN_WINDOW_METERS) {
-        elements.routeResizeHandle.setAttribute('cx', routeEnd.x)
-        elements.routeResizeHandle.setAttribute('cy', routeEnd.y)
-        elements.routeResizeHandle.setAttribute('aria-valuemin', Math.round(record.routeMinimumWindowMeters))
-        elements.routeResizeHandle.setAttribute('aria-valuemax', Math.round(record.guide.routeMaxWindowMeters))
-        elements.routeResizeHandle.setAttribute('aria-valuenow', Math.round(record.routeWindowMeters))
-        elements.routeResizeHandle.style.display = 'block'
-    }
-    else {
-        elements.routeResizeHandle.style.display = 'none'
     }
     if (!record.screenLocked) {
         const activityPoint = record.guide.activityPoint
@@ -2824,7 +2839,7 @@ const updateRouteGuideOverlay = (viewer, record, width, height, angleCameraPosit
  * @param {Object} options.viewer - Cesium viewer.
  * @param {Color} options.headingColor - Cone fill color.
  * @param {Color} options.aheadColor - Cone side and activity icon color.
- * @param {Color} options.routeFillColor - Simulation arrow color.
+ * @param {Color} options.routeFillColor - Simulation trace color.
  * @returns {{overlay: HTMLElement, elements: Object}|null} Created overlay.
  */
 const createGuideOverlay = ({viewer, headingColor, aheadColor, routeFillColor, activityIconName}) => {
@@ -2977,16 +2992,6 @@ const createGuideOverlay = ({viewer, headingColor, aheadColor, routeFillColor, a
     })
     const routeAfter = createRoutePath('journey-route-after', true, routeFillColor)
     routeAfter.setAttribute('stroke-linecap', 'round')
-    const routeResizeHandle = createSvgElement('circle', {
-        'aria-label': 'Drag to adjust the simulated route length',
-        'data-part': 'journey-route-resize-handle',
-        fill: 'transparent',
-        r: '14',
-        role: 'slider',
-        tabindex: '0',
-    })
-    routeResizeHandle.style.cursor = 'grab'
-    routeResizeHandle.style.pointerEvents = 'all'
     const routeArrowMarkerId = `replay-camera-angle-guide-route-arrow-${++cameraAngleGuideArrowCounter}`
     const routeArrowMarker = createSvgElement('marker', {
         id: routeArrowMarkerId,
@@ -3004,13 +3009,6 @@ const createGuideOverlay = ({viewer, headingColor, aheadColor, routeFillColor, a
     })
     routeArrowMarker.append(routeArrowHead)
     routeAfter.setAttribute('marker-end', `url(#${routeArrowMarkerId})`)
-    const routeArrowPath = createSvgElement('path', {
-        'data-part': 'journey-route-arrowhead',
-        fill: 'none',
-        stroke: 'none',
-    })
-    routeArrowPath.setAttribute('marker-end', `url(#${routeArrowMarkerId})`)
-    routeArrowPath.style.pointerEvents = 'none'
     const routeDefinitions = createSvgElement('defs')
     routeDefinitions.append(routeArrowMarker)
     const angleLabel = createSvgElement('text', {
@@ -3042,7 +3040,7 @@ const createGuideOverlay = ({viewer, headingColor, aheadColor, routeFillColor, a
         angleSnapMarker,
         tipDragTarget,
     )
-    routeSvg.append(routeDefinitions, routeAfter, routeArrowPath, routeResizeHandle)
+    routeSvg.append(routeDefinitions, routeAfter)
 
     const createIcon = (image) => {
         const icon = document.createElement('img')
@@ -3112,9 +3110,7 @@ const createGuideOverlay = ({viewer, headingColor, aheadColor, routeFillColor, a
             svg,
             routeSvg,
             routeAfter,
-            routeArrowPath,
             routeArrowHead,
-            routeResizeHandle,
             activityIcon,
             activityGlyph,
         },
@@ -3123,7 +3119,7 @@ const createGuideOverlay = ({viewer, headingColor, aheadColor, routeFillColor, a
 }
 
 /**
- * Keep preparation focused on the route and route-length control, not the map camera guide.
+ * Keep preparation focused on the fixed route trace, not the map camera guide.
  *
  * @param {Object} record - Mounted guide record.
  * @returns {void} No return value.
@@ -3168,53 +3164,6 @@ const updateGuideGeometry = (viewer, record, checkDepth = true) => {
         viewer.scene?.requestRender?.()
     }
     return status
-}
-
-/**
- * Set the preparation route window and immediately redraw its terrain projection.
- *
- * @param {Object} viewer - Cesium viewer.
- * @param {Object} record - Mounted guide record.
- * @param {number} windowMeters - Requested route length in metres.
- * @returns {void}
- */
-const updateRouteWindow = (viewer, record, windowMeters) => {
-    const maximum = record.guide.routeMaxWindowMeters
-    const minimum = record.routeMinimumWindowMeters
-    const nextWindow = Math.max(minimum, Math.min(maximum, windowMeters))
-    if (Math.abs(nextWindow - record.routeWindowMeters) < 1) {
-        return
-    }
-
-    record.routeWindowMeters = nextWindow
-    updatePreparationTraceWorldSections(viewer, record)
-    record.depthProbePending = true
-    updateGuideGeometry(viewer, record, false)
-    viewer.scene?.requestRender?.()
-}
-
-/**
- * Resize the simulated route by dragging its endpoint along the source trace.
- *
- * @param {Object} viewer - Cesium viewer.
- * @param {Object} record - Mounted guide record.
- * @param {{x: number, y: number}} pointer - Pointer position in overlay coordinates.
- * @returns {void}
- */
-const resizeRouteFromPointer = (viewer, record, pointer) => {
-    const maximum = record.guide.routeMaxWindowMeters
-    const minimum = record.routeMinimumWindowMeters
-    if (maximum <= minimum) {
-        return
-    }
-
-    const projectionFrame = record.screenLocked
-        ? record.preparationRouteProjectionFrame ?? record.screenProjectionFrame
-        : record.screenProjectionFrame
-    const maximumRoute = routeProjectionStateFrom(viewer, record, projectionFrame, maximum)
-    const routeSamples = maximumRoute.sections.flatMap(section => svgBezierSamplesFrom(section))
-    const progress = routeProgressFrom(routeSamples, pointer)
-    updateRouteWindow(viewer, record, Math.max(minimum, maximum * progress))
 }
 
 /**
@@ -3292,11 +3241,9 @@ const bindGuideDragInteractions = (viewer, record) => {
         }
         const cameraIconDrag = event.currentTarget === record.elements.videoIcon
         const tipAltitudeOnly = event.target === record.elements.tipDragTarget
-        const routeLengthDrag = event.currentTarget === record.elements.routeResizeHandle
-        if ((record.screenLocked && !routeLengthDrag)
-            || (!cameraIconDrag && !tipAltitudeOnly && !routeLengthDrag)
-            || (routeLengthDrag && !record.screenLocked)
-            || (!routeLengthDrag && typeof record.onCameraChange !== 'function')) {
+        if (record.screenLocked
+            || (!cameraIconDrag && !tipAltitudeOnly)
+            || typeof record.onCameraChange !== 'function') {
             return
         }
         const point = pointerPositionFrom(event)
@@ -3312,7 +3259,6 @@ const bindGuideDragInteractions = (viewer, record) => {
             // Azimuth dragging must preserve height even when the pointer moves radially.
             altitudeDraggable: tipAltitudeOnly,
             angleDraggable: cameraIconDrag,
-            routeDraggable: routeLengthDrag,
             // Keep the gesture origin stable: updateGuideOverlay may translate
             // the displayed cone to keep it inside the crop on every move.
             startAnchor,
@@ -3336,7 +3282,6 @@ const bindGuideDragInteractions = (viewer, record) => {
         hitArea.style.cursor = 'default'
         record.elements.videoIcon.style.cursor = cameraIconDrag ? 'grabbing' : 'grab'
         record.elements.tipDragTarget.style.cursor = tipAltitudeOnly ? 'grabbing' : 'ns-resize'
-        record.elements.routeResizeHandle.style.cursor = routeLengthDrag ? 'grabbing' : 'grab'
         record.elements.interactionPath.style.cursor = 'default'
         record.elements.inner.style.cursor = 'grabbing'
         hitArea.setPointerCapture?.(event.pointerId)
@@ -3423,10 +3368,6 @@ const bindGuideDragInteractions = (viewer, record) => {
         event.stopPropagation()
         event.stopImmediatePropagation?.()
         const point = pointerPositionFrom(event)
-        if (dragState.routeDraggable) {
-            resizeRouteFromPointer(viewer, record, point)
-            return
-        }
         const deltaX = point.x - dragState.startAnchor.x
         const deltaY = point.y - dragState.startAnchor.y
         if (Math.hypot(deltaX, deltaY) < 1) {
@@ -3503,7 +3444,6 @@ const bindGuideDragInteractions = (viewer, record) => {
         hitArea.style.cursor = 'default'
         record.elements.videoIcon.style.cursor = 'grab'
         record.elements.tipDragTarget.style.cursor = 'ns-resize'
-        record.elements.routeResizeHandle.style.cursor = 'grab'
         record.elements.interactionPath.style.cursor = 'default'
         record.elements.inner.style.cursor = 'grab'
         if (event && hitArea.hasPointerCapture?.(event.pointerId)) {
@@ -3530,47 +3470,12 @@ const bindGuideDragInteractions = (viewer, record) => {
         finishDrag(event)
     }
 
-    /**
-     * Adjust the route window from keyboard input on its endpoint handle.
-     *
-     * @param {KeyboardEvent} event - Keyboard interaction.
-     * @returns {void}
-     */
-    const routeResizeKeyDownListener = event => {
-        const minimum = record.routeMinimumWindowMeters
-        const maximum = record.guide.routeMaxWindowMeters
-        let nextWindow = record.routeWindowMeters
-        if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
-            nextWindow -= CAMERA_ANGLE_GUIDE_ROUTE_RESIZE_KEY_STEP_METERS
-        }
-        else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
-            nextWindow += CAMERA_ANGLE_GUIDE_ROUTE_RESIZE_KEY_STEP_METERS
-        }
-        else if (event.key === 'Home') {
-            nextWindow = minimum
-        }
-        else if (event.key === 'End') {
-            nextWindow = maximum
-        }
-        else {
-            return
-        }
-
-        event.preventDefault()
-        event.stopPropagation()
-        updateRouteWindow(viewer, record, nextWindow)
-    }
-
     hitArea.addEventListener('pointerdown', pointerDownListener)
     record.elements.videoIcon.addEventListener('pointerdown', pointerDownListener)
-    record.elements.routeResizeHandle.addEventListener('pointerdown', pointerDownListener)
-    record.elements.routeResizeHandle.addEventListener('keydown', routeResizeKeyDownListener)
     record.removeDragListeners = () => {
         finishDrag()
         hitArea.removeEventListener('pointerdown', pointerDownListener)
         record.elements.videoIcon.removeEventListener('pointerdown', pointerDownListener)
-        record.elements.routeResizeHandle.removeEventListener('pointerdown', pointerDownListener)
-        record.elements.routeResizeHandle.removeEventListener('keydown', routeResizeKeyDownListener)
     }
 }
 
@@ -3652,6 +3557,7 @@ export const removeJourneyReplayCameraAngleGuide = viewer => {
     }
     clearPreparationTraceWorldSections(record)
     record.overlay?.remove()
+    viewer.scene?.requestRender?.()
     return true
 }
 
@@ -3704,6 +3610,7 @@ export const mountJourneyReplayCameraAngleGuide = (viewer, guide, colors = {}, c
     const routeWindowMeters = initialRouteWindow ?? CAMERA_ANGLE_GUIDE_ROUTE_SAMPLE_METERS
     const record = Object.assign({}, worldGeometry, overlayParts, {
         guide,
+        preparationPrimitives: viewer.scene.primitives,
         preparationTraceWorldSections: [],
         preparationTraceDepthVisibility: new Map(),
         preparationTraceGeometryKey: null,
@@ -3719,11 +3626,6 @@ export const mountJourneyReplayCameraAngleGuide = (viewer, guide, colors = {}, c
         preparationCameraOrientation: callbacks.screenLocked === true ? cameraOrientationFrom(viewer) : null,
         preparationRouteProjectionFrame: callbacks.screenLocked === true ? cameraProjectionFrameFrom(viewer) : null,
         routeWindowMeters,
-        routeMinimumWindowMeters: Math.min(
-            CAMERA_ANGLE_GUIDE_ROUTE_MIN_WINDOW_METERS,
-            guide.routeMaxWindowMeters ?? routeWindowMeters,
-            routeWindowMeters,
-        ),
         preparationIconGap: callbacks.screenLocked === true ? iconGapFrom(viewer, worldGeometry.anchor) : null,
         depthProbePending: true,
         projectionRetryCount: 0,
@@ -3853,11 +3755,6 @@ export const updateJourneyReplayCameraAngleGuide = (viewer, guide, callbacks = {
         record.routeWindowMeters = record.screenLocked
             ? guide.routePreparationWindowMeters ?? guide.routeWindowMeters ?? CAMERA_ANGLE_GUIDE_ROUTE_SAMPLE_METERS
             : guide.routeWindowMeters ?? CAMERA_ANGLE_GUIDE_ROUTE_SAMPLE_METERS
-        record.routeMinimumWindowMeters = Math.min(
-            CAMERA_ANGLE_GUIDE_ROUTE_MIN_WINDOW_METERS,
-            guide.routeMaxWindowMeters ?? record.routeWindowMeters,
-            record.routeWindowMeters,
-        )
         Object.assign(record, worldGeometryFrom(viewer, guide, record.coneLength))
     }
     record.guide = guide

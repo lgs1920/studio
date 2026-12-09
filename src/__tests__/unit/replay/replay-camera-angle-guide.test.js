@@ -164,13 +164,13 @@ describe('replay camera angle map guide', () => {
         expect(guide.directionPoint.longitude).toBeCloseTo(0.001, 8)
     })
 
-    it('starts the preparation simulation at 30 percent of a non-loop journey', () => {
+    it('starts the fixed preparation simulation at 25 percent of a non-loop journey', () => {
         const coordinates = Array.from({length: 400}, (_, index) => [index * 0.0001, 0, 0])
         const totalDistanceMeters = coordinates.slice(1).reduce(
             (distance, coordinate, index) => distance + Math.abs(coordinate[0] - coordinates[index][0]) * Math.PI / 180 * 6378137,
             0,
         )
-        const previewDistanceMeters = totalDistanceMeters * 0.3
+        const previewDistanceMeters = totalDistanceMeters * 0.25
         const guide = resolveJourneyReplayCameraAngleGuide({
             camera: {headingOffset: 0, positionMode: 'behind'},
             journey: {tracks: new Map([['track-1', {content: {geometry: {type: 'LineString', coordinates}}}]])},
@@ -195,10 +195,10 @@ describe('replay camera angle map guide', () => {
         })
 
         expect(guide.routeWindowMeters).toBe(1000)
-        expect(guide.routePreparationWindowMeters).toBeCloseTo(guide.routeMaxWindowMeters * 0.3, 5)
+        expect(guide.routePreparationWindowMeters).toBeCloseTo(guide.routeMaxWindowMeters * 0.25, 5)
     })
 
-    it('starts the masked loop simulation at 30 percent of the full journey', () => {
+    it('starts the masked loop simulation at 25 percent of the full journey', () => {
         const coordinates = Array.from({length: 402}, (_, index) => {
             if (index === 401) {
                 return [0.0001, 0, 0]
@@ -219,6 +219,7 @@ describe('replay camera angle map guide', () => {
         })
 
         expect(guide.looped).toBe(true)
+        expect(guide.routeWindowMeters).toBeCloseTo(guide.routeMaxWindowMeters * 0.25, 5)
         expect(guide.routeAfter).toHaveLength(1)
         expect(guide.routeAfter[0].length).toBeLessThanOrEqual(16)
         expect(guide.routeAfter[0][0]).toEqual({height: 0, latitude: 0, longitude: 0})
@@ -227,7 +228,7 @@ describe('replay camera angle map guide', () => {
         expect(guide.routeLoop).toBeUndefined()
     })
 
-    it('carries the 30 percent preview across ordered route segments without drawing a gap', () => {
+    it('carries the 25 percent preview across ordered route segments without drawing a gap', () => {
         const guide = resolveJourneyReplayCameraAngleGuide({
             camera: {headingOffset: 0, positionMode: 'behind'},
             journey: {
@@ -249,7 +250,7 @@ describe('replay camera angle map guide', () => {
         expect(guide.routeAfter).toHaveLength(2)
         expect(guide.routeAfter[0].at(-1).longitude).toBeCloseTo(0.001, 8)
         expect(guide.routeAfter[1][0].longitude).toBeCloseTo(0.01, 8)
-        expect(guide.routeWindowMeters).toBeCloseTo(guide.routeMaxWindowMeters * 0.3, 5)
+        expect(guide.routeWindowMeters).toBeCloseTo(guide.routeMaxWindowMeters * 0.25, 5)
         expect(guide.routeAfter[1].at(-1).longitude).toBeGreaterThan(0.01)
         expect(guide.routeAfter[1].at(-1).longitude).toBeLessThan(0.02)
     })
@@ -441,7 +442,7 @@ describe('replay camera angle map guide', () => {
         container.remove()
     })
 
-    it('resizes the preparation simulation from its arrow along the source trace', () => {
+    it('keeps the preparation simulation fixed at 25 percent without arrows or resize controls', () => {
         const container = document.createElement('div')
         const canvas = document.createElement('canvas')
         const cropElement = document.createElement('div')
@@ -500,69 +501,25 @@ describe('replay camera angle map guide', () => {
                 },
             }]]),
         }
-        const onCameraChange = vi.fn()
         const guide = resolveJourneyReplayCameraAngleGuide({
             camera: {cameraAngle: 180},
             journey: resizeJourney,
             preparation: true,
         })
         const totalRouteMeters = 0.03 * Math.PI / 180 * 6378137 * Math.cos(48 * Math.PI / 180)
-        const defaultRouteWindow = Math.round(totalRouteMeters * 0.3)
-        const maximumRouteWindow = Math.round(totalRouteMeters)
-        expect(guide.routeWindowMeters).toBeCloseTo(totalRouteMeters * 0.3, 5)
+        expect(guide.routeWindowMeters).toBeCloseTo(totalRouteMeters * 0.25, 5)
         expect(guide.routeMaxWindowMeters).toBeCloseTo(totalRouteMeters, 5)
         expect(mountJourneyReplayCameraAngleGuide(viewer, guide, {}, {
-            onCameraChange,
             cropElement,
             screenLocked: true,
         })).toBe(true)
 
         const overlay = container.querySelector('.replay-camera-angle-guide-dom')
         const route = overlay.querySelector('[data-part="journey-route-after"]')
-        const resizeHandle = overlay.querySelector('[data-part="journey-route-resize-handle"]')
-        const routeStart = route.getAttribute('d').match(/^M ([-\d.]+) ([-\d.]+)/).slice(1).map(Number)
-        const routeEndFromPath = () => route.getAttribute('d').match(/ L ([-\d.]+) ([-\d.]+)$/).slice(1).map(Number)
-        const initialRouteLength = Math.hypot(
-            routeEndFromPath()[0] - routeStart[0],
-            routeEndFromPath()[1] - routeStart[1],
-        )
-        expect(resizeHandle.style.display).toBe('block')
-        expect(resizeHandle.getAttribute('role')).toBe('slider')
-        expect(resizeHandle.getAttribute('aria-valuenow')).toBe(String(defaultRouteWindow))
-
-        const pointerEvent = (type, x, y) => {
-            const event = new Event(type, {bubbles: true, cancelable: true})
-            Object.defineProperties(event, {
-                button: {value: 0},
-                clientX: {value: x},
-                clientY: {value: y},
-                pointerId: {value: 1},
-            })
-            return event
-        }
-        resizeHandle.dispatchEvent(pointerEvent(
-            'pointerdown',
-            Number(resizeHandle.getAttribute('cx')),
-            Number(resizeHandle.getAttribute('cy')),
-        ))
-        expect(cameraController.enableRotate).toBe(false)
-        window.dispatchEvent(pointerEvent('pointermove', 620, 400))
-        const expandedRouteLength = Math.hypot(
-            routeEndFromPath()[0] - routeStart[0],
-            routeEndFromPath()[1] - routeStart[1],
-        )
-        expect(expandedRouteLength).toBeGreaterThanOrEqual(initialRouteLength)
-        window.dispatchEvent(pointerEvent('pointermove', 530, 400))
-        expect(Number(resizeHandle.getAttribute('aria-valuenow'))).toBeLessThan(defaultRouteWindow)
-        expect(routeEndFromPath()[0]).toBeLessThan(620)
-        window.dispatchEvent(pointerEvent('pointerup', 530, 400))
-        expect(cameraController.enableRotate).toBe(true)
-        expect(onCameraChange).not.toHaveBeenCalled()
-
-        resizeHandle.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}))
-        expect(Number(resizeHandle.getAttribute('aria-valuenow'))).toBeGreaterThan(0)
-        resizeHandle.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}))
-        expect(resizeHandle.getAttribute('aria-valuenow')).toBe(String(maximumRouteWindow))
+        expect(route.style.display).toBe('block')
+        expect(route.getAttribute('marker-end')).toBeNull()
+        expect(overlay.querySelector('[data-part="journey-route-arrowhead"]')).toBeNull()
+        expect(overlay.querySelector('[data-part="journey-route-resize-handle"]')).toBeNull()
         removeJourneyReplayCameraAngleGuide(viewer)
         container.remove()
     })
@@ -684,11 +641,11 @@ describe('replay camera angle map guide', () => {
             expect(activityIcon.style.display).toBe('none')
             expect(container.querySelector('[data-part="camera-angle-arc"]').style.display).toBe('none')
             const route = container.querySelector('[data-part="journey-route-after"]')
-            const arrowhead = container.querySelector('[data-part="journey-route-arrowhead"]')
             expect(route.style.display).toBe('block')
             expect(route.getAttribute('stroke-dasharray')).not.toBe('none')
             expect(route.getAttribute('marker-end')).toBeNull()
-            expect(arrowhead.getAttribute('marker-end')).toMatch(/^url\(#replay-camera-angle-guide-route-arrow-/)
+            expect(container.querySelector('[data-part="journey-route-arrowhead"]')).toBeNull()
+            expect(container.querySelector('[data-part="journey-route-resize-handle"]')).toBeNull()
             expect(container.querySelector('[data-part="journey-route-direction-arrows"]')).toBeNull()
         }
         else {
@@ -831,11 +788,11 @@ describe('replay camera angle map guide', () => {
             expect(overlay.querySelector('[data-part="trace-activity-icon"]').style.display).toBe('none')
             expect(overlay.querySelector('[data-part="camera-angle-arc"]').style.display).toBe('none')
             const route = overlay.querySelector('[data-part="journey-route-after"]')
-            const arrowhead = overlay.querySelector('[data-part="journey-route-arrowhead"]')
             expect(route.style.display).toBe('block')
             expect(route.getAttribute('stroke-dasharray')).not.toBe('none')
             expect(route.getAttribute('marker-end')).toBeNull()
-            expect(arrowhead.getAttribute('marker-end')).toMatch(/^url\(#replay-camera-angle-guide-route-arrow-/)
+            expect(overlay.querySelector('[data-part="journey-route-arrowhead"]')).toBeNull()
+            expect(overlay.querySelector('[data-part="journey-route-resize-handle"]')).toBeNull()
             expect(overlay.querySelector('[data-part="journey-route-direction-arrows"]')).toBeNull()
         }
 

@@ -187,18 +187,14 @@ guide consumes its mouse and keyboard events so Cesium navigation does not also
 handle them. Camera-icon dragging changes only azimuth and preserves Replay
 height regardless of pointer radius; only the cone-tip handle edits height.
 Preparation still restores the saved normal camera view when it
-closes. The route preview starts at 30% of total journey distance across
-ordered track segments. Its draggable and keyboard-adjustable range extends to
-the full journey length. Detailed route positions 1.5 metres above rendered
-terrain are projected into a rounded SVG polyline with the Replay dash style,
-preserving section gaps while keeping the dashes crisp. The route is depth-tested
-along its length and split at relief occlusion, so a hidden departure does not
-hide later visible portions. The route-end arrowhead is an SVG marker attached
-to the visible path endpoint. On camera movement, the SVG is reprojected
-directly from the latest Cesium post-render camera frame, without a follow-up
-interpolation that makes it trail the map. Route edits, source-trace changes,
-terrain loads, and Replay fill-color changes refresh the route. The preparation
-trace is removed before Record and when the guide ends.
+closes. The route preview shows a fixed first 25% of total journey distance
+across ordered track segments. It has no pointer or keyboard length control and
+no arrowhead. The preview batches 8-metre dashes separated by 4-metre gaps
+in a Cesium polyline collection. Each 3-pixel line follows the source track
+1.5 metres above the resolved terrain height. The pattern restarts at each
+track break. Cesium tests the lines against scene depth as the camera moves.
+Route edits, terrain loads, and Replay fill-color changes refresh the trace.
+The collection is removed before Record and when the guide ends.
 An on-map preparation joystick controls pitch (vertical axis) and height/zoom
 (horizontal axis) independently of azimuth. Held thumb deflection controls the
 adjustment rate: maintaining a displaced thumb continues zooming or pitching.
