@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-11-11
- * Last modified: 2026-09-30
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,7 +26,7 @@
     /*font-size: var(--lgs-font-size-s);*/
     position: relative;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     flex-direction: row-reverse;
     justify-content: right;
     box-sizing: border-box;
@@ -103,7 +103,7 @@
 
 .credits-bar .main-logo {
     overflow: visible;
-    align-self: flex-end;
+    align-self: center;
     width: calc(1.5 * var(--lgs-credits-logo-height));
     height: var(--lgs-credits-logo-height);
     max-height: var(--lgs-credits-logo-height);
@@ -121,7 +121,7 @@
 
 .credits-bar .main-logo .main-logo-link {
     display: inline-flex;
-    align-items: flex-end;
+    align-items: center;
     height: 100%;
     line-height: 0;
 }
@@ -129,7 +129,7 @@
 .credits-bar .main-logo .credits-logo {
     line-height: 0;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     width: max-content;
     height: 100%;
 }
