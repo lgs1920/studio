@@ -348,7 +348,10 @@ const adjustMainCamera = (x, y, scale, gesture) => {
             const next = CesiumMath.clamp(distance * Math.exp(-x * scale),
                 Math.min(distance, minimum), Math.max(distance, maximum))
             if (next !== distance) {
-                camera.zoomIn(distance - next)
+                const zoomDistance = distance - next
+                if (zoomDistance > 0) camera.zoomIn(zoomDistance)
+                else if (camera.zoomOut) camera.zoomOut(-zoomDistance)
+                else camera.zoomIn(zoomDistance)
                 changed = true
             }
         }

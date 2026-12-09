@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-09
  *
  *
  * Copyright © 2026 LGS1920
@@ -387,6 +387,10 @@ const createOnMapReflectionTexture = element => {
     mapSample.width = 256
     mapSample.height = 256
     const sampleContext = mapSample.getContext('2d', {willReadFrequently: true})
+    const pendingSample = element.ownerDocument.createElement('canvas')
+    pendingSample.width = 256
+    pendingSample.height = 256
+    const pendingContext = pendingSample.getContext('2d', {willReadFrequently: true})
     const mapTexture = new CanvasTexture(mapSample)
     mapTexture.colorSpace = SRGBColorSpace
 
@@ -418,34 +422,36 @@ const createOnMapReflectionTexture = element => {
 
     /** Copy the rendered Cesium frame while its drawing buffer is still available. */
     const captureMap = source => {
-        if (!sampleContext || !source?.width || !source?.height) return false
+        if (!sampleContext || !pendingContext || !source?.width || !source?.height) return false
         try {
-            const size = mapSample.width
+            const size = pendingSample.width
             const crop = Math.min(source.width, source.height) * 0.86
-            sampleContext.clearRect(0, 0, size, size)
-            setCamBallMapReflectionTransform(sampleContext, size)
-            sampleContext.filter = 'saturate(0.34) contrast(1.12)'
-            sampleContext.drawImage(source, (source.width - crop) / 2, (source.height - crop) / 2,
+            pendingContext.clearRect(0, 0, size, size)
+            setCamBallMapReflectionTransform(pendingContext, size)
+            pendingContext.filter = 'saturate(0.34) contrast(1.12)'
+            pendingContext.drawImage(source, (source.width - crop) / 2, (source.height - crop) / 2,
                 crop, crop, 0, 0, size, size)
-            sampleContext.filter = 'none'
-            sampleContext.resetTransform()
+            pendingContext.filter = 'none'
+            pendingContext.resetTransform()
             // Reading one pixel detects a canvas the browser will not allow Three.js to upload.
-            if (!sampleContext.getImageData(size / 2, size / 2, 1, 1).data[3]) return false
-            const mask = sampleContext.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+            if (!pendingContext.getImageData(size / 2, size / 2, 1, 1).data[3]) return false
+            const mask = pendingContext.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
             mask.addColorStop(0, 'rgba(0, 0, 0, 0.50)')
             mask.addColorStop(0.55, 'black')
             mask.addColorStop(1, 'transparent')
-            sampleContext.globalCompositeOperation = 'destination-in'
-            sampleContext.fillStyle = mask
-            sampleContext.fillRect(0, 0, size, size)
-            const glint = sampleContext.createLinearGradient(0, size, size, 0)
+            pendingContext.globalCompositeOperation = 'destination-in'
+            pendingContext.fillStyle = mask
+            pendingContext.fillRect(0, 0, size, size)
+            const glint = pendingContext.createLinearGradient(0, size, size, 0)
             glint.addColorStop(0, 'rgba(0, 0, 0, 0.14)')
             glint.addColorStop(0.30, 'rgba(0, 0, 0, 0.29)')
             glint.addColorStop(0.62, 'black')
             glint.addColorStop(1, 'rgba(0, 0, 0, 0.18)')
-            sampleContext.fillStyle = glint
-            sampleContext.fillRect(0, 0, size, size)
-            sampleContext.globalCompositeOperation = 'source-over'
+            pendingContext.fillStyle = glint
+            pendingContext.fillRect(0, 0, size, size)
+            pendingContext.globalCompositeOperation = 'source-over'
+            sampleContext.clearRect(0, 0, size, size)
+            sampleContext.drawImage(pendingSample, 0, 0)
             mapTexture.needsUpdate = true
             return true
         }
