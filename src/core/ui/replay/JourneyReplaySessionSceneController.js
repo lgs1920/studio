@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,6 +27,11 @@ import {
 import {
     CameraUtils,
 }                                                                                          from '@Utils/cesium/CameraUtils'
+import {
+    clearMainSceneCameraPivot,
+    getMainSceneCameraPivot,
+    setMainSceneCameraPivot,
+}                                                                                          from '@Core/ui/MainSceneCameraPivot'
 import {
     POIUtils,
 }                                                                                          from '@Utils/cesium/POIUtils'
@@ -269,6 +274,7 @@ export const dispose = (mode, ) => {
             call.restoreCameraState({
                 cameraState: preparationExitCameraState,
                 targetCamera: globalThis.lgs?.viewer?.camera ?? globalThis.lgs?.camera,
+                snapPivotMarker: true,
             })
         }
         else if (!ownedCamera) {
@@ -508,6 +514,9 @@ export const captureCameraSnapshot = (mode, {camera = replayCameraFor(mode), sam
     const cameraManagerPivot = cloneCameraPivot(globalThis.__?.ui?.cameraManager?.target)
     const cameraPivot = cameraManagerPivot
         ?? cloneCameraPivot(globalThis.lgs?.stores?.main?.components?.camera?.target)
+    const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
+    // The visible marker keeps its world position separately from the geographic camera target.
+    const scenePivot = isStudioCamera(camera) ? getMainSceneCameraPivot(scene, camera) : null
     return {
         worldPose: camera?.positionWC && camera?.directionWC && camera?.upWC && camera?.transform
             ? {
@@ -529,6 +538,7 @@ export const captureCameraSnapshot = (mode, {camera = replayCameraFor(mode), sam
         },
         altitude: finiteNumber(position?.height, null) ?? sampleHeight ?? 0,
         pivot: cameraPivot,
+        scenePivot: scenePivot ? {x: scenePivot.x, y: scenePivot.y, z: scenePivot.z} : null,
         mapPosition: isStudioCamera(camera)
             ? {...globalThis.__?.ui?.cameraManager?.position}
             : null,
@@ -792,9 +802,15 @@ export const restorePlaybackSceneInternal = (mode, ) => {
  * @param {boolean} [options.clear=true] - Clear the saved pre-replay state after use.
  * @param {object|null} [options.cameraState=null] - Explicit camera state to apply.
  * @param {object|null} [options.targetCamera=null] - Camera that receives an explicit snapshot.
+ * @param {boolean} [options.snapPivotMarker=false] - Place the restored pivot without its CSS transition.
  * @returns {boolean} Whether a camera state was applied.
  */
-export const restoreCameraState = (mode, {clear = true, cameraState = null, targetCamera = null} = {}) => {
+export const restoreCameraState = (mode, {
+    clear = true,
+    cameraState = null,
+    targetCamera = null,
+    snapPivotMarker = false,
+} = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const camera = targetCamera
         ?? replayOwnedCameraFor(mode)
@@ -829,6 +845,16 @@ export const restoreCameraState = (mode, {clear = true, cameraState = null, targ
         })
     }
     if (camera === globalThis.lgs?.camera || camera === globalThis.lgs?.viewer?.camera) {
+        // Restore the scene-bound marker independently from the geographic camera target.
+        if (Object.prototype.hasOwnProperty.call(savedCameraState, 'scenePivot')) {
+            const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
+            if (savedCameraState.scenePivot) {
+                setMainSceneCameraPivot(scene, camera, savedCameraState.scenePivot, {snapMarker: snapPivotMarker})
+            }
+            else {
+                clearMainSceneCameraPivot(scene, camera)
+            }
+        }
         restoreCameraPivot(savedCameraState.pivot)
         const manager = globalThis.__?.ui?.cameraManager
         if (manager?.position && savedCameraState.mapPosition) {

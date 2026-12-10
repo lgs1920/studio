@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -73,13 +73,29 @@ export const withMainSceneCameraPivotBillboardHidden = async (scene, capture) =>
     }
 }
 
-/** Keep the selected map pivot with the Cesium scene rather than a UI widget. */
-export const setMainSceneCameraPivot = (scene, camera, position) => {
+/**
+ * Keep the selected map pivot with the Cesium scene rather than a UI widget.
+ * @param {Object} scene - Cesium scene that owns the pivot.
+ * @param {Object} camera - Cesium camera that owns the pivot.
+ * @param {Cartesian3} position - World-space pivot position.
+ * @param {Object} [options] - Marker placement options.
+ * @param {boolean} [options.snapMarker=false] - Skip the marker's CSS position transition once.
+ * @returns {boolean} Whether the pivot was stored.
+ */
+export const setMainSceneCameraPivot = (scene, camera, position, {snapMarker = false} = {}) => {
     if (!scene || !camera || !position) return false
     const pivot = Cartesian3.clone(position)
     if (!pivot) return false
-    pivotsByScene.set(scene, {camera, position: pivot})
+    pivotsByScene.set(scene, {camera, position: pivot, snapMarker: snapMarker === true})
     scene.requestRender?.()
+    return true
+}
+
+/** Consume a pending request to place the pivot marker without its CSS transition. */
+export const consumeMainSceneCameraPivotSnap = (scene, camera) => {
+    const state = scene && pivotsByScene.get(scene)
+    if (state?.camera !== camera || state.snapMarker !== true) return false
+    state.snapMarker = false
     return true
 }
 

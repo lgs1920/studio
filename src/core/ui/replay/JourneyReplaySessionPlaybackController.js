@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -623,6 +623,8 @@ export const enterReplayPreparation = async (mode, {
         // Keep the original map pose for leaving preparation, then use the same
         // route-aligned view that playback applies at progress zero.
         if (sample && camera) {
+            // Seed the scene pivot before capturing it so the return snapshot retains the same anchor.
+            ensureMainSceneCameraPivot(globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene, camera)
             if (!state.preparationExitCameraState) {
                 state.preparationExitCameraState = call.captureCameraSnapshot?.({camera}) ?? null
             }
@@ -632,8 +634,6 @@ export const enterReplayPreparation = async (mode, {
             // framing changes the live Cesium camera. Each Journey owns this value.
             const startPosition = savedStartPosition
                 ?? persistReplayStartPositionFromCamera(mode, journey, sample)
-            // Keep the current geographic target stable while Replay moves to its departure.
-            ensureMainSceneCameraPivot(globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene, camera)
             call.placeCameraAtPlaybackStart?.(sample, 0, {
                 desiredPosition: startPosition,
                 journey,
@@ -696,6 +696,7 @@ export const leaveReplayPreparation = (mode) => {
         restored = call.restoreCameraState?.({
             cameraState: preparationExitCameraState,
             targetCamera: mainCamera,
+            snapPivotMarker: true,
         }) === true || restored
     }
     else if (!ownedCamera) {

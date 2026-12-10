@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
 import {snapdom} from '@zumer/snapdom'
 import {
+    consumeMainSceneCameraPivotSnap,
     getMainSceneCameraPivot,
     pickMainSceneWorldPosition,
     registerMainSceneCameraPivotBillboard,
@@ -248,8 +249,15 @@ export const CameraTarget = ({forceVisible = false}) => {
         const clientY = canvasRect.top + screenPosition.y * canvasRect.height / canvasHeight
         const scaleX = parent.clientWidth && parentRect.width ? parent.clientWidth / parentRect.width : 1
         const scaleY = parent.clientHeight && parentRect.height ? parent.clientHeight / parentRect.height : 1
+        const snapPosition = consumeMainSceneCameraPivotSnap(context.scene, context.camera)
+        const previousTransition = element.style.transition
+        if (snapPosition) element.style.transition = 'none'
         element.style.left = `${(clientX - parentRect.left) * scaleX - parent.clientLeft - element.offsetWidth / 2}px`
         element.style.top = `${(clientY - parentRect.top) * scaleY - parent.clientTop - element.offsetHeight / 2}px`
+        if (snapPosition) {
+            void element.getBoundingClientRect()
+            element.style.transition = previousTransition
+        }
     }, [forceVisible, markerVisible])
 
     /** Keep one map-owned Cesium Billboard for the reticle's visual while DOM keeps its gestures. */
@@ -260,7 +268,8 @@ export const CameraTarget = ({forceVisible = false}) => {
         if (!context || !entities?.add || !entities?.remove) return undefined
 
         const graphics = new BillboardGraphics({
-            heightReference: HeightReference.NONE,
+            // Clamp the marker to resolved terrain so terrain LOD updates cannot bury it.
+            heightReference: HeightReference.CLAMP_TO_GROUND,
             horizontalOrigin: HorizontalOrigin.CENTER,
             verticalOrigin: VerticalOrigin.CENTER,
             show: markerVisible,
@@ -388,7 +397,7 @@ export const CameraTarget = ({forceVisible = false}) => {
         return () => {
             observer.disconnect()
         }
-    }, [camera.targetIcon.background, camera.targetIcon.color, camera.targetIcon.size, captureBillboardImage, markerVisible])
+    }, [camera.targetIcon.color, camera.targetIcon.size, captureBillboardImage, markerVisible])
 
     useEffect(() => {
         const context = mapCameraContext()
@@ -716,7 +725,7 @@ export const CameraTarget = ({forceVisible = false}) => {
             width: camera.targetIcon.size,
             height: camera.targetIcon.size,
             color: camera.targetIcon.color,
-            background: camera.targetIcon.background,
+            background: 'transparent',
         }} aria-label="Map camera pivot. Hold Shift and drag or Shift-double-click to center it on desktop. Long-press and drag or double-tap on touch devices.">
             <svg className="camera-target__marker" width="48" height="48" viewBox="0 0 48 48"
                  aria-hidden="true" focusable="false">
