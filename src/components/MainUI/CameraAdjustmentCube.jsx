@@ -90,8 +90,6 @@ const CAMERA_ROUTE_SIMULATION_MIN_SAMPLES = 120
 const CAMERA_ROUTE_SIMULATION_MAX_SAMPLES = 1200
 const CAMERA_ROUTE_SIMULATION_HEADING_MIN_LOOKAHEAD_METERS = 8
 const CAMERA_ROUTE_SIMULATION_FALLBACK_LOOKAHEAD_SECONDS = 0.5
-const CAMERA_ROUTE_SIMULATION_DRONE_EDGE_RADIUS = 0.35
-const CAMERA_ROUTE_SIMULATION_ZOOM_CLAMP_THRESHOLD = 1.25
 const DRONE_RENDER_INTERVAL_MS = 1000 / DRONE_ROTOR_SAMPLE_RATE
 const DRONE_ROTOR_APPARENT_ANGULAR_SPEED = 0.6
 // A two-blade propeller repeats its visible pattern every half-turn.
@@ -1256,14 +1254,12 @@ const prepareRouteSamples = (runtime, samples, sampleSpacing, headingLookaheadDi
     })
 }
 
-/** Keep the drone and its propellers inside the preview cube, with more clearance at higher zoom. */
+/** Clip the ground trace at the map edge; the drone may move beyond the frame. */
 const clipRouteAnimationSamplesToGroundPlane = (
     runtime,
     samples,
     routeStart,
     startTargetPosition,
-    startCameraOffset,
-    selectedYaw,
 ) => {
     if (!samples.length) {
         return []
@@ -1273,30 +1269,7 @@ const clipRouteAnimationSamplesToGroundPlane = (
     const grid = geometry.userData.reliefGrid
     const centerX = finiteNumber(grid?.centerX, runtime.groundPlane.position.x)
     const centerZ = finiteNumber(grid?.centerZ, runtime.groundPlane.position.z)
-    const halfSize = GROUND_PLANE_SIZE / 2
-    const maximumLimit = halfSize - 0.06
-    const droneEdgeRadius = CAMERA_ROUTE_SIMULATION_DRONE_EDGE_RADIUS
-        * finiteNumber(runtime.targets.droneScale, 1)
-    const startOffset = Math.max(
-        Math.abs(startTargetPosition.x - centerX),
-        Math.abs(startTargetPosition.z - centerZ),
-        Math.abs(startTargetPosition.x + startCameraOffset.x - centerX),
-        Math.abs(startTargetPosition.z + startCameraOffset.z - centerZ),
-    )
-    const minimumLimit = Math.min(maximumLimit, startOffset + droneEdgeRadius + 0.06)
-    const previewZoom = Math.max(
-        finiteNumber(runtime.camera?.zoom, CAMERA_PREVIEW_DEFAULT_ZOOM),
-        finiteNumber(runtime.targets.zoom, CAMERA_PREVIEW_DEFAULT_ZOOM),
-    )
-    const zoomExcess = Math.max(
-        0,
-        (previewZoom / CAMERA_PREVIEW_DEFAULT_ZOOM) - CAMERA_ROUTE_SIMULATION_ZOOM_CLAMP_THRESHOLD,
-    )
-    const zoomClearance = 0.06 + zoomExcess * (
-        droneEdgeRadius
-        + Math.hypot(startCameraOffset.x, startCameraOffset.z)
-    )
-    const limit = Math.min(maximumLimit, Math.max(minimumLimit, halfSize - zoomClearance))
+    const limit = GROUND_PLANE_SIZE / 2 - 0.06
     const bounds = {
         minimumX: centerX - limit,
         maximumX: centerX + limit,
@@ -1308,31 +1281,12 @@ const clipRouteAnimationSamplesToGroundPlane = (
         0,
         startTargetPosition.z + sample.position.z - routeStart.z,
     )
-    const firstHeading = samples[0].heading
-    const horizontalCameraDistance = Math.hypot(startCameraOffset.x, startCameraOffset.z)
-    const dronePositionForSample = sample => {
-        const headingDelta = Math.atan2(
-            Math.sin(sample.heading - firstHeading),
-            Math.cos(sample.heading - firstHeading),
-        )
-        const cameraYaw = selectedYaw + headingDelta
-        return targetForSample(sample).add(new Vector3(
-            horizontalCameraDistance * Math.cos(cameraYaw),
-            0,
-            horizontalCameraDistance * Math.sin(cameraYaw),
-        ))
-    }
     const insideBounds = sample => {
         const target = targetForSample(sample)
-        const drone = dronePositionForSample(sample)
         return target.x >= bounds.minimumX
             && target.x <= bounds.maximumX
             && target.z >= bounds.minimumZ
             && target.z <= bounds.maximumZ
-            && drone.x >= bounds.minimumX + droneEdgeRadius
-            && drone.x <= bounds.maximumX - droneEdgeRadius
-            && drone.z >= bounds.minimumZ + droneEdgeRadius
-            && drone.z <= bounds.maximumZ - droneEdgeRadius
     }
 
     if (!insideBounds(samples[0])) {
@@ -1466,8 +1420,6 @@ const createRouteAnimation = (runtime, startedAt, replaySampler) => {
         samples,
         routeStart,
         startTargetPosition,
-        startCameraOffset,
-        selectedYaw,
     )
     if (animationSamples.length < 2) {
         return null
