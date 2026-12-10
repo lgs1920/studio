@@ -1453,11 +1453,24 @@ export const ReplayTimelinePreview = forwardRef(({
             return
         }
 
+        let current = true
+        const selectedJourney = lgs.stores.main?.theJourney ?? lgs.theJourney
         scheduleReplayPreparationEntry({
-            journey: lgs.theJourney,
-            shouldApply: () => lgs.stores.ui.video.timelinePreviewActive === true
-                           && lgs.stores.replay.recordingSync === true,
+            journey: selectedJourney,
+            waitForCubeMapStart: true,
+            shouldApply: () => current
+                           && (lgs.stores.main?.theJourney ?? lgs.theJourney) === selectedJourney
+                           && lgs.stores.ui.video.editing === true
+                           && lgs.stores.ui.video.timelinePreviewActive === true
+                           && lgs.stores.replay.recordingSync === true
+                           && !lgs.stores.ui.video.preRecording
+                           && !lgs.stores.ui.video.exporting
+                           && !lgs.stores.ui.video.snapshot
+                           && !lgs.stores.ui.video.finalizing,
         })
+        return () => {
+            current = false
+        }
     }, [linkedPreparation, projection.signature])
 
     if (!linkedPreparation && !previewOnly) {

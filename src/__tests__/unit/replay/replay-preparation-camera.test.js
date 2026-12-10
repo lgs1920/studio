@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-26
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -516,9 +516,12 @@ describe('replay preparation camera', () => {
         }
 
         const journey = {replay: {basic: {}}}
+        let notifyCubeMapStarted
+        const cubeMapStart = new Promise(resolve => { notifyCubeMapStarted = resolve })
         const preparation = enterReplayPreparation(mode, {
             journey,
             shouldApply: () => true,
+            cubeMapStart,
         })
         expect(stopRotate).toHaveBeenCalledOnce()
         expect(call.configure).not.toHaveBeenCalled()
@@ -529,6 +532,11 @@ describe('replay preparation camera', () => {
         expect(lgs.camera.setView).not.toHaveBeenCalled()
 
         resolveSceneRestore()
+        await vi.waitFor(() => {
+            expect(mode[JOURNEY_REPLAY_INTERNAL_STATE].replayCameraPrepared).toBe(true)
+        })
+        expect(call.placeCameraAtPlaybackStart).not.toHaveBeenCalled()
+        notifyCubeMapStarted()
         await expect(preparation).resolves.toBe(true)
         expect(call.cameraRecenterFrame).toHaveBeenCalledWith(expect.objectContaining({sample, heading: 0}))
         expect(lgs.camera.setView).toHaveBeenCalledWith({destination: frame.destination, orientation: {direction: frame.direction, up: frame.correctedUp}})

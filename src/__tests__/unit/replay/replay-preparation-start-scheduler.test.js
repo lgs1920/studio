@@ -14,12 +14,18 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {scheduleReplayPreparationEntry} from '@Core/ui/replay/ReplayPreparationStartScheduler'
+import {
+    notifyReplayPreparationMapStartSettled,
+    resetReplayPreparationMapStart,
+    scheduleReplayPreparationEntry,
+} from '@Core/ui/replay/ReplayPreparationStartScheduler'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 const originalApplication = globalThis.__
 
 afterEach(() => {
+    resetReplayPreparationMapStart()
+    vi.useRealTimers()
     globalThis.__ = originalApplication
 })
 
@@ -58,5 +64,39 @@ describe('Replay preparation start scheduler', () => {
         await Promise.resolve()
 
         expect(enterReplayPreparation).not.toHaveBeenCalled()
+    })
+
+    it('starts preparing immediately with a shared 400 ms limit for recentering', async () => {
+        vi.useFakeTimers()
+        const enterReplayPreparation = vi.fn()
+        globalThis.__ = {ui: {replay: {enterReplayPreparation}}}
+        const recenter = vi.fn()
+        scheduleReplayPreparationEntry({waitForCubeMapStart: true})
+        await Promise.resolve()
+        const firstEntry = enterReplayPreparation.mock.calls[0][0]
+        void firstEntry.cubeMapStart.then(recenter)
+
+        await vi.advanceTimersByTimeAsync(399)
+        expect(recenter).not.toHaveBeenCalled()
+        scheduleReplayPreparationEntry({waitForCubeMapStart: true})
+        await Promise.resolve()
+        expect(enterReplayPreparation.mock.calls[1][0].cubeMapStart).toBe(firstEntry.cubeMapStart)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(recenter).toHaveBeenCalledOnce()
+
+        resetReplayPreparationMapStart()
+        expect(firstEntry.shouldApply()).toBe(false)
+    })
+
+    it('retains a cube signal received before Replay preparation starts', async () => {
+        vi.useFakeTimers()
+        const enterReplayPreparation = vi.fn()
+        globalThis.__ = {ui: {replay: {enterReplayPreparation}}}
+        notifyReplayPreparationMapStartSettled()
+        scheduleReplayPreparationEntry({waitForCubeMapStart: true})
+        await Promise.resolve()
+
+        await enterReplayPreparation.mock.calls[0][0].cubeMapStart
+        expect(vi.getTimerCount()).toBe(0)
     })
 })

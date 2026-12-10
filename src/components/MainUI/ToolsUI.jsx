@@ -31,7 +31,10 @@ import {
     JOURNEY_TOOLBAR_WIDGET, JOURNEY_WIDGETS, REPLAY_TIMELINE_WIDGET, SCENE_WIDGETS_BOARD,
 } from '@Core/constants'
 import {hydrateDockedWidget} from '@Core/ui/widget-manager/WidgetDockManager'
-import {scheduleReplayPreparationEntry} from '@Core/ui/replay/ReplayPreparationStartScheduler'
+import {
+    resetReplayPreparationMapStart,
+    scheduleReplayPreparationEntry,
+} from '@Core/ui/replay/ReplayPreparationStartScheduler'
 import { JourneyToolbarWidget }     from '@Editor/JourneyToolbarWidget'
 import { useEffect, useRef, useState } from 'react'
 import { useSnapshot }              from 'valtio/index'
@@ -56,6 +59,9 @@ export const ToolsUI = () => {
         && video.timelinePreviewActive === true
         && replay.recordingSync === true
         && widget.docked?.id?.split('#')[0] !== REPLAY_TIMELINE_WIDGET
+    const preparationActive = video.editing
+        && (replay.recordingSync === true || replay.basicPreparationActive === true)
+        && !(video.preRecording || video.exporting || video.snapshot || video.finalizing)
 
     useEffect(() => {
         const captureActive = video.preRecording || video.exporting || video.recording || video.snapshot || video.finalizing
@@ -80,24 +86,27 @@ export const ToolsUI = () => {
     }, [renderLinkedTimeline])
 
     useEffect(() => {
-        const captureActive = video.preRecording || video.exporting || video.snapshot || video.finalizing
-        const replayLinked = replay.recordingSync === true || replay.basicPreparationActive === true
-        const preparationActive = video.editing && replayLinked && !captureActive
         if (!preparationActive) {
+            if (_replayPreparationActive.current) {
+                resetReplayPreparationMapStart()
+            }
             _replayPreparationActive.current = false
-            return undefined
-        }
-
-        if (_replayPreparationActive.current) {
             return undefined
         }
 
         _replayPreparationActive.current = true
         let transitionActive = true
+        const selectedJourney = lgs.stores.main?.theJourney ?? lgs.theJourney
         scheduleReplayPreparationEntry({
-            journey:    lgs.stores.main?.theJourney ?? lgs.theJourney,
+            journey: selectedJourney,
+            waitForCubeMapStart: true,
             shouldApply: () => transitionActive
+                           && (lgs.stores.main?.theJourney ?? lgs.theJourney) === selectedJourney
                            && lgs.stores.ui.video.editing === true
+                           && !lgs.stores.ui.video.preRecording
+                           && !lgs.stores.ui.video.exporting
+                           && !lgs.stores.ui.video.snapshot
+                           && !lgs.stores.ui.video.finalizing
                            && (lgs.stores.replay.recordingSync === true
                                || lgs.stores.replay.basicPreparationActive === true),
         })
@@ -105,7 +114,7 @@ export const ToolsUI = () => {
         return () => {
             transitionActive = false
         }
-    }, [replay.recordingSync, replay.basicPreparationActive, video.editing, video.finalizing, video.preRecording, video.exporting, video.snapshot])
+    }, [preparationActive, main.theJourney?.slug])
 
     useEffect(() => {
         const appContainer = document.getElementById('lgs1920-container')

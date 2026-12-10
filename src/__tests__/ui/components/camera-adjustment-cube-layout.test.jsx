@@ -309,7 +309,7 @@ const renderCube = (yawDegrees = 0, {
         disconnect = vi.fn()
     })
     const canvasMethods = [
-        'beginPath', 'bezierCurveTo', 'clearRect', 'closePath', 'fill', 'fillRect',
+        'arc', 'beginPath', 'bezierCurveTo', 'clearRect', 'closePath', 'fill', 'fillRect',
         'createImageData', 'drawImage', 'fillText', 'lineTo', 'moveTo', 'putImageData', 'roundRect', 'stroke', 'strokeText',
     ]
     const canvasContext = {
@@ -1552,7 +1552,7 @@ it('captures a footprint-wide overhead map from independent imagery layers', () 
     expect(mocks.previewWidget.destroy).toHaveBeenCalledOnce()
 })
 
-it('matches the source ground sampling distance as the camera zooms', async () => {
+it('keeps preview tile detail at the source thresholds as the camera zooms', async () => {
     const imageryLayers = new ImageryLayerCollection()
     let metersPerPixel = 0.2
     const globe = {
@@ -1583,15 +1583,15 @@ it('matches the source ground sampling distance as the camera zooms', async () =
         expect(preview.update(ground, 300, 0, 7, [{id: 'base-3d'}], {maximumScreenSpaceError: 16})).toBe(true)
         await waitFor(() => expect(scene.primitives.add).toHaveBeenCalledWith(tileset))
         expect(scene.camera.frustum.width).toBeCloseTo(300)
-        expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(1.024)
-        expect(tileset.maximumScreenSpaceError).toBeCloseTo(8.192)
+        expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(2)
+        expect(tileset.maximumScreenSpaceError).toBeCloseTo(16)
 
         metersPerPixel = 0.1
         camera.positionCartographic.height = 75
         camera.changed.raiseEvent()
         expect(scene.camera.frustum.width).toBeCloseTo(300)
-        expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(0.512)
-        expect(tileset.maximumScreenSpaceError).toBeCloseTo(4.096)
+        expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(2)
+        expect(tileset.maximumScreenSpaceError).toBeCloseTo(16)
 
         const cameraUpdates = scene.camera.setView.mock.calls.length
         metersPerPixel = 0.05
@@ -1599,8 +1599,8 @@ it('matches the source ground sampling distance as the camera zooms', async () =
         camera.changed.raiseEvent()
         expect(scene.camera.frustum.width).toBeCloseTo(300)
         expect(scene.camera.setView).toHaveBeenCalledTimes(cameraUpdates)
-        expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(0.256)
-        expect(tileset.maximumScreenSpaceError).toBeCloseTo(2.048)
+        expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(2)
+        expect(tileset.maximumScreenSpaceError).toBeCloseTo(16)
 
         metersPerPixel = 0.2
         camera.frustum.aspectRatio = 0.5
@@ -1608,8 +1608,8 @@ it('matches the source ground sampling distance as the camera zooms', async () =
         Object.assign(source.canvas, {width: 768, height: 1536, clientWidth: 384, clientHeight: 768})
         camera.changed.raiseEvent()
         expect(scene.camera.setView).toHaveBeenCalledTimes(cameraUpdates)
-        expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(1.024)
-        expect(tileset.maximumScreenSpaceError).toBeCloseTo(8.192)
+        expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(2)
+        expect(tileset.maximumScreenSpaceError).toBeCloseTo(16)
     }
     finally {
         preview.dispose()

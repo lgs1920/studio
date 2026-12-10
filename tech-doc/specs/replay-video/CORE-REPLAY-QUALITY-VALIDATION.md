@@ -3,7 +3,7 @@
 Status: validation contract for interactive Replay and deterministic Replay
 video export
 
-Date: 2026-12-09
+Date: 2026-12-10
 
 ## Purpose
 
@@ -186,6 +186,10 @@ narrow crop, and at least one high-resolution output profile.
 
 ### Replay preparation preview
 
+- Enter preparation with imagery and, when available, a 3D base. Confirm the
+  cube's overhead view is requested before the main map recenters, then confirm
+  the main camera proceeds after its first render or the bounded fallback
+  without waiting for all preview tiles.
 - Confirm the prepared trace stays fixed to the first 25% of total route
   distance, follows the source geometry across ordered journey segments, and
   preserves segment gaps without an arrowhead or resize control.

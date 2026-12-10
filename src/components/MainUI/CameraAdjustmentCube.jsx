@@ -30,6 +30,7 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import { TerrainUtils } from '@Utils/cesium/TerrainUtils'
 import { Cartesian2, Cartesian3, Cartographic, EllipsoidTerrainProvider, Matrix4, SceneTransforms, Transforms } from 'cesium'
 import { resolveJourneyReplayCameraAngleGuide } from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
+import {notifyReplayPreparationMapStartSettled} from '@Core/ui/replay/ReplayPreparationStartScheduler'
 import {
     replayCameraHeadingLookaheadSeconds,
     replayCameraPositionSmoothingWindowMeters,
@@ -441,7 +442,11 @@ const groundFootprintForPose = (height, pitch, yaw) => {
 
 /** Build terrain sample positions in the departure's east-north-up frame. */
 const groundTerrainPositions = (globe, guide, footprint, segments) => {
-    if (!guide || !Number.isFinite(guide.axisHeading) || !globe?.ellipsoid) {
+    if (!guide
+        || !Number.isFinite(guide.axisHeading)
+        || !Number.isFinite(guide.anchor?.longitude)
+        || !Number.isFinite(guide.anchor?.latitude)
+        || !globe?.ellipsoid) {
         return []
     }
 
@@ -1975,6 +1980,7 @@ export const CameraAdjustmentCube = ({
     const _canvas = useRef(null)
     const _panel = useRef(null)
     const _runtime = useRef(null)
+    const _preparation = useRef(preparation)
     const _onInteractionStart = useRef(onInteractionStart)
     const _onInteractionEnd = useRef(onInteractionEnd)
     const _onCameraChange = useRef(onCameraChange)
@@ -2017,10 +2023,11 @@ export const CameraAdjustmentCube = ({
     }, [guide, placeKey])
 
     useEffect(() => {
+        _preparation.current = preparation
         _onInteractionStart.current = onInteractionStart
         _onInteractionEnd.current = onInteractionEnd
         _onCameraChange.current = onCameraChange
-    }, [onCameraChange, onInteractionEnd, onInteractionStart])
+    }, [onCameraChange, onInteractionEnd, onInteractionStart, preparation])
 
     useEffect(() => {
         const canvas = _canvas.current
@@ -2575,6 +2582,7 @@ export const CameraAdjustmentCube = ({
             ground: null,
             groundCacheHeights: null,
             mapPreview: null,
+            mapPreviewRenderedRevision: -1,
             mapGround: null,
             simulationGroundRoute: null,
             mapRevision: 0,
@@ -2747,6 +2755,9 @@ export const CameraAdjustmentCube = ({
         const scene = lgs.scene ?? lgs.viewer?.scene
         const globe = scene?.globe
         if (!runtime || !globe) {
+            if (preparation) {
+                notifyReplayPreparationMapStartSettled()
+            }
             return undefined
         }
 
@@ -2827,20 +2838,51 @@ export const CameraAdjustmentCube = ({
 
         /** Capture the active providers in a second Cesium view for the latest footprint. */
         const requestGroundMap = () => {
-            if (!runtime.ground?.positions?.length) {
-                return
-            }
             activateGroundMapView()
             if (runtime.mapRequestedViewKey === mapViewKey) {
+                if (runtime.mapPreview
+                    && runtime.ground?.heights?.length
+                    && !runtime.mapGround?.heights?.length) {
+                    runtime.mapGround = {
+                        ...runtime.ground,
+                        positions: runtime.mapGround?.positions ?? groundTerrainPositions(
+                            globe, guide, footprint, GROUND_RELIEF_SEGMENTS,
+                        ),
+                    }
+                    const mapUpdated = runtime.mapPreview.update(
+                        runtime.mapGround,
+                        footprint.span,
+                        guide?.axisHeading ?? 0,
+                        runtime.mapRevision,
+                        previewBase3d ? [previewBase3d] : [],
+                        lgs.base3dTileset ?? null,
+                    )
+                    if (!mapUpdated) {
+                        runtime.mapPreviewUnavailable = true
+                    }
+                }
+                if (preparation && (
+                    runtime.mapPreviewUnavailable
+                    || runtime.mapPreviewRenderedRevision === runtime.mapRevision
+                )) {
+                    notifyReplayPreparationMapStartSettled()
+                }
                 return
             }
             const mapPositions = groundTerrainPositions(
                 globe, guide, footprint, GROUND_RELIEF_SEGMENTS,
             )
             if (!mapPositions.length) {
+                if (preparation) {
+                    notifyReplayPreparationMapStartSettled()
+                }
                 return
             }
-            runtime.mapGround = {...runtime.ground, positions: mapPositions}
+            runtime.mapGround = {
+                ...runtime.ground,
+                ellipsoid: runtime.ground?.ellipsoid ?? globe.ellipsoid,
+                positions: mapPositions,
+            }
             if (!runtime.mapPreview && !runtime.mapPreviewUnavailable) {
                 try {
                     runtime.mapPreview = createCameraAdjustmentMap(
@@ -2848,8 +2890,23 @@ export const CameraAdjustmentCube = ({
                         scene,
                         (mapScene, mapRevision) => applyImage(mapScene, mapRevision),
                         () => {
+                            if (_runtime.current !== runtime) {
+                                return
+                            }
                             runtime.mapPreviewUnavailable = true
                             runtime.requestRender()
+                            if (_preparation.current) {
+                                notifyReplayPreparationMapStartSettled()
+                            }
+                        },
+                        mapRevision => {
+                            if (_runtime.current !== runtime || mapRevision !== runtime.mapRevision) {
+                                return
+                            }
+                            runtime.mapPreviewRenderedRevision = mapRevision
+                            if (_preparation.current) {
+                                notifyReplayPreparationMapStartSettled()
+                            }
                         },
                     )
                 }
@@ -2859,15 +2916,19 @@ export const CameraAdjustmentCube = ({
                 }
             }
             runtime.mapRequestedViewKey = mapViewKey
-            if (!runtime.mapPreview?.update(
+            const mapUpdated = runtime.mapPreview?.update(
                 runtime.mapGround,
                 footprint.span,
                 guide?.axisHeading ?? 0,
                 runtime.mapRevision,
                 previewBase3d ? [previewBase3d] : [],
                 lgs.base3dTileset ?? null,
-            )) {
+            )
+            if (!mapUpdated) {
                 runtime.mapPreviewUnavailable = true
+                if (preparation) {
+                    notifyReplayPreparationMapStartSettled()
+                }
             }
         }
 
@@ -2931,6 +2992,9 @@ export const CameraAdjustmentCube = ({
         }
         runtime.refreshInteractiveGround = refreshInteractiveGround
         activateGroundMapView()
+        if (preparation) {
+            requestGroundMap()
+        }
         scheduleInteractiveGround()
 
         /** Refine terrain and imagery once the camera pose has settled. */
@@ -2975,7 +3039,7 @@ export const CameraAdjustmentCube = ({
             removeProvider?.()
             removeTiles?.()
         }
-    }, [activeBase3dId, cameraSettings, guide, heightAboveGround, journey, pitchDegrees, previewBase3d, yawDegrees])
+    }, [activeBase3dId, cameraSettings, guide, heightAboveGround, journey, pitchDegrees, preparation, previewBase3d, yawDegrees])
 
     useEffect(() => {
         const runtime = _runtime.current

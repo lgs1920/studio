@@ -20,7 +20,7 @@ import {applyReplayImageryLayerDescriptor, captureReplayImageryLayerDescriptor} 
 import {getMainSceneCameraPivot, pickMainSceneWorldPosition} from '@Core/ui/MainSceneCameraPivot'
 
 /** Pixel width and height of the square overhead map capture. */
-export const CAMERA_ADJUSTMENT_MAP_SIZE = 768
+export const CAMERA_ADJUSTMENT_MAP_SIZE = 512
 /** Resolve the source map's range and ground spacing at the preview's pixel density.
  * @param {Object} source - Active Cesium source scene.
  * @param {number} previewPixelWidth - Preview width in CSS pixels.
@@ -103,8 +103,14 @@ const resolveSourceCameraScale = (source, previewPixelWidth) => {
     }
 }
 
-/** Render the diagram footprint with its own overhead view of the active imagery providers. */
-export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailable) => {
+/** Render the diagram footprint with its own overhead view of the active imagery providers.
+ * @param {Document} document - Owner document for the offscreen viewer.
+ * @param {Object} source - Main Cesium scene supplying imagery and 3D tiles.
+ * @param {Function} onFrame - Receives a usable preview frame.
+ * @param {Function} onUnavailable - Receives preview setup or render failures.
+ * @param {Function} [onStarted] - Receives the first render with an active map source.
+ */
+export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailable, onStarted = () => {}) => {
     const imagery = source.imageryLayers
     const container = document.createElement('div')
     container.setAttribute('aria-hidden', 'true')
@@ -146,8 +152,12 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
     let footprintHeading = 0
     let previewCameraState = null
     let sourceLayers = []
+    let lastTileLoadQueueLength = null
+    let imageryTileProgressed = false
+    let visibleTilesForCurrentView = false
     let pending = false
     let capturePending = false
+    let startNotificationPending = false
     let viewRevision = 0
     let pendingRevision = 0
     let capturedReadyRevision = -1
@@ -171,12 +181,16 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
         tileSets = []
     }
 
-    /** Render one frame after a view or tile state changes. */
-    const requestFrame = () => {
+    /** Request rendering and optionally capture the next usable map frame.
+     * @param {boolean} [capture=true] - Whether to capture the next usable map frame.
+     */
+    const requestFrame = (capture = true) => {
         if (view && hasSources() && !failed) {
             pending = true
-            capturePending = true
             pendingRevision = viewRevision
+            if (capture) {
+                capturePending = true
+            }
             widget.useDefaultRenderLoop = true
         }
         else if (!hasSources()) {
@@ -186,15 +200,15 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
         }
     }
 
-    /** Apply the preview density correction to a clone of the active 3D base. */
-    const synchronizeTilesetDetail = (tileset, ratio) => {
+    /** Keep a cloned tileset at the active source's detail threshold. */
+    const synchronizeTilesetDetail = tileset => {
         const sourceError = Number(sourceBase3dTileset?.maximumScreenSpaceError)
         if (Number.isFinite(sourceError) && sourceError > 0) {
-            tileset.maximumScreenSpaceError = sourceError * ratio
+            tileset.maximumScreenSpaceError = sourceError
         }
     }
 
-    /** Match Cesium's tile density at the point it is viewing while covering the drone footprint. */
+    /** Match the source view scale while keeping preview tile detail bounded by the source. */
     const synchronizePreviewCamera = (force = false) => {
         if (!view || !(footprintSpan > 0)) {
             return false
@@ -214,12 +228,9 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
             || Math.abs(altitude - previewCameraState.altitude) > Math.max(1, altitude * 0.01)
         const cameraChanged = force || widthChanged || altitudeChanged
         const appliedWidth = cameraChanged ? frustumWidth : previewCameraState.width
-        // A wider capture lowers projected error. Lower the threshold by the same ratio.
-        const detailRatio = sourceWidth > 0 ? Math.min(1, sourceWidth / appliedWidth) : 1
         const sourceGlobeError = Number(source.globe?.maximumScreenSpaceError)
         const globeError = Number.isFinite(sourceGlobeError) && sourceGlobeError > 0 ? sourceGlobeError : 1.5
         const detailChanged = !previewCameraState
-            || Math.abs(detailRatio - previewCameraState.detailRatio) > detailRatio * 0.01
             || globeError !== previewCameraState.globeError
         if (!cameraChanged && !detailChanged) {
             return false
@@ -240,12 +251,11 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
             camera.frustum.near = 0.1
             camera.frustum.far = altitude - minimumHeight + Math.max(footprintSpan * 2, frustumWidth)
         }
-        scene.globe.maximumScreenSpaceError = globeError * detailRatio
-        tileSets.forEach(tileset => synchronizeTilesetDetail(tileset, detailRatio))
+        scene.globe.maximumScreenSpaceError = globeError
+        tileSets.forEach(synchronizeTilesetDetail)
         previewCameraState = {
             altitude: cameraChanged ? altitude : previewCameraState.altitude,
             width: appliedWidth,
-            detailRatio,
             globeError,
         }
         requestFrame()
@@ -314,6 +324,9 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
                 && layer.imageryProvider)
         if (layers.length !== sourceLayers.length || layers.some((layer, index) => layer !== sourceLayers[index])) {
             sourceLayers = layers
+            lastTileLoadQueueLength = null
+            imageryTileProgressed = false
+            capturedReadyRevision = -1
             scene.imageryLayers.removeAll()
             sourceLayers.forEach(layer => scene.imageryLayers.add(new ImageryLayer(layer.imageryProvider, {
                 rectangle: layer.rectangle,
@@ -338,6 +351,8 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
 
         tileSetDefinitions = nextDefinitions
         const revision = ++tileSetRevision
+        visibleTilesForCurrentView = false
+        capturedReadyRevision = -1
         removeTileSets()
         tileSetLoadPending = nextDefinitions.length > 0
         if (!tileSetLoadPending) {
@@ -361,7 +376,7 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
 
             tileSetLoadPending = false
             created.forEach(tileset => {
-                synchronizeTilesetDetail(tileset, previewCameraState?.detailRatio ?? 1)
+                synchronizeTilesetDetail(tileset)
                 scene.primitives.add(tileset)
                 tileSets.push(tileset)
                 synchronizeBase3dImagery(tileset)
@@ -372,8 +387,14 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
                     tileset.tileFailed,
                 ]) {
                     if (event?.addEventListener) {
-                        tileSetListeners.push(event.addEventListener(requestFrame))
+                        tileSetListeners.push(event.addEventListener(() => requestFrame(false)))
                     }
+                }
+                if (tileset.tileVisible?.addEventListener) {
+                    // Cesium raises this during traversal; postRender can capture the same visible tile.
+                    tileSetListeners.push(tileset.tileVisible.addEventListener(() => {
+                        visibleTilesForCurrentView = true
+                    }))
                 }
             })
             if (!hasSources()) {
@@ -390,7 +411,17 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
     if (removeSourceCameraListener) {
         removeListeners.push(removeSourceCameraListener)
     }
-    const removeGlobeTileListener = scene.globe.tileLoadProgressEvent?.addEventListener(requestFrame)
+    // Let the first completed imagery request unlock a partial capture while other tiles continue loading.
+    const removeGlobeTileListener = scene.globe.tileLoadProgressEvent?.addEventListener(pendingTileCount => {
+        const nextCount = Number(pendingTileCount)
+        if (Number.isFinite(nextCount)) {
+            if (lastTileLoadQueueLength !== null && nextCount < lastTileLoadQueueLength) {
+                imageryTileProgressed = true
+            }
+            lastTileLoadQueueLength = nextCount
+        }
+        requestFrame(false)
+    })
     if (removeGlobeTileListener) {
         removeListeners.push(removeGlobeTileListener)
     }
@@ -398,14 +429,30 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
         if (pending) {
             const completedRevision = pendingRevision
             const imageryProvidersReady = sourceLayers.every(layer => layer.imageryProvider?.ready !== false)
+            const hasRenderableSource = tileSets.length > 0
+                || (scene.globe.show && sourceLayers.some(layer => layer.imageryProvider?.ready !== false))
+            if (startNotificationPending && hasRenderableSource) {
+                startNotificationPending = false
+                onStarted(completedRevision)
+            }
             const globeReady = !scene.globe.show
                 || (imageryProvidersReady && scene.globe.tilesLoaded !== false)
             const tilesetsReady = !tileSetLoadPending && tileSets.every(tileset => tileset.tilesLoaded !== false)
             const imageryReady = sourceLayers.length > 0 && scene.globe.show && globeReady
-            const tilesetsOnlyReady = sourceLayers.length === 0 && tilesetsReady
-            const canCapture = imageryReady || tilesetsOnlyReady
-            const ready = canCapture && tilesetsReady
-            // Keep the current Three.js texture until Cesium has rendered a useful map frame.
+            const imageryCanCapture = sourceLayers.length > 0
+                && scene.globe.show
+                && imageryProvidersReady
+                && (scene.globe.tilesLoaded !== false || imageryTileProgressed)
+            const tilesetsHaveVisibleContent = !tileSetLoadPending
+                && tileSets.length > 0
+                && visibleTilesForCurrentView
+            const tilesetsOnlyCanCapture = sourceLayers.length === 0
+                && tileSets.length > 0
+                && (tilesetsReady || tilesetsHaveVisibleContent)
+            const canCapture = imageryCanCapture || tilesetsOnlyCanCapture
+            const tilesetsOnlyReady = sourceLayers.length === 0 && tileSets.length > 0 && tilesetsReady
+            const ready = (imageryReady || tilesetsOnlyReady) && tilesetsReady
+            // Capture one useful partial frame, then refresh it when the complete view is ready.
             if (canCapture && (capturePending || (ready && capturedReadyRevision !== completedRevision))) {
                 onFrame(scene, completedRevision)
                 capturePending = false
@@ -432,8 +479,14 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
         if (failed) {
             return false
         }
+        if (viewRevision !== revision) {
+            lastTileLoadQueueLength = null
+            imageryTileProgressed = false
+            visibleTilesForCurrentView = false
+        }
         view = ground
         viewRevision = revision
+        startNotificationPending = true
         footprintSpan = span
         footprintHeading = heading
         scene.globe.show = source.globe?.show !== false

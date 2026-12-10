@@ -577,11 +577,13 @@ export const prepareReplayCamera = async (mode, {
  * @param {object} options - Preparation transition options.
  * @param {object|null} [options.journey] - Journey used to rebuild the sampler.
  * @param {Function} [options.shouldApply] - Predicate guarding stale transitions.
+ * @param {Promise<void>} [options.cubeMapStart] - Bounded startup signal for the overhead preview.
  * @returns {Promise<boolean>} Whether the preparation state was applied.
  */
 export const enterReplayPreparation = async (mode, {
                                                   journey = currentReplayJourney(),
                                                   shouldApply = null,
+                                                  cubeMapStart = null,
                                               } = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
@@ -616,6 +618,9 @@ export const enterReplayPreparation = async (mode, {
     }
 
     const prepared = await prepareReplayCamera(mode, {journey})
+    if (prepared === true && isCurrentTransition() && cubeMapStart) {
+        await cubeMapStart
+    }
     const preparationSucceeded = prepared === true && isCurrentTransition()
     if (preparationSucceeded) {
         const camera = globalThis.lgs?.viewer?.camera ?? globalThis.lgs?.camera

@@ -2,7 +2,7 @@
 
 Status: current implementation inventory; see the implementation status for known gaps
 
-Date: 2026-12-09
+Date: 2026-12-10
 
 ## Purpose
 
@@ -200,9 +200,13 @@ dashes retain their configured opacity. The journey materials recover their
 original opacity on exit.
 The drone preview captures the full terrain footprint with a separate overhead
 camera. It derives ground resolution from the main Cesium camera at the center
-of the viewport, in metres per CSS pixel. When footprint coverage requires a
-wider capture, the preview lowers the globe and cloned 3D tileset screen-space
-error thresholds to preserve comparable tile detail.
+of the viewport, in metres per CSS pixel. Its projected map texture is 512
+pixels square, and the preview keeps the main scene's globe and cloned 3D
+tileset screen-space error thresholds to bound tile detail at the source view's
+level. Replay preparation and the cube's overhead view start in parallel.
+Only the main camera recentering waits for the overhead viewer's first render
+with an active source. An unavailable preview or the 400 ms deadline measured
+from preparation entry releases the wait. Tiles can continue loading afterward.
 
 An on-map preparation joystick controls pitch (vertical axis) and height/zoom
 (horizontal axis) independently of azimuth. Held thumb deflection controls the

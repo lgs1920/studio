@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-12-09
+Date: 2026-12-10
 
 ## Purpose
 
@@ -43,6 +43,10 @@ arrowhead. Cesium draws 10-metre dashes with 5-metre gaps and a width of 3 pixel
 The lines sit 1.5 metres above the resolved terrain height and are depth-tested
 against the scene. The preparation trace is removed before Record and when
 preparation closes. No drone icon is shown at the departure.
+Replay preparation and overhead map startup run in parallel. The main viewer
+frames the departure once the overhead view renders with an active source,
+reports that it is unavailable, or reaches the 400 ms startup deadline.
+Preview tiles can continue loading after the recentering.
 Mounting and crop-element replacement resolve the live crop even when React
 has not yet supplied its element reference.
 The simulated departure trace uses sampled terrain height and is reprojected whenever Cesium's

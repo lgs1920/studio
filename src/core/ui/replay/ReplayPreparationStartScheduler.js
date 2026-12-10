@@ -16,6 +16,49 @@
 
 let pendingRequests = []
 let flushScheduled = false
+const CUBE_MAP_START_TIMEOUT_MS = 400
+let cubeMapStart = {settled: false}
+
+const settleCubeMapStart = start => {
+    start.settled = true
+    if (start.timeout !== undefined) {
+        globalThis.clearTimeout(start.timeout)
+    }
+    start.resolve?.()
+}
+
+/** Release pending callers and clear the signal when leaving preparation. */
+export const resetReplayPreparationMapStart = () => {
+    settleCubeMapStart(cubeMapStart)
+    cubeMapStart = {settled: false}
+}
+
+/** Release recentering after the overhead view starts or becomes unavailable. */
+export const notifyReplayPreparationMapStartSettled = () => settleCubeMapStart(cubeMapStart)
+
+/** Start a single wait budget shared by the preparation entry requests. */
+const waitForCubeMapStart = start => {
+    if (start.settled) {
+        return Promise.resolve()
+    }
+    start.promise ??= new Promise(resolve => {
+        start.resolve = resolve
+        start.timeout = globalThis.setTimeout(() => settleCubeMapStart(start), CUBE_MAP_START_TIMEOUT_MS)
+    })
+    return start.promise
+}
+
+const requestCanApply = request => {
+    if (typeof request?.shouldApply !== 'function') {
+        return true
+    }
+    try {
+        return Boolean(request.shouldApply())
+    }
+    catch {
+        return false
+    }
+}
 
 /**
  * Start one valid Replay preparation request after the current React commit.
@@ -29,36 +72,26 @@ export const scheduleReplayPreparationEntry = request => {
     }
 
     flushScheduled = true
-    // Let same-commit effects start the drone renderer before Replay preparation proceeds.
+    // Coalesce entry requests from the toolbar and timeline in the same commit.
     Promise.resolve().then(() => {
-        flushScheduled = false
-        const requests = pendingRequests
+        const request = pendingRequests.reverse().find(requestCanApply)
         pendingRequests = []
-        const currentRequest = requests.reverse().find(candidate => {
-            if (typeof candidate?.shouldApply !== 'function') {
-                return true
-            }
-            try {
-                return Boolean(candidate.shouldApply())
-            }
-            catch {
-                return false
-            }
-        })
+        flushScheduled = false
 
-        if (!currentRequest) {
+        const enterPreparation = globalThis.__?.ui?.replay?.enterReplayPreparation
+        if (!request || typeof enterPreparation !== 'function') {
             return
         }
 
-        try {
-            const enterPreparation = globalThis.__?.ui?.replay?.enterReplayPreparation
-            if (typeof enterPreparation !== 'function') {
-                return
-            }
-            void Promise.resolve(enterPreparation(currentRequest)).catch(() => undefined)
+        if (request.waitForCubeMapStart !== true) {
+            return enterPreparation(request)
         }
-        catch {
-            // Keep a fire-and-forget UI transition resilient to synchronous controller errors.
-        }
+
+        const start = cubeMapStart
+        return enterPreparation({
+            ...request,
+            cubeMapStart: waitForCubeMapStart(start),
+            shouldApply: () => start === cubeMapStart && requestCanApply(request),
+        })
     }).catch(() => undefined)
 }
