@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-05
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -120,11 +120,6 @@ export const JourneyReplayButton = (props) => {
                 })
             }
             lgs.stores.ui.video.editing = true
-            void Promise.resolve(__.ui.replay?.enterReplayPreparation?.({
-                journey,
-                shouldApply: () => lgs.stores.replay.basicPreparationActive === true
-                    && lgs.stores.ui.video.editing === true,
-            })).catch(() => undefined)
             return
         }
         if (mode === REPLAY_USER_MODE_EXPERT) {
@@ -192,11 +187,6 @@ export const JourneyReplayButton = (props) => {
                 })
             }
             lgs.stores.ui.video.editing = true
-            void Promise.resolve(__.ui.replay?.enterReplayPreparation?.({
-                journey,
-                shouldApply: () => lgs.settings.ui.replay.userMode === REPLAY_USER_MODE_EXPERT
-                    && lgs.stores.ui.video.editing === true,
-            })).catch(() => undefined)
             return
         }
         __.ui.drawerManager.open(REPLAY_DRAWER)

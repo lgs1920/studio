@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-12
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -155,6 +155,7 @@ export class WidgetDraggable {
         this.#widgetManager.isDragging = false
         this.#flushPendingCropUpdate()
         const config = await this.#widgetManager.retrieveConfig(event.target)
+        const previousPosition = config.position
 
         // Use transform helper to commit translate to position
         this.#widgetTransform.commitTranslateToPosition(event.target)
@@ -184,6 +185,12 @@ export class WidgetDraggable {
         }
 
         if (config.persist) {
+            if (config.preserveGeometryOnBoundsChange && event.isDrag !== false) {
+                config.savedRatios = {
+                    leftRatio: left === previousPosition.left ? config.savedRatios?.leftRatio : null,
+                    topRatio: top === previousPosition.top ? config.savedRatios?.topRatio : null,
+                }
+            }
             await this.#widgetManager.saveWidgetPosition(config.id, config)
         }
 

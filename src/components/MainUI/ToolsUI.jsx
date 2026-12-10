@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,6 +31,7 @@ import {
     JOURNEY_TOOLBAR_WIDGET, JOURNEY_WIDGETS, REPLAY_TIMELINE_WIDGET, SCENE_WIDGETS_BOARD,
 } from '@Core/constants'
 import {hydrateDockedWidget} from '@Core/ui/widget-manager/WidgetDockManager'
+import {scheduleReplayPreparationEntry} from '@Core/ui/replay/ReplayPreparationStartScheduler'
 import { JourneyToolbarWidget }     from '@Editor/JourneyToolbarWidget'
 import { useEffect, useRef, useState } from 'react'
 import { useSnapshot }              from 'valtio/index'
@@ -93,13 +94,13 @@ export const ToolsUI = () => {
 
         _replayPreparationActive.current = true
         let transitionActive = true
-        void Promise.resolve(__.ui.replay?.enterReplayPreparation?.({
-            journey:    lgs.theJourney,
+        scheduleReplayPreparationEntry({
+            journey:    lgs.stores.main?.theJourney ?? lgs.theJourney,
             shouldApply: () => transitionActive
                            && lgs.stores.ui.video.editing === true
                            && (lgs.stores.replay.recordingSync === true
                                || lgs.stores.replay.basicPreparationActive === true),
-        })).catch(() => undefined)
+        })
 
         return () => {
             transitionActive = false

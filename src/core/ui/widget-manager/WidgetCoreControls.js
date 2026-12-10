@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -400,8 +400,8 @@ export class WidgetCoreControls {
 
         // Restored dimensions must respect the current content contract before positioning.
         if (!config.isCropper && !config.collapsed && config.resizable
-            && config.constrainResizeToContent !== false && config.resizeToContent) {
-            const dimensions = constrainWidgetDimensions({
+            && (config.preserveGeometryOnBoundsChange || (config.constrainResizeToContent !== false && config.resizeToContent))) {
+            const dimensions = config.preferredDimensions ?? constrainWidgetDimensions({
                 config,
                 element,
                 width: defaultWidth,
@@ -409,6 +409,9 @@ export class WidgetCoreControls {
             })
             defaultWidth = dimensions.width
             defaultHeight = dimensions.height
+            if (config.preserveGeometryOnBoundsChange) {
+                config.preferredDimensions = dimensions
+            }
         }
 
         config.dimensions = {width: defaultWidth, height: defaultHeight}
@@ -456,6 +459,15 @@ export class WidgetCoreControls {
         }
 
         config.position = {left, top}
+        if (config.preserveGeometryOnBoundsChange && !config.savedRatios) {
+            const reference = config.container.getBoundingClientRect()
+            if (reference.width > 0 && reference.height > 0) {
+                config.savedRatios = {
+                    leftRatio: (left + defaultWidth / 2 - reference.left) / reference.width * 100,
+                    topRatio: (top + defaultHeight / 2 - reference.top) / reference.height * 100,
+                }
+            }
+        }
 
         const scaleX = config.scale?.x || 1
         const scaleY = config.scale?.y || 1
@@ -523,7 +535,7 @@ export class WidgetCoreControls {
     }
 
     monitorElementResize = (config, element) => {
-        if (!element || config.isCropper) {
+        if (!element || config.isCropper || config.preserveGeometryOnBoundsChange) {
             return
         }
 
@@ -832,7 +844,8 @@ export class WidgetCoreControls {
             // generic container ratios here afterwards reintroduces the old
             // 0%/100% jumps, especially for centered widgets.
             const isVideoBoardWidget = config.widgetsBoard === VIDEO_WIDGETS_BOARD
-            if (allowAutoAdapt && !first && config.savedRatios && !config.isCropper && !isVideoBoardWidget) {
+            const preserveGeometry = config.preserveGeometryOnBoundsChange
+            if (allowAutoAdapt && !first && config.savedRatios && !isVideoBoardWidget && !preserveGeometry) {
                 const leftRatio = config.savedRatios.leftRatio
                 const topRatio = config.savedRatios.topRatio
                 const relativeCenterX = (leftRatio / 100) * referenceRect.width
@@ -857,7 +870,7 @@ export class WidgetCoreControls {
                 const dimensions = fitWidgetDimensionsToBounds({
                     config,
                     element,
-                    dimensions: currentDimensions,
+                    dimensions: config.preferredDimensions ?? currentDimensions,
                     bounds: {
                         width:  boundsRect.width,
                         height: boundsRect.height,
@@ -886,21 +899,30 @@ export class WidgetCoreControls {
 
             let positionWasAdapted = false
             if (allowAutoAdapt && !skipInitialAutoAdapt && !config.isCropper && !isVideoBoardWidget) {
-                const adaptedPosition = this.adaptPositionToContainer(config, boundsRect, element)
-                if (adaptedPosition.left !== config.position.left || adaptedPosition.top !== config.position.top) {
-                    config.position = adaptedPosition
-                    positionWasAdapted = true
+                const previousPosition = config.position
+                if (preserveGeometry && config.savedRatios && referenceRect.width > 0 && referenceRect.height > 0) {
+                    const {leftRatio, topRatio} = config.savedRatios
+                    config.position = {
+                        left: referenceRect.left + referenceRect.width * leftRatio / 100 - config.dimensions.width / 2,
+                        top: referenceRect.top + referenceRect.height * topRatio / 100 - config.dimensions.height / 2,
+                    }
                 }
+                const adaptedPosition = this.adaptPositionToContainer(config, boundsRect, element)
+                config.position = adaptedPosition
+                positionWasAdapted = adaptedPosition.left !== previousPosition.left || adaptedPosition.top !== previousPosition.top
             }
 
             if ((!first && config.savedRatios && !isVideoBoardWidget) || dimensionsWereAdapted || scaleWasAdapted || positionWasAdapted) {
                 element.style.left = `${config.position.left}px`
                 element.style.top = `${config.position.top}px`
                 setPosition(config.position)
+                if (preserveGeometry) {
+                    mv?.current?.updateRect()
+                }
             }
 
             if (!first && allowAutoAdapt && !config.isCropper && !isVideoBoardWidget &&
-                (dimensionsWereAdapted || scaleWasAdapted || positionWasAdapted) && config.persist) {
+                (dimensionsWereAdapted || scaleWasAdapted || positionWasAdapted) && config.persist && !preserveGeometry) {
                 __.ui.widgetManager.saveWidgetPosition(config.id, config)
             }
 
@@ -941,10 +963,17 @@ export class WidgetCoreControls {
         }
         handleResize(true)
         const resizeThrottle = config.isCropper ? 16 : 100
-        config.observer = new ResizeObserver(this.#throttle(() => handleResize(false), resizeThrottle))
+        /** Apply the latest available bounds without dropping the final resize event. */
+        const handleBoundsChange = () => handleResize(false)
+        const observeBoundsChange = config.preserveGeometryOnBoundsChange
+            ? handleBoundsChange
+            : this.#throttle(handleBoundsChange, resizeThrottle)
+        config.observer = new ResizeObserver(observeBoundsChange)
         config.observedTargets = [referenceTarget, boundsTarget].filter((target, index, array) => target && array.indexOf(target) === index)
         config.observedTargets.forEach(target => config.observer.observe(target))
-        config.windowResizeHandler = this.#throttle(() => handleResize(false), resizeThrottle)
+        config.windowResizeHandler = config.preserveGeometryOnBoundsChange
+            ? handleBoundsChange
+            : this.#throttle(handleBoundsChange, resizeThrottle)
         window.addEventListener('resize', config.windowResizeHandler)
     }
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -215,6 +215,7 @@ describe('ReplayTimelinePreview', () => {
         expect(timelineElement.tracks[2].clips.every(clip => (
             clip.editable === false && clip.resizable === false
         ))).toBe(true)
+        await waitFor(() => expect(globalThis.__.ui.replay.enterReplayPreparation).toHaveBeenCalledTimes(1))
         expect(globalThis.__.ui.replay.enterReplayPreparation).toHaveBeenCalledTimes(1)
     })
 

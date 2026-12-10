@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -545,6 +545,7 @@ export class WidgetCoreRegistry {
                 positionKey:            initialConfig.positionKey,
                 persist:                initialConfig.persist ?? null,
                 preserveChildrenWhenCollapsed: initialConfig.preserveChildrenWhenCollapsed ?? false,
+                preserveGeometryOnBoundsChange: initialConfig.preserveGeometryOnBoundsChange ?? false,
                 position:               {left: 0, top: 0},
                 previousCropDimensions: null,
                 ratio:                  ratio,
@@ -638,6 +639,9 @@ export class WidgetCoreRegistry {
             if (initialConfig.preserveChildrenWhenCollapsed !== undefined) {
                 config.preserveChildrenWhenCollapsed = initialConfig.preserveChildrenWhenCollapsed
             }
+            if (initialConfig.preserveGeometryOnBoundsChange !== undefined) {
+                config.preserveGeometryOnBoundsChange = initialConfig.preserveGeometryOnBoundsChange
+            }
             if (initialConfig.width !== undefined) {
                 config.width = initialConfig.width
             }
@@ -699,6 +703,9 @@ export class WidgetCoreRegistry {
 
             if (savedWidget && savedWidget.leftRatio !== undefined && savedPositionMatchesKey) {
                 config.fromDB = true
+                if (config.preserveGeometryOnBoundsChange) {
+                    config.preferredDimensions = null
+                }
                 const referenceRect = config.container?.getBoundingClientRect()
                 const boundsRect = config.boundsContainer?.getBoundingClientRect?.() ?? referenceRect
 
@@ -881,8 +888,9 @@ export class WidgetCoreRegistry {
         const positionCenterX = Number.isFinite(config.position?.left) ? config.position.left + (width / 2) : NaN
         const positionCenterY = Number.isFinite(config.position?.top) ? config.position.top + (height / 2) : NaN
 
-        const centerX = Number.isFinite(rectCenterX) ? rectCenterX : positionCenterX
-        const centerY = Number.isFinite(rectCenterY) ? rectCenterY : positionCenterY
+        const useMeasuredCenter = !config.preserveGeometryOnBoundsChange || (rect?.width > 0 && rect?.height > 0)
+        const centerX = useMeasuredCenter && Number.isFinite(rectCenterX) ? rectCenterX : positionCenterX
+        const centerY = useMeasuredCenter && Number.isFinite(rectCenterY) ? rectCenterY : positionCenterY
 
         if (Number.isFinite(centerX) && Number.isFinite(centerY)) {
             config.position = {
@@ -898,8 +906,13 @@ export class WidgetCoreRegistry {
         const computedTopRatio = containerRect.height > 0 ? (relativeCenterY / containerRect.height) * 100 : NaN
         const fallbackLeftRatio = config.savedRatios?.leftRatio
         const fallbackTopRatio = config.savedRatios?.topRatio
-        const leftRatio = Number.isFinite(computedLeftRatio) ? computedLeftRatio : (Number.isFinite(fallbackLeftRatio) ? fallbackLeftRatio : 0)
-        const topRatio = Number.isFinite(computedTopRatio) ? computedTopRatio : (Number.isFinite(fallbackTopRatio) ? fallbackTopRatio : 0)
+        // A temporary fit to the board must not replace the chosen geometry in storage.
+        const preservedRatios = config.preserveGeometryOnBoundsChange ? config.savedRatios : null
+        const preferredDimensions = config.preserveGeometryOnBoundsChange ? config.preferredDimensions : null
+        const leftRatio = preservedRatios?.leftRatio ??
+            (Number.isFinite(computedLeftRatio) ? computedLeftRatio : (Number.isFinite(fallbackLeftRatio) ? fallbackLeftRatio : 0))
+        const topRatio = preservedRatios?.topRatio ??
+            (Number.isFinite(computedTopRatio) ? computedTopRatio : (Number.isFinite(fallbackTopRatio) ? fallbackTopRatio : 0))
         const scale = config.isCropper || isNonDistortingWidget(config)
                       ? {x: 1, y: 1}
                       : config.scale
@@ -944,8 +957,8 @@ export class WidgetCoreRegistry {
             top:  config.position?.top,
             leftRatio: leftRatio,
             topRatio:  topRatio,
-            width:  width,
-            height: height,
+            width:  preferredDimensions?.width ?? width,
+            height: preferredDimensions?.height ?? height,
             scale:     scale,
             rotate:       config.rotate || 0,
             ratio:        ratio,

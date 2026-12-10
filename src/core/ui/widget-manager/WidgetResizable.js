@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-12
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,7 +18,7 @@
  * Singleton class that manages resizable functionality for widgets.
  */
 import { LGS_ANIMATION_RESIZING, VIDEO_CROP_ZONE } from '@Core/constants'
-import { constrainWidgetDimensions } from './widgetResizeUtils'
+import { constrainWidgetDimensions, fitWidgetDimensionsToBounds } from './widgetResizeUtils'
 import {constrainCropResizeDimensions, resolveCropResizeLimits} from './widgetCropBounds'
 import {readWidgetLayoutRect} from './widgetLayoutRect'
 
@@ -119,6 +119,7 @@ export class WidgetResizable {
 
     #resizeDirection = ''
     #resizeStartPosition = {left: 0, top: 0}
+    #resizeStartDimensions = null
     #resizeStartCropDimensions = null
     #pendingCropUpdateFrame = null
     #pendingCropUpdateConfig = null
@@ -248,8 +249,19 @@ export class WidgetResizable {
                 maxWidth: directionalBounds.maxWidth,
                 maxHeight: directionalBounds.maxHeight,
             })
-        const width = Math.round(constrainedDimensions.width)
-        const height = Math.round(constrainedDimensions.height)
+        const dimensions = config.preserveGeometryOnBoundsChange
+            ? fitWidgetDimensionsToBounds({
+                config,
+                element: target,
+                dimensions: constrainedDimensions,
+                bounds: {
+                    width: config.bounds.right - config.bounds.left,
+                    height: config.bounds.bottom - config.bounds.top,
+                },
+            })
+            : constrainedDimensions
+        const width = Math.round(dimensions.width)
+        const height = Math.round(dimensions.height)
         const prevCropDimensions = config.isCropper ? {...config.cropDimensions} : {}
         let finalLeft
         let finalTop
@@ -346,6 +358,7 @@ export class WidgetResizable {
             top:  __.app.parsePx(event.target.style.top || '0'),
         }
         const config = this.#widgetManager.getWidgetConfig(this.#widgetManager.retrieveElementId(event.target))
+        this.#resizeStartDimensions = config?.preserveGeometryOnBoundsChange ? {...config.dimensions} : null
 
         if (config?.isCropper && config.id === VIDEO_CROP_ZONE) {
             const initialWidth = Number(config.cropDimensions?.width)
@@ -392,6 +405,8 @@ export class WidgetResizable {
     onResizeEnd = async event => {
         this.#widgetManager.isResizing = false
         this.#resizeStartPosition = {left: 0, top: 0}
+        const previousDimensions = this.#resizeStartDimensions
+        this.#resizeStartDimensions = null
         const previousCrop = this.#resizeStartCropDimensions
         this.#resizeStartCropDimensions = null
         this.#flushPendingCropUpdate()
@@ -431,6 +446,19 @@ export class WidgetResizable {
             const width = __.app.parsePx(event.target.style.width || '0') || event.target.getBoundingClientRect().width || config.dimensions?.width || 0
             const height = __.app.parsePx(event.target.style.height || '0') || event.target.getBoundingClientRect().height || config.dimensions?.height || 0
             config.dimensions = {width, height}
+            const widthChanged = previousDimensions && width !== previousDimensions.width
+            const heightChanged = previousDimensions && height !== previousDimensions.height
+            if (widthChanged || heightChanged) {
+                // Preserve an axis temporarily fitted to the board if the gesture did not resize it.
+                config.preferredDimensions = {
+                    width: widthChanged ? width : config.preferredDimensions?.width ?? width,
+                    height: heightChanged ? height : config.preferredDimensions?.height ?? height,
+                }
+                config.savedRatios = {
+                    leftRatio: widthChanged ? null : config.savedRatios?.leftRatio,
+                    topRatio: heightChanged ? null : config.savedRatios?.topRatio,
+                }
+            }
         }
 
         const widgetList = globalThis.lgs?.stores?.ui?.widget?.list

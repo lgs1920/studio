@@ -8,16 +8,42 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { ToolsUI } from '@Components/MainUI/ToolsUI'
+import {CameraAdjustmentOverlay} from '@Components/MainUI/CameraAdjustmentOverlay'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
+
+const startup = vi.hoisted(() => ({events: [], rendererUnavailable: false}))
+
+vi.mock('@Components/MainUI/CameraAdjustmentCube', async () => {
+    const {useEffect} = await import('react')
+    return {
+        CameraAdjustmentCube: () => {
+            useEffect(() => {
+                startup.events.push(startup.rendererUnavailable
+                    ? 'drone-renderer-unavailable'
+                    : 'drone-renderer-started')
+            }, [])
+            return null
+        },
+    }
+})
+
+vi.mock('@Components/MainUI/widgets/Widget', () => ({
+    Widget: ({children}) => <div>{children}</div>,
+}))
+
+vi.mock('@awesome.me/webawesome/dist/react', () => ({
+    WaIcon: props => <span {...props}/>,
+    WaTooltip: ({children}) => <span>{children}</span>,
+}))
 
 vi.mock('@Components/cesium/CameraAndTargetPanel/CameraAndTargetPanel', () => ({
     CameraAndTargetPanel: () => null,
@@ -86,6 +112,8 @@ vi.mock('@Editor/JourneyToolbarWidget', () => ({
 
 describe('ToolsUI linked replay video editing', () => {
     beforeEach(() => {
+        startup.events.length = 0
+        startup.rendererUnavailable = false
         const appContainer = document.createElement('div')
         appContainer.id = 'lgs1920-container'
         document.body.append(appContainer)
@@ -96,7 +124,10 @@ describe('ToolsUI linked replay video editing', () => {
                     hideJourneyToolbarVisibility: vi.fn(),
                     isJourneyToolbarTemporarilyHidden: vi.fn(() => false),
                     restoreJourneyToolbarVisibility: vi.fn(),
-                    enterReplayPreparation: vi.fn(async () => true),
+                    enterReplayPreparation: vi.fn(async () => {
+                        startup.events.push('replay-preparation')
+                        return true
+                    }),
                 },
             },
         }
@@ -215,6 +246,34 @@ describe('ToolsUI linked replay video editing', () => {
             shouldApply: expect.any(Function),
         })))
         expect(enterReplayPreparation.mock.calls[0][0].shouldApply()).toBe(true)
+    })
+
+    it.each([
+        [false, 'drone-renderer-started'],
+        [true, 'drone-renderer-unavailable'],
+    ])('starts the drone preview before Replay preparation for renderer state %s', async (rendererUnavailable, startupEvent) => {
+        startup.rendererUnavailable = rendererUnavailable
+        const enterReplayPreparation = globalThis.__.ui.replay.enterReplayPreparation
+        const {unmount} = render(
+            <>
+                <ToolsUI/>
+                <CameraAdjustmentOverlay/>
+            </>,
+        )
+
+        await act(async () => {
+            Object.assign(lgs.stores.replay, {
+                camera: {cameraAngle: -30},
+                recordingSync: true,
+                userMode: 'expert',
+            })
+            Object.assign(lgs.stores.ui.video, {editing: true, timelinePreviewActive: true})
+            await Promise.resolve()
+        })
+
+        await waitFor(() => expect(enterReplayPreparation).toHaveBeenCalledTimes(1))
+        expect(startup.events).toEqual([startupEvent, 'replay-preparation'])
+        unmount()
     })
 
     it('mounts the persisted external timeline host only when the timeline is opened', async () => {

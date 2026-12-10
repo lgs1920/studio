@@ -401,6 +401,36 @@
   keys:
     - Left drag
   scope: Replay camera setup
+- action: Move the 3D camera preview
+  description: Hold Shift and start dragging on a visible part of the frame or drone to move the preview.
+  id: replay-camera-preview-move
+  keys:
+    - Shift+Left drag
+  scope: Replay camera setup
+- action: Adjust Replay camera yaw from the drone preview
+  description: In the 3D drone preview, hold Ctrl and drag horizontally or use Ctrl+Wheel to rotate the Replay camera around its vertical axis.
+  id: replay-camera-preview-yaw
+  keys:
+    - Ctrl+Left drag
+    - Ctrl+Wheel
+  platform: macOS / Windows / Linux
+  scope: Replay camera setup
+- action: Adjust Replay camera height from the drone preview
+  description: In the 3D drone preview on macOS, hold Meta and drag vertically or use Meta+Wheel to raise or lower the Replay camera.
+  id: replay-camera-preview-height
+  keys:
+    - Meta+Left drag
+    - Meta+Wheel
+  platform: macOS
+  scope: Replay camera setup
+- action: Adjust Replay camera pitch from the drone preview
+  description: In the 3D drone preview, hold Alt and drag vertically or use Alt+Wheel to tilt the Replay camera.
+  id: replay-camera-preview-pitch
+  keys:
+    - Alt+Left drag
+    - Alt+Wheel
+  platform: macOS / Windows / Linux
+  scope: Replay camera setup
 - action: Adjust zoom and pitch with the camera CamBall
   description: On the main map or in idle Replay preparation, drag outward from the center of the dome. Movement within 45 degrees of a horizontal direction zooms. Movement closer to vertical adjusts pitch. Holding a deflection continues adjustment until the pointer returns to its starting point or is released. With the dome focused, Up and Down adjust pitch, Left zooms out, Right zooms in, and Escape stops the gesture.
   id: replay-camera-joystick

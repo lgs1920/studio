@@ -3,6 +3,7 @@
 ### Media credits
 
 * [Pexels](https://www.pexels.com/)
+* Replay map frame: [Kitchen Wood](https://polyhaven.com/a/kitchen_wood) by Rob Tuytel, CC0.
 
 ### Sample journeys credits
 

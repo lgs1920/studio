@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-28
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -88,15 +88,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Basic Replay'}))
 
         expect(screen.queryByRole('dialog')).toBeNull()
-        expect(enterReplayPreparation).toHaveBeenCalledWith(expect.objectContaining({
-            journey: globalThis.lgs.theJourney,
-            shouldApply: expect.any(Function),
-        }))
-        const preparationOptions = enterReplayPreparation.mock.calls[0][0]
-        expect(preparationOptions.shouldApply()).toBe(true)
-        globalThis.lgs.stores.ui.video.editing = false
-        expect(preparationOptions.shouldApply()).toBe(false)
-        globalThis.lgs.stores.ui.video.editing = true
+        expect(enterReplayPreparation).not.toHaveBeenCalled()
         expect(globalThis.lgs.stores.ui.video.editing).toBe(true)
         expect(globalThis.lgs.settings.ui.replay.basic.camera).not.toHaveProperty('pitch')
         expect(globalThis.lgs.settings.ui.replay.basic.camera.cameraAngle).toBe(0)
@@ -218,7 +210,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             draggable: true,
             resizable: true,
         })
-        expect(enterReplayPreparation).toHaveBeenCalledWith(expect.objectContaining({journey: globalThis.lgs.theJourney}))
+        expect(enterReplayPreparation).not.toHaveBeenCalled()
         expect(globalThis.__.ui.drawerManager.open).not.toHaveBeenCalled()
     })
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-11-28
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -58,6 +58,7 @@ import {
     restoreReplayTimelineTracks,
 } from '@Core/ui/replay/ReplayTimelinePersistence'
 import {createReplayScrubScheduler} from '@Core/ui/replay/ReplayScrubScheduler'
+import {scheduleReplayPreparationEntry} from '@Core/ui/replay/ReplayPreparationStartScheduler'
 import {publishReplayTimelineTime} from '@Core/ui/replay/ReplayFramePublisher'
 import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
 import '@lgs1920/timeline'
@@ -1452,11 +1453,11 @@ export const ReplayTimelinePreview = forwardRef(({
             return
         }
 
-        void Promise.resolve(__.ui.replay?.enterReplayPreparation?.({
+        scheduleReplayPreparationEntry({
             journey: lgs.theJourney,
             shouldApply: () => lgs.stores.ui.video.timelinePreviewActive === true
                            && lgs.stores.replay.recordingSync === true,
-        })).catch(() => undefined)
+        })
     }, [linkedPreparation, projection.signature])
 
     if (!linkedPreparation && !previewOnly) {

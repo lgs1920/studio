@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -35,6 +35,12 @@ vi.mock('@Components/MainUI/widgets/Widget', () => ({
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaIcon: ({name, ...props}) => <span data-icon={name} {...props}/>,
     WaTooltip: ({children, for: target}) => <span data-tooltip-for={target}>{children}</span>,
+}))
+
+vi.mock('@Components/MainUI/CameraAdjustmentCube', () => ({
+    CameraAdjustmentCube: ({isVisible, yawDegrees}) => isVisible
+        ? <span aria-label="3D preview yaw">{yawDegrees}°</span>
+        : null,
 }))
 
 /**
@@ -217,7 +223,8 @@ describe('CameraAdjustmentOverlay', () => {
         expect(view.getByText('-45°')).toBeTruthy()
         expect(view.getByText('L12')).toBeTruthy()
         const angleMetric = view.getByLabelText('Replay camera angle')
-        expect(angleMetric.textContent).toContain('30°')
+        expect(angleMetric.textContent).toBe('-30°')
+        expect(view.getByLabelText('3D preview yaw').textContent).toBe('-30°')
         expect([...angleMetric.children].map(element => element.tagName)).toEqual(['SPAN', 'STRONG'])
         expect(angleMetric.querySelector('[data-icon="video"]')).not.toBeNull()
         expect(view.container.querySelector('.camera-adjustment-angle-direction')).toBeNull()
@@ -270,6 +277,76 @@ describe('CameraAdjustmentOverlay', () => {
         )
 
         expect(view.getByLabelText('Replay camera angle').textContent).toContain('-30°')
+    })
+
+    it.each(['preRecording', 'exporting', 'snapshot', 'finalizing'])(
+        'hides the Replay drone preview while %s is active', captureState => {
+            globalThis.lgs = {
+                stores: {
+                    replay: proxy({
+                        userMode: 'expert',
+                        camera: {cameraAngle: -30},
+                    }),
+                    ui: {
+                        video: proxy({
+                            replayExpertMockupActive: true,
+                            [captureState]: true,
+                        }),
+                    },
+                },
+            }
+
+            const view = render(
+                <CameraAdjustmentOverlay
+                    config={{id: 'orbit-camera-adjustment-widget'}}
+                    isVisible
+                    values={{height: '1 200 m', level: 'L12', pitch: '-45°'}}
+                    visible
+                />,
+            )
+
+            expect(view.queryByLabelText('3D preview yaw')).toBeNull()
+        },
+    )
+
+    it('restores the Replay drone preview after capture returns to preparation', async () => {
+        const video = proxy({replayExpertMockupActive: true, preRecording: false, exporting: false})
+        globalThis.lgs = {
+            stores: {
+                replay: proxy({
+                    userMode: 'expert',
+                    camera: {cameraAngle: -30},
+                }),
+                ui: {video},
+            },
+        }
+
+        const view = render(
+            <CameraAdjustmentOverlay
+                config={{id: 'orbit-camera-adjustment-widget'}}
+                isVisible
+                values={{height: '1 200 m', level: 'L12', pitch: '-45°'}}
+                visible
+            />,
+        )
+
+        expect(view.getByLabelText('3D preview yaw').textContent).toBe('-30°')
+
+        await act(async () => {
+            video.preRecording = true
+        })
+        expect(view.queryByLabelText('3D preview yaw')).toBeNull()
+
+        await act(async () => {
+            video.preRecording = false
+            video.exporting = true
+        })
+        expect(view.queryByLabelText('3D preview yaw')).toBeNull()
+
+        await act(async () => {
+            video.exporting = false
+        })
+        expect(view.getByLabelText('3D preview yaw').textContent).toBe('-30°')
     })
 
     it('hides the Replay camera angle metric during linked Replay dry run', () => {

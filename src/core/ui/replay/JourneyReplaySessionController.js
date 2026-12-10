@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -1370,6 +1370,8 @@ export class JourneyReplaySessionController {
     refreshCamera = (...args) => JourneyReplaySessionPlaybackController.refreshCamera(this, ...args)
     /** Apply explicit camera edits from the preparation CamBall. */
     updatePreparationCamera = (...args) => JourneyReplaySessionPlaybackController.updatePreparationCamera(this, ...args)
+    /** Resolve the exact terrain height used to render a Replay route marker. */
+    markerRenderHeightForSample = (...args) => JourneyReplayCameraController.markerRenderHeightForSample(this, ...args)
     beginReplayCameraExport = (...args) => JourneyReplaySessionPlaybackController.beginReplayCameraExport(this, ...args)
     endReplayCameraExport = (...args) => JourneyReplaySessionPlaybackController.endReplayCameraExport(this, ...args)
     renderReplayExportFrame = (...args) => JourneyReplaySessionPlaybackController.renderReplayExportFrame(this, ...args)

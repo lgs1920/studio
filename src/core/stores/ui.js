@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-06-30
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -171,7 +171,7 @@ export const ui = {
 
     contextMenu: {
         visible:  false,
-        type:     null,        // 'widget' | 'poi' | ...
+        type:     null,        // 'widget' | 'poi' | 'camera-adjustment' | ...
         targetId: null,
         position: null,
     },

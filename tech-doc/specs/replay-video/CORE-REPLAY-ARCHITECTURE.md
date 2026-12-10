@@ -198,6 +198,12 @@ The collection is removed before Record and when the guide ends. During preparat
 underlying journey lines use 20% of their configured opacity. The preview
 dashes retain their configured opacity. The journey materials recover their
 original opacity on exit.
+The drone preview captures the full terrain footprint with a separate overhead
+camera. It derives ground resolution from the main Cesium camera at the center
+of the viewport, in metres per CSS pixel. When footprint coverage requires a
+wider capture, the preview lowers the globe and cloned 3D tileset screen-space
+error thresholds to preserve comparable tile detail.
+
 An on-map preparation joystick controls pitch (vertical axis) and height/zoom
 (horizontal axis) independently of azimuth. Held thumb deflection controls the
 adjustment rate: maintaining a displaced thumb continues zooming or pitching.

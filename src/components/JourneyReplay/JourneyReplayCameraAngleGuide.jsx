@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -129,10 +129,12 @@ export const JourneyReplayCameraAngleGuide = () => {
         || isJourneyReplayVideoCaptureActive()
     const guideVisible = !captureActive
                          && !dryRunActive
-                         && (video.editing === true || drawers.open === REPLAY_DRAWER || replaying)
+                         && (video.editing === true || video.replayExpertMockupActive === true
+                             || drawers.open === REPLAY_DRAWER || replaying)
     const isPreparingReplay = guideVisible
         && !replaying
-        && (video.editing === true || drawers.open === REPLAY_DRAWER)
+        && (video.editing === true || video.replayExpertMockupActive === true
+            || drawers.open === REPLAY_DRAWER)
     const previewCesiumCamera = isPreparingReplay && video.editing === true
     const cropElement = useSyncExternalStore(
         isPreparingReplay ? subscribeToCropElement : subscribeToNoCropElement,
@@ -247,7 +249,7 @@ export const JourneyReplayCameraAngleGuide = () => {
                 preparationTraceVisible,
             })
         }
-    }, [camera.altitude, cameraAngle, cropElement, preparationTraceVisible, guideVisible, isPreparingReplay, journeySlug, replaySample, routeBorderColor, routeFillColor, previewCesiumCamera, updateCameraFromGuide,
+    }, [camera.altitude, camera.altitudeMode, camera.pitch, cameraAngle, cropElement, preparationTraceVisible, guideVisible, isPreparingReplay, journeySlug, replaySample, routeBorderColor, routeFillColor, previewCesiumCamera, updateCameraFromGuide,
         replay.videoCropRect?.left, replay.videoCropRect?.top, replay.videoCropRect?.width, replay.videoCropRect?.height,
     ])
 

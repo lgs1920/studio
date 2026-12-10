@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -390,6 +390,7 @@ export const Widget = props => {
  * @param {string}  [props.moveableClassName='']    - Additional CSS classes for the Moveable control box
  * @param {string}  [props.containerClassName='']   - Additional CSS classes for the widget container
  * @param {React.ReactNode} props.children          - Widget visual content
+ * @param {React.ReactNode} [props.overlay]         - Visual layer outside the widget's transform and layout
  * @param {Object} props.config                     - Complete widget configuration object
  * @param {boolean} [props.config.contextMenuEnabled=true] - Whether this widget can open its context menu
  * @param {React.RefObject} [props.childRef]        - Optional forwarded ref to inner content
@@ -404,6 +405,7 @@ const WidgetHost = ({
     moveableClassName = '',
     containerClassName = '',
     children,
+    overlay,
     config,
     childRef,
     resizeDirections,
@@ -820,6 +822,22 @@ const WidgetHost = ({
         return path.some(target => target instanceof ElementClass && Boolean(target.closest?.('.lgs-widget-no-drag')))
     }
 
+    /** Detect temporary preview blocks that must also stop Shift-driven widget movement. */
+    const hasDragBlockInPath = event => {
+        const ElementClass = globalThis.Element
+        if (!ElementClass) {
+            return false
+        }
+
+        const nativeEvent = event?.nativeEvent ?? event
+        const path = nativeEvent?.composedPath?.()
+            ?? event?.composedPath?.()
+            ?? []
+        const targets = path.length ? path : [nativeEvent?.target ?? event?.target]
+        return targets.some(target => target instanceof ElementClass
+            && Boolean(target.closest?.('.lgs-widget-drag-blocked')))
+    }
+
     const selectWidget = useCallback(() => {
         if (!canInteract) {
             return
@@ -1115,7 +1133,8 @@ const WidgetHost = ({
     const handleDragStart = useCallback((event) => {
         const input = event?.inputEvent
         const shiftDrag = Boolean(input?.shiftKey && shiftDragEnabled)
-        if (!canDrag || !input || hasDrawerInPath(input) || (input.shiftKey && !shiftDragEnabled)
+        if (!canDrag || !input || hasDrawerInPath(input) || hasDragBlockInPath(input)
+            || (input.shiftKey && !shiftDragEnabled)
             || (hasNoDragInPath(input) && !shiftDrag)) {
             _shiftDrag.current = false
             event.stopDrag()
@@ -1135,7 +1154,8 @@ const WidgetHost = ({
 
     const handleDrag = useCallback((event) => {
         const input = event.inputEvent
-        if (!canDrag || !input || hasDrawerInPath(input) || (!shiftDragEnabled && input.shiftKey)
+        if (!canDrag || !input || hasDrawerInPath(input) || hasDragBlockInPath(input)
+            || (!shiftDragEnabled && input.shiftKey)
             || (hasNoDragInPath(input) && !_shiftDrag.current)) {
             event.stopDrag()
             return
@@ -1719,6 +1739,7 @@ const WidgetHost = ({
                 outsideOverlay: config.outsideOverlay ?? false,
                 positionKey:    config.positionKey,
                 persist:        config.persist ?? false,
+                preserveGeometryOnBoundsChange: config.preserveGeometryOnBoundsChange ?? false,
                 ratio:          config.ratio ?? null,
                 resizeFromCenter: config.resizeFromCenter ?? false,
                 resizable:      config.resizable ?? false,
@@ -2171,6 +2192,7 @@ const WidgetHost = ({
                 )}
             </div>
 
+            {overlay}
             {moveablePortalTarget
                 ? createPortal(moveableControlBox, moveablePortalTarget)
                 : moveableControlBox}

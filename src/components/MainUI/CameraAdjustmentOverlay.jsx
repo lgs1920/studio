@@ -8,18 +8,27 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { Widget } from '@Components/MainUI/widgets/Widget'
+import { CameraAdjustmentCube } from '@Components/MainUI/CameraAdjustmentCube'
 import { LGS_WIDGET, SCENE_WIDGETS, SCENE_WIDGETS_BOARD } from '@Core/constants'
-import {isJourneyReplayDryRunActive} from '@Core/ui/replay/JourneyReplayRuntime'
-import {REPLAY_INITIAL_CAMERA_ANGLE} from '@Core/ui/replay/JourneyReplayProgressionStyle'
-import {REPLAY_USER_MODE_BASIC, REPLAY_USER_MODE_EXPERT} from '@Core/ui/replay/ReplayUserModes'
-import { foot, meter, UnitUtils } from '@Utils/UnitUtils'
+import {
+    isJourneyReplayCameraActive,
+    isJourneyReplayDryRunActive,
+} from '@Core/ui/replay/JourneyReplayRuntime'
+import {
+    REPLAY_INITIAL_CAMERA_ANGLE,
+} from '@Core/ui/replay/JourneyReplayProgressionStyle'
+import {
+    REPLAY_USER_MODE_BASIC, REPLAY_USER_MODE_EXPERT,
+} from '@Core/ui/replay/ReplayUserModes'
+import {applyCameraAdjustmentSettings} from '@Components/MainUI/CameraAdjustmentSettings'
+import {foot, meter, UnitUtils} from '@Utils/UnitUtils'
 import { cameraViewToSlippyLevel } from '@Utils/cesium/CameraLevel'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
 import { WaIcon, WaTooltip } from '@awesome.me/webawesome/dist/react'
@@ -191,6 +200,7 @@ const currentCameraMovementSnapshot = () => {
         position: {
             height: cartographic.height,
             pitch: CesiumMath.toDegrees(camera.pitch ?? 0),
+            roll: CesiumMath.toDegrees(camera.roll ?? 0),
             level: cameraViewToSlippyLevel(camera, lgs.scene ?? lgs.viewer?.scene, {
                 imageryProvider: lgs.viewer?.imageryLayers?.get?.(0)?.imageryProvider,
                 fallbackHeight: cartographic.height,
@@ -230,6 +240,11 @@ export const CameraAdjustmentOverlay = memo(({
     const {current: unitSystem} = useOptionalSnapshot(lgs.settings?.unitSystem)
     const replayCamera = replay.camera ?? {}
     const dryRunActive = isJourneyReplayDryRunActive(replay, video)
+    const replaying = isJourneyReplayCameraActive(replay)
+    const videoCaptureActive = video.preRecording === true
+        || video.exporting === true
+        || video.snapshot === true
+        || video.finalizing === true
     const replayPreparationVisible = video.editing === true || video.replayExpertMockupActive === true
     const hasReplayCameraAngle = [REPLAY_USER_MODE_BASIC, REPLAY_USER_MODE_EXPERT].includes(replay.userMode)
         && replayPreparationVisible
@@ -238,8 +253,10 @@ export const CameraAdjustmentOverlay = memo(({
     const cameraChangeTimer = useRef(null)
     const _dragging = useRef(false)
     const _child = useRef({})
+    const _cubeChild = useRef({})
     const lastCameraKey = useRef(null)
     const [cameraChange, setCameraChange] = useState(null)
+    const [cameraPose, setCameraPose] = useState(() => currentCameraMovementSnapshot()?.position ?? null)
     const heightAboveGround = useCameraHeightAboveGround(isVisible)
     const heightAboveGroundId = useId()
     const widgetConfig = config ?? DEFAULT_CAMERA_ADJUSTMENT_CONFIG
@@ -274,9 +291,16 @@ export const CameraAdjustmentOverlay = memo(({
         }, ADJUSTMENT_OVERLAY_DELAY)
     }, [cameraChange, onDragEnd])
 
+    /** Persist camera-cube edits and apply them through Replay during preparation. */
+    const handleCubeCameraChange = useCallback(updates => {
+        applyCameraAdjustmentSettings(updates)
+    }, [])
+
     useEffect(() => {
         _child.current.onDragStart = handleDragStart
         _child.current.onDragEnd = handleDragEnd
+        _cubeChild.current.onDragStart = handleDragStart
+        _cubeChild.current.onDragEnd = handleDragEnd
     }, [handleDragEnd, handleDragStart])
 
     useEffect(() => {
@@ -296,6 +320,7 @@ export const CameraAdjustmentOverlay = memo(({
             }
 
             lastCameraKey.current = snapshot.key
+            setCameraPose(snapshot.position)
             // Keep raw meters so unit changes also update an already visible reading.
             setCameraChange({position: snapshot.position})
 
@@ -322,7 +347,8 @@ export const CameraAdjustmentOverlay = memo(({
                 return
             }
 
-            lastCameraKey.current = currentCameraMovementSnapshot()?.key ?? null
+            const initialSnapshot = currentCameraMovementSnapshot()
+            lastCameraKey.current = initialSnapshot?.key ?? null
             removeChangedListener = lgs.camera.changed.addEventListener(handleCameraChange)
         }
 
@@ -348,53 +374,72 @@ export const CameraAdjustmentOverlay = memo(({
         ? '—'
         : formatCameraHeight(heightAboveGround, unitSystem)
     const displayedVisible = visible || cameraChange !== null
+    const replayCameraCubeVisible = hasReplayCameraAngle && !replaying && !videoCaptureActive
 
     return (
-        <Widget
-            isVisible={isVisible}
-            config={widgetConfig}
-            childRef={_child}
-            className={`camera-adjustment-widget-shell${displayedVisible ? ' adjustment-visible' : ''}`}
-        >
-            <div className="camera-adjustment-overlay" onWheel={onWheel}>
-                <span className="camera-adjustment-metric">
-                    <WaIcon name="video" variant="regular"/>
-                    <strong>{displayedValues.height}</strong>
-                </span>
-                <span className="camera-adjustment-metric" id={heightAboveGroundId}
-                      aria-label="Height above ground" tabIndex={displayedVisible ? 0 : -1}>
-                    <WaIcon name="ruler-vertical" variant="regular"/>
-                    <strong>{displayedHeightAboveGround}</strong>
-                </span>
-                <WaTooltip for={heightAboveGroundId} disabled={!displayedVisible}>Height above ground</WaTooltip>
-                <span className="camera-adjustment-metric">
-                    <WaIcon name="angle" variant="regular"/>
-                    <strong>{displayedValues.pitch}</strong>
-                </span>
-                {displayedValues.level !== null && displayedValues.level !== undefined && (
+        <>
+            <Widget
+                isVisible={isVisible}
+                config={widgetConfig}
+                childRef={_child}
+                className={`camera-adjustment-widget-shell${displayedVisible ? ' adjustment-visible' : ''}`}
+            >
+                <div className="camera-adjustment-overlay" onWheel={onWheel}>
                     <span className="camera-adjustment-metric">
-                        <WaIcon name="magnifying-glass-location" variant="regular"/>
-                        <strong>{displayedValues.level}</strong>
-                    </span>
-                )}
-                {hasReplayCameraAngle && (
-                    <span className="camera-adjustment-metric" aria-label="Replay camera angle">
                         <WaIcon name="video" variant="regular"/>
-                        <strong>{`${Math.round(Number(replayCamera.cameraAngle))}°`}</strong>
+                        <strong>{displayedValues.height}</strong>
                     </span>
-                )}
-                {locked && onUnlock && (
-                    <button
-                        type="button"
-                        className="camera-adjustment-lock-control"
-                        aria-label="Unlock camera adjustment widget"
-                        onClick={onUnlock}
-                        onPointerDown={event => event.stopPropagation()}
-                    >
-                        <WaIcon name="lock" variant="regular"/>
-                    </button>
-                )}
-            </div>
-        </Widget>
+                    <span className="camera-adjustment-metric" id={heightAboveGroundId}
+                          aria-label="Height above ground" tabIndex={displayedVisible ? 0 : -1}>
+                        <WaIcon name="ruler-vertical" variant="regular"/>
+                        <strong>{displayedHeightAboveGround}</strong>
+                    </span>
+                    <WaTooltip for={heightAboveGroundId} disabled={!displayedVisible}>Height above ground</WaTooltip>
+                    <span className="camera-adjustment-metric">
+                        <WaIcon name="angle" variant="regular"/>
+                        <strong>{displayedValues.pitch}</strong>
+                    </span>
+                    {displayedValues.level !== null && displayedValues.level !== undefined && (
+                        <span className="camera-adjustment-metric">
+                            <WaIcon name="magnifying-glass-location" variant="regular"/>
+                            <strong>{displayedValues.level}</strong>
+                        </span>
+                    )}
+                    {hasReplayCameraAngle && (
+                        <span className="camera-adjustment-metric" aria-label="Replay camera angle">
+                            <WaIcon name="video" variant="regular"/>
+                            <strong>{`${Math.round(Number(replayCamera.cameraAngle))}°`}</strong>
+                        </span>
+                    )}
+                    {locked && onUnlock && (
+                        <button
+                            type="button"
+                            className="camera-adjustment-lock-control"
+                            aria-label="Unlock camera adjustment widget"
+                            onClick={onUnlock}
+                            onPointerDown={event => event.stopPropagation()}
+                        >
+                            <WaIcon name="lock" variant="regular"/>
+                        </button>
+                    )}
+                </div>
+            </Widget>
+            {replayCameraCubeVisible && (
+                <CameraAdjustmentCube
+                    isVisible={isVisible}
+                    preparation={replayPreparationVisible}
+                    childRef={_cubeChild}
+                    heightAboveGround={heightAboveGround}
+                    formattedHeight={displayedHeightAboveGround}
+                    pitchDegrees={cameraPose?.pitch ?? replayCamera.pitch ?? -65}
+                    yawDegrees={Number(replayCamera.cameraAngle)}
+                    rollDegrees={cameraPose?.roll ?? 0}
+                    cameraSettings={replayCamera}
+                    onInteractionStart={handleDragStart}
+                    onInteractionEnd={handleDragEnd}
+                    onCameraChange={handleCubeCameraChange}
+                />
+            )}
+        </>
     )
 })

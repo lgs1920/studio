@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-01
- * Last modified: 2026-10-01
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { useEffect, useRef } from 'react'
 import { useSnapshot }              from 'valtio'
 
+import {CameraAdjustmentContextMenu} from '@Components/MainUI/context-menu/CameraAdjustmentContextMenu'
 import { MapPointContextMenu } from '@Components/MainUI/context-menu/MapPointContextMenu'
 import { MapPOIContextMenu } from '@Components/MainUI/MapPOI/MapPOIContextMenu'
 import { WidgetContextMenu } from '@Components/MainUI/widgets/WidgetContextMenu'
@@ -68,6 +69,8 @@ export const ContextMenuRenderer = () => {
 
     // Delegate to the correct menu component
     switch (contextMenu.type) {
+        case 'camera-adjustment':
+            return <CameraAdjustmentContextMenu targetId={contextMenu.targetId} menuRef={_menu}/>
         case 'widget':
             return <WidgetContextMenu targetId={contextMenu.targetId} menuRef={_menu}/>
         case 'poi':

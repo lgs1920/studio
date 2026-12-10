@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -183,6 +183,42 @@ export const UI_ACTIONS = Object.freeze({
     camBallZoomOut: {
         label: 'Zoom out',
         icon: iconProps('circle-minus', 'solid'),
+    },
+    droneYawMinus45: {
+        label: 'Set Replay camera angle to -45°',
+        icon: iconProps('chevron-right', 'solid'),
+    },
+    droneYawZero: {
+        label: 'Set Replay camera angle to 0°',
+        icon: iconProps('chevron-down', 'solid'),
+    },
+    droneYawPlus45: {
+        label: 'Set Replay camera angle to +45°',
+        icon: iconProps('chevron-right', 'solid'),
+    },
+    droneYawMinus90: {
+        label: 'Set Replay camera angle to -90°',
+        icon: iconProps('chevron-right', 'solid'),
+    },
+    droneYawPlus90: {
+        label: 'Set Replay camera angle to +90°',
+        icon: iconProps('chevron-left', 'solid'),
+    },
+    droneYawMinus135: {
+        label: 'Set Replay camera angle to -135°',
+        icon: iconProps('chevron-right', 'solid'),
+    },
+    droneYaw180: {
+        label: 'Set Replay camera angle to +180°',
+        icon: iconProps('chevron-up', 'solid'),
+    },
+    droneYawPlus135: {
+        label: 'Set Replay camera angle to +135°',
+        icon: iconProps('chevron-right', 'solid'),
+    },
+    droneRouteSimulation: {
+        label: 'Run preview',
+        icon: iconProps('drone', 'solid'),
     },
     showProfileWidget: {
         label: 'Show Profile',
