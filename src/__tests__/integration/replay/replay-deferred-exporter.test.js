@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -33,7 +33,7 @@ import { buildReplayVideoRenderSpec } from '@Core/ui/replay/ReplayVideoRenderSpe
 import { CanvasOverlayComposer } from '@Core/ui/screen-media-recorder/composer/CanvasOverlayComposer'
 import { VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import {WidgetDynamicRenderer} from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
-import {REPLAY_USER_MODE_EXPERT} from '@Core/ui/replay/ReplayUserModeConstants'
+import {REPLAY_USER_MODE_BASIC, REPLAY_USER_MODE_EXPERT} from '@Core/ui/replay/ReplayUserModeConstants'
 import {buildReplayVideoTimeline, resolveReplayVideoFramePhase} from '@Core/ui/replay/ReplayVideoTimeline'
 import {
     createReplayPOIRouteSignature,
@@ -1627,6 +1627,7 @@ describe('ReplayDeferredExporter', () => {
                     }
                 }
                 now += 20
+                return true
             }),
             dispose: vi.fn(),
         }
@@ -2451,6 +2452,123 @@ describe('ReplayDeferredExporter', () => {
         }
     })
 
+    it('does not publish a Basic Replay frame when visible viewer imagery readiness times out', async () => {
+        mediabunnyMocks.canvasAddCount = 0
+        Output.instances.length = 0
+        const sourceCanvas = document.createElement('canvas')
+        sourceCanvas.width = 320
+        sourceCanvas.height = 180
+        sourceCanvas.getBoundingClientRect = () => ({left: 0, top: 0, width: 320, height: 180})
+        const mainScene = {
+            mode: 3,
+            globe: {tilesLoaded: false, tileCacheSize: 64},
+            render: vi.fn(),
+            requestRender: vi.fn(),
+        }
+        const viewer = {
+            scene: mainScene,
+            render: vi.fn(),
+            resize: vi.fn(),
+            useDefaultRenderLoop: true,
+        }
+        const prepareForCapture = vi.fn(async () => false)
+        const tileReadinessCoordinatorFactory = vi.spyOn(
+            replayTileReadiness,
+            'createReplaySceneTileReadinessCoordinator',
+        ).mockReturnValue({prepareForCapture, dispose: vi.fn()})
+        const replayMode = {
+            restorePlaybackScene: vi.fn(async () => undefined),
+            preparePlaybackSceneForExport: vi.fn(async () => true),
+            renderReplayExportFrame: vi.fn(async () => ({})),
+            cesiumScene: () => mainScene,
+            cesiumViewer: () => viewer,
+        }
+        const exportContext = {clearRect: vi.fn(), drawImage: vi.fn()}
+        const replay = {
+            progress: 0,
+            durationMillis: 1000,
+            basicPreparationActive: true,
+            videoCropRect: {left: 0, top: 0, width: 320, height: 180},
+            readiness: {enabled: false, prewarmEnabled: false},
+            clips: {catalog: {}, start: [], stop: []},
+        }
+        const buildCanvas = vi.fn(({width, height}) => ({
+            width,
+            height,
+            getContext: () => exportContext,
+        }))
+
+        globalThis.lgs = {
+            canvas: sourceCanvas,
+            scene: mainScene,
+            viewer,
+            settings: {ui: {replay: {userMode: REPLAY_USER_MODE_BASIC}}},
+            stores: {
+                replay,
+                ui: {
+                    video: {
+                        fps: 0,
+                        quality: 0,
+                        readinessPolicy: 'adaptive',
+                    },
+                    widget: {list: new Map()},
+                },
+            },
+            theJourney: {slug: 'journey-basic'},
+        }
+        globalThis.__ = {
+            device: {browser: 'chromium'},
+            ui: {
+                replay: replayMode,
+                widgetCache: {getAll: vi.fn(() => new Map())},
+                widgetManager: {
+                    getElementById: vi.fn(() => null),
+                    getWidgetConfig: vi.fn(() => ({})),
+                },
+            },
+        }
+
+        try {
+            await expect(runReplayDeferredMp4Export({
+                replay,
+                journey: {slug: 'journey-basic'},
+                controller: {
+                    duration: 1,
+                    progress: 0,
+                    sampler: {atProgress: progress => ({progress})},
+                    currentSample: () => ({progress: 0}),
+                    seek: vi.fn(),
+                },
+                replayMode,
+                fps: 2,
+                dimensions: {width: 320, height: 180},
+                sourceCanvas,
+                buildCanvas,
+                download: null,
+                renderHostMode: 'visible',
+            })).rejects.toMatchObject({
+                name: 'TimeoutError',
+                message: expect.stringMatching(
+                    /Replay scene readiness timed out after 1 bounded attempt\(s\).*The frame was not captured.*terrain\/imagery tile queue still pending/,
+                ),
+            })
+
+            expect(tileReadinessCoordinatorFactory).toHaveBeenCalledWith(mainScene, expect.objectContaining({
+                enabled: true,
+                policy: 'strict',
+                requirePostRender: false,
+            }))
+            expect(prepareForCapture).toHaveBeenCalledOnce()
+            expect(replayMode.renderReplayExportFrame).toHaveBeenCalledOnce()
+            expect(mediabunnyMocks.canvasAddCount).toBe(0)
+            expect(Output.instances.at(-1).cancel).toHaveBeenCalledOnce()
+            expect(viewer.useDefaultRenderLoop).toBe(true)
+        }
+        finally {
+            tileReadinessCoordinatorFactory.mockRestore()
+        }
+    })
+
     it('does not submit a Native HQ frame when strict Cesium readiness times out', async () => {
         mediabunnyMocks.canvasAddCount = 0
         Output.instances.length = 0
@@ -2562,7 +2680,7 @@ describe('ReplayDeferredExporter', () => {
         })).rejects.toMatchObject({
             name: 'TimeoutError',
             message: expect.stringMatching(
-                /Strict Replay scene readiness timed out after 3 bounded attempts.*terrain\/imagery tile queue still pending/,
+                /Replay scene readiness timed out after 3 bounded attempt\(s\).*The frame was not captured.*terrain\/imagery tile queue still pending/,
             ),
         })
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -2914,13 +2914,9 @@ export const runReplayDeferredMp4Export = async ({
                             replay?.readiness
                             ?? globalThis.lgs?.settings?.ui?.replay?.readiness,
                         ),
-                        enabled: readinessPolicy === 'strict'
-                                 || normalizeJourneyReplayReadiness(
-                                     replay?.readiness
-                                     ?? globalThis.lgs?.settings?.ui?.replay?.readiness,
-                                 ).enabled,
-                        policy: readinessPolicy,
-                        requirePostRender: readinessPolicy === 'strict',
+                        enabled: true,
+                        policy: 'strict',
+                        requirePostRender: true,
                     },
                 })
                 await isolatedRenderHost.initialize()
@@ -3001,9 +2997,12 @@ export const runReplayDeferredMp4Export = async ({
                 replay?.readiness
                 ?? globalThis.lgs?.settings?.ui?.replay?.readiness,
             )
-            const replayReadiness = readinessPolicy === 'strict'
-                ? {...replayReadinessBase, enabled: true, policy: 'strict', requirePostRender: true}
-                : replayReadinessBase
+            const replayReadiness = {
+                ...replayReadinessBase,
+                enabled: true,
+                policy: 'strict',
+                requirePostRender: true,
+            }
             // Capture owns entity updates and scene draws. Pending tile waits
             // pump this same driver without a competing animation-frame loop.
             if (!isDryRun) {
@@ -3019,13 +3018,13 @@ export const runReplayDeferredMp4Export = async ({
                     prepareForCapture: options => isolatedRenderHost.prepareForCapture(options),
                 }
                 : createReplaySceneTileReadinessCoordinator(replayScene, {
-                    enabled:                 replayReadiness.enabled,
-                    policy:                  readinessPolicy,
+                    enabled:                 true,
+                    policy:                  'strict',
                     knownFootprintTimeoutMs: replayReadiness.knownFootprintTimeoutMs,
                     movingTimeoutMs:         replayReadiness.movingTimeoutMs,
                     settledTimeoutMs:        replayReadiness.settledTimeoutMs,
                     prewarmEnabled:          replayReadiness.prewarmEnabled,
-                    requirePostRender:       readinessPolicy === 'strict',
+                    requirePostRender:       typeof replayScene?.postRender?.addEventListener === 'function',
                     renderNow:               flushReplayRenderTarget,
                 })
             replaySceneTileReadinessOptions = {
@@ -3244,6 +3243,10 @@ export const runReplayDeferredMp4Export = async ({
                             ? Math.min(tileReadinessTimeoutMs, REPLAY_DRY_RUN_TILE_READINESS_CHECK_TIMEOUT_MS)
                             : tileReadinessTimeoutMs
                         const settled = isReplayExportFrameSettled({frame, phase})
+                        const readinessScene = replayMode?.cesiumScene?.()
+                            ?? globalThis.lgs?.scene
+                            ?? globalThis.lgs?.viewer?.scene
+                            ?? null
                         const prepareReadiness = () => replaySceneTileReadinessCoordinator
                             ? replaySceneTileReadinessCoordinator.prepareForCapture({
                                 maxMillis,
@@ -3252,64 +3255,54 @@ export const runReplayDeferredMp4Export = async ({
                                 settled,
                             })
                             : prepareReplaySceneTilesForCapture({
-                                scene: replayMode?.cesiumScene?.()
-                                       ?? globalThis.lgs?.scene
-                                       ?? globalThis.lgs?.viewer?.scene
-                                       ?? null,
+                                scene: readinessScene,
                                 maxMillis,
                                 signal,
                                 renderNow: flushReplayRenderTarget,
-                                requirePostRender: readinessPolicy === 'strict',
+                                requirePostRender: typeof readinessScene?.postRender?.addEventListener === 'function',
                             })
                         let readinessOutcomeRecorded = false
                         try {
-                            if (readinessPolicy === 'strict') {
-                                const readinessResult = await qualifyReplayExportFrameReadiness({
-                                    prepareForCapture: prepareReadiness,
-                                    policy: 'strict',
-                                    maxMillis,
-                                    maxRetries: REPLAY_EXPORT_STRICT_READINESS_MAX_RETRIES,
-                                    signal,
-                                    settled,
-                                    speedLevel,
+                            const readinessResult = await qualifyReplayExportFrameReadiness({
+                                prepareForCapture: prepareReadiness,
+                                policy: readinessPolicy === 'strict' ? 'strict' : 'adaptive',
+                                maxMillis,
+                                maxRetries: readinessPolicy === 'strict'
+                                    ? REPLAY_EXPORT_STRICT_READINESS_MAX_RETRIES
+                                    : 0,
+                                signal,
+                                settled,
+                                speedLevel,
+                            })
+                            if (readinessResult.timeouts > 0) {
+                                recordingPerformance?.readinessOutcome('timeout', {
+                                    attempts: readinessResult.timeouts,
                                 })
-                                if (readinessResult.timeouts > 0) {
-                                    recordingPerformance?.readinessOutcome('timeout', {
-                                        attempts: readinessResult.timeouts,
-                                    })
-                                    readinessOutcomeRecorded = true
-                                }
-                                if (readinessResult.status !== 'timeout') {
-                                    recordingPerformance?.readinessOutcome(readinessResult.status)
-                                    readinessOutcomeRecorded = true
-                                }
-                                if (readinessResult.status === 'failed' || readinessResult.status === 'cancelled') {
-                                    throw readinessResult.error
-                                }
-                                if (readinessResult.status === 'timeout') {
-                                    const frameLabel = Number.isInteger(Number(frame?.index))
-                                        ? Number(frame.index) + 1
-                                        : 'unknown'
-                                    const readinessScene = selectedRenderHostMode === 'isolated'
-                                        ? isolatedRenderHost?.renderTarget?.()?.scene ?? replayMode?.cesiumScene?.()
-                                        : replayMode?.cesiumScene?.()
-                                          ?? globalThis.lgs?.scene
-                                          ?? globalThis.lgs?.viewer?.scene
-                                    const readinessDetail = describeReplaySceneTileReadiness(readinessScene)
-                                    const timeoutError = new Error(
-                                        `Strict Replay scene readiness timed out after ${readinessResult.attempts} bounded attempts `
-                                        + `at frame ${frameLabel}. Check network access, tile credentials, `
-                                        + 'and the selected Cesium detail level, or use Adaptive readiness. '
-                                        + readinessDetail,
-                                    )
-                                    timeoutError.name = 'TimeoutError'
-                                    throw timeoutError
-                                }
-                            }
-                            else {
-                                const ready = await prepareReadiness() === true
-                                recordingPerformance?.readinessOutcome(ready ? 'ready' : 'timeout')
                                 readinessOutcomeRecorded = true
+                            }
+                            if (readinessResult.status !== 'timeout') {
+                                recordingPerformance?.readinessOutcome(readinessResult.status)
+                                readinessOutcomeRecorded = true
+                            }
+                            if (readinessResult.status === 'failed' || readinessResult.status === 'cancelled') {
+                                throw readinessResult.error
+                            }
+                            if (readinessResult.status === 'timeout') {
+                                const frameLabel = Number.isInteger(Number(frame?.index))
+                                    ? Number(frame.index) + 1
+                                    : 'unknown'
+                                const exportScene = selectedRenderHostMode === 'isolated'
+                                    ? isolatedRenderHost?.renderTarget?.()?.scene ?? readinessScene
+                                    : readinessScene
+                                const readinessDetail = describeReplaySceneTileReadiness(exportScene)
+                                const timeoutError = new Error(
+                                    `Replay scene readiness timed out after ${readinessResult.attempts} bounded attempt(s) `
+                                    + `at frame ${frameLabel}. The frame was not captured. Check network access, `
+                                    + 'tile credentials, and the selected Cesium detail level. '
+                                    + readinessDetail,
+                                )
+                                timeoutError.name = 'TimeoutError'
+                                throw timeoutError
                             }
                         }
                         catch (error) {

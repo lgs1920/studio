@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-17
- * Last modified: 2026-11-08
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -416,7 +416,7 @@ describe('ReplaySceneTileReadiness', () => {
         await expect(readiness).rejects.toThrow('3D tiles')
     })
 
-    it('returns false on timeout so the export can continue with the current frame', async () => {
+    it('returns false on timeout so the exporter can reject an incomplete frame', async () => {
         const scene = {
             globe: {tilesLoaded: false},
             tileLoadProgressEvent: createEvent(),
@@ -556,7 +556,7 @@ describe('ReplaySceneTileReadiness', () => {
     it.each([
         ['tile failure', true],
         ['tile request timeout', false],
-    ])('allows a rendered strict frame after a bounded 2D imagery %s', async (_case, emitFailure) => {
+    ])('does not qualify a strict frame after a bounded 2D imagery %s', async (_case, emitFailure) => {
         vi.useFakeTimers()
         const postRender = createEvent()
         const imageryFailureEvent = createEvent()
@@ -593,9 +593,12 @@ describe('ReplaySceneTileReadiness', () => {
                     }
                 },
             })
+            const readinessResult = emitFailure
+                ? expect(readiness).rejects.toThrow('Replay export could not load imagery tiles')
+                : expect(readiness).resolves.toBe(false)
             await vi.advanceTimersByTimeAsync(132)
 
-            await expect(readiness).resolves.toBe(true)
+            await readinessResult
             expect(scene.globe.tilesLoaded).toBe(false)
             expect(postRender.listenerCount()).toBe(0)
             expect(imageryFailureEvent.listenerCount()).toBe(0)
@@ -635,7 +638,7 @@ describe('ReplaySceneTileReadiness', () => {
         }
     })
 
-    it('keeps Strict blocked when a visible 3D Tileset remains pending beside WMTS imagery', async () => {
+    it('rejects imagery failures while a visible 3D Tileset remains pending beside WMTS imagery', async () => {
         vi.useFakeTimers()
         const imageryFailureEvent = createEvent()
         const tileset = {show: true, tilesLoaded: false}
@@ -657,9 +660,10 @@ describe('ReplaySceneTileReadiness', () => {
                 requirePostRender: true,
                 renderNow: () => imageryFailureEvent.emit({message: 'WMTS tile unavailable'}),
             })
+            const readinessResult = expect(readiness).rejects.toThrow('Replay export could not load imagery tiles')
             await vi.advanceTimersByTimeAsync(32)
 
-            await expect(readiness).resolves.toBe(false)
+            await readinessResult
             expect(imageryFailureEvent.listenerCount()).toBe(0)
             expect(scene.postRender.listenerCount()).toBe(0)
             expect(vi.getTimerCount()).toBe(0)
@@ -669,18 +673,17 @@ describe('ReplaySceneTileReadiness', () => {
         }
     })
 
-    it('reuses the incomplete-imagery result for later frames at the same camera footprint', async () => {
+    it('does not reuse incomplete imagery as ready for later frames at the same camera footprint', async () => {
         vi.useFakeTimers()
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
         const postRender = createEvent()
-        const imageryFailureEvent = createEvent()
         const scene = {
             globe: {
                 tilesLoaded: false,
                 terrainProvider: {ready: true},
                 imageryLayers: createCollection([{
                     show: true,
-                    imageryProvider: {errorEvent: imageryFailureEvent},
+                    imageryProvider: {errorEvent: createEvent()},
                 }]),
             },
             mode: 3,
@@ -704,10 +707,7 @@ describe('ReplaySceneTileReadiness', () => {
         let renderCount = 0
         const renderNow = vi.fn(() => {
             renderCount += 1
-            if (renderCount === 1) {
-                imageryFailureEvent.emit({message: 'WMTS tile unavailable'})
-            }
-            else {
+            if (renderCount > 1) {
                 postRender.emit(scene)
             }
         })
@@ -721,14 +721,15 @@ describe('ReplaySceneTileReadiness', () => {
         try {
             const firstFrame = coordinator.prepareForCapture({maxMillis: 32})
             await vi.advanceTimersByTimeAsync(132)
-            await expect(firstFrame).resolves.toBe(true)
+            await expect(firstFrame).resolves.toBe(false)
 
             const nextFrame = coordinator.prepareForCapture({maxMillis: 32})
             await vi.advanceTimersByTimeAsync(0)
-            await expect(nextFrame).resolves.toBe(true)
-            expect(renderNow).toHaveBeenCalledTimes(3)
-            expect(coordinator.getMetrics()).toMatchObject({incompleteImageryFallbacks: 1, failedImageryRequests: 1})
-            expect(warn).toHaveBeenCalledOnce()
+            await vi.advanceTimersByTimeAsync(132)
+            await expect(nextFrame).resolves.toBe(false)
+            expect(renderNow).toHaveBeenCalledTimes(2)
+            expect(coordinator.getMetrics()).toMatchObject({incompleteImageryTimeouts: 2})
+            expect(warn).not.toHaveBeenCalled()
         }
         finally {
             coordinator.dispose()

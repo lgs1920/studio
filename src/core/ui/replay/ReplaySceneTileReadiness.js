@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-17
- * Last modified: 2026-11-08
+ * Last modified: 2026-12-10
  *
  *
  * Copyright © 2026 LGS1920
@@ -689,9 +689,8 @@ const waitForReplayTileSignal = async (scene, tilesets, timeoutMs, signal, rende
  * Wait until the Cesium scene has loaded and rendered the current view tiles.
  *
  * The check covers the globe's imagery/terrain queue and every visible 3D
- * tileset. Cesium treats a failed imagery request as terminal and renders the
- * globe without that tile, so imagery errors do not invalidate an export frame.
- * A post-render boundary ensures loaded content is displayed before capture.
+ * tileset. A failed imagery request and a queue that remains pending both keep
+ * the current frame unqualified so incomplete map content is never captured.
  *
  * @param {object} options - Readiness wait options.
  * @param {object|null} [options.scene=null] - Cesium scene.
@@ -700,7 +699,7 @@ const waitForReplayTileSignal = async (scene, tilesets, timeoutMs, signal, rende
  * @param {Function|null} [options.renderNow=null] - Synchronous draw after tile readiness.
  * @param {boolean} [options.requirePostRender=false] - Require a completed post-render event.
  * @returns {Promise<boolean>} True when ready, false when the frame timeout expires.
- * @throws {Error} When terrain or 3D tile loading fails, or the wait is aborted.
+ * @throws {Error} When imagery, terrain, or 3D tile loading fails, or the wait is aborted.
  */
 const waitForReplaySceneTilesReadyUntilDeadline = async ({
                                                              scene = null,
@@ -786,12 +785,11 @@ const waitForReplaySceneTilesReadyUntilDeadline = async ({
 }
 
 /**
- * Wait for scene readiness and permit a rendered frame when 2D imagery remains pending.
+ * Wait for scene readiness and reject a frame when visible 2D imagery remains pending.
  *
- * Cesium combines terrain and imagery work in Globe.tilesLoaded. Strict mode
- * waits for the configured bounded interval, then permits visible 2D imagery
- * to remain incomplete if the terrain provider is initialized and all visible
- * 3D Tilesets are ready. Explicit terrain and 3D tile failures remain fatal.
+ * Cesium combines terrain and imagery work in Globe.tilesLoaded. A completed
+ * terrain provider and ready 3D Tilesets do not qualify a frame while visible
+ * imagery is still pending.
  *
  * @param {object} options - Readiness wait options.
  * @param {object|null} [options.scene=null] - Cesium scene.
@@ -799,9 +797,9 @@ const waitForReplaySceneTilesReadyUntilDeadline = async ({
  * @param {AbortSignal|null} [options.signal=null] - Optional cancellation signal.
  * @param {Function|null} [options.renderNow=null] - Synchronous draw for the current view.
  * @param {boolean} [options.requirePostRender=false] - Require a completed post-render event.
- * @param {Function|null} [options.onIncompleteImagery=null] - Report a qualified frame with pending imagery.
+ * @param {Function|null} [options.onIncompleteImagery=null] - Report visible imagery that remains pending at timeout.
  * @returns {Promise<boolean>} Whether the current scene frame is qualified.
- * @throws {Error} When terrain or 3D tile loading fails, or the wait is aborted.
+ * @throws {Error} When imagery, terrain, or 3D tile loading fails, or the wait is aborted.
  */
 export const waitForReplaySceneTilesReady = async ({
                                                        scene = null,
@@ -828,35 +826,29 @@ export const waitForReplaySceneTilesReady = async ({
             renderNow,
             requirePostRender,
         })
-        if (ready || requirePostRender !== true || !hasVisibleReplayImageryLayer(scene) || signal?.aborted) {
+        if (imageryFailureCount > 0) {
+            throw createTileFailureError(firstImageryFailure, 'imagery tiles')
+        }
+        if (ready) {
             return ready
+        }
+
+        if (requirePostRender !== true || !hasVisibleReplayImageryLayer(scene) || signal?.aborted) {
+            return false
         }
 
         const tilesets = getVisibleReplayTilesets(scene)
         const terrainProvider = scene?.globe?.show === false ? null : scene?.globe?.terrainProvider
         const tilesetsReady = tilesets.every(tileset => tileset.tilesLoaded !== false)
-        if (!tilesetsReady || terrainProvider?.ready === false) {
-            return false
+        if (tilesetsReady && terrainProvider?.ready !== false) {
+            onIncompleteImagery?.({
+                count: imageryFailureCount,
+                failure: firstImageryFailure,
+                pending: scene?.globe?.tilesLoaded === false,
+            })
         }
 
-        const renderQualified = await waitForReplayPostRender(
-            scene,
-            Math.max(100, Math.min(DEFAULT_KNOWN_FOOTPRINT_RENDER_TIMEOUT_MS, Math.trunc(Number(maxMillis) || 0))),
-            signal,
-            renderNow,
-            tilesets,
-            terrainProvider,
-        )
-        if (!renderQualified || !tilesets.every(tileset => tileset.tilesLoaded !== false)) {
-            return false
-        }
-
-        onIncompleteImagery?.({
-            count: imageryFailureCount,
-            failure: firstImageryFailure,
-            pending: scene?.globe?.tilesLoaded === false,
-        })
-        return true
+        return false
     }
     finally {
         removeImageryFailureListeners()
@@ -876,9 +868,9 @@ export const waitForReplaySceneTilesReady = async ({
  * @param {boolean} [options.disableMovementRequestDeferral=true] - Disable 3D request deferral for a new tileset source.
  * @param {Function|null} [options.renderNow=null] - Synchronous draw after tile readiness.
  * @param {boolean} [options.requirePostRender=false] - Require a completed post-render event.
- * @param {Function|null} [options.onIncompleteImagery=null] - Report a frame qualified with pending imagery.
+ * @param {Function|null} [options.onIncompleteImagery=null] - Report visible imagery that remains pending at timeout.
  * @returns {Promise<boolean>} True when ready, false when the frame timeout expires.
- * @throws {Error} When terrain or 3D tile loading fails, or the wait is aborted.
+ * @throws {Error} When imagery, terrain, or 3D tile loading fails, or the wait is aborted.
  */
 export const prepareReplaySceneTilesForCapture = async ({
                                                            scene = null,
@@ -960,12 +952,10 @@ export const createReplaySceneTileReadinessCoordinator = (
     let sourcesInitialized = false
     let sourceGeneration = 0
     let preparedSourceGeneration = null
-    let imageryFallbackActive = false
     let sourceCleanup = []
     const readyFootprints = new Map()
     const sourceMetrics = {
-        incompleteImageryFallbacks: 0,
-        failedImageryRequests: 0,
+        incompleteImageryTimeouts: 0,
         tilesetLoadEvents: 0,
         tilesetUnloadEvents: 0,
         tilesetFailureEvents: 0,
@@ -975,7 +965,6 @@ export const createReplaySceneTileReadinessCoordinator = (
         terrainQueueEvents: 0,
         peakTerrainPendingRequests: 0,
     }
-    const incompleteImageryFootprints = new Set()
     const readinessOptions = normalizeReplaySceneTileReadinessOptions({
                                                                           enabled,
                                                                           policy,
@@ -1028,8 +1017,6 @@ export const createReplaySceneTileReadinessCoordinator = (
             }
         })
         addListener(scene.globe?.imageryLayersUpdatedEvent, () => {
-            imageryFallbackActive = false
-            incompleteImageryFootprints.clear()
             invalidate()
         })
         tilesets.forEach(tileset => {
@@ -1076,8 +1063,6 @@ export const createReplaySceneTileReadinessCoordinator = (
         refreshSources()
         const footprintKey = replayCameraFootprintKey(scene)
         const knownVersion = footprintKey === null ? null : readyFootprints.get(footprintKey)
-        const imageryFallbackForFootprint = footprintKey !== null
-            && incompleteImageryFootprints.has(footprintKey)
         const disableMovementRequestDeferral = preparedSourceGeneration !== sourceGeneration
         const safeKnownTimeout = readinessOptions.knownFootprintTimeoutMs
         const effectiveMaxMillis = resolveReplayTileReadinessBudget({
@@ -1086,13 +1071,6 @@ export const createReplaySceneTileReadinessCoordinator = (
                                                                          settled,
                                                                          speedLevel,
                                                                      })
-        const boundedImageryMaxMillis = imageryFallbackActive
-            && requirePostRender === true
-            && hasVisibleReplayImageryLayer(scene)
-            && !imageryFallbackForFootprint
-            ? Math.min(effectiveMaxMillis, DEFAULT_POLL_INTERVAL_MS)
-            : effectiveMaxMillis
-
         if (knownVersion === invalidationVersion) {
             const rendered = await waitForReplayPostRender(
                 scene,
@@ -1103,9 +1081,7 @@ export const createReplaySceneTileReadinessCoordinator = (
                 scene?.globe?.show === false ? null : scene?.globe?.terrainProvider,
             )
             refreshSources()
-            const readySources = imageryFallbackForFootprint
-                ? getVisibleReplayTilesets(scene).every(tileset => tileset.tilesLoaded !== false)
-                : areReplaySceneTilesReady(scene)
+            const readySources = areReplaySceneTilesReady(scene)
             if (rendered && readySources
                 && replayCameraFootprintKey(scene) === footprintKey
                 && readyFootprints.get(footprintKey) === invalidationVersion) {
@@ -1118,26 +1094,13 @@ export const createReplaySceneTileReadinessCoordinator = (
 
         const ready = await prepareReplaySceneTilesForCapture({
             scene,
-            maxMillis: boundedImageryMaxMillis,
+            maxMillis: effectiveMaxMillis,
             signal,
             disableMovementRequestDeferral,
             renderNow,
             requirePostRender,
-            onIncompleteImagery: ({count = 0, failure = null} = {}) => {
-                imageryFallbackActive = true
-                sourceMetrics.incompleteImageryFallbacks += 1
-                sourceMetrics.failedImageryRequests += count
-                if (sourceMetrics.incompleteImageryFallbacks === 1) {
-                    console.warn(
-                        '[Replay video] Strict readiness continued after its bounded 2D imagery wait. '
-                        + 'The output may contain missing map tiles.',
-                        {failedImageryRequests: count, firstFailure: failure?.message ?? null},
-                    )
-                }
-                if (footprintKey === null) {
-                    return
-                }
-                incompleteImageryFootprints.add(footprintKey)
+            onIncompleteImagery: () => {
+                sourceMetrics.incompleteImageryTimeouts += 1
             },
         })
         preparedSourceGeneration = sourceGeneration
@@ -1159,7 +1122,6 @@ export const createReplaySceneTileReadinessCoordinator = (
         disposed = true
         cleanupSources()
         readyFootprints.clear()
-        incompleteImageryFootprints.clear()
     }
 
     const getMetrics = () => ({
