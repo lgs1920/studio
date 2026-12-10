@@ -822,22 +822,6 @@ const WidgetHost = ({
         return path.some(target => target instanceof ElementClass && Boolean(target.closest?.('.lgs-widget-no-drag')))
     }
 
-    /** Detect temporary preview blocks that must also stop Shift-driven widget movement. */
-    const hasDragBlockInPath = event => {
-        const ElementClass = globalThis.Element
-        if (!ElementClass) {
-            return false
-        }
-
-        const nativeEvent = event?.nativeEvent ?? event
-        const path = nativeEvent?.composedPath?.()
-            ?? event?.composedPath?.()
-            ?? []
-        const targets = path.length ? path : [nativeEvent?.target ?? event?.target]
-        return targets.some(target => target instanceof ElementClass
-            && Boolean(target.closest?.('.lgs-widget-drag-blocked')))
-    }
-
     const selectWidget = useCallback(() => {
         if (!canInteract) {
             return
@@ -1133,8 +1117,7 @@ const WidgetHost = ({
     const handleDragStart = useCallback((event) => {
         const input = event?.inputEvent
         const shiftDrag = Boolean(input?.shiftKey && shiftDragEnabled)
-        if (!canDrag || !input || hasDrawerInPath(input) || hasDragBlockInPath(input)
-            || (input.shiftKey && !shiftDragEnabled)
+        if (!canDrag || !input || hasDrawerInPath(input) || (input.shiftKey && !shiftDragEnabled)
             || (hasNoDragInPath(input) && !shiftDrag)) {
             _shiftDrag.current = false
             event.stopDrag()
@@ -1154,8 +1137,7 @@ const WidgetHost = ({
 
     const handleDrag = useCallback((event) => {
         const input = event.inputEvent
-        if (!canDrag || !input || hasDrawerInPath(input) || hasDragBlockInPath(input)
-            || (!shiftDragEnabled && input.shiftKey)
+        if (!canDrag || !input || hasDrawerInPath(input) || (!shiftDragEnabled && input.shiftKey)
             || (hasNoDragInPath(input) && !_shiftDrag.current)) {
             event.stopDrag()
             return

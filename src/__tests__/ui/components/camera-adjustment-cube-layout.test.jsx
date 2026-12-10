@@ -647,14 +647,17 @@ it('lets the map own a Shift drag that starts on a transparent pixel and crosses
     expect(savePosition).not.toHaveBeenCalled()
 })
 
-it('blocks widget drags beneath the preview, including Shift+drag, while preserving clicks', async () => {
+it('routes overlapping widget input through transparent preview pixels only', async () => {
     const {element, updatePose} = renderCube()
     const previewStart = vi.fn()
-    updatePose({onInteractionStart: previewStart})
+    const previewEnd = vi.fn()
+    updatePose({onInteractionStart: previewStart, onInteractionEnd: previewEnd})
 
     await waitFor(() => expect(mocks.renderScene).toHaveBeenCalled())
+    const {left, top, width, height} = element.getBoundingClientRect()
+    const boundary = Math.floor(left + width / 2)
     mocks.readPixels.mockImplementation((x, y, width, height, format, type, pixel) => {
-        pixel[3] = 255
+        pixel[3] = x < boundary ? 0 : 255
     })
 
     const otherWidget = document.createElement('div')
@@ -663,55 +666,70 @@ it('blocks widget drags beneath the preview, including Shift+drag, while preserv
     const button = document.createElement('button')
     otherWidget.append(button)
     document.body.append(otherWidget)
-    const onPointerDown = vi.fn(event => event.composedPath()
-        .some(target => target?.classList?.contains('lgs-widget-drag-blocked')))
-    const onPointerMove = vi.fn(event => event.composedPath()
-        .some(target => target?.classList?.contains('lgs-widget-drag-blocked')))
+    const onPointerDown = vi.fn()
+    const onPointerMove = vi.fn()
+    const onPointerUp = vi.fn()
     const onClick = vi.fn()
-    let stopWidgetDrag
-    button.addEventListener('pointerdown', event => {
-        onPointerDown(event)
-        const dragStart = {inputEvent: event, stopDrag: vi.fn()}
-        mocks.moveableProps.onDragStart(dragStart)
-        stopWidgetDrag = dragStart.stopDrag
-    })
+    button.addEventListener('pointerdown', onPointerDown)
     button.addEventListener('pointermove', onPointerMove)
+    button.addEventListener('pointerup', onPointerUp)
     button.addEventListener('click', onClick)
 
     try {
-        const {left, top, width, height} = element.getBoundingClientRect()
         dispatchMapPointer(button, 'pointerdown', {
-            clientX: left + width / 2,
+            clientX: boundary - 4,
             clientY: top + height / 2,
-            shiftKey: true,
+            pointerId: 1,
+        })
+        dispatchMapPointer(button, 'pointermove', {
+            clientX: boundary - 3,
+            clientY: top + height / 2,
+            pointerId: 1,
+        })
+        dispatchMapPointer(button, 'pointerup', {
+            clientX: boundary - 3,
+            clientY: top + height / 2,
+            pointerId: 1,
+        })
+        dispatchMapPointer(button, 'click', {
+            clientX: boundary - 3,
+            clientY: top + height / 2,
+            pointerId: 1,
         })
 
         expect(onPointerDown).toHaveBeenCalledOnce()
-        expect(onPointerDown).toHaveReturnedWith(true)
-        expect(stopWidgetDrag).toHaveBeenCalledOnce()
-        expect(onPointerDown.mock.calls[0][0].defaultPrevented).toBe(false)
-        expect(otherWidget.classList.contains('lgs-widget-drag-blocked')).toBe(true)
-        expect(otherWidget.classList.contains('lgs-widget-no-drag')).toBe(false)
+        expect(onPointerMove).toHaveBeenCalledOnce()
+        expect(onPointerUp).toHaveBeenCalledOnce()
+        expect(onClick).toHaveBeenCalledOnce()
         expect(previewStart).not.toHaveBeenCalled()
 
+        dispatchMapPointer(button, 'pointerdown', {
+            clientX: boundary + 4,
+            clientY: top + height / 2,
+            pointerId: 2,
+        })
         dispatchMapPointer(button, 'pointermove', {
-            clientX: left + width / 2 + 10,
+            clientX: boundary + 5,
             clientY: top + height / 2,
+            pointerId: 2,
         })
-        expect(onPointerMove).toHaveBeenCalledOnce()
-        expect(onPointerMove).toHaveReturnedWith(true)
-        expect(otherWidget.classList.contains('lgs-widget-drag-blocked')).toBe(true)
-
         dispatchMapPointer(button, 'pointerup', {
-            clientX: left + width / 2 + 10,
+            clientX: boundary + 5,
             clientY: top + height / 2,
+            pointerId: 2,
         })
-        expect(otherWidget.classList.contains('lgs-widget-drag-blocked')).toBe(false)
+        dispatchMapPointer(button, 'click', {
+            clientX: boundary + 5,
+            clientY: top + height / 2,
+            pointerId: 2,
+        })
 
-        const clickEvent = new MouseEvent('click', {bubbles: true, cancelable: true})
-        button.dispatchEvent(clickEvent)
+        expect(onPointerDown).toHaveBeenCalledOnce()
+        expect(onPointerMove).toHaveBeenCalledOnce()
+        expect(onPointerUp).toHaveBeenCalledOnce()
         expect(onClick).toHaveBeenCalledOnce()
-        expect(clickEvent.defaultPrevented).toBe(false)
+        expect(previewStart).toHaveBeenCalledOnce()
+        expect(previewEnd).toHaveBeenCalledOnce()
     }
     finally {
         otherWidget.remove()
@@ -1506,7 +1524,7 @@ it('captures a footprint-wide overhead map from independent imagery layers', () 
         expect(cloned.imageryProvider).toBe(provider)
         expect(cloned.alpha).toBe(0.65)
         expect(scene.camera.frustum.width).toBeCloseTo(300)
-        expect(mocks.previewWidget.container.style.width).toBe('768px')
+        expect(mocks.previewWidget.container.style.width).toBe('512px')
         expect(scene.globe.maximumScreenSpaceError).toBe(1.5)
         expect(scene.camera.setView).toHaveBeenCalledWith(expect.objectContaining({
             orientation: {heading: -Math.PI / 2, pitch: -Math.PI / 2, roll: 0},

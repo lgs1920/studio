@@ -156,7 +156,7 @@ const readOpaqueHitPoint = (canvas, map, area) => {
     return null
 }
 
-it('keeps a native map drag through transparent pixels and captures a drag from the rendered preview', async () => {
+it('routes map and overlapping widget input by preview pixels and visual stacking', async () => {
     const map = createMapTarget()
     const onMapDown = vi.fn()
     const onMapMove = vi.fn()
@@ -207,20 +207,26 @@ it('keeps a native map drag through transparent pixels and captures a drag from 
         expect(onMapClick).not.toHaveBeenCalled()
 
         const interactionElement = view.getByRole('group', {name: '3D camera orientation'}).element()
-        const widgetPoint = await vi.waitFor(() => {
+        const coveredPoint = await vi.waitFor(() => {
             const point = readOpaqueHitPoint(canvas, map, interactionElement.getBoundingClientRect())
             expect(point).not.toBeNull()
             return point
         }, {timeout: 10_000})
+        const widgetBounds = {
+            left: Math.min(transparent.x, coveredPoint.x) - 8,
+            top: Math.min(transparent.y, coveredPoint.y) - 8,
+            width: Math.abs(coveredPoint.x - transparent.x) + 16,
+            height: Math.abs(coveredPoint.y - transparent.y) + 16,
+        }
         otherWidget = document.createElement('div')
         otherWidget.className = 'lgs-widget-container'
         otherWidget.dataset.widget = 'camera-adjustment-test-control'
         Object.assign(otherWidget.style, {
             position: 'fixed',
-            left: `${widgetPoint.x - 8}px`,
-            top: `${widgetPoint.y - 8}px`,
-            width: '16px',
-            height: '16px',
+            left: `${widgetBounds.left}px`,
+            top: `${widgetBounds.top}px`,
+            width: `${widgetBounds.width}px`,
+            height: `${widgetBounds.height}px`,
             zIndex: '4000',
         })
         const widgetButton = document.createElement('button')
@@ -231,22 +237,32 @@ it('keeps a native map drag through transparent pixels and captures a drag from 
         document.body.append(otherWidget)
         const onWidgetClick = vi.fn()
         widgetButton.addEventListener('click', onWidgetClick)
-        await userEvent.click(widgetButton, {position: {x: 8, y: 8}})
+        await userEvent.click(widgetButton, {position: {
+            x: transparent.x - widgetBounds.left,
+            y: transparent.y - widgetBounds.top,
+        }})
         expect(onWidgetClick).toHaveBeenCalledOnce()
         expect(onInteractionStart).toHaveBeenCalledOnce()
 
-        const topPoint = readHitPoints(canvas, map).opaque
+        await userEvent.click(widgetButton, {position: {
+            x: coveredPoint.x - widgetBounds.left,
+            y: coveredPoint.y - widgetBounds.top,
+        }})
+        expect(onWidgetClick).toHaveBeenCalledOnce()
+        expect(onInteractionStart).toHaveBeenCalledTimes(2)
+        expect(onInteractionEnd).toHaveBeenCalledTimes(2)
+
         foreground = document.createElement('button')
         foreground.textContent = 'Foreground control'
         Object.assign(foreground.style, {
-            position: 'fixed', left: topPoint.x - 4 + 'px', top: topPoint.y - 4 + 'px', zIndex: '20000',
+            position: 'fixed', left: opaque.x - 4 + 'px', top: opaque.y - 4 + 'px', zIndex: '20000',
         })
         document.body.append(foreground)
         const onForegroundClick = vi.fn()
         foreground.addEventListener('click', onForegroundClick)
         await userEvent.click(foreground, {position: {x: 4, y: 4}})
         expect(onForegroundClick).toHaveBeenCalledOnce()
-        expect(onInteractionStart).toHaveBeenCalledOnce()
+        expect(onInteractionStart).toHaveBeenCalledTimes(2)
     }
     finally {
         await view?.unmount()

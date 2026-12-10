@@ -31,7 +31,6 @@ const CAMERA_ALTITUDE_MAX = 100000
 const CAMERA_PREVIEW_ZOOM_MIN = 0.25
 const CAMERA_PREVIEW_ZOOM_MAX = 4
 const CAMERA_CONTEXT_MENU_DRAG_THRESHOLD = 3
-const WIDGET_DRAG_BLOCKED_CLASS = 'lgs-widget-drag-blocked'
 
 /** Wrap a Replay camera angle to its supported signed range. */
 const wrapCameraAngle = angle => ((angle + 180) % 360 + 360) % 360 - 180
@@ -196,12 +195,6 @@ const isInsideInteractionBounds = (element, {clientX, clientY}) => {
     return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
 }
 
-/** Resolve the widget that contains a pointer event target. */
-const widgetFromEventTarget = event => {
-    const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement
-    return target?.closest?.('.lgs-widget-container[data-widget]') ?? null
-}
-
 /** Move the logical widget to the bounded position for the current pointer. */
 const moveWidget = ({manager, config, element, left, top, startX, startY}, event) => {
     const viewport = element.ownerDocument.defaultView
@@ -220,13 +213,6 @@ const moveWidget = ({manager, config, element, left, top, startX, startY}, event
     }
 }
 
-/** Let an overlapping widget keep its own wheel input. */
-const targetsAnotherWidget = (interactionElement, event) => {
-    const targetWidget = widgetFromEventTarget(event)
-    const interactionWidget = interactionElement?.closest?.('.lgs-widget-container[data-widget]')
-    return Boolean(targetWidget && interactionWidget && targetWidget !== interactionWidget)
-}
-
 /** Bind native input while keeping transparent preview pixels out of the browser hit test. */
 export const bindCameraAdjustmentInput = ({
     canvas, interactionElement, runtime, widgetId, onCameraChange, onInteractionStart, onInteractionEnd,
@@ -237,82 +223,14 @@ export const bindCameraAdjustmentInput = ({
     const raycaster = new Raycaster()
     const pointerCoordinates = new Vector2()
     const capture = {capture: true, passive: false}
-    const interactionWidget = interactionElement?.closest?.('.lgs-widget-container[data-widget]')
-    const blockedWidgetPointers = new Map()
-    const blockedWidgets = new Map()
     let pointer = null
     let clickPointerId = null
     let contextMenuCandidate = null
 
-    /** Claim input only when the preview painted the pixel and no other widget owns the pointer. */
+    /** Claim a painted preview pixel when the canvas is the topmost visual layer. */
     const canClaim = event => runtime.hasRendered && canvas.isConnected
         && isInsideInteractionBounds(interactionElement, event)
-        && !targetsAnotherWidget(interactionElement, event)
         && hasPaintedPixel(canvas, context, pixel, event) && isCanvasOnTop(canvas, event)
-
-    /** Keep preview zoom on painted Drone Pad pixels and pass transparent pixels to Cesium. */
-    const canClaimWheel = event => runtime.hasRendered && canvas.isConnected
-        && isInsideInteractionBounds(interactionElement, event)
-        && hasPaintedPixel(canvas, context, pixel, event)
-        && !targetsAnotherWidget(interactionElement, event)
-
-    /** Keep the underlying widget's controls active while preventing its Moveable drag. */
-    const blockUnderlyingWidgetDrag = event => {
-        if (event.button !== 0 || !canvas.isConnected
-            || !isInsideInteractionBounds(interactionElement, event)) {
-            return
-        }
-
-        const targetWidget = widgetFromEventTarget(event)
-        if (!targetWidget || targetWidget === interactionWidget || blockedWidgetPointers.has(event.pointerId)
-            || !isCanvasOnTop(canvas, event)) {
-            return
-        }
-
-        let block = blockedWidgets.get(targetWidget)
-        if (!block) {
-            const ownsDragBlockClass = !targetWidget.classList.contains(WIDGET_DRAG_BLOCKED_CLASS)
-            if (ownsDragBlockClass) {
-                targetWidget.classList.add(WIDGET_DRAG_BLOCKED_CLASS)
-            }
-            block = {pointerCount: 0, ownsDragBlockClass}
-            blockedWidgets.set(targetWidget, block)
-        }
-
-        block.pointerCount += 1
-        blockedWidgetPointers.set(event.pointerId, targetWidget)
-    }
-
-    /** Release the temporary drag block associated with one pointer. */
-    const releaseUnderlyingWidgetDrag = pointerId => {
-        const targetWidget = blockedWidgetPointers.get(pointerId)
-        if (!targetWidget) {
-            return
-        }
-
-        blockedWidgetPointers.delete(pointerId)
-        const block = blockedWidgets.get(targetWidget)
-        if (!block) {
-            return
-        }
-
-        block.pointerCount -= 1
-        if (block.pointerCount > 0) {
-            return
-        }
-
-        blockedWidgets.delete(targetWidget)
-        if (block.ownsDragBlockClass) {
-            targetWidget.classList.remove(WIDGET_DRAG_BLOCKED_CLASS)
-        }
-    }
-
-    /** Clear pointer drag blocks after focus loss or input teardown. */
-    const releaseAllUnderlyingWidgetDrags = () => {
-        for (const pointerId of blockedWidgetPointers.keys()) {
-            releaseUnderlyingWidgetDrag(pointerId)
-        }
-    }
 
     /** Consume the original event before the underlying controls can act on it. */
     const consume = event => {
@@ -333,8 +251,17 @@ export const bindCameraAdjustmentInput = ({
         if (event.pointerId === clickPointerId) {
             clickPointerId = null
         }
-        blockUnderlyingWidgetDrag(event)
-        if (pointer || ![0, 1, 2].includes(event.button) || !canClaim(event)) {
+        if (pointer) {
+            if (canClaim(event)) {
+                consume(event)
+            }
+            return
+        }
+        if (!canClaim(event)) {
+            return
+        }
+        if (![0, 1, 2].includes(event.button)) {
+            consume(event)
             return
         }
         contextMenuCandidate = event.button === 2
@@ -438,7 +365,6 @@ export const bindCameraAdjustmentInput = ({
 
     /** Leave transparent-origin pointer sequences entirely with their original owner. */
     const handlePointerEnd = event => {
-        releaseUnderlyingWidgetDrag(event.pointerId)
         if (pointer?.id !== event.pointerId) {
             return
         }
@@ -458,7 +384,7 @@ export const bindCameraAdjustmentInput = ({
 
         if (event.target === canvas
             || (clickPointerId !== null && event.pointerId === clickPointerId)
-            || canClaimWheel(event)) {
+            || canClaim(event)) {
             clickPointerId = null
             globalThis.__?.ui?.contextMenu?.hide?.()
             consume(event)
@@ -467,7 +393,7 @@ export const bindCameraAdjustmentInput = ({
 
     /** Toggle the drone between its current enlarged size and its 1:5 real-size view. */
     const handleDoubleClick = event => {
-        if (!canClaimWheel(event)) {
+        if (!canClaim(event)) {
             return
         }
 
@@ -510,7 +436,11 @@ export const bindCameraAdjustmentInput = ({
     /** Route plain wheel zoom by drone hit testing and keep modified camera gestures. */
     const handleWheel = event => {
         const mode = cameraWheelGestureMode(event)
-        if (!mode || !canClaimWheel(event)) {
+        if (!canClaim(event)) {
+            return
+        }
+        if (!mode) {
+            consume(event)
             return
         }
 
@@ -532,7 +462,6 @@ export const bindCameraAdjustmentInput = ({
 
     /** Release temporary pointer ownership when the browser window loses focus. */
     const handleWindowBlur = () => {
-        releaseAllUnderlyingWidgetDrags()
         finishGesture()
     }
 
@@ -556,7 +485,6 @@ export const bindCameraAdjustmentInput = ({
         window.removeEventListener('dblclick', handleDoubleClick, capture)
         window.removeEventListener('contextmenu', handleContextMenu, capture)
         window.removeEventListener('wheel', handleWheel, capture)
-        releaseAllUnderlyingWidgetDrags()
         finishGesture()
     }
 }
