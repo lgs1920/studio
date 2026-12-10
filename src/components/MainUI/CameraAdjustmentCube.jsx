@@ -20,8 +20,8 @@ import {
     AmbientLight, BufferGeometry, CanvasTexture, Color,
     CurvePath, CylinderGeometry, DirectionalLight, DoubleSide, ExtrudeGeometry, Float32BufferAttribute,
     Group, Line, LineBasicMaterial, LineCurve3, LineDashedMaterial, MathUtils, Mesh,
-    MeshBasicMaterial, MeshStandardMaterial, Path, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry,
-    Raycaster, Scene,
+    MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Path, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry,
+    Scene,
     Shape, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
     WebGLRenderer,
 } from 'three'
@@ -85,16 +85,21 @@ const DEPARTURE_MARKER_SURFACE_SAMPLES = 32
 const DEPARTURE_DIRECTION_AXIS_SEGMENTS = 16
 const DRONE_AXIS_OPACITY = 0.85
 const CONTACT_SHADOW_SIZE = 0.24
-const GROUND_VIEW_MARKER_SIZE = 0.28
-const GROUND_VIEW_MARKER_CLEARANCE = 0.002
-// Keep the camera target visibly chartreuse even when the selected brand uses another color.
-const GROUND_VIEW_MARKER_COLOR = 0x7fff00
+const DEPARTURE_MARKER_SIZE = DEPARTURE_MARKER_RADIUS * 2.4
+const GROUND_VIEW_BEAM_BASE_RADIUS = 0.04
+const GROUND_VIEW_FOOTPRINT_SIZE = DEPARTURE_MARKER_SIZE
+const GROUND_VIEW_FOOTPRINT_SEGMENTS = 12
+const GROUND_VIEW_FOOTPRINT_CLEARANCE = 0.002
+// Keep the camera footprint chartreuse even when the selected brand uses another color.
+const GROUND_VIEW_FOOTPRINT_COLOR = 0x7fff00
 const GROUND_VIEW_BEAM_COLOR = 0xdfff9c
 const DRONE_ROTOR_SAMPLE_RATE = 24
 const CAMERA_ROUTE_SIMULATION_DURATION_MS = 10000
 const CAMERA_ROUTE_SIMULATION_PATH_FRACTION = 0.25
 const CAMERA_ROUTE_SIMULATION_MIN_SAMPLES = 120
 const CAMERA_ROUTE_SIMULATION_MAX_SAMPLES = 1200
+/** Fraction of each smoothed route-heading change followed by the preview drone. */
+const CAMERA_ROUTE_SIMULATION_HEADING_RESPONSE = 0.6
 const CAMERA_ROUTE_SIMULATION_HEADING_MIN_LOOKAHEAD_METERS = 8
 const CAMERA_ROUTE_SIMULATION_FALLBACK_LOOKAHEAD_SECONDS = 0.5
 const DRONE_RENDER_INTERVAL_MS = 1000 / DRONE_ROTOR_SAMPLE_RATE
@@ -1478,7 +1483,8 @@ const createRouteAnimation = (runtime, startedAt, replaySampler) => {
             Math.sin(sample.heading - firstHeading),
             Math.cos(sample.heading - firstHeading),
         )
-        // Use the selected Replay angle as the reference for every route sample.
+        const droneHeading = firstHeading + headingDelta * CAMERA_ROUTE_SIMULATION_HEADING_RESPONSE
+        // Keep the camera orbit and optical axis on the full route heading while the body turns more gently.
         const cameraYaw = selectedYaw + headingDelta
         sample.targetPosition = startTargetPosition.clone().add(new Vector3(
             sample.position.x - routeStart.x,
@@ -1503,6 +1509,7 @@ const createRouteAnimation = (runtime, startedAt, replaySampler) => {
             cameraAnchorGroundHeight - startGroundHeight,
             cameraAnchorPosition.z - routeStart.z,
         ))
+        sample.droneHeading = droneHeading
         sample.cameraYaw = cameraYaw
     })
 
@@ -1558,7 +1565,7 @@ const advanceRouteAnimation = (runtime, timestamp) => {
         sampleBlend,
     )
     const cameraYaw = easeAngle(lowerSample.cameraYaw, upperSample.cameraYaw, sampleBlend)
-    const routeHeading = easeAngle(lowerSample.heading, upperSample.heading, sampleBlend)
+    const routeHeading = easeAngle(lowerSample.droneHeading, upperSample.droneHeading, sampleBlend)
     animation.currentCameraOffset.set(
         animation.horizontalCameraDistance * Math.cos(cameraYaw),
         animation.cameraVerticalOffset,
@@ -1735,7 +1742,7 @@ const createDepartureMarker = (document, brandColor) => {
     group.name = 'replay-departure-pivot-marker'
     group.rotation.x = -Math.PI / 2
     const halo = new Mesh(
-        new PlaneGeometry(DEPARTURE_MARKER_RADIUS * 3.2, DEPARTURE_MARKER_RADIUS * 3.2),
+        new PlaneGeometry(DEPARTURE_MARKER_SIZE, DEPARTURE_MARKER_SIZE),
         material,
     )
     halo.name = 'replay-departure-marker-halo'
@@ -1784,66 +1791,86 @@ const createGroundContactShadow = document => {
     return shadow
 }
 
-/** Create a bright chartreuse target decal for the drone camera's ground intersection.
- * @param {Document} document - Document used to create the marker texture.
- * @returns {{marker: Mesh, material: MeshBasicMaterial}} Ground target and its material.
+/** Create a soft chartreuse ground glow where the drone camera beam meets the trace.
+ * @param {Document} document - Document used to create the glow texture.
+ * @returns {{footprint: Mesh, material: MeshBasicMaterial}} Ground glow and its material.
  */
-const createGroundViewMarker = document => {
+const createGroundViewFootprint = document => {
     const canvas = document.createElement('canvas')
-    canvas.width = 64
-    canvas.height = 64
+    canvas.width = 128
+    canvas.height = 128
     const context = canvas.getContext('2d')
     if (context) {
-        const gradient = context.createRadialGradient(32, 32, 1, 32, 32, 32)
-        gradient.addColorStop(0, 'rgba(255, 255, 255, 0.86)')
-        gradient.addColorStop(0.2, 'rgba(255, 255, 255, 0.72)')
-        gradient.addColorStop(0.62, 'rgba(255, 255, 255, 0.16)')
+        const gradient = context.createRadialGradient(64, 64, 2, 64, 64, 62)
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 0.9)')
+        gradient.addColorStop(0.28, 'rgba(255, 255, 255, 0.72)')
+        gradient.addColorStop(0.72, 'rgba(255, 255, 255, 0.25)')
         gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
         context.fillStyle = gradient
         context.fillRect(0, 0, canvas.width, canvas.height)
-        context.beginPath()
-        context.arc(32, 32, 12, 0, Math.PI * 2)
-        context.strokeStyle = 'rgba(255, 255, 255, 0.98)'
-        context.lineWidth = 3
-        context.stroke()
-        context.beginPath()
-        context.arc(32, 32, 3.5, 0, Math.PI * 2)
-        context.fillStyle = 'rgba(255, 255, 255, 1)'
-        context.fill()
     }
 
     const texture = new CanvasTexture(canvas)
     texture.colorSpace = SRGBColorSpace
     const material = new MeshBasicMaterial({
-        color: GROUND_VIEW_MARKER_COLOR,
+        color: GROUND_VIEW_FOOTPRINT_COLOR,
         map: texture,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.62,
         depthWrite: false,
+        // Keep the beam's ground glow visible above relief intersections.
+        depthTest: false,
         side: DoubleSide,
         toneMapped: false,
     })
-    const marker = new Mesh(new PlaneGeometry(GROUND_VIEW_MARKER_SIZE, GROUND_VIEW_MARKER_SIZE), material)
-    marker.name = 'replay-drone-ground-view-marker'
-    marker.rotation.x = -Math.PI / 2
-    marker.renderOrder = 6
-    marker.visible = false
-    return {marker, material}
+    const footprint = new Mesh(
+        new PlaneGeometry(
+            GROUND_VIEW_FOOTPRINT_SIZE,
+            GROUND_VIEW_FOOTPRINT_SIZE,
+            GROUND_VIEW_FOOTPRINT_SEGMENTS,
+            GROUND_VIEW_FOOTPRINT_SEGMENTS,
+        ),
+        material,
+    )
+    footprint.name = 'replay-drone-ground-view-footprint'
+    footprint.rotation.x = -Math.PI / 2
+    footprint.renderOrder = 6
+    footprint.visible = false
+    return {footprint, material}
+}
+
+/** Conform the glowing ground footprint to the preview's sampled terrain relief. */
+const conformGroundViewFootprintToRelief = (footprint, groundGeometry) => {
+    const positions = footprint.geometry.getAttribute('position')
+    const cosine = Math.cos(footprint.rotation.z)
+    const sine = Math.sin(footprint.rotation.z)
+    for (let index = 0; index < positions.count; index += 1) {
+        const localX = positions.getX(index) * footprint.scale.x
+        const localY = positions.getY(index) * footprint.scale.y
+        const groundX = footprint.position.x + cosine * localX - sine * localY
+        const groundZ = footprint.position.z - sine * localX - cosine * localY
+        const groundHeight = readGroundHeight(groundGeometry, groundX, groundZ)
+        positions.setZ(index, groundHeight + GROUND_VIEW_FOOTPRINT_CLEARANCE - footprint.position.y)
+    }
+    positions.needsUpdate = true
+    footprint.geometry.computeVertexNormals()
+    footprint.geometry.computeBoundingSphere()
 }
 
 /** Create a lightweight, tapered beam from the drone camera to the terrain.
- * @returns {{beam: Mesh, material: MeshBasicMaterial}} Ground beam and its material.
+ * @returns {{beam: Mesh, material: MeshLambertMaterial}} Ground beam and its material.
  */
 const createGroundViewBeam = () => {
-    const material = new MeshBasicMaterial({
+    const material = new MeshLambertMaterial({
         color: GROUND_VIEW_BEAM_COLOR,
+        emissive: 0x687a42,
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.16,
         depthWrite: false,
         side: DoubleSide,
         toneMapped: false,
     })
-    const beam = new Mesh(new CylinderGeometry(0.006, 0.075, 1, 24, 1, true), material)
+    const beam = new Mesh(new CylinderGeometry(0.006, GROUND_VIEW_BEAM_BASE_RADIUS, 1, 48, 1, true), material)
     beam.name = 'replay-drone-camera-ground-beam'
     beam.renderOrder = 5
     beam.visible = false
@@ -2120,16 +2147,12 @@ export const CameraAdjustmentCube = ({
         const inspectionGroup = new Group()
         scene.add(inspectionGroup)
         const cameraLensPosition = new Vector3()
-        const cameraLensDirection = new Vector3()
         const cameraLocalPosition = new Vector3()
         const cameraTargetPosition = new Vector3()
-        const groundViewIntersectionPosition = new Vector3()
+        const groundViewTracePosition = new Vector3()
         const groundViewBeamAxis = new Vector3(0, 1, 0)
         const groundViewBeamDirection = new Vector3()
         const groundViewBeamMidpoint = new Vector3()
-        const cameraSightRaycaster = new Raycaster()
-        const groundViewIntersections = []
-
         const themeRoot = canvas.ownerDocument.documentElement
         const brandColor = new Color(readThemeColor(canvas, '--wa-color-brand-fill-loud'))
         const cameraGuideColor = new Color(CAMERA_GUIDE_COLOR)
@@ -2225,12 +2248,12 @@ export const CameraAdjustmentCube = ({
             canvas.ownerDocument,
             brandColor,
         )
-        const {marker: groundViewMarker, material: groundViewMarkerMaterial} = createGroundViewMarker(
+        const {footprint: groundViewFootprint, material: groundViewFootprintMaterial} = createGroundViewFootprint(
             canvas.ownerDocument,
         )
         const {beam: groundViewBeam, material: groundViewBeamMaterial} = createGroundViewBeam()
         const groundContactShadow = createGroundContactShadow(canvas.ownerDocument)
-        inspectionGroup.add(departureMarker, groundContactShadow, groundViewMarker, groundViewBeam)
+        inspectionGroup.add(departureMarker, groundContactShadow, groundViewFootprint, groundViewBeam)
 
         const {cameraGimbal, cameraLens, drone, droneVisual, updateBrandColor} = createDroneModel(
             brandColor,
@@ -2246,49 +2269,49 @@ export const CameraAdjustmentCube = ({
 
         /** Keep camera-angle guides attached to the animated lens and centered on the pivot marker. */
         const updateCameraGuides = () => {
-            // The lens mesh points along the drone's local +Z optical axis.
             cameraLens.getWorldPosition(cameraLensPosition)
-            cameraLens.getWorldDirection(cameraLensDirection)
-            let hasGroundViewIntersection = false
+            let hasGroundViewTarget = false
             if (runtime.routeAnimation) {
-                runtime.groundPlane.updateWorldMatrix(true, false)
-                cameraSightRaycaster.set(cameraLensPosition, cameraLensDirection)
-                groundViewIntersections.length = 0
-                cameraSightRaycaster.intersectObject(
-                    runtime.groundPlane,
-                    false,
-                    groundViewIntersections,
-                )
-                const groundIntersection = groundViewIntersections[0]
-                if (groundIntersection) {
-                    groundViewIntersectionPosition.copy(groundIntersection.point)
-                    inspectionGroup.worldToLocal(groundViewIntersectionPosition)
-                    groundViewIntersectionPosition.y += GROUND_VIEW_MARKER_CLEARANCE
-                    groundViewMarker.position.copy(groundViewIntersectionPosition)
-                    hasGroundViewIntersection = true
-                }
+                groundViewTracePosition.copy(departureMarker.position)
+                groundViewTracePosition.y = readGroundHeight(
+                    runtime.groundPlane.geometry,
+                    groundViewTracePosition.x,
+                    groundViewTracePosition.z,
+                ) + GROUND_VIEW_FOOTPRINT_CLEARANCE
+                groundViewFootprint.position.copy(groundViewTracePosition)
+                hasGroundViewTarget = true
             }
             // Guide vertices belong to inspectionGroup, so keep the lens in the same local frame.
             const lensPosition = inspectionGroup.worldToLocal(cameraLensPosition)
-            if (hasGroundViewIntersection) {
-                groundViewBeamDirection.subVectors(lensPosition, groundViewIntersectionPosition)
+            if (hasGroundViewTarget) {
+                groundViewBeamDirection.subVectors(lensPosition, groundViewTracePosition)
                 const beamLength = groundViewBeamDirection.length()
                 if (beamLength > 1e-5) {
+                    groundViewFootprint.rotation.set(
+                        -Math.PI / 2,
+                        0,
+                        0,
+                    )
+                    conformGroundViewFootprintToRelief(
+                        groundViewFootprint,
+                        runtime.groundPlane.geometry,
+                    )
                     groundViewBeamDirection.normalize()
                     groundViewBeamMidpoint.copy(lensPosition)
-                        .add(groundViewIntersectionPosition)
+                        .add(groundViewTracePosition)
                         .multiplyScalar(0.5)
                     groundViewBeam.position.copy(groundViewBeamMidpoint)
                     groundViewBeam.quaternion.setFromUnitVectors(groundViewBeamAxis, groundViewBeamDirection)
                     groundViewBeam.scale.set(1, beamLength, 1)
                 }
                 else {
-                    hasGroundViewIntersection = false
+                    hasGroundViewTarget = false
                 }
             }
-            groundViewBeam.visible = hasGroundViewIntersection
-            groundViewMarker.visible = hasGroundViewIntersection
-            runtime.lines.sightLine.visible = !hasGroundViewIntersection
+            groundViewBeam.visible = hasGroundViewTarget
+            groundViewFootprint.visible = hasGroundViewTarget
+            departureMarker.visible = !hasGroundViewTarget
+            runtime.lines.sightLine.visible = !hasGroundViewTarget
 
             const target = departureMarker.position
             const groundGeometry = runtime.groundPlane.geometry
@@ -2414,11 +2437,12 @@ export const CameraAdjustmentCube = ({
                     + propeller.userData.rotationDirection * rotorSampleAngle
             })
             const markerPulse = (Math.sin(timestamp * 0.0012) + 1) / 2
+            const groundViewFootprintPulseScale = 0.96 + markerPulse * 0.08
             departureMarker.scale.setScalar(0.99 + markerPulse * 0.02)
             departureMarkerMaterial.opacity = 0.2 + markerPulse * 0.12
-            groundViewMarker.scale.setScalar(0.94 + markerPulse * 0.14)
-            groundViewMarkerMaterial.opacity = 0.78 + markerPulse * 0.2
-            groundViewBeamMaterial.opacity = 0.14 + markerPulse * 0.1
+            groundViewFootprint.scale.set(groundViewFootprintPulseScale, groundViewFootprintPulseScale, 1)
+            groundViewFootprintMaterial.opacity = 0.58 + markerPulse * 0.18
+            groundViewBeamMaterial.opacity = 0.1 + markerPulse * 0.07
             const shadowPulse = (Math.sin(timestamp * 0.0012 + Math.PI / 3) + 1) / 2
             groundContactShadow.scale.setScalar(0.94 + shadowPulse * 0.08)
             groundContactShadow.material.opacity = 0.72 + shadowPulse * 0.12
@@ -2541,8 +2565,8 @@ export const CameraAdjustmentCube = ({
             cameraLens,
             departureMarker,
             departureMarkerMaterial,
-            groundViewMarker,
-            groundViewMarkerMaterial,
+            groundViewFootprint,
+            groundViewFootprintMaterial,
             groundViewBeam,
             groundViewBeamMaterial,
             drone,
