@@ -18,9 +18,10 @@ import { Widget } from '@Components/MainUI/widgets/Widget'
 import {LGS_WIDGET, SCENE_WIDGETS, SCENE_WIDGETS_BOARD} from '@Core/constants'
 import {
     AmbientLight, BufferGeometry, CanvasTexture, Color,
-    CurvePath, DirectionalLight, DoubleSide, ExtrudeGeometry, Float32BufferAttribute,
+    CurvePath, CylinderGeometry, DirectionalLight, DoubleSide, ExtrudeGeometry, Float32BufferAttribute,
     Group, Line, LineBasicMaterial, LineCurve3, LineDashedMaterial, MathUtils, Mesh,
-    MeshBasicMaterial, MeshStandardMaterial, Path, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene,
+    MeshBasicMaterial, MeshStandardMaterial, Path, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry,
+    Raycaster, Scene,
     Shape, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
     WebGLRenderer,
 } from 'three'
@@ -83,6 +84,11 @@ const DEPARTURE_MARKER_SURFACE_SAMPLES = 32
 const DEPARTURE_DIRECTION_AXIS_SEGMENTS = 16
 const DRONE_AXIS_OPACITY = 0.85
 const CONTACT_SHADOW_SIZE = 0.24
+const GROUND_VIEW_MARKER_SIZE = 0.28
+const GROUND_VIEW_MARKER_CLEARANCE = 0.002
+// Keep the camera target visibly chartreuse even when the selected brand uses another color.
+const GROUND_VIEW_MARKER_COLOR = 0x7fff00
+const GROUND_VIEW_BEAM_COLOR = 0xdfff9c
 const DRONE_ROTOR_SAMPLE_RATE = 24
 const CAMERA_ROUTE_SIMULATION_DURATION_MS = 10000
 const CAMERA_ROUTE_SIMULATION_PATH_FRACTION = 0.25
@@ -1069,7 +1075,7 @@ const routePointAtDistance = (segments, distance, target) => {
     return target.lerpVectors(segment.start, segment.end, segmentProgress)
 }
 
-/** Prepare samples from Replay's smoothed camera path in this preview's local map frame. */
+/** Prepare raw route samples and separate smoothed camera anchors in the preview map frame. */
 const replayRouteSamplesForPreview = (runtime, sampler, durationSeconds) => {
     const projection = runtime.replayPathProjection
     const {journey, guide, ellipsoid, footprint} = projection ?? {}
@@ -1145,10 +1151,14 @@ const replayRouteSamplesForPreview = (runtime, sampler, durationSeconds) => {
             windowSeconds: headingLookaheadSeconds,
             positionSmoothingMeters,
         })
-        const replaySample = cameraMotion?.sample
+        const replaySample = sampler.atDistance(distance)
+        const cameraAnchorSample = cameraMotion?.sample ?? replaySample
         if (!replaySample
+            || !cameraAnchorSample
             || !Number.isFinite(Number(replaySample.longitude))
-            || !Number.isFinite(Number(replaySample.latitude))) {
+            || !Number.isFinite(Number(replaySample.latitude))
+            || !Number.isFinite(Number(cameraAnchorSample.longitude))
+            || !Number.isFinite(Number(cameraAnchorSample.latitude))) {
             return null
         }
 
@@ -1164,9 +1174,22 @@ const replayRouteSamplesForPreview = (runtime, sampler, durationSeconds) => {
             0,
             (worldPosition.x * cos - worldPosition.y * sin) * scale,
         )
+        const cameraAnchorWorldPosition = Cartesian3.fromDegrees(
+            Number(cameraAnchorSample.longitude),
+            Number(cameraAnchorSample.latitude),
+            0,
+            ellipsoid,
+        )
+        Matrix4.multiplyByPoint(inverseFrame, cameraAnchorWorldPosition, cameraAnchorWorldPosition)
+        const cameraAnchorPosition = new Vector3(
+            (cameraAnchorWorldPosition.x * sin + cameraAnchorWorldPosition.y * cos) * scale,
+            0,
+            (cameraAnchorWorldPosition.x * cos - cameraAnchorWorldPosition.y * sin) * scale,
+        )
         const heading = finiteNumber(cameraMotion?.heading, null)
         return {
             position,
+            cameraAnchorPosition,
             heading: heading === null ? null : heading - guide.axisHeading,
             sectionKey: `${replaySample.trackSlug ?? ''}:${replaySample.trackIndex ?? ''}:${replaySample.segmentIndex ?? ''}`,
         }
@@ -1180,7 +1203,7 @@ const replayRouteSamplesForPreview = (runtime, sampler, durationSeconds) => {
         : null
 }
 
-/** Smooth fallback positions and derive terrain height and an anticipatory yaw. */
+/** Preserve raw route positions while smoothing camera anchors and deriving an anticipatory yaw. */
 const prepareRouteSamples = (runtime, samples, sampleSpacing, headingLookaheadDistance, smoothingDistance = 0) => {
     const sectionBounds = new Array(samples.length)
     let sectionStart = 0
@@ -1201,12 +1224,18 @@ const prepareRouteSamples = (runtime, samples, sampleSpacing, headingLookaheadDi
     const maximumPositionOffset = GROUND_PLANE_SIZE * 0.25
     const smoothedSamples = samples.map((sample, index) => {
         if (!smoothingRadius) {
-            return sample
+            return {
+                ...sample,
+                cameraAnchorPosition: sample.cameraAnchorPosition?.clone?.() ?? sample.position.clone(),
+            }
         }
 
         const {start, end} = sectionBounds[index]
         if (index === start || index === end) {
-            return sample
+            return {
+                ...sample,
+                cameraAnchorPosition: sample.position.clone(),
+            }
         }
 
         const lowerIndex = Math.max(start, index - smoothingRadius)
@@ -1225,7 +1254,7 @@ const prepareRouteSamples = (runtime, samples, sampleSpacing, headingLookaheadDi
         if (offset.length() > maximumPositionOffset) {
             offset.setLength(maximumPositionOffset)
         }
-        return {...sample, position: sample.position.clone().add(offset)}
+        return {...sample, cameraAnchorPosition: sample.position.clone().add(offset)}
     })
     const headingRadius = Math.max(1, Math.round(headingLookaheadDistance / Math.max(sampleSpacing, 1e-8)))
 
@@ -1233,8 +1262,8 @@ const prepareRouteSamples = (runtime, samples, sampleSpacing, headingLookaheadDi
         const {start, end} = sectionBounds[index]
         const beforeIndex = Math.max(start, index - Math.max(1, Math.round(headingRadius * 0.25)))
         const afterIndex = Math.min(end, index + headingRadius)
-        const before = smoothedSamples[beforeIndex].position
-        const after = smoothedSamples[afterIndex].position
+        const before = smoothedSamples[beforeIndex].cameraAnchorPosition
+        const after = smoothedSamples[afterIndex].cameraAnchorPosition
         const deltaX = after.x - before.x
         const deltaZ = after.z - before.z
         const pathHeading = Math.hypot(deltaX, deltaZ) > 1e-8
@@ -1244,6 +1273,7 @@ const prepareRouteSamples = (runtime, samples, sampleSpacing, headingLookaheadDi
 
         return {
             ...sample,
+            cameraAnchorPosition: sample.cameraAnchorPosition.clone(),
             heading,
             groundHeight: readGroundHeight(
                 runtime.groundPlane.geometry,
@@ -1296,6 +1326,8 @@ const clipRouteAnimationSamplesToGroundPlane = (
     const clippedSamples = [samples[0]]
     const interpolateSample = (start, end, progress) => {
         const position = start.position.clone().lerp(end.position, progress)
+        const cameraAnchorPosition = start.cameraAnchorPosition.clone()
+            .lerp(end.cameraAnchorPosition, progress)
         const headingDelta = Math.atan2(
             Math.sin(end.heading - start.heading),
             Math.cos(end.heading - start.heading),
@@ -1303,6 +1335,7 @@ const clipRouteAnimationSamplesToGroundPlane = (
         return {
             ...end,
             position,
+            cameraAnchorPosition,
             heading: start.heading + headingDelta * progress,
             routeProgress: start.routeProgress + (end.routeProgress - start.routeProgress) * progress,
             groundHeight: readGroundHeight(geometry, position.x, position.z),
@@ -1433,6 +1466,8 @@ const createRouteAnimation = (runtime, startedAt, replaySampler) => {
     const startDroneRotation = runtime.targets.rotation.clone()
     const startCameraGimbalRotation = runtime.targets.cameraGimbalRotation.clone()
     const startGroundHeight = animationSamples[0].groundHeight
+    const firstCameraAnchorOffset = animationSamples[0].cameraAnchorPosition.clone()
+        .sub(animationSamples[0].position)
     animationSamples.forEach(sample => {
         const headingDelta = Math.atan2(
             Math.sin(sample.heading - firstHeading),
@@ -1444,6 +1479,24 @@ const createRouteAnimation = (runtime, startedAt, replaySampler) => {
             sample.position.x - routeStart.x,
             sample.groundHeight - startGroundHeight,
             sample.position.z - routeStart.z,
+        ))
+        const cameraAnchorOffset = sample.cameraAnchorPosition.clone()
+            .sub(sample.position)
+            .sub(firstCameraAnchorOffset)
+        if (cameraAnchorOffset.length() > GROUND_PLANE_SIZE * 0.25) {
+            cameraAnchorOffset.setLength(GROUND_PLANE_SIZE * 0.25)
+        }
+        // Anchor camera smoothing at the route start and preserve its crop-relative offset bound.
+        const cameraAnchorPosition = sample.position.clone().add(cameraAnchorOffset)
+        const cameraAnchorGroundHeight = readGroundHeight(
+            runtime.groundPlane.geometry,
+            cameraAnchorPosition.x,
+            cameraAnchorPosition.z,
+        )
+        sample.cameraAnchorTargetPosition = startTargetPosition.clone().add(new Vector3(
+            cameraAnchorPosition.x - routeStart.x,
+            cameraAnchorGroundHeight - startGroundHeight,
+            cameraAnchorPosition.z - routeStart.z,
         ))
         sample.cameraYaw = cameraYaw
     })
@@ -1460,12 +1513,13 @@ const createRouteAnimation = (runtime, startedAt, replaySampler) => {
         cameraVerticalOffset: startCameraOffset.y,
         samples: animationSamples,
         currentCameraPosition: new Vector3(),
+        currentCameraAnchorPosition: new Vector3(),
         currentCameraOffset: new Vector3(),
         currentTargetPosition: new Vector3(),
     }
 }
 
-/** Advance the camera and its target along the route, then restore their exact starting pose. */
+/** Aim the animated camera at each raw route sample while restoring its exact starting pose. */
 const advanceRouteAnimation = (runtime, timestamp) => {
     const animation = runtime.routeAnimation
     if (!animation) {
@@ -1493,20 +1547,34 @@ const advanceRouteAnimation = (runtime, timestamp) => {
         upperSample.targetPosition,
         sampleBlend,
     )
+    animation.currentCameraAnchorPosition.lerpVectors(
+        lowerSample.cameraAnchorTargetPosition,
+        upperSample.cameraAnchorTargetPosition,
+        sampleBlend,
+    )
     const cameraYaw = easeAngle(lowerSample.cameraYaw, upperSample.cameraYaw, sampleBlend)
     const routeHeading = easeAngle(lowerSample.heading, upperSample.heading, sampleBlend)
-    const {bodyYaw, cameraGimbalYaw} = resolveDroneCameraOrientation(cameraYaw, routeHeading)
     animation.currentCameraOffset.set(
         animation.horizontalCameraDistance * Math.cos(cameraYaw),
         animation.cameraVerticalOffset,
         animation.horizontalCameraDistance * Math.sin(cameraYaw),
     )
-    animation.currentCameraPosition.copy(animation.currentTargetPosition)
+    animation.currentCameraPosition.copy(animation.currentCameraAnchorPosition)
         .add(animation.currentCameraOffset)
+    const cameraOffsetX = animation.currentCameraPosition.x - animation.currentTargetPosition.x
+    const cameraOffsetZ = animation.currentCameraPosition.z - animation.currentTargetPosition.z
+    const cameraBearing = Math.atan2(cameraOffsetZ, cameraOffsetX)
+    const sightPitch = Math.atan2(
+        animation.currentCameraPosition.y - animation.currentTargetPosition.y,
+        Math.hypot(cameraOffsetX, cameraOffsetZ),
+    )
+    const {bodyYaw, cameraGimbalYaw} = resolveDroneCameraOrientation(cameraBearing, routeHeading)
     runtime.departureMarker.position.copy(animation.currentTargetPosition)
     runtime.targets.cameraPosition.copy(animation.currentCameraPosition)
     runtime.targets.rotation.copy(animation.startDroneRotation)
     runtime.targets.rotation.y = bodyYaw
+    // Keep the optical axis on the original trace sample as the camera-only anchor is smoothed.
+    runtime.targets.cameraGimbalRotation.x = sightPitch
     runtime.targets.cameraGimbalRotation.y = cameraGimbalYaw
     animation.finished = progress >= 1
     return true
@@ -1709,6 +1777,72 @@ const createGroundContactShadow = document => {
     shadow.rotation.x = -Math.PI / 2
     shadow.renderOrder = 4
     return shadow
+}
+
+/** Create a bright chartreuse target decal for the drone camera's ground intersection.
+ * @param {Document} document - Document used to create the marker texture.
+ * @returns {{marker: Mesh, material: MeshBasicMaterial}} Ground target and its material.
+ */
+const createGroundViewMarker = document => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 64
+    const context = canvas.getContext('2d')
+    if (context) {
+        const gradient = context.createRadialGradient(32, 32, 1, 32, 32, 32)
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 0.86)')
+        gradient.addColorStop(0.2, 'rgba(255, 255, 255, 0.72)')
+        gradient.addColorStop(0.62, 'rgba(255, 255, 255, 0.16)')
+        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
+        context.fillStyle = gradient
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        context.beginPath()
+        context.arc(32, 32, 12, 0, Math.PI * 2)
+        context.strokeStyle = 'rgba(255, 255, 255, 0.98)'
+        context.lineWidth = 3
+        context.stroke()
+        context.beginPath()
+        context.arc(32, 32, 3.5, 0, Math.PI * 2)
+        context.fillStyle = 'rgba(255, 255, 255, 1)'
+        context.fill()
+    }
+
+    const texture = new CanvasTexture(canvas)
+    texture.colorSpace = SRGBColorSpace
+    const material = new MeshBasicMaterial({
+        color: GROUND_VIEW_MARKER_COLOR,
+        map: texture,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        side: DoubleSide,
+        toneMapped: false,
+    })
+    const marker = new Mesh(new PlaneGeometry(GROUND_VIEW_MARKER_SIZE, GROUND_VIEW_MARKER_SIZE), material)
+    marker.name = 'replay-drone-ground-view-marker'
+    marker.rotation.x = -Math.PI / 2
+    marker.renderOrder = 6
+    marker.visible = false
+    return {marker, material}
+}
+
+/** Create a lightweight, tapered beam from the drone camera to the terrain.
+ * @returns {{beam: Mesh, material: MeshBasicMaterial}} Ground beam and its material.
+ */
+const createGroundViewBeam = () => {
+    const material = new MeshBasicMaterial({
+        color: GROUND_VIEW_BEAM_COLOR,
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false,
+        side: DoubleSide,
+        toneMapped: false,
+    })
+    const beam = new Mesh(new CylinderGeometry(0.006, 0.075, 1, 24, 1, true), material)
+    beam.name = 'replay-drone-camera-ground-beam'
+    beam.renderOrder = 5
+    beam.visible = false
+    return {beam, material}
 }
 
 /** Dispose Three.js resources owned by the temporary drone scene. */
@@ -1979,8 +2113,15 @@ export const CameraAdjustmentCube = ({
         const inspectionGroup = new Group()
         scene.add(inspectionGroup)
         const cameraLensPosition = new Vector3()
+        const cameraLensDirection = new Vector3()
         const cameraLocalPosition = new Vector3()
         const cameraTargetPosition = new Vector3()
+        const groundViewIntersectionPosition = new Vector3()
+        const groundViewBeamAxis = new Vector3(0, 1, 0)
+        const groundViewBeamDirection = new Vector3()
+        const groundViewBeamMidpoint = new Vector3()
+        const cameraSightRaycaster = new Raycaster()
+        const groundViewIntersections = []
 
         const themeRoot = canvas.ownerDocument.documentElement
         const brandColor = new Color(readThemeColor(canvas, '--wa-color-brand-fill-loud'))
@@ -2077,8 +2218,12 @@ export const CameraAdjustmentCube = ({
             canvas.ownerDocument,
             brandColor,
         )
+        const {marker: groundViewMarker, material: groundViewMarkerMaterial} = createGroundViewMarker(
+            canvas.ownerDocument,
+        )
+        const {beam: groundViewBeam, material: groundViewBeamMaterial} = createGroundViewBeam()
         const groundContactShadow = createGroundContactShadow(canvas.ownerDocument)
-        inspectionGroup.add(departureMarker, groundContactShadow)
+        inspectionGroup.add(departureMarker, groundContactShadow, groundViewMarker, groundViewBeam)
 
         const {cameraGimbal, cameraLens, drone, droneVisual, updateBrandColor} = createDroneModel(
             brandColor,
@@ -2094,8 +2239,50 @@ export const CameraAdjustmentCube = ({
 
         /** Keep camera-angle guides attached to the animated lens and centered on the pivot marker. */
         const updateCameraGuides = () => {
+            // The lens mesh points along the drone's local +Z optical axis.
+            cameraLens.getWorldPosition(cameraLensPosition)
+            cameraLens.getWorldDirection(cameraLensDirection)
+            let hasGroundViewIntersection = false
+            if (runtime.routeAnimation) {
+                runtime.groundPlane.updateWorldMatrix(true, false)
+                cameraSightRaycaster.set(cameraLensPosition, cameraLensDirection)
+                groundViewIntersections.length = 0
+                cameraSightRaycaster.intersectObject(
+                    runtime.groundPlane,
+                    false,
+                    groundViewIntersections,
+                )
+                const groundIntersection = groundViewIntersections[0]
+                if (groundIntersection) {
+                    groundViewIntersectionPosition.copy(groundIntersection.point)
+                    inspectionGroup.worldToLocal(groundViewIntersectionPosition)
+                    groundViewIntersectionPosition.y += GROUND_VIEW_MARKER_CLEARANCE
+                    groundViewMarker.position.copy(groundViewIntersectionPosition)
+                    hasGroundViewIntersection = true
+                }
+            }
             // Guide vertices belong to inspectionGroup, so keep the lens in the same local frame.
-            const lensPosition = inspectionGroup.worldToLocal(cameraLens.getWorldPosition(new Vector3()))
+            const lensPosition = inspectionGroup.worldToLocal(cameraLensPosition)
+            if (hasGroundViewIntersection) {
+                groundViewBeamDirection.subVectors(lensPosition, groundViewIntersectionPosition)
+                const beamLength = groundViewBeamDirection.length()
+                if (beamLength > 1e-5) {
+                    groundViewBeamDirection.normalize()
+                    groundViewBeamMidpoint.copy(lensPosition)
+                        .add(groundViewIntersectionPosition)
+                        .multiplyScalar(0.5)
+                    groundViewBeam.position.copy(groundViewBeamMidpoint)
+                    groundViewBeam.quaternion.setFromUnitVectors(groundViewBeamAxis, groundViewBeamDirection)
+                    groundViewBeam.scale.set(1, beamLength, 1)
+                }
+                else {
+                    hasGroundViewIntersection = false
+                }
+            }
+            groundViewBeam.visible = hasGroundViewIntersection
+            groundViewMarker.visible = hasGroundViewIntersection
+            runtime.lines.sightLine.visible = !hasGroundViewIntersection
+
             const target = departureMarker.position
             const groundGeometry = runtime.groundPlane.geometry
             const directionToTarget = new Vector3(
@@ -2222,6 +2409,9 @@ export const CameraAdjustmentCube = ({
             const markerPulse = (Math.sin(timestamp * 0.0012) + 1) / 2
             departureMarker.scale.setScalar(0.99 + markerPulse * 0.02)
             departureMarkerMaterial.opacity = 0.2 + markerPulse * 0.12
+            groundViewMarker.scale.setScalar(0.94 + markerPulse * 0.14)
+            groundViewMarkerMaterial.opacity = 0.78 + markerPulse * 0.2
+            groundViewBeamMaterial.opacity = 0.14 + markerPulse * 0.1
             const shadowPulse = (Math.sin(timestamp * 0.0012 + Math.PI / 3) + 1) / 2
             groundContactShadow.scale.setScalar(0.94 + shadowPulse * 0.08)
             groundContactShadow.material.opacity = 0.72 + shadowPulse * 0.12
@@ -2234,15 +2424,15 @@ export const CameraAdjustmentCube = ({
             drone.rotation.z = easeAngle(drone.rotation.z, runtime.targets.rotation.z, rotationEase)
             const droneScale = droneVisual.scale.x + (runtime.targets.droneScale - droneVisual.scale.x) * scaleEase
             droneVisual.scale.setScalar(droneScale)
-            cameraGimbal.rotation.x = easeAngle(
-                cameraGimbal.rotation.x, runtime.targets.cameraGimbalRotation.x, rotationEase,
-            )
-            cameraGimbal.rotation.y = easeAngle(
-                cameraGimbal.rotation.y, runtime.targets.cameraGimbalRotation.y, rotationEase,
-            )
-            cameraGimbal.rotation.z = easeAngle(
-                cameraGimbal.rotation.z, runtime.targets.cameraGimbalRotation.z, rotationEase,
-            )
+            cameraGimbal.rotation.x = routeAnimationActive
+                ? runtime.targets.cameraGimbalRotation.x
+                : easeAngle(cameraGimbal.rotation.x, runtime.targets.cameraGimbalRotation.x, rotationEase)
+            cameraGimbal.rotation.y = routeAnimationActive
+                ? runtime.targets.cameraGimbalRotation.y
+                : easeAngle(cameraGimbal.rotation.y, runtime.targets.cameraGimbalRotation.y, rotationEase)
+            cameraGimbal.rotation.z = routeAnimationActive
+                ? runtime.targets.cameraGimbalRotation.z
+                : easeAngle(cameraGimbal.rotation.z, runtime.targets.cameraGimbalRotation.z, rotationEase)
             // Anchor the model to its optical center so scaling never moves the camera off the guide axes.
             drone.updateMatrixWorld(true)
             cameraLens.getWorldPosition(cameraLensPosition)
@@ -2344,6 +2534,10 @@ export const CameraAdjustmentCube = ({
             cameraLens,
             departureMarker,
             departureMarkerMaterial,
+            groundViewMarker,
+            groundViewMarkerMaterial,
+            groundViewBeam,
+            groundViewBeamMaterial,
             drone,
             droneBaseScale: droneVisual.scale.x,
             droneVisual,
