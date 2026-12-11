@@ -44,6 +44,16 @@ The lines sit 1.5 metres above the resolved terrain height and are depth-tested
 against the scene. The preparation trace is removed before Record and when
 preparation closes. No drone icon is shown at the departure.
 
+When a camera edit settles, Replay checks the nominal camera-to-marker line of
+sight across all route segments, including the departure, arrival, and both
+sides of track breaks. Samples are spaced at most 25 metres apart on ordinary
+routes and spread farther apart on long routes to bound the number of checks.
+Terrain is queried from the active provider, so the scan covers locations off
+screen. The first detected obstruction stops the scan and opens a dismissible
+warning. In Expert Replay, the warning links directly to the advanced camera
+control for automatic hidden-marker correction. New edits, leaving preparation,
+and starting capture cancel pending checks. The estimate uses sampled terrain and the configured camera pose before
+runtime tracking corrections.
 Replay preparation and overhead map startup run in parallel. The main viewer
 frames the departure once the overhead view renders with an active source,
 reports that it is unavailable, or reaches the 400 ms startup deadline.

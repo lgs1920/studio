@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,7 +25,7 @@ import PanelActions from '@Components/PanelsActions'
 import { PopupAnchor } from '@Components/PopupAnchor'
 import { PopupDrawer } from '@Components/PopupDrawer'
 import WaDrawer     from '@Components/WaDrawerNonModal'
-import { ADD_POI_EVENT, REPLAY_DRAWER } from '@Core/constants'
+import { ADD_POI_EVENT, REPLAY_DRAWER, REPLAY_TERRAIN_CORRECTION_CONTROL_ID } from '@Core/constants'
 import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
 import classNames from 'classnames'
 import {
@@ -689,6 +689,13 @@ export const JourneyReplayDrawer = memo(() => {
             setAdvancedCameraPopupOpen(false)
         }
     }, [activeTab, drawerOpen])
+
+    useEffect(() => {
+        if (drawerOpen === REPLAY_DRAWER && isExpertMode
+            && drawerNavigation?.target?.id === REPLAY_TERRAIN_CORRECTION_CONTROL_ID) {
+            setAdvancedCameraPopupOpen(true)
+        }
+    }, [drawerNavigation, drawerOpen, isExpertMode])
 
     useEffect(() => {
         if (drawerOpen !== REPLAY_DRAWER || activeTab !== REPLAY_TAB_STYLE) {
@@ -1869,6 +1876,7 @@ export const JourneyReplayDrawer = memo(() => {
                                                                     className="replay-camera-capability-switch"
                                                                     size="xs"
                                                                     label-at-start
+                                                                    id={REPLAY_TERRAIN_CORRECTION_CONTROL_ID}
                                                                     checked={camera.canFixHiddenMarker !== false}
                                                                     onChange={event => updateCamera({canFixHiddenMarker: getChecked(event)})}
                                                                 >

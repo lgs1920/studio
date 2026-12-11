@@ -68,6 +68,14 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Close',
         icon: UI_ICONS.close,
     },
+    openReplayTerrainSettings: {
+        label: 'Settings',
+        icon: {name: 'gear'},
+    },
+    closeReplayTerrainWarning: {
+        label: 'Fermer',
+        icon: UI_ICONS.close,
+    },
     resumeRecording: {
         label: 'Resume recording',
         icon: {name: 'play'},

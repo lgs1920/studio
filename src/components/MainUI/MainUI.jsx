@@ -17,6 +17,7 @@
 import { Compass }          from '@Components/MainUI/compass/Compass'
 import { CameraAdjustmentOverlay } from '@Components/MainUI/CameraAdjustmentOverlay'
 import { JourneyReplayCameraAngleGuide } from '@Components/JourneyReplay/JourneyReplayCameraAngleGuide'
+import { ReplayMarkerTerrainWarning } from '@Components/JourneyReplay/ReplayMarkerTerrainWarning'
 import { ReplayCameraCamBall } from '@Components/JourneyReplay/ReplayCameraCamBall'
 import { FullScreenButton } from '@Components/FullScreenButton/FullScreenButton'
 import { ContextMenuRenderer } from '@Components/MainUI/context-menu/ContextMenuRenderer'
@@ -345,6 +346,7 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
             {shouldMountCameraTarget && <CameraTarget forceVisible={forceReplayCameraTargetVisible}/>}
             {(video.editing || video.replayExpertMockupActive) && !videoCaptureActive && <CameraAdjustmentOverlay/>}
             <ReplayCameraCamBall key={video.editing ? 'replay' : 'main'} mainScene={!video.editing}/>
+            <ReplayMarkerTerrainWarning videoPreparation={video.editing} capturing={videoCaptureActive}/>
             <ContextMenuRenderer/>
             <MapPOIMoveOverlay/>
             <GeocodingPOIAddOverlay/>

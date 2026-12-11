@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,7 @@
 
 import { act, cleanup, fireEvent, render, waitFor }       from '@testing-library/react'
 import { forwardRef, useState }                            from 'react'
-import { REPLAY_DRAWER }                               from '@Core/constants'
+import { REPLAY_DRAWER, REPLAY_TERRAIN_CORRECTION_CONTROL_ID }                               from '@Core/constants'
 import {
     defaultJourneyReplaySettings, REPLAY_CAMERA_PRESET_ULTRA_SMOOTH, REPLAY_MARKER_MODE_HYSTERESIS,
     REPLAY_EFFECT_GLOW, REPLAY_EFFECT_NONE, REPLAY_EFFECT_NEON,
@@ -669,6 +669,23 @@ describe('JourneyReplayDrawer', () => {
 
         fireEvent.click(view.getByTestId('panel-actions').querySelector('button'))
         expect(view.queryByTestId('replay-advanced-camera-popup')).toBeNull()
+    })
+
+    it('opens advanced camera setup when navigating to Expert terrain correction', async () => {
+        lgs.settings.ui.replay.userMode = 'expert'
+        lgs.stores.replay.userMode = 'expert'
+        const view = render(<JourneyReplayDrawer/>)
+        expect(view.queryByText('Add hidden marker correction')).toBeNull()
+
+        act(() => {
+            lgs.stores.ui.drawers.navigation = {tab: 'runner', target: {id: REPLAY_TERRAIN_CORRECTION_CONTROL_ID}}
+        })
+
+        await waitFor(() => {
+            const correction = view.getByText('Add hidden marker correction').querySelector('input')
+            expect(correction.id).toBe(REPLAY_TERRAIN_CORRECTION_CONTROL_ID)
+            expect(view.getByTestId('replay-advanced-camera-popup').contains(correction)).toBe(true)
+        })
     })
 
     it('keeps tile readiness in the advanced camera setup in Basic Replay', () => {
