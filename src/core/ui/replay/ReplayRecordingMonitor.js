@@ -25,6 +25,7 @@ export const REPLAY_DEFERRED_EXPORT_CANCEL_EVENT = 'lgs-replay-deferred-export-c
 
 let state = {
     active: false,
+    dryRunCompleted: false,
     mode: null,
     phase: null,
     progress: 0,
@@ -159,6 +160,7 @@ export const startReplayRecordingMonitor = ({
     state = {
         ...state,
         active: true,
+        dryRunCompleted: false,
         mode,
         phase: 'preparing',
         progress: 0,
@@ -297,12 +299,15 @@ export const updateReplayRecordingMonitor = ({
 /**
  * Stop the monitor and release its frame reference.
  *
+ * @param {Object} [options={}] - Terminal monitor state.
+ * @param {boolean} [options.dryRunCompleted=false] - Whether to show the completion dialog.
  * @returns {Object} Inactive monitor snapshot.
  */
-export const stopReplayRecordingMonitor = () => {
+export const stopReplayRecordingMonitor = ({dryRunCompleted = false} = {}) => {
     state = {
         ...state,
         active: false,
+        dryRunCompleted,
         paused: false,
         tileReadinessError: null,
         mode: null,

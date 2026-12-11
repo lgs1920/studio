@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,7 +19,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy, useSnapshot} from 'valtio'
 import {VideoRecordingScreenArea} from '@Components/MainUI/video/VideoRecordingScreenArea'
 import {VideoDownloadAndShareDialog} from '@Components/MainUI/video/VideoDownloadAndShareDialog'
-import {exportReplayDeferredMp4} from '@Core/ui/replay/ReplayDeferredExporter'
+import {exportReplayDeferredDryRun, exportReplayDeferredMp4} from '@Core/ui/replay/ReplayDeferredExporter'
 import {
     REPLAY_DEFERRED_EXPORT_CANCEL_EVENT,
     REPLAY_DEFERRED_EXPORT_READY_EVENT,
@@ -45,7 +45,8 @@ vi.mock('@Core/ui/replay/ReplayVideoOverlayComposer', () => ({
     isReplayVideoWidgetReady: () => true,
 }))
 vi.mock('@Core/ui/replay/ReplayVideoWidgetPolicy', () => ({getReplayVideoWidgetKeys: () => []}))
-vi.mock('@Core/ui/replay/ReplayVideoRenderSpec', () => ({
+vi.mock('@Core/ui/replay/ReplayVideoRenderSpec', async importOriginal => ({
+    ...(await importOriginal()),
     buildReplayVideoRenderSpec: () => ({fps: 2, dimensions: {width: 320, height: 180}}),
 }))
 vi.mock('@Core/ui/replay/ReplayDeferredExporter', () => ({
@@ -243,6 +244,21 @@ describe('Replay recording media handoff', () => {
         expect(queryByTestId('completed-video-dialog')).toBeNull()
         expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:completed-recording')
         expect(capture.releaseMedia).toHaveBeenCalledOnce()
+    })
+
+    it.each([3, 2])('publishes completion only after a fully traversed Dry run (%s frames)', async frameCount => {
+        const recording = pendingExport()
+        lgs.stores.ui.video.dryRun = true
+        exportReplayDeferredDryRun.mockReturnValueOnce(recording.promise)
+        render(<VideoRecordingScreenArea/>)
+        await waitFor(() => expect(exportReplayDeferredDryRun).toHaveBeenCalledOnce())
+        expect(stopReplayRecordingMonitor).not.toHaveBeenCalledWith({dryRunCompleted: true})
+
+        await act(async () => recording.resolve({frameCount, manifest: {frameCount: 3}}))
+
+        expect(lgs.stores.ui.video.editing).toBe(true)
+        expect(stopReplayRecordingMonitor).toHaveBeenLastCalledWith({dryRunCompleted: frameCount === 3})
+        expect(readyListener).not.toHaveBeenCalled()
     })
 
     it('does not deliver an export resolved after cancellation', async () => {

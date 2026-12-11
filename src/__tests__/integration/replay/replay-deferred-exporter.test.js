@@ -1911,9 +1911,7 @@ describe('ReplayDeferredExporter', () => {
             elapsedMillis: 5280,
             estimatedRemainingMillis: null,
         })
-        expect(uiToast.success).toHaveBeenCalledWith(expect.objectContaining({
-            caption: 'Replay dry run',
-        }))
+        expect(uiToast.success).not.toHaveBeenCalled()
         expect(Output.instances).toHaveLength(0)
         expect(mediabunnyMocks.codecProbeCount).toBe(0)
     })

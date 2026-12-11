@@ -51,7 +51,13 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     ),
     WaCallout: ({children, size, variant}) => <div data-size={size} data-variant={variant}>{children}</div>,
     WaDetails: ({children, summary}) => <details><summary>{summary}</summary>{children}</details>,
-    WaDialog: ({children, label, open}) => open ? <div role="dialog" aria-modal="true" aria-label={label}>{children}</div> : null,
+    WaDialog: ({children, label, open, onWaAfterHide}) => open ? (
+        <div role="dialog" aria-modal="true" aria-label={label} onClick={event => {
+            if (event.target.closest('[data-dialog="close"]')) {
+                onWaAfterHide?.()
+            }
+        }}>{children}</div>
+    ) : null,
     WaIcon: ({animation, className, family, label, library, name, variant}) => <span className={className} data-animation={animation} data-icon={name} data-icon-family={family} data-icon-library={library} data-icon-variant={variant} data-label={label}/>,
     WaDivider: ({className}) => <hr className={className}/>,
     WaProgressBar: ({children, label, value, ...props}) => (
@@ -382,6 +388,20 @@ describe('ReplayRecordingMonitorWidget', () => {
         expect(externalDocument.body.querySelector('.replay-recording-monitor-metric-duration')?.textContent)
             .toContain('44%')
         expect(externalDocument.body.textContent).toContain('4 / 9')
+    })
+
+    it('shows the completion dialog after Dry run stops and dismisses it with Fermer', async () => {
+        startReplayRecordingMonitor({mode: 'dry-run'})
+        render(<ReplayRecordingMonitorWidget/>)
+        expect(screen.queryByRole('dialog', {name: 'Dry run terminé'})).toBeNull()
+
+        await act(() => stopReplayRecordingMonitor({dryRunCompleted: true}))
+
+        const dialog = screen.getByRole('dialog', {name: 'Dry run terminé'})
+        expect(dialog.parentElement).toBe(document.body)
+        expect(within(dialog).getByText(/Aucune vidéo n’a été créée/)).toBeTruthy()
+        fireEvent.click(within(dialog).getByRole('button', {name: 'Fermer'}))
+        expect(screen.queryByRole('dialog', {name: 'Dry run terminé'})).toBeNull()
     })
 
     it('opens a modal with collapsed tile diagnostics and focuses Resume before the first frame', async () => {

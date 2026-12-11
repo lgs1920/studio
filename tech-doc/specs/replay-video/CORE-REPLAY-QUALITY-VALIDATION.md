@@ -243,6 +243,8 @@ narrow crop, and at least one high-resolution output profile.
   count stays at zero. Resume must retry the same checkpoint. Stop from the
   dialog must return to preparation, including before the first frame.
   Preserve camera and scene restoration on cancellation.
+- Verify the completion dialog opens in the main window after preparation is
+  restored. No completion dialog should appear after cancellation or failure.
 - Visually inspect a real Dry run with imagery and terrain/3D Tiles before
   declaring its scene appearance and completion/cancellation cleanup validated.
 

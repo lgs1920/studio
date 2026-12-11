@@ -583,7 +583,9 @@ completed portion once at least one frame has been encoded. Dismiss the
 dialog to return to the paused monitor, where **Cancel** discards the
 recording and returns to preparation. During Dry run, **Arrêt** returns to
 preparation even on the first frame. Dry run checks only its bounded
-checkpoints and creates no video.
+checkpoints and creates no video. Once all frames have been checked and
+preparation has been restored, **Dry run terminé** opens in the main window.
+Select **Fermer** to dismiss it.
 
 The detailed Cesium cache, invalidation, timeout, and pre-warming contract is
 documented in

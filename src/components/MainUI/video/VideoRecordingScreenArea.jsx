@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-30
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -302,6 +302,7 @@ export const VideoRecordingScreenArea = memo(() => {
             editing:      false,
         })
 
+        let dryRunCompleted = false
         try {
             const exportOptions = {
                 replay:       lgs.stores.replay,
@@ -330,7 +331,11 @@ export const VideoRecordingScreenArea = memo(() => {
                 exportRuntime.exportPromise = exportPromise
             }
             const result = await exportPromise
-            if (!isCurrentRecording() || dryRun) {
+            if (!isCurrentRecording()) {
+                return
+            }
+            if (dryRun) {
+                dryRunCompleted = result.frameCount > 0 && result.frameCount === result.manifest?.frameCount
                 return
             }
 
@@ -366,7 +371,7 @@ export const VideoRecordingScreenArea = memo(() => {
                     dryRun:       false,
                 })
                 restoreVideoCaptureUi()
-                stopReplayRecordingMonitor()
+                stopReplayRecordingMonitor({dryRunCompleted})
             }
             if (_recordingAbortController.current === abortController) {
                 _recordingAbortController.current = null

@@ -72,6 +72,10 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Resume recording',
         icon: {name: 'play'},
     },
+    closeDryRunCompletion: {
+        label: 'Fermer',
+        icon: UI_ICONS.close,
+    },
     resumeRecordingAfterTileError: {
         label: 'Reprendre',
         icon: {name: 'play'},

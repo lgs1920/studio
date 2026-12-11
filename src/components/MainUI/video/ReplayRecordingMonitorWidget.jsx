@@ -674,6 +674,27 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
            : mainWindowContent
 }
 
+/** Dismiss the completed Dry run notification. */
+const dismissDryRunCompletion = () => {
+    if (getReplayRecordingMonitorSnapshot().dryRunCompleted) {
+        stopReplayRecordingMonitor()
+    }
+}
+
+/** Render the completed Dry run notification outside the capture UI. */
+const DryRunCompletionDialog = () => createPortal(
+    <WaDialog open label="Dry run terminé" lang="fr" className="wa-theme-lgs1920 replay-recording-pause-dialog"
+              onWaAfterHide={dismissDryRunCompletion}>
+        <p>Le Dry run est terminé. Aucune vidéo n’a été créée.</p>
+        <div slot="footer" className="buttons-bar">
+            <WaButton variant="brand" appearance="filled" data-dialog="close" autofocus>
+                {UI_ACTIONS.closeDryRunCompletion.label}
+            </WaButton>
+        </div>
+    </WaDialog>,
+    document.body,
+)
+
 /**
  * Subscribe to the recording monitor and remount its transient lifecycle per
  * replay/recording mode.
@@ -688,5 +709,8 @@ export const ReplayRecordingMonitorWidget = () => {
     )
     const surfaceKey = snapshot.active ? 'recording' : 'replay'
 
-    return <ReplayRecordingMonitorSurface key={surfaceKey} snapshot={snapshot}/>
+    return <>
+        <ReplayRecordingMonitorSurface key={surfaceKey} snapshot={snapshot}/>
+        {snapshot.dryRunCompleted && <DryRunCompletionDialog/>}
+    </>
 }

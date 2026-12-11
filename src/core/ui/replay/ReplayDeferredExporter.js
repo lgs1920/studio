@@ -3647,10 +3647,6 @@ export const runReplayDeferredMp4Export = async ({
                 'Preparation, frame resolution, UI yields and pauses': Math.round(timings.otherMillis),
                 Total: Math.round(timings.totalMillis),
             })
-            uiToast?.success?.({
-                caption: 'Replay dry run',
-                text:    'Dry run completed. No video file was created.',
-            })
             return {
                 ...result,
                 plan,
