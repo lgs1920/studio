@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -118,6 +118,7 @@ export const DEFAULT_REPLAY_SCENE_TILE_READINESS_TIMEOUT_MS = 5000
 const REPLAY_TILE_PREWARM_LOOKAHEAD_MS = 1000
 const REPLAY_TILE_PREWARM_STEP_MS = 333
 const REPLAY_TILE_PREWARM_MAX_SAMPLES = 3
+const SKIP_REPLAY_EXPORT_FRAME = Symbol('skipReplayExportFrame')
 const REPLAY_EXPORT_CODEC_KEEPALIVE_INTERVAL_MS = 5000
 const REPLAY_EXPORT_CODEC_KEEPALIVE_TIMESTAMP_STEP_SECONDS = 0.000001
 const REPLAY_DRY_RUN_BROWSER_YIELD_INTERVAL_MS = 50
@@ -1428,6 +1429,7 @@ const installReplayExportRuntimeControls = ({plan = null, abortController = null
         runtime.exportPaused = false
         runtime.exportPausedAt = null
         runtime.exportUpdatedAt = now
+        updateReplayRecordingMonitor({paused: false, tileReadinessError: null})
     }
     /**
      * Finish the current encoded frame, then finalize the partial Replay video.
@@ -2096,11 +2098,11 @@ export class ReplayDeferredExporter {
             publishFileSize({force: true})
 
             const renderedFrames = []
-            let frames = null
+            const frames = []
             const frameLoopStartedAt = recordingPerformance.now()
             let frameResolutionStartedAt = frameLoopStartedAt
             try {
-                frames = await this.#session.renderAll({
+                await this.#session.renderEach({
                     signal,
                     shouldStop,
                     seekBeforeRender,
@@ -2121,12 +2123,17 @@ export class ReplayDeferredExporter {
                         finally {
                             recordingPerformance.record('frameRendering', renderingStartedAt)
                         }
-                        renderedFrames.push(renderResult ?? rendered)
+                        // A stop during tile recovery keeps only frames already submitted.
+                        if (renderResult === SKIP_REPLAY_EXPORT_FRAME) {
+                            return
+                        }
                         await enqueueSourceAdd({
                             timestamp: rendered.frameTimeMs / 1000,
                             duration: rendered.frameIntervalMs / 1000,
                             encodeOptions: rendered.isFirst ? {keyFrame: true} : undefined,
                         })
+                        frames.push(rendered)
+                        renderedFrames.push(renderResult ?? rendered)
                         scheduleCodecKeepAlive()
                         if (typeof onFrame === 'function') {
                             const progressStartedAt = recordingPerformance.now()
@@ -2145,7 +2152,7 @@ export class ReplayDeferredExporter {
                 recordingPerformance.record('frameLoop', frameLoopStartedAt)
             }
 
-            if (signal?.aborted) {
+            if (signal?.aborted || frames.length === 0) {
                 throw new DOMException('The Replay export was cancelled.', 'AbortError')
             }
             keepAliveStopped = true
@@ -3222,7 +3229,7 @@ export const runReplayDeferredMp4Export = async ({
                 finally {
                     recordingPerformance?.record('widgetStatePublication', widgetStateStartedAt)
                 }
-                const tileReadinessStartedAt = recordingPerformance?.now() ?? (isDryRun ? runtimeNow() : 0)
+                let tileReadinessStartedAt = recordingPerformance?.now() ?? (isDryRun ? runtimeNow() : 0)
                 if (isDryRun) {
                     dryRunTimings.widgetStateMillis += tileReadinessStartedAt - widgetStateStartedAt
                 }
@@ -3261,8 +3268,8 @@ export const runReplayDeferredMp4Export = async ({
                                 renderNow: flushReplayRenderTarget,
                                 requirePostRender: typeof readinessScene?.postRender?.addEventListener === 'function',
                             })
-                        let readinessOutcomeRecorded = false
-                        try {
+                        // Hold the positioned frame in place while the user decides whether to retry.
+                        while (true) {
                             const readinessResult = await qualifyReplayExportFrameReadiness({
                                 prepareForCapture: prepareReadiness,
                                 policy: readinessPolicy === 'strict' ? 'strict' : 'adaptive',
@@ -3278,43 +3285,49 @@ export const runReplayDeferredMp4Export = async ({
                                 recordingPerformance?.readinessOutcome('timeout', {
                                     attempts: readinessResult.timeouts,
                                 })
-                                readinessOutcomeRecorded = true
                             }
                             if (readinessResult.status !== 'timeout') {
                                 recordingPerformance?.readinessOutcome(readinessResult.status)
-                                readinessOutcomeRecorded = true
                             }
-                            if (readinessResult.status === 'failed' || readinessResult.status === 'cancelled') {
+                            if (readinessResult.status === 'ready') {
+                                break
+                            }
+                            if (readinessResult.status === 'cancelled') {
                                 throw readinessResult.error
                             }
-                            if (readinessResult.status === 'timeout') {
-                                const frameLabel = Number.isInteger(Number(frame?.index))
-                                    ? Number(frame.index) + 1
-                                    : 'unknown'
-                                const exportScene = selectedRenderHostMode === 'isolated'
-                                    ? isolatedRenderHost?.renderTarget?.()?.scene ?? readinessScene
-                                    : readinessScene
-                                const readinessDetail = describeReplaySceneTileReadiness(exportScene)
-                                const timeoutError = new Error(
-                                    `Replay scene readiness timed out after ${readinessResult.attempts} bounded attempt(s) `
-                                    + `at frame ${frameLabel}. The frame was not captured. Check network access, `
-                                    + 'tile credentials, and the selected Cesium detail level. '
-                                    + readinessDetail,
-                                )
-                                timeoutError.name = 'TimeoutError'
-                                throw timeoutError
+
+                            const frameLabel = Number.isInteger(frame?.index) ? frame.index + 1 : 'unknown'
+                            const exportScene = selectedRenderHostMode === 'isolated'
+                                ? isolatedRenderHost?.renderTarget?.()?.scene ?? readinessScene
+                                : readinessScene
+                            const error = readinessResult.error ?? Object.assign(new Error(
+                                `Tile readiness timed out after ${readinessResult.attempts} attempt(s) at frame ${frameLabel}. `
+                                + describeReplaySceneTileReadiness(exportScene),
+                            ), {name: 'TimeoutError'})
+                            if (isDryRun) {
+                                throw error
                             }
-                        }
-                        catch (error) {
-                            if (!readinessOutcomeRecorded) {
-                                if (error?.name === 'AbortError' || signal?.aborted) {
-                                    recordingPerformance?.readinessOutcome('cancelled')
-                                }
-                                else if (error?.name !== 'TimeoutError') {
-                                    recordingPerformance?.readinessOutcome('failed')
-                                }
+                            if (plan.runtime.exportStopRequested) {
+                                return SKIP_REPLAY_EXPORT_FRAME
                             }
-                            throw error
+
+                            recordingPerformance?.record('sceneTileReadiness', tileReadinessStartedAt)
+                            tileReadinessStartedAt = null
+                            const pauseStartedAt = recordingPerformance?.now()
+                            plan.runtime.pauseExport()
+                            updateReplayRecordingMonitor({
+                                paused: true,
+                                tileReadinessError: error.message || String(error),
+                            })
+                            await waitForReplayExportResume({plan, signal})
+                            recordingPerformance?.record('pauseWait', pauseStartedAt)
+                            tileReadinessStartedAt = recordingPerformance?.now()
+                            if (signal?.aborted) {
+                                throw new DOMException('The Replay export was aborted.', 'AbortError')
+                            }
+                            if (plan.runtime.exportStopRequested) {
+                                return SKIP_REPLAY_EXPORT_FRAME
+                            }
                         }
                     }
                 }

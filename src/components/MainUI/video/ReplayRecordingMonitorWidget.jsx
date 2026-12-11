@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,9 +28,9 @@ import {
 } from '@Core/ui/replay/ReplayRecordingMonitor'
 import {isDocumentPictureInPictureSupported} from '@Core/ui/widget-manager/WidgetWindowManager'
 import {LGS_TOOLBAR, REPLAY_RECORDING_MONITOR_WIDGET_ID} from '@Core/constants'
-import {UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
+import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {LGS1920_ICON_LIBRARY} from '@Utils/useWebAwesomeKits'
-import {WaButton, WaIcon, WaProgressBar, WaTooltip} from '@awesome.me/webawesome/dist/react'
+import {WaButton, WaCallout, WaIcon, WaProgressBar, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {createPortal} from 'react-dom'
 import {useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import './replay-recording-monitor.css'
@@ -333,6 +333,11 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
         }
     }, [closePictureInPicture, handlePictureInPictureClosed, isDryRun])
 
+    const pauseAction = snapshot.paused
+        ? (isDryRun ? UI_ACTIONS.resumeDryRun : UI_ACTIONS.resumeRecording)
+        : (isDryRun ? UI_ACTIONS.pauseDryRun : UI_ACTIONS.pauseRecording)
+
+    /** Toggle the current Replay export pause. */
     const togglePause = useCallback(() => {
         const runtime = globalThis.lgs?.stores?.replay?.deferredExportPlan?.runtime
         if (snapshot.paused) {
@@ -526,6 +531,11 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
                                 </span>
                             )}
                     </div>
+                    {snapshot.tileReadinessError && (
+                        <WaCallout variant="warning" size="s" role="status">
+                            Recording paused. {snapshot.tileReadinessError} Select Resume to retry this frame.
+                        </WaCallout>
+                    )}
                     <ReplayRecordingProgress percentage={progress} label={isDryRun ? 'Dry run progress' : 'Recording progress'}/>
                     <div className="replay-recording-monitor-controls">
                         <div className="replay-recording-monitor-control-group replay-recording-monitor-control-group-start">
@@ -540,11 +550,9 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
                         <div className="replay-recording-monitor-control-group replay-recording-monitor-control-group-center">
                             <MonitorIconButton
                                 id="replay-monitor-pause"
-                                label={snapshot.paused
-                                    ? isDryRun ? 'Resume Dry run' : 'Resume recording'
-                                    : isDryRun ? 'Pause Dry run' : 'Pause recording'}
+                                label={pauseAction.label}
                                 tooltipLabel={snapshot.paused ? 'Resume' : 'Pause'}
-                                icon={snapshot.paused ? 'play' : 'pause'}
+                                icon={pauseAction.icon.name}
                                 appearance="plain"
                                 onClick={togglePause}
                             />
@@ -555,6 +563,7 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
                                     tooltipLabel="Stop"
                                     icon="stop"
                                     appearance="plain"
+                                    disabled={Boolean(snapshot.tileReadinessError) && snapshot.processedFrames === 0}
                                     onClick={stopRecording}
                                 />
                             )}

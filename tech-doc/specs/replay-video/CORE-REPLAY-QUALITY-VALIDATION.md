@@ -163,8 +163,13 @@ narrow crop, and at least one high-resolution output profile.
   any lower-resolution pixels are submitted.
 - Strict readiness must await visible terrain, imagery and 3D Tiles plus a
   completed post-render event. A bounded timeout or tile failure must prevent
-  the current frame from reaching `CanvasSource`; cancellation must dispose the
-  host and context.
+  the current frame from reaching `CanvasSource`. Force a timeout after an
+  encoded frame, verify the Recording monitor pauses, then restore tile
+  availability and resume. Verify that only the pending frame is retried and
+  logical frame timestamps and order match the uninterrupted recording.
+  Repeat with a tile error and verify that another failure pauses again.
+  Stop during the pause to save the completed frames, or cancel to discard
+  them. Both paths must dispose the isolated host and context.
 - Verify Native HQ reports an explicit compatibility limitation for extra
   scene primitives/tilesets, external data sources/entities, or unsupported
   environment resources instead of omitting them from the export.
@@ -172,7 +177,7 @@ narrow crop, and at least one high-resolution output profile.
   its working canvas; the preview does not flash black between frames.
 - Recording while the browser window is fully covered still advances the main
   scene and captures visible trace geometry in the output.
-- Success, cancellation, encoding failure, and readiness failure restore the
+- Success, cancellation, and terminal failures restore the
   main viewer and its camera to the saved return view.
 
 ### Composition and encoding

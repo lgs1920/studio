@@ -565,12 +565,20 @@ widget preparation and the first output frame. This starts the first tile
 requests independently of the configured look-ahead. Turning look-ahead off
 disables warming future camera views, but not this initial render. Starting
 requests does not mean the tiles are ready; the selected readiness policy still
-controls whether a frame waits or continues with the available scene content.
+controls how long the exporter waits and how many automatic attempts it makes.
 
 The normalized defaults keep readiness enabled with the `adaptive` policy, a
 1-second moving wait, a 5-second settled wait, and a 1-second camera preload
-horizon. A tile timeout is non-fatal: the exporter continues with the best
-available scene content and later frames can perform new readiness checks.
+horizon.
+
+During Record, a tile readiness error or a timeout after the configured
+attempts pauses the recording. The Recording monitor shows the reason and keeps
+the last completed preview. Select **Resume** to retry the same frame and
+continue the same MP4. If the scene still cannot qualify, recording pauses
+again. **Stop** saves the completed portion when there are frames to keep.
+**Cancel** discards the recording and returns to preparation. Dry run keeps
+its bounded checks and reports readiness failures without entering this
+recording pause.
 
 The detailed Cesium cache, invalidation, timeout, and pre-warming contract is
 documented in

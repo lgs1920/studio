@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -67,6 +67,22 @@ export const UI_ACTIONS = Object.freeze({
     close: {
         label: 'Close',
         icon: UI_ICONS.close,
+    },
+    resumeRecording: {
+        label: 'Resume recording',
+        icon: {name: 'play'},
+    },
+    pauseRecording: {
+        label: 'Pause recording',
+        icon: {name: 'pause'},
+    },
+    resumeDryRun: {
+        label: 'Resume Dry run',
+        icon: {name: 'play'},
+    },
+    pauseDryRun: {
+        label: 'Pause Dry run',
+        icon: {name: 'pause'},
     },
     acknowledgeClose: {
         label: 'Close',

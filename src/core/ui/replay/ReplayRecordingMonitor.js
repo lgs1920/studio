@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-10-14
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -36,6 +36,7 @@ let state = {
     videoDurationMillis: null,
     size: 0,
     paused: false,
+    tileReadinessError: null,
     frameCanvas: null,
     frameVersion: 0,
 }
@@ -171,6 +172,7 @@ export const startReplayRecordingMonitor = ({
                              : null,
         size: 0,
         paused: false,
+        tileReadinessError: null,
         frameCanvas: null,
         frameVersion: state.frameVersion + 1,
     }
@@ -265,6 +267,7 @@ export const updateReplayRecordingMonitor = ({
     videoDurationMillis = null,
     size = null,
     paused = null,
+    tileReadinessError,
     recordingPerformance = null,
 } = {}) => {
     state = {
@@ -285,6 +288,7 @@ export const updateReplayRecordingMonitor = ({
                              : state.videoDurationMillis,
         size: hasFiniteNumber(size) ? Math.max(0, Number(size)) : state.size,
         paused: typeof paused === 'boolean' ? paused : state.paused,
+        tileReadinessError: tileReadinessError === undefined ? state.tileReadinessError : tileReadinessError,
     }
     notify(recordingPerformance)
     return snapshot
@@ -299,6 +303,8 @@ export const stopReplayRecordingMonitor = () => {
     state = {
         ...state,
         active: false,
+        paused: false,
+        tileReadinessError: null,
         mode: null,
         phase: null,
         estimatedRemainingMillis: null,

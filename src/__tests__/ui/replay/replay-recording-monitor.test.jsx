@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -49,6 +49,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({appearance, children, size: _size, variant: _variant, ...props}) => (
         <button type="button" data-appearance={appearance} {...props}>{children}</button>
     ),
+    WaCallout: ({children, role}) => <div role={role}>{children}</div>,
     WaIcon: ({animation, className, family, label, library, name, variant}) => <span className={className} data-animation={animation} data-icon={name} data-icon-family={family} data-icon-library={library} data-icon-variant={variant} data-label={label}/>,
     WaDivider: ({className}) => <hr className={className}/>,
     WaProgressBar: ({children, label, value, ...props}) => (
@@ -379,6 +380,26 @@ describe('ReplayRecordingMonitorWidget', () => {
         expect(externalDocument.body.querySelector('.replay-recording-monitor-metric-duration')?.textContent)
             .toContain('44%')
         expect(externalDocument.body.textContent).toContain('4 / 9')
+    })
+
+    it('shows the tile readiness error and offers resume or cancel before the first frame', () => {
+        const resumeExport = vi.fn(() => updateReplayRecordingMonitor({
+            paused: false,
+            tileReadinessError: null,
+        }))
+        globalThis.lgs.stores.replay.deferredExportPlan = {runtime: {resumeExport}}
+        startReplayRecordingMonitor({mode: 'export'})
+        updateReplayRecordingMonitor({paused: true, tileReadinessError: 'Tile readiness timed out.'})
+
+        render(<ReplayRecordingMonitorWidget/>)
+
+        expect(screen.getByRole('status').textContent).toContain('Tile readiness timed out.')
+        expect(screen.getByRole('button', {name: 'Stop recording and save or share'}).disabled).toBe(true)
+        expect(screen.getByRole('button', {name: 'Cancel recording and return to preparation'}).disabled).toBe(false)
+        fireEvent.click(screen.getByRole('button', {name: 'Resume recording'}))
+        expect(resumeExport).toHaveBeenCalledOnce()
+        expect(screen.queryByRole('status')).toBeNull()
+        expect(screen.getByRole('button', {name: 'Pause recording'})).toBeTruthy()
     })
 
     it('keeps Replay export in Recording while the video store is finalizing', () => {

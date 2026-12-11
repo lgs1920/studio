@@ -537,8 +537,12 @@ keeps adaptive bounded waits. Native HQ defaults to strict readiness and can be
 changed to Adaptive explicitly. Strict mode positions the deterministic frame,
 waits for visible terrain, imagery and 3D Tiles, and requires a completed
 `postRender` boundary before submission. A timeout is retried a bounded number
-of times and then stops export; tile failures and cancellation remain distinct
-outcomes. A successful unchanged camera footprint reuses readiness information
+of times. An MP4 tile readiness failure or exhausted timeout pauses the recording
+with the encoder open and the pending frame positioned. Resume requalifies
+that same frame before composition or submission. Stop finalizes the frames
+already submitted, if any, and Cancel discards the in-progress recording.
+Cancellation and errors outside frame readiness still follow the terminal
+cleanup path. A successful unchanged camera footprint reuses readiness information
 while still requiring a fresh render boundary. Dry run qualifies only its
 bounded phase/final checkpoints. Readiness delays wall time but never changes
 logical video timestamps.
