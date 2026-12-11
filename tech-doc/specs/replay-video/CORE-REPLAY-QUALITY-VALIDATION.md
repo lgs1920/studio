@@ -215,6 +215,10 @@ narrow crop, and at least one high-resolution output profile.
 
 ### Basic Replay Dry run
 
+- Verify Low sampling (512 points), 15 FPS, and the Standard host even when
+  Record uses higher sampling, a different frame rate, or Native HQ. Confirm
+  that toggling Dry run changes neither the configured duration nor the
+  saved Record settings.
 - Traverse every configured logical frame and start/stop phase with the normal
   camera, trace, and published widget state.
 - Keep tile-cache preparation and prewarming. Bound phase-boundary and final
@@ -233,8 +237,9 @@ narrow crop, and at least one high-resolution output profile.
   samples in both Dry run and Record.
 - Reuse normalized supplied trace-guide positions across frames. Verify guide
   replacement, edited-guide reinstallation, clearing, and exact final endpoints.
-- Use the same ordered worker-prepared journey samples in Dry run and Record;
-  verify frames start after the first batch without waiting for the full route.
+- Use the same worker-based journey sampling contract in Dry run and Record.
+  Verify that each respects its frame rate and starts after the first batch
+  without waiting for the full route.
 - Do not allocate a working capture canvas, wait for widget bitmap readiness,
   capture widget pixels, compose images, probe codecs, or create encoded output.
 - Publish progress and frame counts without a monitor image preview.

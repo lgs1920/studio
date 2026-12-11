@@ -571,6 +571,12 @@ The normalized defaults keep readiness enabled with the `adaptive` policy, a
 1-second moving wait, a 5-second settled wait, and a 1-second camera preload
 horizon.
 
+Basic Dry run uses a fixed profile of **Low** route sampling (512 points),
+**15 FPS**, and the **Standard** render host. It keeps the configured Replay
+duration and the 250 ms budget per tile-readiness attempt. Turning off Dry run
+restores the Record controls and their saved sampling, frame rate, and render
+host.
+
 During Record and Dry run, a tile readiness error or a timeout after the
 configured attempts pauses Replay and opens a dialog in the main Studio
 window. A Picture-in-Picture monitor returns to the main window. The dialog

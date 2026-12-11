@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-10-24
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -1074,6 +1074,13 @@ describe('JourneyReplayCesiumRenderer', () => {
         const sampler = new JourneyReplayPathSampler({journey})
         const renderer = new JourneyReplayCesiumRenderer()
 
+        renderer.show({sampler, traceSampleCount: 512})
+        renderer.update({sample: sampler.atProgress(1), sampler, forceGeometry: true, showTrace: true})
+        const dryRunFill = replayEntity(dataSources, '#completed#smoothed#fill')
+        expect(propertyValue(dryRunFill?.polyline?.positions)).toHaveLength(512)
+        expect(journey.replay.basic.sampleCount).toBe(sampleCount)
+
+        renderer.clear()
         renderer.show({sampler})
         renderer.update({sample: sampler.atProgress(1), sampler, forceGeometry: true, showTrace: true})
 

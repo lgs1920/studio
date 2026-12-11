@@ -132,8 +132,10 @@ Record validation of this synchronization is pending while the browser
 automation CLI is unavailable.
 
 Basic Replay offers an opt-in Dry run preference in the video settings popup.
-It traverses the same fixed-timestamp timeline, including start and stop clips,
-and applies the same camera, trace, and logical widget state. Tile prewarming
+It traverses the configured duration and the same start and stop clips at
+15 FPS on the Standard render host. The trace uses a session-local Low
+sampling budget of 512 points. Camera and logical widget state use the same
+Replay contracts. Record settings are preserved. Tile prewarming
 remains enabled according to the configured readiness policy. Dry run checks
 tile readiness at phase boundaries and final frames with a maximum 250 ms
 budget. Intermediate frames request rendering without a synchronous scene

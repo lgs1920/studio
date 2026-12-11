@@ -92,7 +92,7 @@ import {acquireReplayExportRenderLoop} from '@Core/ui/replay/ReplayExportRenderL
 import {acquireVisibleViewerExportGpuBudget} from '@Core/ui/replay/ReplayExportGpuBudget'
 import {createReplayTilePrewarmer} from '@Core/ui/replay/ReplayTilePrewarmer'
 import {
-    REPLAY_VIDEO_FPS, resolveReplayVideoQualityLevel,
+    REPLAY_DRY_RUN_PROFILE, REPLAY_VIDEO_FPS, resolveReplayVideoQualityLevel,
 }                              from '@Core/ui/replay/ReplayVideoSettings'
 import {currentReplayJourney, isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import {createBasicReplayTraceFocusClips} from '@Core/ui/replay/JourneyReplayBasicFocus'
@@ -2740,6 +2740,8 @@ export const runReplayDeferredMp4Export = async ({
                                                      dryRun = false,
                                                  } = {}) => {
     const isDryRun = dryRun === true
+    const exportFps = isDryRun ? REPLAY_DRY_RUN_PROFILE.fps : fps
+    const exportRenderHostMode = isDryRun ? REPLAY_DRY_RUN_PROFILE.renderHostMode : renderHostMode
     const existingPlan = replay?.deferredExportPlan ?? null
     const requestedDimensions = dimensions ?? existingPlan?.dimensions ?? null
     const requestedCaptureMode = captureMode ?? existingPlan?.captureMode ?? null
@@ -2752,8 +2754,8 @@ export const runReplayDeferredMp4Export = async ({
         journey,
         controller,
         cameraState: previewCameraState,
-        renderHostMode,
-        fps,
+        renderHostMode: exportRenderHostMode,
+        fps: exportFps,
         label,
         metadata,
         mediaMetadata,
@@ -2798,13 +2800,14 @@ export const runReplayDeferredMp4Export = async ({
                                  cropRect: plan.runtime?.context?.cropRect ?? replay?.videoCropRect ?? null,
                                  sourceCanvas,
                                  dimensions: outputDimensions,
-                                 fps,
+                                 fps: exportFps,
+                                 renderHostMode: exportRenderHostMode,
                                  captureMode: plan.captureMode,
                                  })
     const selectedRenderHostMode = outputRenderSpec?.renderHostMode === 'isolated'
         ? 'isolated'
-        : (renderHostMode === 'isolated' ? 'isolated' : 'visible')
-    if (selectedRenderHostMode === 'visible' && outputRenderSpec?.resolutionProfile !== 'automatic') {
+        : (exportRenderHostMode === 'isolated' ? 'isolated' : 'visible')
+    if (!isDryRun && selectedRenderHostMode === 'visible' && outputRenderSpec?.resolutionProfile !== 'automatic') {
         assertReplayVideoSourceResolution({
             sourceCanvas,
             cropRect: outputRenderSpec.cropRect,
@@ -3069,6 +3072,7 @@ export const runReplayDeferredMp4Export = async ({
                     progress: plan.exportWindow?.startProgress ?? originalProgress ?? 0,
                     hideReplayMarker: firstTimelinePhase?.slot === REPLAY_CLIP_SLOT_START && Boolean(firstTimelinePhase?.clip),
                     cameraState: plan.runtime?.context?.cameraState ?? null,
+                    ...(isDryRun ? {traceSampleCount: REPLAY_DRY_RUN_PROFILE.sampleCount} : {}),
                 }) === true
             }
             const replayScene = replayMode?.cesiumScene?.()

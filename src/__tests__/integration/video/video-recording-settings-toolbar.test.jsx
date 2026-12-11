@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -422,6 +422,17 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(persistToDatabase).not.toHaveBeenCalled()
         await act(async () => vi.advanceTimersByTime(250))
         expect(persistToDatabase).toHaveBeenCalledOnce()
+
+        const dryRunSwitch = document.getElementById('basic-replay-dry-run')
+        await act(async () => fireEvent.click(dryRunSwitch))
+        expect(screen.queryByRole('combobox', {name: 'Sampling'})).toBeNull()
+        expect(screen.getByText('Dry run · 15 FPS')).toBeTruthy()
+        expect(document.querySelector('.basic-replay-settings-summary__sampling-target')?.getAttribute('aria-label'))
+            .toBe('Sampling: Low')
+        expect(globalThis.lgs.theJourney.replay.basic.sampleCount).toBe(4096)
+
+        await act(async () => fireEvent.click(dryRunSwitch))
+        expect(screen.getByRole('combobox', {name: 'Sampling'}).value).toBe('4096')
     })
 
     it('selects 45-second and one-minute durations for Basic playback and recording', async () => {
@@ -588,7 +599,7 @@ describe('VideoRecordingSettingsToolbar', () => {
             expect(document.querySelector('.video-settings-info')?.textContent).toContain('Mode : Dry run')
         })
         expect(document.querySelector('.basic-replay-settings-drawer')).not.toBeNull()
-        expect(document.querySelector('.basic-replay-settings-summary')?.textContent).not.toContain('FPS')
+        expect(document.querySelector('.basic-replay-settings-summary')?.textContent).toContain('Dry run · 15 FPS')
         expect(document.querySelector('.basic-replay-settings-summary [data-icon="bolt"]')?.getAttribute('data-variant')).toBe('regular')
         expect(document.querySelector('.basic-replay-settings-row[aria-label="Dry Run"] [data-icon="bolt"]')?.getAttribute('data-variant')).toBe('regular')
         expect(document.querySelector('[role="group"][aria-label="Quality"]')).toBeNull()

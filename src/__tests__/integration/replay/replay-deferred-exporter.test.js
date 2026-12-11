@@ -1756,7 +1756,8 @@ describe('ReplayDeferredExporter', () => {
                 journey: {slug: 'journey-dry-run'},
                 controller,
                 replayMode,
-                fps: 10,
+                fps: 45,
+                renderHostMode: 'isolated',
                 dimensions: {width: 320, height: 180},
                 sourceCanvas,
                 buildCanvas,
@@ -1864,6 +1865,9 @@ describe('ReplayDeferredExporter', () => {
         const progressSnapshots = monitorSnapshots.filter(snapshot => snapshot.mode === 'dry-run'
             && snapshot.processedFrames > 0)
         expect(result).toMatchObject({dryRun: true, frameCount: result.plan.manifest.frameCount})
+        expect(result.plan.renderSpec).toMatchObject({fps: 15, renderHostMode: 'visible'})
+        expect(result.plan.videoTimeline.replayDurationMillis).toBe(1000)
+        expect(preparePlaybackSceneForExport).toHaveBeenCalledWith(expect.objectContaining({traceSampleCount: 512}))
         expect(result).not.toHaveProperty('frames')
         expect(result).not.toHaveProperty('blob')
         expect(dryRunFrameCalls.every(([options]) => options.dryRun === true)).toBe(true)

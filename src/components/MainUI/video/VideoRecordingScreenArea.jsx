@@ -38,7 +38,7 @@ import {
     exportReplayDeferredMp4,
 } from '@Core/ui/replay/ReplayDeferredExporter'
 import { CanvasOverlayComposer } from '@Core/ui/screen-media-recorder/composer/CanvasOverlayComposer'
-import {REPLAY_VIDEO_FPS, REPLAY_VIDEO_QUALITY} from '@Core/ui/replay/ReplayVideoSettings'
+import {REPLAY_DRY_RUN_PROFILE, REPLAY_VIDEO_FPS, REPLAY_VIDEO_QUALITY} from '@Core/ui/replay/ReplayVideoSettings'
 import { WidgetMountErrorDialog } from '@Components/MainUI/video/WidgetMountErrorDialog'
 import {
     cancelVideoRecording, prepareVideoCaptureUi, restoreVideoCaptureUi,
@@ -434,6 +434,10 @@ export const VideoRecordingScreenArea = memo(() => {
                 settings: lgs.settings.ui.video,
                 device: __.device,
                 sourceCanvas: lgs.canvas,
+                ...($video.dryRun ? {
+                    fps: REPLAY_DRY_RUN_PROFILE.fps,
+                    renderHostMode: REPLAY_DRY_RUN_PROFILE.renderHostMode,
+                } : {}),
             })
             void exportJourneyReplayFrameByFrame({renderSpec, startToken, mediaHandoffRevision})
         }

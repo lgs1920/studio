@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,6 +29,7 @@ import { UI_ACTIONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import {
     DEFAULT_REPLAY_VIDEO_FPS_INDEX,
     DEFAULT_REPLAY_VIDEO_QUALITY_INDEX,
+    REPLAY_DRY_RUN_PROFILE,
     REPLAY_VIDEO_FPS,
     REPLAY_VIDEO_QUALITY,
 } from '@Core/ui/replay/ReplayVideoSettings'
@@ -189,7 +190,7 @@ export const VideoRecordingSettingsToolbar = memo(({
     })
     const basicWidgetVisibility = getBasicReplayWidgetVisibility(basicJourney)
     const basicDuration = resolvedBasicSettings.duration
-    const basicSampleCount = resolvedBasicSettings.sampleCount
+    const basicSampleCount = dryRunEnabled ? REPLAY_DRY_RUN_PROFILE.sampleCount : resolvedBasicSettings.sampleCount
     const basicEndFocus = resolvedBasicSettings.endFocus
     const runtimePOISpeedProfile = replay.poiPlaybackProfile
     const hasCurrentRuntimePOISpeedProfile = runtimePOISpeedProfile?.journeySlug === basicJourney?.slug
@@ -513,7 +514,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                 </div>
             </BasicReplaySettingsRow>
             <BasicReplaySettingsRow label="Sampling" icon="route">
-                <BasicReplaySamplingSettings/>
+                {dryRunEnabled ? <span>{basicSampleOption.label}</span> : <BasicReplaySamplingSettings/>}
             </BasicReplaySettingsRow>
         </div>
     )
@@ -695,7 +696,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     <WaIcon name={dryRunEnabled ? 'bolt' : 'ranking-star'}
                             variant="regular"
                             label=""/>
-                    <span>{dryRunEnabled ? 'Dry run' : `${currentQuality} · ${currentFPS} FPS`}</span>
+                    <span>{dryRunEnabled ? `Dry run · ${REPLAY_DRY_RUN_PROFILE.fps} FPS` : `${currentQuality} · ${currentFPS} FPS`}</span>
                 </span>
                 {basicPreparation && (
                     <span className="basic-replay-settings-summary__item basic-replay-settings-summary__sampling">

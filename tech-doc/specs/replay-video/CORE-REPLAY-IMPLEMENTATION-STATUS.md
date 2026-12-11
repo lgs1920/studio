@@ -43,6 +43,7 @@ arrowhead. Cesium draws 10-metre dashes with 5-metre gaps and a width of 3 pixel
 The lines sit 1.5 metres above the resolved terrain height and are depth-tested
 against the scene. The preparation trace is removed before Record and when
 preparation closes. No drone icon is shown at the departure.
+
 Replay preparation and overhead map startup run in parallel. The main viewer
 frames the departure once the overhead view renders with an active source,
 reports that it is unavailable, or reaches the 400 ms startup deadline.
@@ -114,13 +115,14 @@ Replay MP4 export. `ReplayMediaCapture` handles still screenshots and media
 handoff; it does not encode video.
 
 Basic Replay additionally has an opt-in Dry run setting. It walks the complete
-configured timeline with camera, trace, and logical widget updates. Tile
+configured timeline at 15 FPS with Low trace sampling (512 points) and the
+Standard render host. It updates the camera, trace, and logical widgets. Tile
 prewarming remains enabled, with readiness checks bounded to 250 ms at phase
 boundaries and final frames. Intermediate frames do not synchronously flush
 Cesium or wait for tiles. Widget capture readiness,
 bitmap capture, output image composition, and encoding are skipped. Its compact
 monitor displays integer progress and frame counts without an image preview.
-Saved video quality and FPS preferences remain unchanged.
+Saved Record sampling, video quality, FPS, and render-host preferences remain unchanged.
 Product export and Dry run apply each controller seek through the guarded frame
 callback rather than also invoking the interactive scrub listener beforehand.
 Supplied trace guides are converted once per installation instead of once per

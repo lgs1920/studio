@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,6 +20,13 @@ export const REPLAY_VIDEO_QUALITY = [
     {value: 'high', name: 'High Quality', short: 'H'},
     {value: 'very-high', name: 'Ultra High Quality', short: 'U'},
 ]
+
+/** Runtime-only profile for a fast Dry run on the visible Replay scene. */
+export const REPLAY_DRY_RUN_PROFILE = Object.freeze({
+    fps: 15,
+    renderHostMode: 'visible',
+    sampleCount: 512,
+})
 
 /** Supported Replay export frame rates. */
 export const REPLAY_VIDEO_FPS = [30, 45, 60, 15]

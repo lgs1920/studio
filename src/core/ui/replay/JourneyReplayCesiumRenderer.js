@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -185,6 +185,7 @@ export class JourneyReplayCesiumRenderer {
     #traceHidden = false
     #traceVisible = true
     #renderTarget = null
+    #traceSampleCount = null
     #maxRenderPoints = MAX_RENDER_POINTS
     #sideBySideMaterialKey = null
     #sideBySideMaterial = null
@@ -226,7 +227,8 @@ export class JourneyReplayCesiumRenderer {
     #requestRender = () => this.#scene()?.requestRender?.()
 
     /** Install a playback guide whose normalized positions remain stable until the next show call. */
-    show = ({sampler, options = {}} = {}) => {
+    show = ({sampler, options = {}, traceSampleCount = null} = {}) => {
+        this.#traceSampleCount = traceSampleCount
         this.#sampler = sampler ?? this.#sampler
         this.#options = {...this.#options, ...options}
         this.#providedTraceGuide = null
@@ -406,6 +408,7 @@ export class JourneyReplayCesiumRenderer {
         this.#cursorEffectsEnabled = false
         this.#lineEntities.clear()
         this.#sampler = null
+        this.#traceSampleCount = null
         this.#sample = null
         this.#lastPathGeometryUpdate = 0
         this.#lastPathGeometryDistance = null
@@ -1100,9 +1103,9 @@ export class JourneyReplayCesiumRenderer {
             effectFillEdgeColor,
             remainingColor: cssColor(remaining.color, Color.GRAY).withAlpha(remaining.opacity),
             remainingUseDefinedTrackStyle: remaining.useDefinedTrackStyle !== false,
-            maxRenderPoints: basicMode
+            maxRenderPoints: this.#traceSampleCount ?? (basicMode
                 ? normalizeReplaySampleCount(settings.sampleCount)
-                : MAX_RENDER_POINTS,
+                : MAX_RENDER_POINTS),
             renderPixelScale,
             fillWidth: Math.max(REPLAY_MIN_TRACE_WIDTH, fill.width) * sizeScale * renderPixelScale,
             borderWidth: Math.max(0, border.width) * sizeScale * renderPixelScale,
