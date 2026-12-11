@@ -5505,3 +5505,40 @@
 ## 2026-12-11 — [`fix: resume Replay recording after tile readiness failures`](https://github.com/lgs1920/studio/commit/d9467902ca465efa87f971081c0a1b94acd66b50)
 
 - Recorded automatically from Git history.
+
+## 2026-12-11 — [`chore: update dependencies`](https://github.com/lgs1920/studio/commit/80d2b4ab7c6297ff8fa788c07dbbf95ee885ec32)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor-mockup' into feat/replay-expert-editor-mockup`](https://github.com/lgs1920/studio/commit/fb48b40a1684c9877a89d5b05646189010dd6023)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/c7aa6d46613d13d4e6d4a3e92b137e2decf8de1d)
+
+- # Conflicts:
+- #	COMMIT_HISTORY.md
+
+## 2026-12-11 — [`feat: show the current Git branch in the development viewer`](https://github.com/lgs1920/studio/commit/1ebe94c533cfad89237627f8ceefdf5ba509ca98)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`fix: recover Replay and Dry run from tile readiness pauses`](https://github.com/lgs1920/studio/commit/064cfab34183964375529a79070e96e04c2c0d0b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`feat: show a dialog when Replay Dry run completes`](https://github.com/lgs1920/studio/commit/b5e8e4adc17a8edcc8cf806ce0c17d18197aef07)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`feat: use a fast profile for Replay Dry run`](https://github.com/lgs1920/studio/commit/b1903cfa2c9b599a9f230b24322b081c88f339b0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`feat: detect terrain occlusion along Replay journeys`](https://github.com/lgs1920/studio/commit/958d257673bc20440c968a6129af89ee676085a8)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`feat: warn when terrain hides the Replay marker`](https://github.com/lgs1920/studio/commit/5adfa0aa968755b77350afcb1e4cbf5f63c67591)
+
+- Recorded automatically from Git history.
