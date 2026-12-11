@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -625,6 +625,12 @@ body.mobile .orbit-widget-body {
 }
 
 #used-platform {
+    /* Shared version text and inverted branch background color. */
+    --viewer-platform-color: white;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     font-size: 1.5rem;
     position: absolute;
     z-index: 10;
@@ -632,8 +638,27 @@ body.mobile .orbit-widget-body {
     left: 50%;
     transform: translateX(-50%);
     text-transform: capitalize;
-    opacity: 0.35;
-    color: white;
+    text-align: center;
+    color: var(--viewer-platform-color);
+
+    & > :first-child {
+        opacity: 0.35;
+    }
+
+    &:has(> .viewer-platform-branch) {
+        line-height: 1;
+    }
+
+    & > .viewer-platform-branch {
+        opacity: 0.45;
+        background-color: var(--viewer-platform-color);
+        color: black;
+        border-radius: var(--wa-border-radius-s);
+        padding-inline: var(--wa-space-2xs);
+        line-height: var(--wa-line-height-condensed);
+        text-transform: none;
+        overflow-wrap: anywhere;
+    }
 }
 
 

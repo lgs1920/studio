@@ -20,8 +20,7 @@ import cesium from 'vite-plugin-cesium'
 import {VitePWA} from 'vite-plugin-pwa'
 import mdPlugin, {Mode} from 'vite-plugin-markdown'
 import data from './public/version.json' with {type: 'json'}
-import {execSync} from 'child_process'
-import fs from 'fs'
+import {execFile, execSync} from 'child_process'
 import path from 'path'
 import serveStatic from 'serve-static'
 
@@ -34,29 +33,25 @@ const DEV_PROXY_ALLOWED_TARGETS = new Set([
 const PROJECT_ROOT = import.meta.dirname
 
 /**
- * Injects current git branch name into a local JSON file for development tracking.
- * Runs only during dev server execution.
+ * Serve the checkout's current Git branch as uncached development metadata.
  */
-function saveBranchInLocal(): Plugin {
-    return {
-        name: 'inject-git-branch',
-        apply: 'serve' as const,
-        configureServer() {
-            const _branchPath = path.resolve(PROJECT_ROOT, 'public/branch.json')
-            const _branch = execSync('git rev-parse --abbrev-ref HEAD').toString().trim()
-
-            let _branchData: { branch?: string } = {}
-            if (fs.existsSync(_branchPath)) {
-                _branchData = JSON.parse(fs.readFileSync(_branchPath, 'utf-8'))
+const serveGitBranch = (): Plugin => ({
+    name: 'serve-git-branch',
+    apply: 'serve',
+    configureServer({config, middlewares}) {
+        middlewares.use((request, response, next) => {
+            if (request.url?.split('?')[0] !== `${config.base}branch.json` || request.method !== 'GET') {
+                return next()
             }
 
-            if (_branchData.branch !== _branch) {
-                _branchData.branch = _branch
-                fs.writeFileSync(_branchPath, JSON.stringify(_branchData, null, 2))
-            }
-        }
-    }
-}
+            response.setHeader('Cache-Control', 'no-store')
+            response.setHeader('Content-Type', 'application/json')
+            execFile('git', ['branch', '--show-current'], {cwd: PROJECT_ROOT}, (error, stdout) => {
+                response.end(JSON.stringify({branch: error ? '' : stdout.trim()}))
+            })
+        })
+    },
+})
 
 /**
  * Dev-only fallback to ensure Cesium static assets are served at /cesium/.
@@ -241,7 +236,7 @@ export default defineConfig({
             }
         }),
         mdPlugin({mode: [Mode.HTML, Mode.MARKDOWN]}),
-        saveBranchInLocal()
+        serveGitBranch()
     ],
 
     server: {

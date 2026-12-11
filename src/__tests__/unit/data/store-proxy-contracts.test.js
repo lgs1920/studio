@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-05
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -218,6 +218,7 @@ describe('Valtio static guardrails', () => {
             'src/Utils/ValtioUtils.js':                           2,
             'src/components/AppUpdate.jsx':                       2,
             'src/components/MainUI/CameraTarget.jsx':             1,
+            'src/components/MainUI/ViewerPlatformLabel.jsx':      1,
             'src/components/MainUI/MapPOI/MapPOIContent.jsx': 1,
             'src/components/MainUI/MapPOI/MapPOIEditPreview.jsx': 1,
             'src/components/MainUI/MapPOI/poiEditorTabSessionStore.js': 1,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -68,6 +68,7 @@ import { WidgetManagementDrawer } from './widgets/management/WidgetManagementDra
 import { WidgetEditorPanel } from './widgets/editor/WidgetEditorPanel'
 import { FixPathEditor } from './FixPathEditor'
 import { FixPathEditorButton } from './FixPathEditorButton'
+import { ViewerPlatformLabel } from './ViewerPlatformLabel'
 
 import './style.css'
 
@@ -321,11 +322,7 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                             </>
                         )}
 
-                        {lgs.platform !== 'production' && (
-                            <div id="used-platform">
-                                {lgs.platform}-{lgs.versions.studio}
-                            </div>
-                        )}
+                        <ViewerPlatformLabel platform={lgs.platform} version={lgs.versions.studio}/>
                         <InformationPanel/>
                         <CodeDependenciesDrawer/>
                         <SettingsPanel/>
