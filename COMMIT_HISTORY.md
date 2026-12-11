@@ -5397,3 +5397,111 @@
 ## 2026-12-01 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor-mockup' into feat/replay-expert-editor-mockup`](https://github.com/lgs1920/studio/commit/6e30fcbf91646aa921cdd68619782d04a0f30a3c)
 
 - Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: preserve welcome video during startup handoff`](https://github.com/lgs1920/studio/commit/9169b999a75bb8a4dcacbb26ad406ddef2708d8f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: prevent flash during welcome video handoff`](https://github.com/lgs1920/studio/commit/33e7fdb55dc6f445d4298770bd8b521c9ae5cfe9)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`feat: improve Replay CamBall controls`](https://github.com/lgs1920/studio/commit/a04e7b8609c33e3888ecc1788f50ed7a92640b14)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: render POI move preview content`](https://github.com/lgs1920/studio/commit/9995de992b17ef932b29daa77db77027e29fc579)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`docs: document Replay preparation trace requirements`](https://github.com/lgs1920/studio/commit/da8c1fc5d3ce883336941cadcb6895cb673975cf)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: keep Replay preparation trace aligned`](https://github.com/lgs1920/studio/commit/c2fc2fd82ff4e3139da2471360d9827a62f5364e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: apply camera pivot to rendered ground`](https://github.com/lgs1920/studio/commit/a9f77e96eb0248123a60f3641542a40b04583e96)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: keep Replay preparation camera state in sync`](https://github.com/lgs1920/studio/commit/b242d6d929f33a72545bcd2777dfd3376d10b5db)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: restore CamBall zoom-out and map reflection`](https://github.com/lgs1920/studio/commit/63f1c1ed21612f328eb85eea00c4536e4d659a2a)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`style: vertically center map credits`](https://github.com/lgs1920/studio/commit/595868f16b5e3b9bea6d8d1246f9dfa27025c56f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`chore: track Timeline POI integration`](https://github.com/lgs1920/studio/commit/1dc0a2c02619c2318b2f2982bdf45cff97de2fb5)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`docs: update Replay route preview contract`](https://github.com/lgs1920/studio/commit/21162e16dadf78c3c903a4dcdc08160865d0306f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: render a fixed 25 percent Replay route preview`](https://github.com/lgs1920/studio/commit/da2a576833fe359b7a8fb160b7f7d069d1868c71)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`style: adjust Replay route dash spacing`](https://github.com/lgs1920/studio/commit/a2d0f68d5e2959a6a2b2be363637c1c15f2dbda0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`feat: render Journey dashes in metres`](https://github.com/lgs1920/studio/commit/21ececd1e417e4267184adc52861c3281ebded1f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: dim Journey traces during Replay preparation`](https://github.com/lgs1920/studio/commit/3299e7e5f7642d5f73610f3a1f059509fc0f6f59)
+
+- Recorded automatically from Git history.
+
+## 2026-12-09 — [`fix: set Journey dash and gap length defaults`](https://github.com/lgs1920/studio/commit/e2997339791b946ccea38f690aee8ee7de2bbe36)
+
+- Recorded automatically from Git history.
+
+## 2026-12-10 — [`fix: restore map pivot after replay preparation`](https://github.com/lgs1920/studio/commit/081b37504b9b06f31f02f0aa0178ac866c1ce039)
+
+- Recorded automatically from Git history.
+
+## 2026-12-10 — [`feat: add interactive drone preview for replay setup`](https://github.com/lgs1920/studio/commit/7db6bf8d42bbe35be5069505e05371c5b03466ac)
+
+- Recorded automatically from Git history.
+
+## 2026-12-10 — [`fix: stop preview run at route boundary`](https://github.com/lgs1920/studio/commit/64dbe68bcafcdd46c92a5482060dcf1ec23d9785)
+
+- Recorded automatically from Git history.
+
+## 2026-12-10 — [`fix: respect drone preview widget occlusion`](https://github.com/lgs1920/studio/commit/ac4d0a789cefd05c5794c589b106e510a9b7d63c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-10 — [`feat: show camera ground beam during drone simulation`](https://github.com/lgs1920/studio/commit/8b96af229477a56db8087677d07103351d3e1a33)
+
+- Recorded automatically from Git history.
+
+## 2026-12-10 — [`fix: start drone map alongside Replay preparation`](https://github.com/lgs1920/studio/commit/3f2a3a0dc9eb7576e13ce64b6ce1d8397297a425)
+
+- Start the overhead preview early and wait up to 400 ms only before recentering the main map. Keep tile loading progressive at the preview resolution.
+
+## 2026-12-10 — [`fix: wait for Replay map tiles before capture`](https://github.com/lgs1920/studio/commit/695d2a19d5f6a0161b3a152d6776f474e8ca8a46)
+
+- Recorded automatically from Git history.
+
+## 2026-12-10 — [`fix: refine drone camera ground footprint`](https://github.com/lgs1920/studio/commit/d52ee61be711ca0fa92ffec44acb75e3fc2fb997)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`docs: align Studio skills with Web Awesome 3.16`](https://github.com/lgs1920/studio/commit/70b2027f3bc0a9d12a53dd91bc6afbc10a3e6f79)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`fix: resume Replay recording after tile readiness failures`](https://github.com/lgs1920/studio/commit/d9467902ca465efa87f971081c0a1b94acd66b50)
+
+- Recorded automatically from Git history.
