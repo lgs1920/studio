@@ -17,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { JSDOM } from 'jsdom'
 import {canEncodeVideo, getEncodableVideoCodecs, Output} from 'mediabunny'
-import {PerspectiveFrustum} from 'cesium'
+import {Event as CesiumEvent, PerspectiveFrustum} from 'cesium'
 import {
     ReplayDeferredExporter,
     captureReplayDeferredExportContext,
@@ -1596,7 +1596,7 @@ describe('ReplayDeferredExporter', () => {
         })
     })
 
-    it('traverses start, replay, and stop clips in Dry run without creating a video', async () => {
+    it('retries the first and last Dry run frames without creating a video', async () => {
         Output.instances.length = 0
         let now = 0
         const performanceNow = vi.spyOn(globalThis.performance, 'now').mockImplementation(() => now)
@@ -1615,15 +1615,25 @@ describe('ReplayDeferredExporter', () => {
         let releaseFirstFrameTiles
         let signalFirstFrameTileWait
         let frameTileWaitCount = 0
+        let lastFramePending = false
         const firstFrameTiles = new Promise(resolve => { releaseFirstFrameTiles = resolve })
         const firstFrameTileWait = new Promise(resolve => { signalFirstFrameTileWait = resolve })
         const tileCoordinator = {
             prepareForCapture: vi.fn(async ({maxMillis}) => {
                 if (maxMillis === 250) {
                     frameTileWaitCount += 1
+                    scene.preRender.raiseEvent()
+                    const pending = frameTileWaitCount === 1 || lastFramePending ? 3 : 0
+                    scene.globe.tilesLoaded = pending === 0
+                    scene.globe.tileLoadProgressEvent.raiseEvent(pending)
+                    scene.postRender.raiseEvent()
                     if (frameTileWaitCount === 1) {
                         signalFirstFrameTileWait()
-                        await firstFrameTiles
+                        return firstFrameTiles
+                    }
+                    if (lastFramePending) {
+                        lastFramePending = false
+                        return false
                     }
                 }
                 now += 20
@@ -1632,7 +1642,13 @@ describe('ReplayDeferredExporter', () => {
             dispose: vi.fn(),
         }
         const restoreTileCache = vi.fn()
-        const scene = {camera: {}, render: vi.fn()}
+        const scene = {
+            camera: {},
+            render: vi.fn(),
+            preRender: new CesiumEvent(),
+            postRender: new CesiumEvent(),
+            globe: {tilesLoaded: true, tileLoadProgressEvent: new CesiumEvent()},
+        }
         const prepareTileCache = vi.spyOn(replayTileReadiness, 'prepareReplaySceneTileCache')
             .mockReturnValue(restoreTileCache)
         const createTileCoordinator = vi.spyOn(replayTileReadiness, 'createReplaySceneTileReadinessCoordinator')
@@ -1649,7 +1665,8 @@ describe('ReplayDeferredExporter', () => {
         const buildCanvas = vi.fn(() => {
             throw new Error('Dry run must not allocate a capture canvas.')
         })
-        const renderReplayExportFrame = vi.fn(({phase}) => {
+        const renderReplayExportFrame = vi.fn(({frame, phase}) => {
+            lastFramePending = frame?.isLast === true
             now += 40
             return {progress: phase.progress}
         })
@@ -1717,11 +1734,25 @@ describe('ReplayDeferredExporter', () => {
             },
         }
 
+        const abortController = new AbortController()
+        const paused = Promise.withResolvers()
+        const pausedAtEnd = Promise.withResolvers()
+        let pauseCount = 0
+        const unsubscribePause = subscribeReplayRecordingMonitor(() => {
+            const monitor = getReplayRecordingMonitorSnapshot()
+            if (monitor.paused && monitor.tileReadinessError) {
+                pauseCount += 1
+                const pendingPause = pauseCount === 1 ? paused : pausedAtEnd
+                pendingPause.resolve(monitor)
+            }
+        })
         let result
         let dryRunPromise
         try {
             dryRunPromise = exportReplayDeferredDryRun({
                 replay,
+                signal: abortController.signal,
+                abortController,
                 journey: {slug: 'journey-dry-run'},
                 controller,
                 replayMode,
@@ -1742,16 +1773,60 @@ describe('ReplayDeferredExporter', () => {
             ])
             expect(renderReplayExportFrame).toHaveBeenCalledTimes(5)
             expect(getReplayRecordingMonitorSnapshot().processedFrames).toBe(0)
-            releaseFirstFrameTiles()
+            releaseFirstFrameTiles(false)
+            const pauseSnapshot = await Promise.race([paused.promise, dryRunPromise])
+            expect(pauseSnapshot).toMatchObject({
+                mode: 'dry-run',
+                paused: true,
+                processedFrames: 0,
+                tileReadinessError: expect.stringMatching(/timed out.*frame 1/),
+            })
+            expect(renderReplayExportFrame).toHaveBeenCalledTimes(5)
+            expect(frameTileWaitCount).toBe(1)
+            replay.deferredExportPlan.runtime.resumeExport()
+            const lastPauseSnapshot = await Promise.race([pausedAtEnd.promise, dryRunPromise])
+            const finalFrameNumber = replay.deferredExportPlan.manifest.frameCount
+            expect(lastPauseSnapshot).toMatchObject({
+                mode: 'dry-run',
+                paused: true,
+                tileReadinessError: expect.stringContaining(`at frame ${finalFrameNumber}.`),
+            })
+            expect(uiToast.success).not.toHaveBeenCalled()
+            const renderCountBeforeResume = renderReplayExportFrame.mock.calls.length
+            replay.deferredExportPlan.runtime.resumeExport()
             result = await dryRunPromise
+            expect(renderReplayExportFrame).toHaveBeenCalledTimes(renderCountBeforeResume)
+            expect(pauseCount).toBe(2)
             captureSpies.forEach(spy => expect(spy).not.toHaveBeenCalled())
             expect(prepareTileCache).toHaveBeenCalledOnce()
             expect(createTileCoordinator).toHaveBeenCalledOnce()
             createTileCoordinator.mock.calls[0][1].renderNow()
             expect(consoleTable).toHaveBeenCalledOnce()
+            const boundaryLogs = consoleInfo.mock.calls
+                .filter(([message]) => message.startsWith('[Replay dry run] Boundary tile readiness'))
+                .map(([, details]) => details)
+            expect(boundaryLogs.map(({boundary, status}) => [boundary, status])).toEqual([
+                ['first', 'timeout'],
+                ['first', 'ready'],
+                ['last', 'timeout'],
+                ['last', 'ready'],
+            ])
+            expect(boundaryLogs[0]).toMatchObject({
+                tilesLoadedAtStart: true,
+                tilesLoadedBeforeFirstRender: true,
+                tilesLoadedAfterFirstRender: false,
+                tilesLoadedAtEnd: false,
+                renderCount: 1,
+                maxPendingTiles: 3,
+            })
+            expect(scene.preRender.numberOfListeners).toBe(0)
+            expect(scene.postRender.numberOfListeners).toBe(0)
+            expect(scene.globe.tileLoadProgressEvent.numberOfListeners).toBe(0)
         }
         finally {
-            releaseFirstFrameTiles()
+            releaseFirstFrameTiles(false)
+            abortController.abort()
+            unsubscribePause()
             await dryRunPromise?.catch(() => {})
             unsubscribeMonitor()
             performanceNow.mockRestore()
@@ -1816,8 +1891,8 @@ describe('ReplayDeferredExporter', () => {
         expect(tilePrewarmReadinessCalls.length).toBeGreaterThan(3)
         expect(dryRunFrameCalls).toHaveLength(result.plan.manifest.frameCount)
         expect(tileCoordinator.prepareForCapture.mock.calls.filter(([options]) => options.maxMillis === 250))
-            .toHaveLength(readinessFrameCalls.length)
-        expect(frameTileWaitCount).toBe(readinessFrameCalls.length)
+            .toHaveLength(readinessFrameCalls.length + 2)
+        expect(frameTileWaitCount).toBe(readinessFrameCalls.length + 2)
         expect(tileCoordinator.dispose).toHaveBeenCalledOnce()
         expect(restoreTileCache).toHaveBeenCalledOnce()
         expect(yieldToBrowser).toHaveBeenCalledTimes(result.plan.manifest.frameCount - 1)

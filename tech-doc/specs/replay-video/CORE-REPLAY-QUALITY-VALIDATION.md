@@ -164,7 +164,9 @@ narrow crop, and at least one high-resolution output profile.
 - Strict readiness must await visible terrain, imagery and 3D Tiles plus a
   completed post-render event. A bounded timeout or tile failure must prevent
   the current frame from reaching `CanvasSource`. Force a timeout after an
-  encoded frame, verify the Recording monitor pauses, then restore tile
+  encoded frame while the monitor is in Picture-in-Picture. Verify that it
+  returns to the main Studio window, the pause dialog focuses Resume, and its
+  details are collapsed. Expand them to check the error, then restore tile
   availability and resume. Verify that only the pending frame is retried and
   logical frame timestamps and order match the uninterrupted recording.
   Repeat with a tile error and verify that another failure pauses again.
@@ -220,6 +222,12 @@ narrow crop, and at least one high-resolution output profile.
   flushes and tile waits.
 - Recheck readiness after a synchronous checkpoint render; keep missing-tile
   waits asynchronous and preserve normal recording render scheduling.
+- For repeated first- or last-frame timeouts, run Basic Dry run twice and
+  filter the browser console for `[Replay dry run] Boundary tile readiness`.
+  Compare entries by `runStartedAt`. Compare the first pre-render and
+  post-render tile flags, render count, and reported pending tile counts to
+  distinguish a queue that was already pending from work discovered on render.
+  A null pending count means Cesium emitted no progress event during the check.
 - Apply each export frame through the guarded callback without a preliminary
   interactive seek. Check camera/trace update counts and ordered prepared
   samples in both Dry run and Record.
@@ -230,7 +238,11 @@ narrow crop, and at least one high-resolution output profile.
 - Do not allocate a working capture canvas, wait for widget bitmap readiness,
   capture widget pixels, compose images, probe codecs, or create encoded output.
 - Publish progress and frame counts without a monitor image preview.
-- Preserve pause, cancellation, and terminal camera/scene restoration.
+- Force a tile timeout at the first Basic Dry run checkpoint. Verify that the
+  shared recovery dialog opens with Resume focused and the processed frame
+  count stays at zero. Resume must retry the same checkpoint. Stop from the
+  dialog must return to preparation, including before the first frame.
+  Preserve camera and scene restoration on cancellation.
 - Visually inspect a real Dry run with imagery and terrain/3D Tiles before
   declaring its scene appearance and completion/cancellation cleanup validated.
 

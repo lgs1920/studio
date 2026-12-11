@@ -72,6 +72,14 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Resume recording',
         icon: {name: 'play'},
     },
+    resumeRecordingAfterTileError: {
+        label: 'Reprendre',
+        icon: {name: 'play'},
+    },
+    stopRecordingAfterTileError: {
+        label: 'Arrêt',
+        icon: {name: 'stop'},
+    },
     pauseRecording: {
         label: 'Pause recording',
         icon: {name: 'pause'},

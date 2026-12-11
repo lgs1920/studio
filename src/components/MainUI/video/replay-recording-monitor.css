@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-10-25
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -221,4 +221,21 @@
         min-height: 0;
     }
 
+}
+
+
+.replay-recording-pause-dialog {
+    pointer-events: auto;
+
+    & p {
+        margin-block-start: 0;
+    }
+
+    & .replay-recording-pause-details {
+        /* Use compact details padding because WaDetails has no size property. */
+        --spacing: var(--wa-space-s);
+
+        font-size: var(--wa-font-size-s);
+        overflow-wrap: anywhere;
+    }
 }

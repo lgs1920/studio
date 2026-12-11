@@ -571,14 +571,19 @@ The normalized defaults keep readiness enabled with the `adaptive` policy, a
 1-second moving wait, a 5-second settled wait, and a 1-second camera preload
 horizon.
 
-During Record, a tile readiness error or a timeout after the configured
-attempts pauses the recording. The Recording monitor shows the reason and keeps
-the last completed preview. Select **Resume** to retry the same frame and
-continue the same MP4. If the scene still cannot qualify, recording pauses
-again. **Stop** saves the completed portion when there are frames to keep.
-**Cancel** discards the recording and returns to preparation. Dry run keeps
-its bounded checks and reports readiness failures without entering this
-recording pause.
+During Record and Dry run, a tile readiness error or a timeout after the
+configured attempts pauses Replay and opens a dialog in the main Studio
+window. A Picture-in-Picture monitor returns to the main window. The dialog
+focuses **Reprendre** (Resume). Expand **En savoir plus** (Learn more) to read
+the error. Resume retries the same frame and the dialog opens again if the
+retry fails.
+
+During Record, Resume continues the same MP4. **Arrêt** (Stop) saves the
+completed portion once at least one frame has been encoded. Dismiss the
+dialog to return to the paused monitor, where **Cancel** discards the
+recording and returns to preparation. During Dry run, **Arrêt** returns to
+preparation even on the first frame. Dry run checks only its bounded
+checkpoints and creates no video.
 
 The detailed Cesium cache, invalidation, timeout, and pre-warming contract is
 documented in

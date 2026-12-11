@@ -358,6 +358,78 @@ const isReplayDryRunTileReadinessCheckpoint = ({frame = null, phase = null} = {}
 }
 
 /**
+ * Observe actual Cesium renders and globe tile progress during a Dry run endpoint check.
+ * Diagnostics only subscribe to scene events and never request an extra render.
+ */
+const traceDryRunBoundaryReadiness = async ({scene, frame, phase, exportStartedAt, qualify}) => {
+    const startedAt = runtimeNow()
+    const globe = scene?.globe
+    const tilesLoadedAtStart = globe?.tilesLoaded ?? null
+    let tilesLoadedBeforeFirstRender = null
+    let tilesLoadedAfterFirstRender = null
+    let tilesLoadedAfterLastRender = null
+    let renderCount = 0
+    let firstPendingTiles = null
+    let lastPendingTiles = null
+    let maxPendingTiles = null
+
+    /** Capture the queue flag immediately before the first scene draw. */
+    const beforeRender = () => {
+        if (renderCount === 0) {
+            tilesLoadedBeforeFirstRender = globe?.tilesLoaded ?? null
+        }
+    }
+
+    /** Capture the queue flag after Cesium has processed the view. */
+    const afterRender = () => {
+        tilesLoadedAfterLastRender = globe?.tilesLoaded ?? null
+        if (renderCount === 0) {
+            tilesLoadedAfterFirstRender = tilesLoadedAfterLastRender
+        }
+        renderCount += 1
+    }
+
+    /** Track the pending globe tile counts reported by Cesium. */
+    const onTileProgress = pending => {
+        firstPendingTiles ??= pending
+        lastPendingTiles = pending
+        maxPendingTiles = Math.max(maxPendingTiles ?? 0, pending)
+    }
+
+    const removeBeforeRender = scene?.preRender?.addEventListener?.(beforeRender)
+    const removeAfterRender = scene?.postRender?.addEventListener?.(afterRender)
+    const removeTileProgress = globe?.tileLoadProgressEvent?.addEventListener?.(onTileProgress)
+    let result = null
+    try {
+        result = await qualify()
+        return result
+    }
+    finally {
+        removeBeforeRender?.()
+        removeAfterRender?.()
+        removeTileProgress?.()
+        console.info(`[Replay dry run] Boundary tile readiness · frame ${frame.index + 1} · ${startedAt.toFixed(1)} ms`, {
+            runStartedAt: exportStartedAt,
+            frame: frame.index + 1,
+            boundary: frame.isFirst ? 'first' : 'last',
+            phase: phase?.kind ?? null,
+            elapsedMillis: Math.round(runtimeNow() - startedAt),
+            status: result?.status ?? 'interrupted',
+            attempts: result?.attempts ?? null,
+            tilesLoadedAtStart,
+            tilesLoadedBeforeFirstRender,
+            tilesLoadedAfterFirstRender,
+            tilesLoadedAfterLastRender,
+            tilesLoadedAtEnd: globe?.tilesLoaded ?? null,
+            renderCount,
+            firstPendingTiles,
+            lastPendingTiles,
+            maxPendingTiles,
+        })
+    }
+}
+
+/**
  * Create the default isolated Replay render host.
  *
  * @param {Object} options - Host construction options.
@@ -1769,7 +1841,10 @@ export class ReplayDeferredExporter {
             yieldIntervalMs,
             yieldToBrowser,
             onFrame: async frame => {
-                await renderFrame({frame, manifest, metadata})
+                const renderResult = await renderFrame({frame, manifest, metadata})
+                if (renderResult === SKIP_REPLAY_EXPORT_FRAME) {
+                    throw new DOMException('The Replay dry run was cancelled.', 'AbortError')
+                }
                 if (typeof onFrame === 'function') {
                     await onFrame(frame, manifest)
                 }
@@ -3268,19 +3343,25 @@ export const runReplayDeferredMp4Export = async ({
                                 renderNow: flushReplayRenderTarget,
                                 requirePostRender: typeof readinessScene?.postRender?.addEventListener === 'function',
                             })
+                        /** Qualify the current view using the selected readiness policy. */
+                        const qualify = () => qualifyReplayExportFrameReadiness({
+                            prepareForCapture: prepareReadiness,
+                            policy: readinessPolicy === 'strict' ? 'strict' : 'adaptive',
+                            maxMillis,
+                            maxRetries: readinessPolicy === 'strict'
+                                ? REPLAY_EXPORT_STRICT_READINESS_MAX_RETRIES
+                                : 0,
+                            signal,
+                            settled,
+                            speedLevel,
+                        })
                         // Hold the positioned frame in place while the user decides whether to retry.
                         while (true) {
-                            const readinessResult = await qualifyReplayExportFrameReadiness({
-                                prepareForCapture: prepareReadiness,
-                                policy: readinessPolicy === 'strict' ? 'strict' : 'adaptive',
-                                maxMillis,
-                                maxRetries: readinessPolicy === 'strict'
-                                    ? REPLAY_EXPORT_STRICT_READINESS_MAX_RETRIES
-                                    : 0,
-                                signal,
-                                settled,
-                                speedLevel,
-                            })
+                            const readinessResult = isDryRun && (frame.isFirst || frame.isLast)
+                                ? await traceDryRunBoundaryReadiness({
+                                    scene: readinessScene, frame, phase, exportStartedAt, qualify,
+                                })
+                                : await qualify()
                             if (readinessResult.timeouts > 0) {
                                 recordingPerformance?.readinessOutcome('timeout', {
                                     attempts: readinessResult.timeouts,
@@ -3304,13 +3385,13 @@ export const runReplayDeferredMp4Export = async ({
                                 `Tile readiness timed out after ${readinessResult.attempts} attempt(s) at frame ${frameLabel}. `
                                 + describeReplaySceneTileReadiness(exportScene),
                             ), {name: 'TimeoutError'})
-                            if (isDryRun) {
-                                throw error
-                            }
                             if (plan.runtime.exportStopRequested) {
                                 return SKIP_REPLAY_EXPORT_FRAME
                             }
 
+                            if (isDryRun) {
+                                dryRunTimings.tileReadinessMillis += runtimeNow() - tileReadinessStartedAt
+                            }
                             recordingPerformance?.record('sceneTileReadiness', tileReadinessStartedAt)
                             tileReadinessStartedAt = null
                             const pauseStartedAt = recordingPerformance?.now()
@@ -3321,7 +3402,7 @@ export const runReplayDeferredMp4Export = async ({
                             })
                             await waitForReplayExportResume({plan, signal})
                             recordingPerformance?.record('pauseWait', pauseStartedAt)
-                            tileReadinessStartedAt = recordingPerformance?.now()
+                            tileReadinessStartedAt = recordingPerformance?.now() ?? runtimeNow()
                             if (signal?.aborted) {
                                 throw new DOMException('The Replay export was aborted.', 'AbortError')
                             }

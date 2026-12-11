@@ -30,7 +30,7 @@ import {isDocumentPictureInPictureSupported} from '@Core/ui/widget-manager/Widge
 import {LGS_TOOLBAR, REPLAY_RECORDING_MONITOR_WIDGET_ID} from '@Core/constants'
 import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {LGS1920_ICON_LIBRARY} from '@Utils/useWebAwesomeKits'
-import {WaButton, WaCallout, WaIcon, WaProgressBar, WaTooltip} from '@awesome.me/webawesome/dist/react'
+import {WaButton, WaCallout, WaDetails, WaDialog, WaIcon, WaProgressBar, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {createPortal} from 'react-dom'
 import {useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import './replay-recording-monitor.css'
@@ -209,8 +209,10 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
     const _pictureInPictureWindow = useRef(null)
     const _pictureInPictureCleanup = useRef(null)
     const _cancellationRequested = useRef(false)
+    const _resumePauseButton = useRef(null)
     const [pictureInPictureWindow, setPictureInPictureWindow] = useState(null)
     const recordingActive = snapshot.active === true
+    const tileReadinessPaused = recordingActive && Boolean(snapshot.tileReadinessError)
     const isDryRun = snapshot.mode === 'dry-run'
 
     useEffect(() => {
@@ -241,6 +243,26 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
         _pictureInPictureWindow.current = null
         setPictureInPictureWindow(null)
         externalWindow.close?.()
+    }, [])
+
+    useLayoutEffect(() => {
+        if (tileReadinessPaused) {
+            // Release the floating window before requesting focus in the modal owner.
+            closePictureInPicture()
+            window.focus()
+        }
+    }, [closePictureInPicture, tileReadinessPaused])
+
+    /** Focus the primary action after Web Awesome mounts the native modal. */
+    const focusPauseDialog = useCallback(element => {
+        if (element) {
+            const button = _resumePauseButton.current
+            void Promise.all([element.updateComplete, button?.updateComplete]).then(() => {
+                if (element.isConnected && element.open) {
+                    button?.focus()
+                }
+            })
+        }
     }, [])
 
     const monitorConfig = useMemo(() => ({
@@ -311,6 +333,11 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
                 width:  RECORDING_PICTURE_IN_PICTURE_WIDTH,
                 height: isDryRun ? 160 : RECORDING_PICTURE_IN_PICTURE_HEIGHT,
             })
+            const monitor = getReplayRecordingMonitorSnapshot()
+            if (!monitor.active || monitor.tileReadinessError) {
+                externalWindow.close?.()
+                return
+            }
             const body = preparePictureInPictureDocument(externalWindow)
             if (!body) {
                 externalWindow.close?.()
@@ -531,11 +558,6 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
                                 </span>
                             )}
                     </div>
-                    {snapshot.tileReadinessError && (
-                        <WaCallout variant="warning" size="s" role="status">
-                            Recording paused. {snapshot.tileReadinessError} Select Resume to retry this frame.
-                        </WaCallout>
-                    )}
                     <ReplayRecordingProgress percentage={progress} label={isDryRun ? 'Dry run progress' : 'Recording progress'}/>
                     <div className="replay-recording-monitor-controls">
                         <div className="replay-recording-monitor-control-group replay-recording-monitor-control-group-start">
@@ -614,9 +636,42 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
         </Widget>
     )
 
+    const mainWindowContent = (
+        <>
+            {widget}
+            {tileReadinessPaused && (
+                <WaDialog ref={focusPauseDialog} open lang="fr"
+                          label={isDryRun ? 'Dry run en pause' : 'Enregistrement en pause'}
+                          className="wa-theme-lgs1920 replay-recording-pause-dialog">
+                    <p>
+                        {isDryRun
+                            ? 'Le chargement des tuiles a interrompu le Dry run.'
+                            : 'Le chargement des tuiles a interrompu l’enregistrement.'}
+                        {' Vous pouvez reprendre à la même image.'}
+                    </p>
+                    <WaDetails summary="En savoir plus" className="replay-recording-pause-details">
+                        <WaCallout variant="warning" size="s" lang="en">
+                            {snapshot.tileReadinessError}
+                        </WaCallout>
+                    </WaDetails>
+                    <div slot="footer" className="buttons-bar">
+                        <WaButton variant="brand" appearance="outlined"
+                                  disabled={!isDryRun && snapshot.processedFrames === 0}
+                                  onClick={isDryRun ? cancelRecording : stopRecording}>
+                            {UI_ACTIONS.stopRecordingAfterTileError.label}
+                        </WaButton>
+                        <WaButton ref={_resumePauseButton} variant="brand" appearance="filled" autofocus onClick={togglePause}>
+                            {UI_ACTIONS.resumeRecordingAfterTileError.label}
+                        </WaButton>
+                    </div>
+                </WaDialog>
+            )}
+        </>
+    )
+
     return typeof document !== 'undefined' && document.body
-           ? createPortal(widget, document.body)
-           : widget
+           ? createPortal(mainWindowContent, document.body)
+           : mainWindowContent
 }
 
 /**
