@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-10-12
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -829,17 +829,22 @@ export const cameraRecenterFrame = (mode, {
                                 cameraSettings,
                                 cameraHeight = null,
                                 cameraRange = null,
+                                sampledTerrainHeights = null,
                             } = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
 
         const viewer = call.cesiumViewer?.() ?? globalThis.lgs?.viewer
         const anchorSample = cameraAnchorSample ?? sample
-        const targetHeight = finiteNumber(call.markerRenderHeightForSample(anchorSample))
+        const targetHeight = sampledTerrainHeights?.anchor ?? finiteNumber(call.markerRenderHeightForSample(anchorSample))
                             ?? finiteNumber(sample?.altitude ?? sample?.height)
                             ?? 0
-        const target = call.markerRenderCartesianForSample(anchorSample)
-        const markerTarget = call.markerRenderCartesianForSample(sample)
+        const target = sampledTerrainHeights
+            ? safeCartesianFromLonLat({...anchorSample, altitude: targetHeight})
+            : call.markerRenderCartesianForSample(anchorSample)
+        const markerTarget = sampledTerrainHeights
+            ? safeCartesianFromLonLat({...sample, altitude: sampledTerrainHeights.marker})
+            : call.markerRenderCartesianForSample(sample)
         if (!viewer || !target || !markerTarget) {
             return null
         }
@@ -847,7 +852,9 @@ export const cameraRecenterFrame = (mode, {
         const safeHeading = sanitizeOrientationRadians(heading, 0)
         const safePitch = sanitizeOrientationRadians(pitch, SAFE_TOP_DOWN_PITCH)
         const groundOffsetCameraHeight = cameraSettings?.altitudeMode === REPLAY_CAMERA_ALTITUDE_GROUND_OFFSET
-                                         ? finiteNumber(call.cameraAltitudeForSample(anchorSample, cameraSettings))
+                                         ? sampledTerrainHeights
+                                             ? targetHeight + cameraSettings.altitude
+                                             : finiteNumber(call.cameraAltitudeForSample(anchorSample, cameraSettings))
                                          : null
         const explicitCameraHeight = cameraHeight === null || cameraHeight === undefined || cameraHeight === ''
             ? null

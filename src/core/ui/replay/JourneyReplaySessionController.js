@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-11
  *
  *
  * Copyright © 2026 LGS1920
@@ -40,6 +40,7 @@ import {
     currentJourneyReplayPoiBehavior, currentJourneyReplaySample, finiteNumber, publishReplayClipFrameState,
     replayStore, resetRuntimeProgress, resolveJourneyReplayRuntimeClips,
 } from './JourneyReplayRuntime'
+import {scanReplayMarkerTerrainVisibility} from './ReplayMarkerTerrainVisibility'
 import * as JourneyReplayCameraController from './JourneyReplayCameraController'
 import {JOURNEY_REPLAY_INTERNAL_CALL, JOURNEY_REPLAY_INTERNAL_STATE} from './JourneyReplayInternal'
 import * as JourneyReplayVisibilityController from './JourneyReplayVisibilityController'
@@ -1368,6 +1369,8 @@ export class JourneyReplaySessionController {
         return JourneyReplayVisibilityController.applyJourneyReplayPOIVisibility(this)
     }
     refreshCamera = (...args) => JourneyReplaySessionPlaybackController.refreshCamera(this, ...args)
+    /** Find the first terrain obstruction for the configured Replay camera. */
+    scanMarkerTerrainVisibility = options => scanReplayMarkerTerrainVisibility(this, options)
     /** Apply explicit camera edits from the preparation CamBall. */
     updatePreparationCamera = (...args) => JourneyReplaySessionPlaybackController.updatePreparationCamera(this, ...args)
     /** Resolve the exact terrain height used to render a Replay route marker. */
