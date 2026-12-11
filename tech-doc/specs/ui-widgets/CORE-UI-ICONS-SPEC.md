@@ -260,7 +260,7 @@ bunx --bun vitest run \
     src/__tests__/unit/data/app-utils-count.test.js
 ```
 
-The implementation uses Web Awesome `3.14.0`. Consult the [Web Awesome icon
+The implementation uses Web Awesome `3.16.0`. Consult the [Web Awesome icon
 documentation](https://webawesome.com/docs/components/icon) when the library or wrapper API
 changes.
 

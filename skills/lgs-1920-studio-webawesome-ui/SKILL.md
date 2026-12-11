@@ -7,10 +7,18 @@ description: Build or style LGS1920 interfaces with Web Awesome 3, FontAwesome, 
 
 Use this skill for new or redesigned UI. Inspect nearby components, theme tokens, existing Web Awesome usage, and `.aiassistant/rules/development-standards.md` first.
 
-The project baseline is Web Awesome Free `3.14.0` from
-`@awesome.me/webawesome`, matching the package manifest and lockfile. When the
-installed Web Awesome version changes, review the
-affected legacy component guidance, tokens, patterns, and React wrapper APIs
+The project baseline is Web Awesome Free `3.16.0` from
+`@awesome.me/webawesome`, matching the package manifest and lockfile. Use the
+`webawesome` and `webawesome-design` skills under
+`node_modules/@awesome.me/webawesome/dist/skills/` for version-matched guidance.
+Follow Studio's conventions and use its existing React wrappers.
+
+Web Awesome 3.16 adds experimental `wa-ambiance` for image-derived colors
+and `wa-timeline` with `wa-timeline-item` for chronological event lists.
+Use Studio's existing `@lgs1920/timeline` integration for Replay editing.
+
+When the installed Web Awesome version changes, review the
+affected component guidance, tokens, patterns, and React wrapper APIs
 against the official changelog and component references. Update this skill and
 the project baseline when needed, then run its structural validation and the
 relevant component tests. Record unresolved compatibility or unavailable
@@ -35,6 +43,10 @@ accessible name on icon-only controls. Preserve semantic title data, document
 titles, SVG `<title>` elements, and title metadata required by exported documents.
 
 ## Form controls and sizing
+
+Use native `input` and `change` events for form value changes, and check the
+component reference for its `wa-*` events and React wrapper props. Use the
+documented size values `xs`, `s`, `m`, `l`, and `xl` where supported.
 
 Use `label-at-start` for every labeled Web Awesome form control by default, including inputs, number inputs, selects, switches, sliders, and groups. Supply the visible label through the component's `label` property or label slot. Choose another placement only when the component's established design requires it.
 

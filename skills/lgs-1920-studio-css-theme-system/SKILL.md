@@ -10,6 +10,9 @@ Use for visual styling, theme changes, contrast issues, and new component states
 Rules:
 
 - Prefer existing project and Web Awesome tokens over hard-coded colors.
+- Check the installed component reference before styling a Web Awesome control.
+  Prefer its attributes, then documented custom properties, then named CSS parts
+  such as `::part(button)`. The generic `::part(base)` alias is deprecated.
 - Use nested CSS syntax with `&` as required by the repository.
 - Add an English comment explaining every new CSS custom property.
 - Verify text, icons, disabled controls, selected states, overlays, and map backgrounds in each supported theme.
