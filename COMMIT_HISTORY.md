@@ -5505,3 +5505,11 @@
 ## 2026-12-11 — [`fix: resume Replay recording after tile readiness failures`](https://github.com/lgs1920/studio/commit/d9467902ca465efa87f971081c0a1b94acd66b50)
 
 - Recorded automatically from Git history.
+
+## 2026-12-11 — [`chore: update dependencies`](https://github.com/lgs1920/studio/commit/80d2b4ab7c6297ff8fa788c07dbbf95ee885ec32)
+
+- Recorded automatically from Git history.
+
+## 2026-12-11 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor-mockup' into feat/replay-expert-editor-mockup`](https://github.com/lgs1920/studio/commit/fb48b40a1684c9877a89d5b05646189010dd6023)
+
+- Recorded automatically from Git history.
