@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-22
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-12
  *
  *
  * Copyright © 2026 LGS1920
@@ -35,6 +35,7 @@ import {useSnapshot} from 'valtio'
 
 const EMPTY_GRID = {enabled: false, snap: false, size: 30}
 const GUIDE_SNAP_THRESHOLD = 10
+const GUIDE_DRAG_SHIFT_STEP = 10
 
 /**
  * Compare the geometry used to position the guide overlay.
@@ -97,6 +98,7 @@ export const ReplayWidgetGuides = () => {
     const [rect, setRect] = useState(null)
     const [menu, setMenu] = useState(null)
     const [dragCursor, setDragCursor] = useState(null)
+    const [placementPreview, setPlacementPreview] = useState(null)
     const boardRef = useRef(null)
     const dragRef = useRef(null)
     const menuElementRef = useRef(null)
@@ -118,6 +120,7 @@ export const ReplayWidgetGuides = () => {
     useEffect(() => {
         setReplayWidgetGuidePlacement(null)
         setMenu(null)
+        setPlacementPreview(null)
         if (isActive) {
             setReplayWidgetGuides(journeyReplayExpertWidgetGuides(journey))
         }
@@ -131,11 +134,14 @@ export const ReplayWidgetGuides = () => {
             setRect(null)
             boardRef.current = null
             setDragCursor(null)
+            setPlacementPreview(null)
             return undefined
         }
 
         let frame = null
         let observedBoard = null
+        let observedCropZone = null
+        let observedPreviewArea = null
         let resizeObserver = null
         /** Schedule a measured update of the active Replay crop bounds. */
         const updateRect = () => {
@@ -144,16 +150,23 @@ export const ReplayWidgetGuides = () => {
             }
             frame = requestAnimationFrame(() => {
                 frame = null
-                const board = __.ui.widgetManager.resolveWidgetsBoardContainer(VIDEO_WIDGETS_BOARD)
-                if (board !== observedBoard) {
+                const widgetManager = __.ui.widgetManager
+                const board = widgetManager.resolveWidgetsBoardContainer(VIDEO_WIDGETS_BOARD)
+                const cropZone = document.querySelector(
+                    `.replay-expert-editor__cropper-content [data-widget-id="${VIDEO_WIDGETS_BOARD}"]`,
+                ) ?? widgetManager.getElementById?.(VIDEO_WIDGETS_BOARD)
+                const previewArea = document.querySelector('.replay-expert-editor__preview-area')
+                if (board !== observedBoard || cropZone !== observedCropZone || previewArea !== observedPreviewArea) {
                     resizeObserver?.disconnect()
                     observedBoard = board
-                    if (observedBoard) {
-                        resizeObserver?.observe(observedBoard)
+                    observedCropZone = cropZone
+                    observedPreviewArea = previewArea
+                    for (const element of new Set([board, cropZone, previewArea].filter(Boolean))) {
+                        resizeObserver?.observe(element)
                     }
                 }
                 boardRef.current = board ?? null
-                const nextRect = getBoardRect(board)
+                const nextRect = getBoardRect(cropZone) ?? getBoardRect(board)
                 setRect(current => sameRect(current, nextRect) ? current : nextRect)
             })
         }
@@ -162,8 +175,11 @@ export const ReplayWidgetGuides = () => {
         updateRect()
         const mutationObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(updateRect)
         mutationObserver?.observe(document.body, {childList: true, subtree: true})
+        const previewLayoutObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(updateRect)
+        previewLayoutObserver?.observe(document.body, {attributes: true, attributeFilter: ['style']})
         window.addEventListener('resize', updateRect)
         window.addEventListener('scroll', updateRect, true)
+        document.addEventListener('onCropUpdate', updateRect)
 
         return () => {
             if (frame !== null) {
@@ -171,8 +187,10 @@ export const ReplayWidgetGuides = () => {
             }
             resizeObserver?.disconnect()
             mutationObserver?.disconnect()
+            previewLayoutObserver?.disconnect()
             window.removeEventListener('resize', updateRect)
             window.removeEventListener('scroll', updateRect, true)
+            document.removeEventListener('onCropUpdate', updateRect)
         }
     }, [isActive])
 
@@ -195,6 +213,7 @@ export const ReplayWidgetGuides = () => {
                 }
                 else {
                     setReplayWidgetGuidePlacement(null)
+                    setPlacementPreview(null)
                 }
             }
         }
@@ -257,8 +276,22 @@ export const ReplayWidgetGuides = () => {
         })
     }, [grid, readPeerWidgetRects, rect])
 
-    /** Add a guide at the next default position for the selected orientation. */
-    const addGuideAt = () => {
+    /** Preview the guide at the current pointer coordinate, snapping to nearby alignments. */
+    const updatePlacementPreview = event => {
+        const orientation = lgs.stores.replay.guidePlacementOrientation
+        if (!orientation || !rect) {
+            return
+        }
+        const coordinate = orientation === 'horizontal' ? event.clientY : event.clientX
+        const position = resolvePosition(orientation, coordinate)
+        setDragCursor(null)
+        setPlacementPreview(current => current?.orientation === orientation && current.position === position
+            ? current
+            : {orientation, position})
+    }
+
+    /** Add a guide at the pointer position, falling back to its default slot if needed. */
+    const addGuideAt = event => {
         const orientation = lgs.stores.replay.guidePlacementOrientation
         if (!orientation || !rect) {
             return
@@ -266,11 +299,20 @@ export const ReplayWidgetGuides = () => {
 
         const position = nextReplayWidgetGuidePosition(orientation, guides)
         if (position === null) {
+            setPlacementPreview(null)
             setReplayWidgetGuidePlacement(null)
             return
         }
 
-        const nextGuides = [...guides, {id: createGuideId(), orientation, position, blocked: false}]
+        const coordinate = orientation === 'horizontal' ? event.clientY : event.clientX
+        const axisStart = orientation === 'horizontal' ? rect.top : rect.left
+        const axisEnd = axisStart + (orientation === 'horizontal' ? rect.height : rect.width)
+        const hasPointerPosition = Number.isFinite(coordinate) && coordinate >= axisStart && coordinate <= axisEnd
+        const resolvedPosition = hasPointerPosition
+            ? resolvePosition(orientation, coordinate)
+            : placementPreview?.orientation === orientation ? placementPreview.position : position
+        const nextGuides = [...guides, {id: createGuideId(), orientation, position: resolvedPosition, blocked: false}]
+        setPlacementPreview(null)
         setReplayWidgetGuidePlacement(null)
         persistGuides(nextGuides)
     }
@@ -283,11 +325,26 @@ export const ReplayWidgetGuides = () => {
      */
     const updateGuidePosition = (guide, event) => {
         if (!rect) {
-            return
+            return null
         }
         const coordinate = guide.orientation === 'horizontal' ? event.clientY : event.clientX
+        if (event.shiftKey) {
+            const pointerPosition = replayWidgetGuidePositionFromPointer(guide.orientation, coordinate, rect)
+            const boardRect = getBoardRect(boardRef.current)
+            const extent = guide.orientation === 'horizontal'
+                ? boardRect?.height ?? rect.height
+                : boardRect?.width ?? rect.width
+            if (Number.isFinite(extent) && extent >= GUIDE_DRAG_SHIFT_STEP) {
+                const maxStep = Math.floor(extent / GUIDE_DRAG_SHIFT_STEP)
+                const roundedStep = Math.max(0, Math.min(maxStep, Math.round(pointerPosition * extent / GUIDE_DRAG_SHIFT_STEP)))
+                const position = (roundedStep * GUIDE_DRAG_SHIFT_STEP) / extent
+                setReplayWidgetGuides(guides.map(item => item.id === guide.id ? {...item, position} : item))
+                return position
+            }
+        }
         const position = resolvePosition(guide.orientation, coordinate)
         setReplayWidgetGuides(guides.map(item => item.id === guide.id ? {...item, position} : item))
+        return position
     }
 
     /**
@@ -296,11 +353,23 @@ export const ReplayWidgetGuides = () => {
      * @param {Object} guide - Guide currently under the pointer.
      * @param {PointerEvent} event - Pointer event containing viewport coordinates.
      */
-    const updateGuideDragCursor = (guide, event) => {
+    const updateGuideDragCursor = (guide, event, position = guide.position) => {
         if (guide.blocked || event.pointerType === 'touch') {
+            setDragCursor(null)
             return
         }
-        setDragCursor({x: event.clientX, y: event.clientY, orientation: guide.orientation})
+        const isDragging = dragRef.current?.id === guide.id && dragRef.current.pointerId === event.pointerId
+        const boardRect = isDragging ? getBoardRect(boardRef.current) : null
+        const extent = guide.orientation === 'horizontal'
+            ? boardRect?.height ?? rect?.height
+            : boardRect?.width ?? rect?.width
+        const distance = isDragging && Number.isFinite(position) && Number.isFinite(extent)
+            ? Math.round(position * extent)
+            : null
+        const readoutPlacement = guide.orientation === 'vertical'
+            ? event.clientY < 40 ? 'bottom' : 'top'
+            : event.clientX > (globalThis.innerWidth ?? 0) - 112 ? 'left' : 'right'
+        setDragCursor({x: event.clientX, y: event.clientY, orientation: guide.orientation, distance, readoutPlacement})
     }
 
     /**
@@ -309,11 +378,9 @@ export const ReplayWidgetGuides = () => {
      * @param {PointerEvent} event - Pointer event from the guide hit area.
     */
     const handleGuidePointerMove = (guide, event) => {
-        updateGuideDragCursor(guide, event)
-        if (dragRef.current?.id !== guide.id || dragRef.current.pointerId !== event.pointerId) {
-            return
-        }
-        updateGuidePosition(guide, event)
+        const isDragging = dragRef.current?.id === guide.id && dragRef.current.pointerId === event.pointerId
+        const position = isDragging ? updateGuidePosition(guide, event) : guide.position
+        updateGuideDragCursor(guide, event, position)
     }
 
     /**
@@ -328,8 +395,8 @@ export const ReplayWidgetGuides = () => {
         if (guide.blocked || event.button !== 0) {
             return
         }
-        updateGuideDragCursor(guide, event)
         dragRef.current = {id: guide.id, pointerId: event.pointerId}
+        updateGuideDragCursor(guide, event, guide.position)
         event.currentTarget.setPointerCapture?.(event.pointerId)
     }
 
@@ -344,6 +411,7 @@ export const ReplayWidgetGuides = () => {
             return
         }
         dragRef.current = null
+        setDragCursor(null)
         persistGuides(lgs.stores.replay.alignmentGuides)
     }
 
@@ -408,6 +476,12 @@ export const ReplayWidgetGuides = () => {
     }
 
     const placementOrientation = replay.guidePlacementOrientation
+    const defaultPlacementPosition = placementOrientation
+        ? nextReplayWidgetGuidePosition(placementOrientation, guides)
+        : null
+    const placementPosition = defaultPlacementPosition === null
+        ? null
+        : placementPreview?.orientation === placementOrientation ? placementPreview.position : defaultPlacementPosition
 
     return createPortal(
         <div
@@ -420,12 +494,22 @@ export const ReplayWidgetGuides = () => {
                 zIndex: WIDGET_LAYER_START + 1002,
                 pointerEvents: placementOrientation ? 'auto' : 'none',
             }}
+            onPointerMove={updatePlacementPreview}
             onClick={event => {
                 if (event.target === event.currentTarget) {
-                    addGuideAt()
+                    addGuideAt(event)
                 }
             }}
         >
+            {placementOrientation && placementPosition !== null && (
+                <div
+                    className={`replay-widget-guide replay-widget-guide-${placementOrientation} is-placement-preview`}
+                    style={placementOrientation === 'vertical'
+                        ? {left: `${placementPosition * 100}%`}
+                        : {top: `${placementPosition * 100}%`}}
+                    aria-hidden="true"
+                />
+            )}
             {guides.map(guide => (
                 <button
                     key={guide.id}
@@ -474,6 +558,15 @@ export const ReplayWidgetGuides = () => {
                         name={dragCursor.orientation === 'horizontal' ? 'arrows-up-down' : 'arrows-left-right'}
                         variant="solid"
                     />
+                    {Number.isFinite(dragCursor.distance) && (
+                        <span className={`replay-widget-guide-drag-readout is-${dragCursor.readoutPlacement}`}>
+                            <WaIcon
+                                name={dragCursor.orientation === 'horizontal' ? 'arrow-up' : 'arrow-left'}
+                                variant="regular"
+                            />
+                            {dragCursor.distance} px
+                        </span>
+                    )}
                 </span>
             )}
             {menu && (

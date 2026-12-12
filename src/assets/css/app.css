@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-12
  *
  *
  * Copyright © 2026 LGS1920
@@ -1174,6 +1174,10 @@ body.lgs-app-booting #cesium-viewer {
     cursor: crosshair;
 }
 
+.replay-widget-guides-overlay.is-placing .replay-widget-guide:not(.is-placement-preview) {
+    pointer-events: none;
+}
+
 .replay-widget-guide {
     position: absolute;
     z-index: 1;
@@ -1232,6 +1236,11 @@ body.lgs-app-booting #cesium-viewer {
     cursor: context-menu;
 }
 
+.replay-widget-guide.is-placement-preview {
+    z-index: 2;
+    pointer-events: none;
+}
+
 .replay-widget-guide-context-menu {
     min-width: 9rem;
     pointer-events: auto;
@@ -1256,14 +1265,14 @@ body.lgs-app-booting #cesium-viewer {
     width: 24px;
     height: 24px;
     place-items: center;
-    color: #000000;
+    color: var(--wa-color-brand);
     pointer-events: none;
 
     & wa-icon {
         width: 20px;
         height: 20px;
         font-size: 20px;
-        filter: drop-shadow(0 0 0.5px #8a8a8a) drop-shadow(0 0.5px 1.25px #000000);
+        filter: drop-shadow(0 1px 2px rgb(0 0 0 / 38%));
 
         &::part(svg) {
             stroke: #ffffff;
@@ -1271,6 +1280,55 @@ body.lgs-app-booting #cesium-viewer {
             paint-order: stroke fill;
             stroke-linejoin: round;
         }
+    }
+}
+
+.replay-widget-guide-drag-readout {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.45rem;
+    transform: translateY(-50%);
+    border: 1px solid var(--wa-color-brand);
+    border-radius: var(--wa-border-radius-s, 0.25rem);
+    color: var(--wa-color-brand-on-normal, #ffffff);
+    background: color-mix(in oklab, var(--wa-color-brand) 76%, #000000);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 38%);
+    font-size: var(--wa-font-size-2xs);
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+
+    &.is-top {
+        bottom: calc(100% + 0.4rem);
+        left: 50%;
+        transform: translateX(-50%);
+    }
+
+    &.is-bottom {
+        top: calc(100% + 0.4rem);
+        left: 50%;
+        transform: translateX(-50%);
+    }
+
+    &.is-right {
+        top: 50%;
+        left: calc(100% + 0.4rem);
+        transform: translateY(-50%);
+    }
+
+    &.is-left {
+        top: 50%;
+        right: calc(100% + 0.4rem);
+        left: auto;
+        transform: translateY(-50%);
+    }
+
+    & wa-icon {
+        width: 0.75rem;
+        height: 0.75rem;
+        font-size: 0.75rem;
     }
 }
 
