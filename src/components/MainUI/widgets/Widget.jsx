@@ -47,6 +47,7 @@ import {createPortal}             from 'react-dom'
 import Moveable                   from 'react-moveable'
 import { useSnapshot }            from 'valtio'
 import { WidgetContentOnlyContext, WidgetPreviewContext } from '@Components/MainUI/widgets/WidgetContexts'
+import {getReplayExpertCropZoneScale} from '@Components/JourneyReplay/replayExpertCropBounds'
 import { resolveActiveWidgetZIndex } from './widgetZIndex'
 
 const COLLAPSED_WIDGET_SIZE = 40
@@ -441,6 +442,7 @@ const WidgetHost = ({
     const [isDragging, setIsDragging] = useState(false)
     const [shiftDragArmed, setShiftDragArmed] = useState(false)
     const [boardContainer, setBoardContainer] = useState(null)
+    const [replayExpertPreviewScale, setReplayExpertPreviewScale] = useState(1)
     const [collapsed, setCollapsed] = useState(false)
     const [locked, setLocked] = useState(false)
     const [collapsedIconFallback, setCollapsedIconFallback] = useState(false)
@@ -493,6 +495,15 @@ const WidgetHost = ({
                : (config.container ?? __.ui.widgetManager.resolveWidgetsBoardContainer(config.widgetsBoard))
     }, [config.container, config.widgetsBoard, isTargetingBoard])
     const actualContainer = isTargetingBoard ? boardContainer : sceneContainer
+    /** Keep widget handles at their design size inside the scaled Replay Expert preview. */
+    const updateReplayExpertPreviewScale = useCallback(() => {
+        const scale = !config.isCropper
+            && config.widgetsBoard === VIDEO_WIDGETS_BOARD
+            && video.replayExpertEditorActive === true
+            ? getReplayExpertCropZoneScale().x
+            : 1
+        setReplayExpertPreviewScale(current => current === scale ? current : scale)
+    }, [config.isCropper, config.widgetsBoard, video.replayExpertEditorActive])
     const widgetDefinition = useMemo(() => {
         const definition = config.group ? __.widgets.get(config.group)?.widgets?.get(widgetTypeId) : null
         return definition ?? null
@@ -616,6 +627,38 @@ const WidgetHost = ({
             _observer.disconnect()
         }
     }, [config.widgetsBoard, isTargetingBoard])
+
+    useLayoutEffect(() => {
+        const scaleFrame = requestAnimationFrame(updateReplayExpertPreviewScale)
+        if (config.isCropper
+            || config.widgetsBoard !== VIDEO_WIDGETS_BOARD
+            || video.replayExpertEditorActive !== true) {
+            return () => cancelAnimationFrame(scaleFrame)
+        }
+
+        const previewArea = document.querySelector('.replay-expert-editor__preview-area')
+        const resizeObserver = typeof ResizeObserver === 'undefined'
+            ? null
+            : new ResizeObserver(updateReplayExpertPreviewScale)
+        const styleObserver = typeof MutationObserver === 'undefined'
+            ? null
+            : new MutationObserver(updateReplayExpertPreviewScale)
+
+        if (previewArea) {
+            resizeObserver?.observe(previewArea)
+        }
+        styleObserver?.observe(document.body, {attributes: true, attributeFilter: ['style']})
+        document.addEventListener('onCropUpdate', updateReplayExpertPreviewScale)
+        window.addEventListener('resize', updateReplayExpertPreviewScale)
+
+        return () => {
+            cancelAnimationFrame(scaleFrame)
+            resizeObserver?.disconnect()
+            styleObserver?.disconnect()
+            document.removeEventListener('onCropUpdate', updateReplayExpertPreviewScale)
+            window.removeEventListener('resize', updateReplayExpertPreviewScale)
+        }
+    }, [config.isCropper, config.widgetsBoard, updateReplayExpertPreviewScale, video.replayExpertEditorActive])
 
     const synchronizedRecording = video.exporting === true
                                   && globalThis.lgs?.stores?.replay?.recordingSync === true
@@ -2011,7 +2054,12 @@ const WidgetHost = ({
         && (config.isCropper || config.widgetsBoard === VIDEO_WIDGETS_BOARD)
         ? document.body
         : undefined
-    const moveablePortalTarget = config.isCropper ? moveableRootContainer : null
+    // Keep Expert crop controls inside the clipped preview stacking context.
+    const moveablePortalTarget = config.isCropper
+        ? config.allowInteractionDuringReplay === true && video.replayExpertEditorActive === true
+            ? document.querySelector('.replay-expert-editor__cropper-surface') ?? moveableRootContainer
+            : moveableRootContainer
+        : null
     const moveableControlBox = (
         <Moveable
             className={classNames('lgs-widget-control-box', moveableClassName, {
@@ -2070,7 +2118,9 @@ const WidgetHost = ({
             elementSnapDirections={canSnapWidget ? {top: true, left: true, bottom: true, right: true, center: canSnapCenter, middle: canSnapCenter} : false}
             maxSnapElementGuidelineDistance={canSnapWidget ? 30 : 0}
             renderDirections={showMoveableControls ? visibleResizeDirections : []}
-            zoom={config.isCropper && showMoveableControls ? 1 : controlBox.zoom}
+            zoom={config.isCropper && showMoveableControls
+                ? 1
+                : controlBox.zoom / replayExpertPreviewScale}
             onRender={(event) => !config.isCropper && (event.target.style.cssText += event.cssText)}
             useMutationObserver={false}
             useResizeObserver={Boolean(config.isCropper)}
