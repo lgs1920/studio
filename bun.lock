@@ -5,7 +5,7 @@
     "": {
       "name": "lgs1920",
       "dependencies": {
-        "@awesome.me/kit-eb5c406148": "^1.0.98",
+        "@awesome.me/kit-eb5c406148": "^1.0.100",
         "@awesome.me/webawesome": "3.16.0",
         "@bertt/cesium-mapterhorn-provider": "0.1.0",
         "@fortawesome/duotone-light-svg-icons": "^7.3.1",
@@ -143,7 +143,7 @@
   "packages": {
     "@apideck/better-ajv-errors": ["@apideck/better-ajv-errors@0.3.7", "", { "dependencies": { "jsonpointer": "^5.0.1", "leven": "^3.1.0" }, "peerDependencies": { "ajv": ">=8" } }, "sha512-TajUJwGWbDwkCx/CZi7tRE8PVB7simCvKJfHUsSdvps+aTM/PDPP4gkLmKnc+x3CE//y9i/nj74GqdL/hwk7Iw=="],
 
-    "@awesome.me/kit-eb5c406148": ["@awesome.me/kit-eb5c406148@1.0.98", "https://npm.fontawesome.com/@awesome.me/kit-eb5c406148/-/kit-eb5c406148-1.0.98.tgz", { "dependencies": { "@fortawesome/fontawesome-common-types": "^7.3.1" } }, "sha512-kXScRZTR9fnWJ2r+psATUN2dEU2Q7jb9ZoTd9j/n0UyCz4Q7kHig8szCU4kLsiO8TrY5tiGq9nSLdE9GxueU6A=="],
+    "@awesome.me/kit-eb5c406148": ["@awesome.me/kit-eb5c406148@1.0.100", "https://npm.fontawesome.com/@awesome.me/kit-eb5c406148/-/kit-eb5c406148-1.0.100.tgz", { "dependencies": { "@fortawesome/fontawesome-common-types": "^7.3.1" } }, "sha512-BAwFH8sulVOXiVi4PY6ftxyfVDWwSqnOgknspECvxhSlIi5UKLbk25NXlSsxNZz3id5fYzfwV69/M5i3PjTwPA=="],
 
     "@awesome.me/webawesome": ["@awesome.me/webawesome@3.16.0", "https://npm.fontawesome.com/@awesome.me/webawesome/-/webawesome-3.16.0.tgz", { "dependencies": { "@ctrl/tinycolor": "4.1.0", "@floating-ui/dom": "^1.6.13", "@konnorr/qr-creator": "^1.0.1", "@lit-labs/ssr": "^4.1.0", "@lit-labs/ssr-client": "^1.1.8", "@lit/context": "^1.1.6", "@lit/react": "^1.0.8", "@shoelace-style/animations": "^1.2.0", "@shoelace-style/localize": "^3.2.3", "colorthief": "^3.5.0", "composed-offset-position": "^0.0.6", "lit": "^3.2.1", "marked": "^11.2.0", "microlighter": "^2.2.0", "nanoid": "^5.1.5" } }, "sha512-zk++8FKJDY8mQ3VZ+ksa+GMOchkOxEEcoo255qRPY4nw3xt8Gz4GBXgHupsmJa/Ok4kYFbbVI0I5EJ+sTELbww=="],
 

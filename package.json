@@ -33,7 +33,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@awesome.me/kit-eb5c406148": "^1.0.98",
+    "@awesome.me/kit-eb5c406148": "^1.0.100",
     "@bertt/cesium-mapterhorn-provider": "0.1.0",
     "@fortawesome/duotone-light-svg-icons": "^7.3.1",
     "@fortawesome/duotone-regular-svg-icons": "^7.3.1",
