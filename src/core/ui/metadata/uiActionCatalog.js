@@ -128,10 +128,6 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Add widget',
         icon: UI_ICONS.add,
     },
-    openReplayExpertWidgets: {
-        label: 'Video widgets',
-        icon: iconProps('bars'),
-    },
     addReplayExpertWidgets: {
         label: 'Widgets',
         icon: iconProps('box'),

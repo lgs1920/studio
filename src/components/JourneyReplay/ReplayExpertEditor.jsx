@@ -14,10 +14,7 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import DrawerFooter from '@Components/DrawerFooter'
 import {JourneyReplayDrawer} from './JourneyReplayDrawer'
-import WaDrawer from '@Components/WaDrawerNonModal'
-import PanelActions from '@Components/PanelsActions'
 import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
 import {CameraAdjustmentOverlay} from '@Components/MainUI/CameraAdjustmentOverlay'
 import {ReplayCameraCamBall} from './ReplayCameraCamBall'
@@ -35,16 +32,13 @@ import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
 import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
-import {WaButton, WaIcon, WaSplitPanel, WaTooltip} from '@awesome.me/webawesome/dist/react'
+import {WaButton, WaIcon, WaSplitPanel} from '@awesome.me/webawesome/dist/react'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {createPortal} from 'react-dom'
 import {useSnapshot} from 'valtio'
 import './ReplayExpertEditor.css'
 
 const WIDGET_GROUPS = [MULTI_PURPOSE_WIDGETS, JOURNEY_WIDGETS]
-const WIDGETS_DRAWER_ID = 'replay-expert-widgets-drawer'
-const WIDGETS_DRAWER_BUTTON_ID = 'replay-expert-widgets-button'
 
 /** Keep the crop mask and Moveable control box aligned with the scaled crop target. */
 const refreshPreviewCropGeometry = () => {
@@ -200,9 +194,6 @@ export const ReplayExpertEditor = () => {
     const _splitPositionSaveTimer = useRef(null)
     const _splitPositionSavePending = useRef(false)
     const [isPreviewFullscreen, setPreviewFullscreen] = useState(false)
-    const [isWidgetDrawerOpen, setWidgetDrawerOpen] = useState(false)
-    const drawerPlacement = lgs.editorSettingsProxy?.menu?.drawer || 'end'
-    const drawerRoot = __.ui.drawerManager?.drawerRoot
     const previewFormat = video.ratio ?? '0x0'
     const trackLabel = main.theTrack?.title
         ?? main.theJourney?.title
@@ -237,18 +228,6 @@ export const ReplayExpertEditor = () => {
             flushSplitPositionPersistence()
         }, 150)
     }, [flushSplitPositionPersistence])
-
-    useEffect(() => {
-        if (!isPreviewFullscreen) {
-            setWidgetDrawerOpen(false)
-        }
-    }, [isPreviewFullscreen])
-
-    const handleWidgetDrawerAfterHide = useCallback(event => {
-        if (event?.target?.id === WIDGETS_DRAWER_ID) {
-            setWidgetDrawerOpen(false)
-        }
-    }, [])
 
     /** Keep Web Awesome split positions controlled and persist them after resizing. */
     const updateSplitPanelPosition = useCallback(event => {
@@ -421,33 +400,6 @@ export const ReplayExpertEditor = () => {
             {widgetPanelContent}
         </aside>
     )
-    const widgetDrawer = isPreviewFullscreen && isWidgetDrawerOpen ? (
-        <WaDrawer
-            id={WIDGETS_DRAWER_ID}
-            open={true}
-            modal={false}
-            placement={drawerPlacement}
-            className="replay-expert-widgets-drawer wa-theme-lgs1920"
-            data-capture-exclude=""
-            onWaAfterHide={handleWidgetDrawerAfterHide}
-        >
-            <span slot="label" className="replay-expert-widgets-drawer__title">
-                <WaIcon {...UI_ACTIONS.openReplayExpertWidgets.icon} aria-hidden="true"/>
-                {UI_ACTIONS.openReplayExpertWidgets.label}
-            </span>
-            <PanelActions/>
-            <div className="replay-expert-widgets-drawer__content">
-                <aside className="replay-expert-widgets-drawer__panel" aria-label="Video widgets">
-                    {widgetPanelContent}
-                </aside>
-            </div>
-            <DrawerFooter slot="footer"/>
-        </WaDrawer>
-    ) : null
-    const widgetDrawerPortal = widgetDrawer && drawerRoot
-        ? createPortal(widgetDrawer, drawerRoot)
-        : widgetDrawer
-
     return (
         <div className="replay-expert-editor wa-theme-lgs1920" data-capture-exclude="">
             <header className="replay-expert-editor__header">
@@ -456,25 +408,6 @@ export const ReplayExpertEditor = () => {
                     <strong title={trackLabel}>{trackLabel}</strong>
                 </div>
                 <div className="replay-expert-editor__actions">
-                    {isPreviewFullscreen && (
-                        <>
-                            <WaTooltip for={WIDGETS_DRAWER_BUTTON_ID} placement="bottom">
-                                {UI_ACTIONS.openReplayExpertWidgets.label}
-                            </WaTooltip>
-                            <WaButton
-                                id={WIDGETS_DRAWER_BUTTON_ID}
-                                size="s"
-                                appearance="plain"
-                                variant={isWidgetDrawerOpen ? 'brand' : 'neutral'}
-                                aria-label={UI_ACTIONS.openReplayExpertWidgets.label}
-                                aria-haspopup="dialog"
-                                aria-expanded={isWidgetDrawerOpen}
-                                onClick={() => setWidgetDrawerOpen(true)}
-                            >
-                                <WaIcon {...UI_ACTIONS.openReplayExpertWidgets.icon} aria-hidden="true"/>
-                            </WaButton>
-                        </>
-                    )}
                     <ReplayExpertGridControls/>
                     <span className="replay-expert-editor__action-separator" role="separator" aria-orientation="vertical"/>
                     <ReplayWidgetGuideDropdown toolbar/>
@@ -541,7 +474,6 @@ export const ReplayExpertEditor = () => {
                     </WaSplitPanel>
                 )}
             </div>
-            {widgetDrawerPortal}
         </div>
     )
 }

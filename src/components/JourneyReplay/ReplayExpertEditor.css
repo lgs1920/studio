@@ -7,7 +7,7 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-12-13
+ * Created on: 2026-11-28
  * Last modified: 2026-12-13
  *
  *
@@ -617,44 +617,6 @@ body.lgs-replay-expert-editor-active #drawer-root {
         min-width: 0;
         min-height: 0;
     }
-}
-
-.replay-expert-widgets-drawer {
-    /* Keep enough width for the widget list without taking over the preview. */
-    --size: min(32rem, calc(100vw - 2rem));
-}
-
-.replay-expert-widgets-drawer::part(body) {
-    display: flex;
-    min-height: 0;
-    overflow: hidden;
-}
-
-.replay-expert-widgets-drawer__title {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-s, 0.75rem);
-}
-
-.replay-expert-widgets-drawer__content {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-}
-
-.replay-expert-widgets-drawer__panel {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
-    overflow: auto;
-    padding: var(--wa-space-m, 1rem);
-    gap: var(--wa-space-m, 1rem);
 }
 
 #lgs1920-container.lgs-replay-expert-editor-fullscreen {
