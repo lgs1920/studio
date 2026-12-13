@@ -1,0 +1,208 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: DynamicTimeWidget.jsx
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-13
+ * Last modified: 2026-12-13
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+import { Widget } from '@Components/MainUI/widgets/Widget'
+import { DynamicTimeWidgetContent } from '@Components/Stats/DynamicTimeWidgetContent'
+import { DYNAMIC_TIME_WIDGET, JOURNEY_WIDGETS, LGS_VISUAL_WIDGET, VIDEO_WIDGETS_BOARD } from '@Core/constants'
+import {
+    isVideoWidgetEditorPhase,
+    resolveReplayDynamicFrameState,
+    resolveReplayTimelineWidgetVisibility,
+} from '@Core/ui/replay/ReplayOverlayResolver'
+import { registerReplayWidgetFrameRenderer } from '@Core/ui/replay/ReplayWidgetFrameRenderers'
+import { Widget2Canvas } from '@Core/ui/widget-manager/widget-2-canvas/Widget2Canvas'
+import { formatDynamicTime, resolveDynamicTimeTimestamp, useJourneyTimeZone } from '@Components/Stats/dynamicTimeWidgetUtils'
+import { useOptionalSnapshot, useProxyValue } from '@Utils/ValtioUtils'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useSnapshot } from 'valtio'
+
+const DYNAMIC_TIME_WIDGET_CONTEXT_FALLBACK = {widgetsBoard: ''}
+
+/**
+ * Render the live journey clock on the Replay video board.
+ * @param {Object} props - Widget identity, board, and registration properties.
+ * @returns {import('react').ReactElement|null} Hosted clock widget when a journey is active.
+ */
+export const DynamicTimeWidget = ({
+    id,
+    context,
+    zIndex,
+    widgetsBoard: persistedWidgetsBoard,
+}) => {
+    const contextState = useOptionalSnapshot(context, DYNAMIC_TIME_WIDGET_CONTEXT_FALLBACK)
+    const video = useSnapshot(lgs.stores.ui.video)
+    const widgetsBoard = contextState.widgetsBoard
+                         || persistedWidgetsBoard
+                         || (video.editing || video.preRecording || video.exporting || video.snapshot || video.finalizing
+                             ? VIDEO_WIDGETS_BOARD
+                             : '')
+    const isVideoBoard = widgetsBoard === VIDEO_WIDGETS_BOARD
+    const journey = lgs.theJourney
+    const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
+    const $journeyMetrics = journey?.metrics ?? lgs.stores.main.components.journeyStats
+    const journeyMetrics = useSnapshot($journeyMetrics)
+    const journeyDate = useMemo(() => journeySlug && journeyMetrics?.points
+        ? journey?.getDate?.() ?? {}
+        : {}, [journey, journeyMetrics?.points, journeySlug])
+    const timeZone = useJourneyTimeZone({journeySlug, coordinates: journeyDate.startCoordinates})
+    const configuration = useOptionalSnapshot(
+        lgs.settings.widgets?.[DYNAMIC_TIME_WIDGET]?.configuration
+        ?? __.widgets.get(DYNAMIC_TIME_WIDGET)?.configuration
+        ?? null,
+        {default: {}, user: {}, elements: {}},
+    )
+    const element = useMemo(() => (
+        configuration.elements?.[id] ?? configuration.user ?? configuration.default ?? {}
+    ), [configuration, id])
+    const replay = useOptionalSnapshot(
+        isVideoBoard ? lgs.stores.replay : undefined,
+        undefined,
+        {sync: video.exporting === true},
+    )
+    const dynamicFrameState = resolveReplayDynamicFrameState(replay)
+    const isReplayActive = Boolean(
+        dynamicFrameState?.active
+        || replay?.active
+        || replay?.playing
+        || replay?.paused
+        || replay?.clipSequenceActive,
+    )
+    const replayController = __.ui?.replay?.controller ?? null
+    const sample = useMemo(() => {
+        if (!isReplayActive) {
+            return null
+        }
+
+        return dynamicFrameState?.sample
+               ?? replay?.sample
+               ?? replay?.liveSample
+               ?? replayController?.currentSample?.()
+               ?? null
+    }, [dynamicFrameState, isReplayActive, replay, replayController])
+    const timestamp = useMemo(() => resolveDynamicTimeTimestamp({
+        sample,
+        journeyDate,
+        progress: isReplayActive ? replay?.progress : 0,
+    }), [isReplayActive, journeyDate, replay?.progress, sample])
+    const hourFormat = element.hourFormat === '12' ? '12' : '24'
+    const timeText = useMemo(
+        () => formatDynamicTime(timestamp, hourFormat, timeZone),
+        [hourFormat, timeZone, timestamp],
+    )
+    const editorPhase = isVideoWidgetEditorPhase(video)
+    const timelineVisibility = useMemo(() => (
+        isVideoBoard ? resolveReplayTimelineWidgetVisibility({widgetId: id, replay}) : null
+    ), [id, isVideoBoard, replay])
+    const isVisible = !isVideoBoard || editorPhase || timelineVisibility !== false
+    const container = useMemo(
+        () => __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard) ?? lgs.canvas,
+        [widgetsBoard],
+    )
+    const config = useMemo(() => ({
+        container,
+        contextMenu: {
+            canReset: true,
+            canEdit: true,
+            canRemove: true,
+            canPosition: true,
+            canSnapshot: true,
+            canDetach: true,
+        },
+        width: 250,
+        top: '0%',
+        left: '50%',
+        type: LGS_VISUAL_WIDGET,
+        group: JOURNEY_WIDGETS,
+        margin: lgs.gutter?.xs ?? 5,
+        attachTo: 'top',
+        scalable: true,
+        rotatable: true,
+        id,
+        min: {width: 80},
+        max: {width: 1000},
+        persist: true,
+        transient: true,
+        mandatory: false,
+        stopPropagation: false,
+        snap: false,
+        captureWholeWidget: true,
+        refreshMode: isVideoBoard ? 'manual' : undefined,
+        widgetsBoard,
+        zIndex,
+    }), [container, id, isVideoBoard, widgetsBoard, zIndex])
+    const refreshFrameRef = useRef(null)
+
+    /**
+     * Refresh the rasterized widget surface after React commits the current time.
+     * @returns {Promise<void>} Completion of the widget canvas refresh.
+     */
+    const refreshWidgetCanvas = useCallback(async () => {
+        await Widget2Canvas.refresh(id, {onlyIfDirty: true})
+    }, [id])
+
+    useLayoutEffect(() => {
+        if (!isVideoBoard || !id) {
+            return undefined
+        }
+
+        if (video.exporting) {
+            void refreshWidgetCanvas()
+            return undefined
+        }
+
+        refreshFrameRef.current = requestAnimationFrame(() => {
+            refreshFrameRef.current = null
+            void refreshWidgetCanvas()
+        })
+
+        return () => {
+            if (refreshFrameRef.current !== null) {
+                cancelAnimationFrame(refreshFrameRef.current)
+                refreshFrameRef.current = null
+            }
+        }
+    }, [element, id, isVideoBoard, refreshWidgetCanvas, timeText, video.exporting])
+
+    useEffect(() => {
+        if (!isVideoBoard || !id) {
+            return undefined
+        }
+
+        return registerReplayWidgetFrameRenderer(id, refreshWidgetCanvas)
+    }, [id, isVideoBoard, refreshWidgetCanvas])
+
+    useEffect(() => () => {
+        if (refreshFrameRef.current !== null) {
+            cancelAnimationFrame(refreshFrameRef.current)
+            refreshFrameRef.current = null
+        }
+    }, [])
+
+    if (!journeySlug || !journey || !widgetsBoard) {
+        return null
+    }
+
+    return (
+        <Widget isVisible={isVisible} config={config} key={journeySlug}>
+            <DynamicTimeWidgetContent
+                element={element}
+                timeText={timeText}
+                isVisible={isVisible}
+                isVideoBoard={isVideoBoard}
+            />
+        </Widget>
+    )
+}

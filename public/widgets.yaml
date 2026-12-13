@@ -416,3 +416,60 @@ widgets:
 
       user:
       elements:
+
+  dynamic-time-widget:
+    id: "dynamic-time-widget"
+    name: "Dynamic Time"
+    description: "Current journey time during Replay"
+    icon: "clock"
+    timelineColor: "cyan"
+    mandatory: false
+    canHide: true
+    max: 20
+    component: "DynamicTimeWidget"
+    type: "lgs-visual-widget"
+    path: "@Components/Stats"
+    groups:
+      - "journey-widgets"
+    availability:
+      boards:
+        - "video"
+      requires:
+        - "hasJourney"
+    configuration:
+      default:
+        hourFormat: "24"
+        fontFamily: "Roboto Condensed"
+        size: 40
+        weight: "bold"
+        style: "normal"
+        background:
+          show: false
+          color: transparent
+          opacity: 0.15
+          blur: false
+        border:
+          show: false
+          color: "#ffffff"
+          radius: none
+          thickness: 1
+          opacity: 1
+          scaled: false
+          radiusScaled: false
+          shadow: false
+          pill: false
+        padding:
+          top: 8
+          right: 12
+          bottom: 8
+          left: 12
+          scaled: false
+        text:
+          color: "#ffffff"
+          opacity: 1
+          shadow:
+            show: false
+            value: normal
+
+      user:
+      elements:
