@@ -577,7 +577,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     <WaTab slot="nav" panel="basic-replay-pois">{UI_LABELS.pois}</WaTab>
                     <WaTab slot="nav" panel="basic-replay-widgets">{UI_LABELS.widgets}</WaTab>
                     <WaTab slot="nav" panel="basic-replay-stop-clip">{UI_LABELS.clips}</WaTab>
-                    <WaTabPanel name="basic-replay-pois" active>
+                    <WaTabPanel name="basic-replay-pois">
                         <BasicReplayPOISettings/>
                     </WaTabPanel>
                     <WaTabPanel name="basic-replay-widgets">
