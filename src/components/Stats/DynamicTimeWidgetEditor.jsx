@@ -18,10 +18,11 @@ import { BackgroundElement } from '@Components/MainUI/widgets/editor/elements/Ba
 import { BorderElement } from '@Components/MainUI/widgets/editor/elements/BorderElement'
 import { ColorElement } from '@Components/MainUI/widgets/editor/elements/ColorElement'
 import { RotationElement } from '@Components/MainUI/widgets/editor/elements/RotationElement'
+import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { DYNAMIC_TIME_WIDGET, WIDGET_FONT_FAMILIES, WIDGET_SYSTEM_FONT_STACK } from '@Core/constants'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
-import { WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect } from '@awesome.me/webawesome/dist/react'
-import { useCallback, useMemo, useState } from 'react'
+import { WaCard, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect } from '@awesome.me/webawesome/dist/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 /**
  * Edit time formatting and visual styles for a Dynamic Time widget instance.
@@ -39,12 +40,59 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
     const swatches = useOptionalSnapshot(lgs.settings.swatches, {list: []}).list.join(';')
     const positionRotation = Number(position?.rotate) || 0
     const [rotationOverride, setRotationOverride] = useState(null)
+    const widgetBoundsFrame = useRef(null)
+    const moveableBoundsFrame = useRef(null)
     const localRotation = rotationOverride?.source === positionRotation
         ? rotationOverride.value
         : positionRotation
     const hourFormat = element.hourFormat === '12' ? '12' : '24'
     const fontFamily = element.fontFamily ?? 'Roboto Condensed'
     const fontSize = Math.min(144, Math.max(8, Number(element.size) || 40))
+
+    /**
+     * Refit the widget to content changes and refresh its Moveable handles after layout.
+     * @param {boolean} fitToContent - Whether to release persisted dimensions first.
+     * @param {boolean} waitForFont - Whether to refresh once the selected font is ready.
+     */
+    const scheduleBoundsRefresh = useCallback((fitToContent = false, waitForFont = false) => {
+        if (widgetBoundsFrame.current !== null) {
+            cancelAnimationFrame(widgetBoundsFrame.current)
+        }
+        if (moveableBoundsFrame.current !== null) {
+            cancelAnimationFrame(moveableBoundsFrame.current)
+        }
+
+        widgetBoundsFrame.current = requestAnimationFrame(() => {
+            widgetBoundsFrame.current = null
+            const manager = __.ui.widgetManager
+            const widget = manager.getElementById(entity)
+
+            if (fitToContent && widget) {
+                widget.style.width = ''
+                widget.style.height = ''
+            }
+
+            moveableBoundsFrame.current = requestAnimationFrame(() => {
+                moveableBoundsFrame.current = null
+                manager.getMoveable(entity)?.current?.updateRect?.()
+            })
+
+            if (waitForFont && document.fonts?.ready) {
+                void document.fonts.ready.then(() => {
+                    manager.getMoveable(entity)?.current?.updateRect?.()
+                })
+            }
+        })
+    }, [entity])
+
+    useEffect(() => () => {
+        if (widgetBoundsFrame.current !== null) {
+            cancelAnimationFrame(widgetBoundsFrame.current)
+        }
+        if (moveableBoundsFrame.current !== null) {
+            cancelAnimationFrame(moveableBoundsFrame.current)
+        }
+    }, [])
 
     /**
      * Persist one nested widget setting and update its Moveable measurements.
@@ -73,8 +121,9 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
         })
         current[keys[keys.length - 1]] = value
 
-        requestAnimationFrame(() => __.ui.widgetManager.getMoveable(entity)?.current?.updateRect())
-    }, [$configuration, element, entity])
+        const fitToContent = path === 'hourFormat' || path === 'fontFamily' || path === 'size'
+        scheduleBoundsRefresh(fitToContent, path === 'fontFamily')
+    }, [$configuration, element, entity, scheduleBoundsRefresh])
 
     /**
      * Resolve configured colors through Studio's shared widget color handling.
@@ -129,88 +178,94 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
     }, [entity, positionRotation])
 
     return (
-        <div className="dynamic-time-widget-editor">
-            <WaSelect
-                appearance="filled"
-                size="s"
-                label="Time format"
-                label-at-start
-                value={hourFormat}
-                onChange={event => updateValue('hourFormat', event.target.value)}
+        <LGSScrollbars>
+            <WaCard
+                appearance="plain"
+                orientation="vertical"
+                className="lgs-widget-editor-controls-wrapper lgs-widget-editor-card dynamic-time-widget-editor"
             >
-                <WaIcon slot="start" variant="regular" name="clock"/>
-                <WaOption value="24">24-hour</WaOption>
-                <WaOption value="12">12-hour (AM/PM)</WaOption>
-            </WaSelect>
+                <WaSelect
+                    appearance="filled"
+                    size="s"
+                    label="Time format"
+                    label-at-start
+                    value={hourFormat}
+                    onChange={event => updateValue('hourFormat', event.target.value)}
+                >
+                    <WaIcon slot="start" variant="regular" name="clock"/>
+                    <WaOption value="24">24-hour</WaOption>
+                    <WaOption value="12">12-hour (AM/PM)</WaOption>
+                </WaSelect>
 
-            <WaDivider/>
+                <WaDivider/>
 
-            <WaSelect
-                appearance="filled"
-                size="s"
-                label="Font"
-                label-at-start
-                value={fontFamily.replace(/\s/g, '_')}
-                onChange={handleFontChange}
-            >
-                <WaIcon slot="start" variant="regular" name="font"/>
-                {WIDGET_FONT_FAMILIES.map(font => (
-                    <WaOption key={font} value={font.replace(/\s/g, '_')}>
-                        <span style={{fontFamily: font === 'System' ? WIDGET_SYSTEM_FONT_STACK : font}}>Typeface</span>
-                    </WaOption>
-                ))}
-            </WaSelect>
+                <WaSelect
+                    appearance="filled"
+                    size="s"
+                    label="Font"
+                    label-at-start
+                    value={fontFamily.replace(/\s/g, '_')}
+                    onChange={handleFontChange}
+                >
+                    <WaIcon slot="start" variant="regular" name="font"/>
+                    {WIDGET_FONT_FAMILIES.map(font => (
+                        <WaOption key={font} value={font.replace(/\s/g, '_')}>
+                            <span style={{fontFamily: font === 'System' ? WIDGET_SYSTEM_FONT_STACK : font}}>Typeface</span>
+                        </WaOption>
+                    ))}
+                </WaSelect>
 
-            <WaNumberInput
-                appearance="filled"
-                label="Text size"
-                label-at-start
-                className="half-width"
-                size="s"
-                type="number"
-                min={8}
-                max={144}
-                step={1}
-                value={fontSize}
-                onInput={handleSizeChange}
-            >
-                <WaIcon slot="start" variant="regular" name="text-size"/>
-            </WaNumberInput>
+                <WaNumberInput
+                    appearance="filled"
+                    label="Text size"
+                    label-at-start
+                    className="half-width"
+                    size="s"
+                    type="number"
+                    min={8}
+                    max={144}
+                    step={1}
+                    value={fontSize}
+                    onInput={handleSizeChange}
+                >
+                    <WaIcon slot="start" variant="regular" name="text-size"/>
+                </WaNumberInput>
 
-            <ColorElement
-                label="Text color"
-                path="text"
-                part={element.text ?? {color: '#ffffff', opacity: 1}}
-                swatches={swatches}
-                getColor={getColor}
-                updateValue={updateValue}
-            />
+                <ColorElement
+                    label="Text color"
+                    path="text"
+                    part={element.text ?? {color: '#ffffff', opacity: 1}}
+                    swatches={swatches}
+                    getColor={getColor}
+                    updateValue={updateValue}
+                />
 
-            <WaDivider/>
+                <WaDivider/>
 
-            <BackgroundElement
-                element={element}
-                swatches={swatches}
-                getColor={getColor}
-                updateValue={updateValue}
-            />
+                <BackgroundElement
+                    element={element}
+                    swatches={swatches}
+                    getColor={getColor}
+                    updateValue={updateValue}
+                />
 
-            <BorderElement
-                element={element}
-                swatches={swatches}
-                getColor={getColor}
-                updateValue={updateValue}
-                moveableId={entity}
-            />
+                <BorderElement
+                    element={element}
+                    swatches={swatches}
+                    getColor={getColor}
+                    updateValue={updateValue}
+                    moveableId={entity}
+                />
 
-            <WaDivider/>
+                <WaDivider/>
 
-            <RotationElement
-                localRotation={localRotation}
-                applyRotation={applyRotation}
-                min={-180}
-                max={180}
-            />
-        </div>
+                <RotationElement
+                    localRotation={localRotation}
+                    applyRotation={applyRotation}
+                    min={-180}
+                    max={180}
+                />
+            </WaCard>
+        </LGSScrollbars>
     )
 }
