@@ -7,7 +7,7 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-12-13
+ * Created on: 2026-11-28
  * Last modified: 2026-12-13
  *
  *
@@ -392,7 +392,9 @@ export const ReplayExpertEditor = () => {
         cancelVideoEditing()
     }, [$cropper.id])
 
-    const previewAction = isPreviewFullscreen ? UI_ACTIONS.reduce : UI_ACTIONS.expand
+    const previewAction = isPreviewFullscreen
+        ? UI_ACTIONS.openReplayExpertEditor
+        : UI_ACTIONS.showReplayExpertScene
     const previewArea = (
         <main slot="start"
               className="replay-expert-editor__preview-area"

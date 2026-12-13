@@ -296,6 +296,14 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Reduce',
         icon: UI_ICONS.reduce,
     },
+    showReplayExpertScene: {
+        label: 'Scène',
+        icon: UI_ICONS.panoramic,
+    },
+    openReplayExpertEditor: {
+        label: 'Édition',
+        icon: UI_ICONS.edit,
+    },
     edit: {
         label: 'Edit',
         icon: UI_ICONS.edit,
