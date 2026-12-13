@@ -27,8 +27,10 @@ import {WidgetGridOverlay} from '@Components/MainUI/widgets/WidgetGridOverlay'
 import {WidgetsPanelContent} from '@Components/MainUI/widgets/WidgetsPanelContent'
 import {WidgetsOrderingPanelContent} from '@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent'
 import {JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS, REPLAY_TIMELINE_WIDGET, VIDEO_WIDGETS_BOARD} from '@Core/constants'
+import {createPortal} from 'react-dom'
 import {ReplayTimelineContent} from '@Components/MainUI/widgets/list/ReplayTimelineContent'
 import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
+import {ReplayExpertPreviewBackdrop} from './ReplayExpertPreviewBackdrop'
 import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
@@ -205,6 +207,9 @@ export const ReplayExpertEditor = () => {
     const selectedRatio = Number(selectedFormat?.aspectRatio)
     const previewAspectRatio = selectedFormat?.locked === true && Number.isFinite(selectedRatio) && selectedRatio > 0
         ? selectedRatio
+        : null
+    const previewBackdropContainer = !isPreviewFullscreen && typeof document !== 'undefined'
+        ? document.getElementById('lgs1920-container')
         : null
     /** Flush the latest panel layout to browser storage. */
     const flushSplitPositionPersistence = useCallback(() => {
@@ -402,6 +407,7 @@ export const ReplayExpertEditor = () => {
     )
     return (
         <div className="replay-expert-editor wa-theme-lgs1920" data-capture-exclude="">
+            {previewBackdropContainer && createPortal(<ReplayExpertPreviewBackdrop/>, previewBackdropContainer)}
             <header className="replay-expert-editor__header">
                 <div className="replay-expert-editor__brand">
                     <WaIcon {...UI_ICONS.journey} aria-hidden="true"/>
@@ -427,11 +433,9 @@ export const ReplayExpertEditor = () => {
             <ReplayWidgetGuides/>
             <WidgetContextMenu/>
             {isPreviewFullscreen && <WidgetGridOverlay widgetsBoard={VIDEO_WIDGETS_BOARD}/>}
+            <ReplayCameraCamBall key="replay" mainScene={false} compactPreview={!isPreviewFullscreen}/>
             {isPreviewFullscreen && (
-                <>
-                    <ReplayCameraCamBall key="replay" mainScene={false}/>
-                    <CameraAdjustmentOverlay/>
-                </>
+                <CameraAdjustmentOverlay/>
             )}
 
             <div className="replay-expert-editor__layout">

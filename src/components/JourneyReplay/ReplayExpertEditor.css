@@ -19,7 +19,7 @@
     --replay-expert-editor-tools-zindex: 10001;
     /* Keep the editor surface one layer above its tools host. */
     --replay-expert-editor-shell-zindex: calc(var(--replay-expert-editor-tools-zindex) + 1);
-    /* Keep crop handles above the editor surface. */
+    /* Place crop handles above crop content inside the clipped preview surface. */
     --replay-expert-preview-crop-controls-zindex: calc(var(--replay-expert-editor-shell-zindex) + 1);
     /* Keep the CamBall above crop handles in the preview stack. */
     --replay-expert-preview-cam-ball-zindex: calc(var(--replay-expert-preview-crop-controls-zindex) + 1);
@@ -69,8 +69,38 @@ body.lgs-replay-expert-editor-active {
         z-index: calc(var(--replay-expert-editor-shell-zindex) + 1);
     }
 
+    & .replay-expert-editor__frame-backdrop {
+        /* Fill the reduced workspace behind Cesium's clipped, sharp preview. */
+        position: absolute;
+        z-index: 0;
+        inset: 0;
+        overflow: hidden;
+        background-color: var(--lgs-dark-color-95);
+        pointer-events: none;
+    }
+
+    & .replay-expert-editor__frame-backdrop > canvas {
+        position: absolute;
+        inset: -2%;
+        width: 104%;
+        height: 104%;
+        object-fit: cover;
+        opacity: 0.5;
+        filter: blur(12px);
+    }
+
+    & .replay-expert-editor__frame-backdrop::after {
+        /* Match the dark green brand wash used behind the sharing dialog. */
+        position: absolute;
+        inset: 0;
+        content: '';
+        background-color: var(--lgs-dark-color-80);
+        background-image: var(--lgs-brand-overlay-gradient);
+        background-blend-mode: screen, soft-light, normal;
+    }
+
     & .replay-camera-cam-ball-layer {
-        /* Keep the independent CamBall in screen coordinates and clip it to the viewer. */
+        /* Keep the independent CamBall in screen coordinates above the map preview. */
         z-index: var(--replay-expert-preview-cam-ball-zindex) !important;
         width: 100vw;
         height: 100vh;
@@ -78,6 +108,11 @@ body.lgs-replay-expert-editor-active {
         transform-origin: top left;
         clip-path: var(--replay-expert-preview-cam-ball-clip, inset(50%));
         pointer-events: none !important;
+    }
+
+    & .replay-camera-cam-ball-layer.is-compact-preview {
+        /* Compact mode places the CamBall around the preview while avoiding UI rectangles. */
+        clip-path: none;
     }
 
     & .lgs-widget-container[data-widget="camera-adjustment-widget"] {

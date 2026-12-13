@@ -38,6 +38,11 @@ vi.mock('@Core/ui/replay/JourneyReplayRuntime', () => ({
 const install = () => {
     const frames = new Map()
     let nextFrame = 0
+    for (const method of ['setPointerCapture', 'hasPointerCapture', 'releasePointerCapture']) {
+        if (typeof HTMLElement.prototype[method] === 'function') {
+            vi.spyOn(HTMLElement.prototype, method).mockImplementation(() => method === 'hasPointerCapture' ? false : undefined)
+        }
+    }
     vi.stubGlobal('requestAnimationFrame', callback => { frames.set(++nextFrame, callback)
         return nextFrame })
     vi.stubGlobal('cancelAnimationFrame', id => frames.delete(id))
@@ -73,6 +78,7 @@ const pointer = (target, type, x, y, pointerId = 1, ctrlKey = false, pointerType
 afterEach(() => {
     cleanup()
     document.querySelectorAll('.replay-pivot-test-canvas-parent').forEach(element => element.remove())
+    document.querySelectorAll('.replay-expert-editor__preview-area, .cam-ball-test-obstacle').forEach(element => element.remove())
     for (const property of [
         '--replay-expert-preview-visible-viewer-left',
         '--replay-expert-preview-visible-viewer-top',
@@ -309,6 +315,140 @@ describe('Replay camera CamBall', () => {
         expect(shell.style.top).toBe('120px')
     })
 
+    it('lets the CamBall leave the reduced preview while avoiding UI panels after dragging and resizing', async () => {
+        const {frame, video} = install()
+        video.replayExpertEditorActive = true
+        let visibleBounds = {left: 300, top: 120, right: 500, bottom: 260}
+        let captionBounds = {left: 300, top: 235, right: 500, bottom: 260, width: 200, height: 25}
+        let panelBounds = {left: 830, top: 0, right: 1000, bottom: 700}
+        const viewport = {
+            offsetLeft: 0, offsetTop: 0, width: 1000, height: 700,
+            addEventListener: vi.fn(), removeEventListener: vi.fn(),
+        }
+        vi.stubGlobal('visualViewport', viewport)
+        const setVisibleBounds = () => {
+            for (const [edge, value] of Object.entries(visibleBounds)) {
+                document.body.style.setProperty(`--replay-expert-preview-visible-viewer-${edge}`, `${value}px`)
+            }
+        }
+        setVisibleBounds()
+
+        const preview = document.createElement('main')
+        preview.className = 'replay-expert-editor__preview-area'
+        preview.getBoundingClientRect = () => ({...visibleBounds, width: visibleBounds.right - visibleBounds.left,
+            height: visibleBounds.bottom - visibleBounds.top})
+        const caption = document.createElement('div')
+        caption.className = 'replay-expert-editor__preview-caption'
+        caption.getBoundingClientRect = () => captionBounds
+        preview.append(caption)
+        document.body.append(preview)
+        const panel = document.createElement('aside')
+        panel.className = 'replay-expert-editor__right-panel cam-ball-test-obstacle'
+        panel.getBoundingClientRect = () => ({...panelBounds, width: panelBounds.right - panelBounds.left,
+            height: panelBounds.bottom - panelBounds.top})
+        document.body.append(panel)
+        let cardBounds = {left: 400, top: 300, right: 600, bottom: 500}
+        const card = document.createElement('wa-card')
+        card.className = 'cam-ball-test-obstacle'
+        card.getBoundingClientRect = () => ({...cardBounds, width: cardBounds.right - cardBounds.left,
+            height: cardBounds.bottom - cardBounds.top})
+        document.body.append(card)
+
+        let resizeObserverCallback
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback) {
+                resizeObserverCallback = callback
+            }
+
+            observe = () => undefined
+
+            disconnect = () => undefined
+        })
+
+        const canvas = document.createElement('canvas')
+        canvas.getBoundingClientRect = () => ({...visibleBounds, width: visibleBounds.right - visibleBounds.left,
+            height: visibleBounds.bottom - visibleBounds.top})
+        lgs.canvas = canvas
+
+        const view = render(<ReplayCameraCamBall compactPreview/>)
+        const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
+        const pad = view.getByRole('group', {name: /adjust pitch/})
+        const readBox = () => {
+            const scale = Number(shell.style.transform.match(/scale\((.+)\)/)?.[1])
+            const left = Number.parseFloat(shell.style.left)
+            const top = Number.parseFloat(shell.style.top)
+            const size = 144 * scale
+            return {left, top, right: left + size, bottom: top + size, size}
+        }
+        const expectInsideViewport = box => {
+            expect(box.left).toBeGreaterThanOrEqual(12)
+            expect(box.top).toBeGreaterThanOrEqual(12)
+            expect(box.right).toBeLessThanOrEqual(viewport.width - 12)
+            expect(box.bottom).toBeLessThanOrEqual(viewport.height - 12)
+        }
+        const expectClearOf = (box, rect) => {
+            expect(box.right <= rect.left || box.left >= rect.right
+                || box.bottom <= rect.top || box.top >= rect.bottom).toBe(true)
+        }
+
+        expectInsideViewport(readBox())
+        expect(readBox().left).toBeGreaterThan(visibleBounds.right)
+        expectClearOf(readBox(), captionBounds)
+        expectClearOf(readBox(), panelBounds)
+        expectClearOf(readBox(), cardBounds)
+        expect(readBox().size).toBe(144)
+
+        const initialBox = readBox()
+        pointer(pad, 'pointerdown', initialBox.left + 8, initialBox.top + 8, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointermove', 450, 350, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointerup', 450, 350, 1, false, 'mouse', false, null)
+        expectInsideViewport(readBox())
+        expectClearOf(readBox(), captionBounds)
+        expectClearOf(readBox(), panelBounds)
+        expectClearOf(readBox(), cardBounds)
+
+        visibleBounds = {left: 300, top: 120, right: 380, bottom: 200}
+        captionBounds = {left: 300, top: 174, right: 380, bottom: 199, width: 80, height: 25}
+        panelBounds = {left: 300, top: 0, right: 500, bottom: 450}
+        cardBounds = {left: 600, top: 350, right: 800, bottom: 600}
+        setVisibleBounds()
+        await act(async () => resizeObserverCallback())
+        await frame(16)
+
+        const resizedBox = readBox()
+        expectInsideViewport(resizedBox)
+        expectClearOf(resizedBox, captionBounds)
+        expectClearOf(resizedBox, panelBounds)
+        expectClearOf(resizedBox, cardBounds)
+        expect(resizedBox.size).toBe(144)
+    })
+
+    it('reduces the CamBall when visible UI panels leave only a smaller free area', () => {
+        install()
+        const viewport = {
+            offsetLeft: 0, offsetTop: 0, width: 320, height: 240,
+            addEventListener: vi.fn(), removeEventListener: vi.fn(),
+        }
+        vi.stubGlobal('visualViewport', viewport)
+        const toolbar = document.createElement('div')
+        toolbar.className = 'lgs-toolbar cam-ball-test-obstacle'
+        toolbar.getBoundingClientRect = () => ({left: 0, top: 0, right: 220, bottom: 240, width: 220, height: 240})
+        document.body.append(toolbar)
+
+        const view = render(<ReplayCameraCamBall compactPreview/>)
+        const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
+        const size = 144 * Number(shell.style.transform.match(/scale\((.+)\)/)?.[1])
+        const left = Number.parseFloat(shell.style.left)
+        const top = Number.parseFloat(shell.style.top)
+
+        expect(size).toBeLessThan(144)
+        expect(size).toBeGreaterThan(0)
+        expect(left).toBeGreaterThanOrEqual(230)
+        expect(top).toBeGreaterThanOrEqual(12)
+        expect(left + size).toBeLessThanOrEqual(308)
+        expect(top + size).toBeLessThanOrEqual(228)
+    })
+
     it.each([
         {modifier: 'Shift', ctrlKey: false, shiftKey: true},
         {modifier: 'Ctrl', ctrlKey: true, shiftKey: false},
@@ -499,6 +639,7 @@ describe('Replay camera CamBall', () => {
         const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
         const dome = pad.querySelector('.replay-camera-cam-ball-dome-hit')
+        pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
         fireEvent.doubleClick(dome)
         expect(replay.camera).toEqual({altitude: 1200, pitch: -40, cameraAngle: -115})
 
@@ -519,7 +660,7 @@ describe('Replay camera CamBall', () => {
         const {frame, updatePreparationCamera} = install()
         const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
-        pad.getBoundingClientRect = () => ({width: 100, height: 100})
+        pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
         pad.focus()
         expect(document.activeElement).toBe(pad)
         pointer(pad, 'pointerdown', 50, 50)
@@ -719,7 +860,7 @@ describe('Replay camera CamBall', () => {
         }
         const view = render(<ReplayCameraCamBall mainScene/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
-        pad.getBoundingClientRect = () => ({width: 100, height: 100})
+        pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
 
         pointer(pad, 'pointerdown', 50, 50)
         pointer(pad, 'pointermove', 65, 50)
@@ -955,7 +1096,7 @@ describe('Replay camera CamBall', () => {
         const {replay} = install()
         const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
-        pad.getBoundingClientRect = () => ({width: 100, height: 100})
+        pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
         pointer(pad, 'pointerdown', 50, 50)
         pointer(pad, 'pointermove', 50 + dx, 50 + dy)
         pointer(pad, 'pointerup', 50 + dx, 50 + dy)
@@ -1056,7 +1197,7 @@ describe('Replay camera CamBall', () => {
         const {frame, replay} = install()
         const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
-        pad.getBoundingClientRect = () => ({width: 100, height: 100})
+        pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
         /** Compare zoom in log space because zoom is distance-relative. */
         const readValue = () => field === 'altitude' ? Math.log(replay.camera.altitude) : replay.camera.pitch
         const startingValue = readValue()

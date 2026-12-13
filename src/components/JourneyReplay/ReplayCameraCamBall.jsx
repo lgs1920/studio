@@ -25,7 +25,7 @@ import {WaIcon} from '@awesome.me/webawesome/dist/react'
 import {
     Cartesian2, Cartesian3, Math as CesiumMath, Matrix3, Matrix4, Quaternion, Ray, SceneMode,
 } from 'cesium'
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import './replayCameraCamBall.css'
 
 /** Scale pointer-held CamBall gestures into a gentler Replay camera adjustment rate. */
@@ -52,6 +52,16 @@ const CAM_BALL_TERRAIN_SAMPLE_RADIUS = 0.30
 const CAM_BALL_TERRAIN_SMOOTHING_MS = 180
 /** Keep the last stable terrain orientation briefly while crossing an edge or horizon. */
 const CAM_BALL_TERRAIN_LOST_GRACE_MS = 400
+const CAM_BALL_VIEWPORT_MARGIN = 12
+const CAM_BALL_UI_GAP = 10
+const CAM_BALL_UI_OBSTACLE_SELECTOR = [
+    '.lgs-card', '.lgs-one-line-card', '.lgs-toolbar', '.lgs-context-menu',
+    '.lgs-widget-container[data-widget]', 'wa-card',
+    '.replay-expert-editor__header', '.replay-expert-editor__left-panel',
+    '.replay-expert-editor__right-panel', '.replay-expert-editor__timeline-host',
+    '.replay-expert-editor__preview-caption',
+    'wa-dialog[open]', 'wa-drawer[open]', 'wa-dropdown[open]', 'dialog[open]', '[role="dialog"]',
+].join(', ')
 
 /** Match crown displacement to the visible map rotation in radians. */
 const CROWN_SENSITIVITY = 1
@@ -225,10 +235,20 @@ const advanceCamBallTerrainTilt = (state, measuredTilt, now) => {
     return state
 }
 
-/** Resolve the visible map area used by this screen-space control. */
-const getCamBallViewerBounds = () => {
+/** Resolve the screen-space bounds used by the selected preview. */
+const getCamBallViewerBounds = ({compactPreview = false} = {}) => {
+    if (compactPreview) {
+        const viewport = globalThis.visualViewport
+        const left = viewport?.offsetLeft ?? 0
+        const top = viewport?.offsetTop ?? 0
+        const width = viewport?.width ?? globalThis.window?.innerWidth ?? CAM_BALL_LAYOUT_SIZE
+        const height = viewport?.height ?? globalThis.window?.innerHeight ?? CAM_BALL_LAYOUT_SIZE
+        return {left, top, right: left + width, bottom: top + height}
+    }
+
     const expertPreview = globalThis.lgs?.stores?.ui?.video?.replayExpertEditorActive === true
         && typeof document !== 'undefined'
+    let bounds = null
     if (expertPreview) {
         const previewLayout = document.body?.style
         const visibleViewerBounds = {
@@ -240,53 +260,156 @@ const getCamBallViewerBounds = () => {
         if (Object.values(visibleViewerBounds).every(Number.isFinite)
             && visibleViewerBounds.right > visibleViewerBounds.left
             && visibleViewerBounds.bottom > visibleViewerBounds.top) {
-            return visibleViewerBounds
+            bounds = visibleViewerBounds
         }
     }
 
-    const canvas = globalThis.lgs?.canvas ?? globalThis.lgs?.viewer?.scene?.canvas
-    const rect = canvas?.getBoundingClientRect?.()
-    if (!rect || !(rect.width > 0) || !(rect.height > 0)) {
-        const width = globalThis.window?.innerWidth ?? CAM_BALL_LAYOUT_SIZE
-        const height = globalThis.window?.innerHeight ?? CAM_BALL_LAYOUT_SIZE
-        return {left: 0, top: 0, right: width, bottom: height}
-    }
+    if (!bounds) {
+        const canvas = globalThis.lgs?.canvas ?? globalThis.lgs?.viewer?.scene?.canvas
+        const rect = canvas?.getBoundingClientRect?.()
+        if (!rect || !(rect.width > 0) || !(rect.height > 0)) {
+            const width = globalThis.window?.innerWidth ?? CAM_BALL_LAYOUT_SIZE
+            const height = globalThis.window?.innerHeight ?? CAM_BALL_LAYOUT_SIZE
+            bounds = {left: 0, top: 0, right: width, bottom: height}
+        }
+        else {
+            bounds = {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
+            if (expertPreview) {
+                const previewBounds = document.querySelector('.replay-expert-editor__preview-area')?.getBoundingClientRect?.()
+                if (previewBounds?.width > 0 && previewBounds?.height > 0) {
+                    const visibleBounds = {
+                        left: Math.max(bounds.left, previewBounds.left),
+                        top: Math.max(bounds.top, previewBounds.top),
+                        right: Math.min(bounds.right, previewBounds.right),
+                        bottom: Math.min(bounds.bottom, previewBounds.bottom),
+                    }
+                    if (visibleBounds.right > visibleBounds.left && visibleBounds.bottom > visibleBounds.top) {
+                        bounds = visibleBounds
+                    }
+                }
+            }
 
-    let bounds = {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
-    if (expertPreview) {
-        const previewBounds = document.querySelector('.replay-expert-editor__preview-area')?.getBoundingClientRect?.()
-        if (previewBounds?.width > 0 && previewBounds?.height > 0) {
-            bounds = {
-                left: Math.max(bounds.left, previewBounds.left),
-                top: Math.max(bounds.top, previewBounds.top),
-                right: Math.min(bounds.right, previewBounds.right),
-                bottom: Math.min(bounds.bottom, previewBounds.bottom),
+            if (!(bounds.right > bounds.left) || !(bounds.bottom > bounds.top)) {
+                bounds = {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
             }
         }
     }
 
-    return bounds.right > bounds.left && bounds.bottom > bounds.top
-        ? bounds
-        : {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
+    return bounds
 }
 
-/** Keep the complete CamBall surface within the visible viewer. */
-const constrainCamBallPosition = (position, bounds = getCamBallViewerBounds()) => {
-    const maxLeft = Math.max(bounds.left, bounds.right - CAM_BALL_LAYOUT_SIZE)
-    const maxTop = Math.max(bounds.top, bounds.bottom - CAM_BALL_LAYOUT_SIZE)
-    return {
-        left: Math.min(Math.max(position.left, bounds.left), maxLeft),
-        top: Math.min(Math.max(position.top, bounds.top), maxTop),
+/** Collect visible UI rectangles that the compact CamBall must stay clear of. */
+const getCamBallUiObstacles = bounds => {
+    if (typeof document === 'undefined') return {elements: [], obstacles: []}
+    const elements = [...document.querySelectorAll(CAM_BALL_UI_OBSTACLE_SELECTOR)]
+        .filter(element => !element.closest('.replay-camera-cam-ball-layer'))
+        .flatMap(element => {
+            let target = element
+            if (element.localName === 'wa-dropdown') {
+                const popup = element.shadowRoot?.querySelector('wa-popup')
+                const popupPanel = popup?.shadowRoot?.querySelector('[part="popup"]')
+                if (popup?.active && popupPanel) target = popupPanel
+            }
+            else if (element.localName === 'wa-dialog' || element.localName === 'wa-drawer'
+                || element.localName === 'dialog') {
+                target = element.shadowRoot?.querySelector('[part="dialog"]') ?? element
+            }
+            const style = globalThis.getComputedStyle?.(target)
+            if (style?.display === 'none' || style?.visibility === 'hidden') return []
+            const rect = target.getBoundingClientRect?.()
+            if (!rect || !(rect.width > 0) || !(rect.height > 0)
+                || ![rect.left, rect.top, rect.right, rect.bottom].every(Number.isFinite)
+                || rect.right <= bounds.left || rect.left >= bounds.right
+                || rect.bottom <= bounds.top || rect.top >= bounds.bottom) return []
+            return [{element: target, rect: {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}}]
+        })
+
+    // A selected panel already covers its nested cards, so keep only the outer rectangle.
+    const outerElements = elements.filter(candidate => !elements.some(other => other !== candidate
+        && other.element.contains(candidate.element)
+        && other.rect.left <= candidate.rect.left && other.rect.top <= candidate.rect.top
+        && other.rect.right >= candidate.rect.right && other.rect.bottom >= candidate.rect.bottom))
+    return {elements: outerElements.map(item => item.element), obstacles: outerElements.map(item => item.rect)}
+}
+
+/** Find the nearest free top-left point for a square CamBall. */
+const findNearestCamBallPosition = (position, bounds, size, obstacles = []) => {
+    if (!(size > 0)) return null
+    const maxLeft = bounds.right - size
+    const maxTop = bounds.bottom - size
+    if (maxLeft < bounds.left || maxTop < bounds.top) return null
+
+    const clamp = (value, minimum, maximum) => Math.min(Math.max(value, minimum), maximum)
+    const xCandidates = new Set([clamp(position.left, bounds.left, maxLeft), bounds.left, maxLeft])
+    const yCandidates = new Set([clamp(position.top, bounds.top, maxTop), bounds.top, maxTop])
+    obstacles.forEach(obstacle => {
+        const left = obstacle.left - CAM_BALL_UI_GAP - size
+        const right = obstacle.right + CAM_BALL_UI_GAP
+        const top = obstacle.top - CAM_BALL_UI_GAP - size
+        const bottom = obstacle.bottom + CAM_BALL_UI_GAP
+        xCandidates.add(clamp(left, bounds.left, maxLeft))
+        xCandidates.add(clamp(right, bounds.left, maxLeft))
+        yCandidates.add(clamp(top, bounds.top, maxTop))
+        yCandidates.add(clamp(bottom, bounds.top, maxTop))
+    })
+
+    const candidates = [...xCandidates].flatMap(left => [...yCandidates].map(top => ({left, top})))
+        .sort((first, second) => ((first.left - position.left) ** 2 + (first.top - position.top) ** 2)
+            - ((second.left - position.left) ** 2 + (second.top - position.top) ** 2))
+    return candidates.find(candidate => obstacles.every(obstacle => {
+        const left = obstacle.left - CAM_BALL_UI_GAP
+        const right = obstacle.right + CAM_BALL_UI_GAP
+        const top = obstacle.top - CAM_BALL_UI_GAP
+        const bottom = obstacle.bottom + CAM_BALL_UI_GAP
+        return candidate.left + size <= left || candidate.left >= right
+            || candidate.top + size <= top || candidate.top >= bottom
+    })) ?? null
+}
+
+/** Resolve placement bounds and the largest size that fits outside all visible UI. */
+const getCamBallLayout = (compactPreview = false) => {
+    const viewerBounds = getCamBallViewerBounds({compactPreview})
+    if (!compactPreview) return {bounds: viewerBounds, obstacles: [], elements: [], size: CAM_BALL_LAYOUT_SIZE}
+
+    const bounds = {
+        left: viewerBounds.left + CAM_BALL_VIEWPORT_MARGIN,
+        top: viewerBounds.top + CAM_BALL_VIEWPORT_MARGIN,
+        right: viewerBounds.right - CAM_BALL_VIEWPORT_MARGIN,
+        bottom: viewerBounds.bottom - CAM_BALL_VIEWPORT_MARGIN,
     }
+    const width = Math.max(0, bounds.right - bounds.left)
+    const height = Math.max(0, bounds.bottom - bounds.top)
+    const {elements, obstacles} = getCamBallUiObstacles(bounds)
+    const maximumSize = Math.floor(Math.min(CAM_BALL_LAYOUT_SIZE, width, height))
+    const preferredPosition = {left: bounds.right - maximumSize, top: bounds.top}
+    let minimum = 0
+    let maximum = maximumSize
+    while (minimum < maximum) {
+        const size = Math.ceil((minimum + maximum) / 2)
+        if (findNearestCamBallPosition(preferredPosition, bounds, size, obstacles)) minimum = size
+        else maximum = size - 1
+    }
+    return {bounds, obstacles, elements, size: minimum}
+}
+
+/** Keep the complete CamBall inside its placement bounds and clear of UI obstacles. */
+const constrainCamBallPosition = (position, layout) => {
+    if (!(layout.size > 0)) return {left: layout.bounds.left, top: layout.bounds.top}
+    return findNearestCamBallPosition(position, layout.bounds, layout.size, layout.obstacles)
+        ?? {left: layout.bounds.left, top: layout.bounds.top}
 }
 
 /** Start near the right side of the visible map, matching the former default anchor. */
-const getInitialCamBallPosition = () => {
-    const bounds = getCamBallViewerBounds()
+const getInitialCamBallPosition = (compactPreview = false, layout = getCamBallLayout(compactPreview)) => {
+    const {bounds, size} = layout
+    if (!(size > 0)) return {left: bounds.left, top: bounds.top}
+    if (compactPreview) {
+        return constrainCamBallPosition({left: bounds.right - size, top: bounds.top}, layout)
+    }
     return constrainCamBallPosition({
-        left: bounds.left + (bounds.right - bounds.left) * 0.9 - CAM_BALL_LAYOUT_SIZE - CAM_BALL_INITIAL_MARGIN,
-        top: bounds.top + (bounds.bottom - bounds.top) * 0.55 - CAM_BALL_LAYOUT_SIZE / 2,
-    }, bounds)
+        left: bounds.left + (bounds.right - bounds.left) * 0.9 - size - CAM_BALL_INITIAL_MARGIN,
+        top: bounds.top + (bounds.bottom - bounds.top) * 0.55 - size / 2,
+    }, layout)
 }
 
 /** Use a faster normal rate and a finer rate while Ctrl is held. */
@@ -621,7 +744,7 @@ const preventBrowserDefault = event => {
 }
 
 /** Render the shared rolling-ball zoom and pitch control on the map or during Replay preparation. */
-export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
+export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} = {}) => {
     const video = useOptionalSnapshot(lgs.stores.ui.video)
     const replay = useOptionalSnapshot(lgs.stores.replay)
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
@@ -629,8 +752,11 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     const camBall = uiSettings.camBall
     const followPitch = camBall?.followPitch === true
     const _gesture = useRef(null)
-    const [position, setPosition] = useState(getInitialCamBallPosition)
+    const [layout, setLayout] = useState(() => getCamBallLayout(compactPreview))
+    const [size, setSize] = useState(layout.size)
+    const [position, setPosition] = useState(() => getInitialCamBallPosition(compactPreview, layout))
     const _position = useRef(position)
+    const _layout = useRef(layout)
     const _frame = useRef(null)
     const _surface = useRef(null)
     const _projection = useRef(FLAT_CAM_BALL_PROJECTION)
@@ -654,12 +780,26 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     const [stick, setStick] = useState({x: 0, y: 0})
     const [action, setAction] = useState({x: 0, y: 0})
     const [sceneReady, setSceneReady] = useState(false)
-    /** Clamp an absolute CamBall position to the currently visible viewer bounds. */
+    /** Clamp an absolute CamBall position away from every visible UI obstacle. */
     const setConstrainedPosition = useCallback(nextPosition => {
-        const next = constrainCamBallPosition(nextPosition)
+        const nextLayout = getCamBallLayout(compactPreview)
+        const next = constrainCamBallPosition(nextPosition, nextLayout)
+        _layout.current = nextLayout
+        setLayout(current => {
+            const sameBounds = Object.keys(nextLayout.bounds).every(key => current.bounds[key] === nextLayout.bounds[key])
+            const sameObstacles = current.obstacles.length === nextLayout.obstacles.length
+                && current.obstacles.every((obstacle, index) => {
+                    const nextObstacle = nextLayout.obstacles[index]
+                    return obstacle.left === nextObstacle.left && obstacle.top === nextObstacle.top
+                        && obstacle.right === nextObstacle.right && obstacle.bottom === nextObstacle.bottom
+                        && current.elements[index] === nextLayout.elements[index]
+                })
+            return sameBounds && sameObstacles && current.size === nextLayout.size ? current : nextLayout
+        })
+        setSize(current => current === nextLayout.size ? current : nextLayout.size)
         _position.current = next
         setPosition(current => current.left === next.left && current.top === next.top ? current : next)
-    }, [])
+    }, [compactPreview])
     const available = camBall?.visible !== false
         && (mainScene ? !video.editing : video.editing === true && Boolean(journeySlug))
         && !video.preRecording && !video.exporting
@@ -1158,24 +1298,52 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
     useEffect(() => {
         if (!available) return undefined
         const canvas = globalThis.lgs?.canvas ?? globalThis.lgs?.viewer?.scene?.canvas
-        const viewer = globalThis.lgs?.viewer?.container
         const preview = document.querySelector('.replay-expert-editor__preview-area')
         let frame = null
-        /** Clamp the existing screen position after a viewer layout change. */
+        const observedElements = new Set()
+        let resizeObserver = null
+        /** Observe each live UI obstacle so opening, resizing, or moving a panel repositions the CamBall. */
+        const observeLayoutElements = () => {
+            const targets = [canvas, preview, ..._layout.current.elements].filter(Boolean)
+            targets.forEach(element => {
+                if (observedElements.has(element)) return
+                observedElements.add(element)
+                resizeObserver?.observe(element)
+            })
+        }
+        /** Clamp the existing screen position after a viewer or UI layout change. */
         const updatePosition = () => {
             frame = null
             setConstrainedPosition(_position.current)
+            observeLayoutElements()
         }
         /** Coalesce repeated resize notifications into one animation frame. */
         const scheduleUpdate = () => {
             if (frame === null) frame = requestAnimationFrame(updatePosition)
         }
-        const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleUpdate)
-        if (canvas) resizeObserver?.observe(canvas)
-        if (preview) resizeObserver?.observe(preview)
-        const mutationObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(scheduleUpdate)
-        if (viewer) mutationObserver?.observe(viewer, {attributes: true, attributeFilter: ['style']})
+        resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleUpdate)
+        const isCamBallMutation = record => {
+            const target = record.target?.nodeType === 1 ? record.target : record.target?.parentElement
+            if (target?.closest?.('.replay-camera-cam-ball-layer')) return true
+            return record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].every(node => {
+                const element = node.nodeType === 1 ? node : node.parentElement
+                return element?.closest?.('.replay-camera-cam-ball-layer')
+            })
+        }
+        const mutationObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
+            if (records.some(record => !isCamBallMutation(record))) scheduleUpdate()
+        })
+        if (document.body) {
+            mutationObserver?.observe(document.body, {
+                attributes: true,
+                attributeFilter: ['class', 'hidden', 'open', 'style'],
+                childList: true,
+                subtree: true,
+            })
+        }
         window.addEventListener('resize', scheduleUpdate)
+        globalThis.visualViewport?.addEventListener('resize', scheduleUpdate)
+        globalThis.visualViewport?.addEventListener('scroll', scheduleUpdate)
         updatePosition()
 
         return () => {
@@ -1183,8 +1351,14 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
             resizeObserver?.disconnect()
             mutationObserver?.disconnect()
             window.removeEventListener('resize', scheduleUpdate)
+            globalThis.visualViewport?.removeEventListener('resize', scheduleUpdate)
+            globalThis.visualViewport?.removeEventListener('scroll', scheduleUpdate)
         }
-    }, [available, setConstrainedPosition, video.replayExpertEditorActive])
+    }, [available, compactPreview, setConstrainedPosition, video.replayExpertEditorActive])
+
+    useLayoutEffect(() => {
+        if (available) setConstrainedPosition(_position.current)
+    }, [available, compactPreview, setConstrainedPosition])
 
     useEffect(() => {
         if (!available) return
@@ -1235,9 +1409,21 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
 
     if (!available) return null
 
+    const renderedSize = size > 0 ? Math.min(size, layout.size) : layout.size
+    const renderedPosition = constrainCamBallPosition(position, {...layout, size: renderedSize})
+    const scale = Math.floor((renderedSize / CAM_BALL_LAYOUT_SIZE) * 1_000_000) / 1_000_000
     return (
-        <div className="replay-camera-cam-ball-layer" style={{zIndex: 'var(--lgs-tools-ui-zindex)'}}>
-            <div className="replay-camera-cam-ball-shell" style={{left: `${position.left}px`, top: `${position.top}px`}}>
+        <div className={`replay-camera-cam-ball-layer${compactPreview ? ' is-compact-preview' : ''}`}
+             style={{zIndex: 'var(--lgs-tools-ui-zindex)'}}>
+            <div className="replay-camera-cam-ball-shell" style={{
+                left: `${renderedPosition.left}px`,
+                top: `${renderedPosition.top}px`,
+                ...(compactPreview ? {
+                    transform: `scale(${scale})`,
+                    transformOrigin: 'top left',
+                    visibility: renderedSize > 0 ? 'visible' : 'hidden',
+                } : {}),
+            }}>
                 <div ref={_surface} className="replay-camera-cam-ball">
                     <div ref={_pad} className={`replay-camera-cam-ball-pad lgs-card wa-theme-lgs1920-on-map${sceneReady ? ' is-threejs-ready' : ''}`}
                          role="group" tabIndex={0}

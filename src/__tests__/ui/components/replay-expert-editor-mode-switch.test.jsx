@@ -77,12 +77,15 @@ describe('Replay Expert editor view switch', () => {
         render(<ReplayExpertEditor/>, {container})
 
         const sceneButton = screen.getByRole('button', {name: 'Scène'})
+        expect(container.querySelector('.replay-expert-editor__frame-backdrop')).not.toBeNull()
         expect(sceneButton.querySelector('[data-icon="panorama"]')).not.toBeNull()
         fireEvent.click(sceneButton)
 
         const editingButton = screen.getByRole('button', {name: 'Édition'})
+        expect(container.querySelector('.replay-expert-editor__frame-backdrop')).toBeNull()
         expect(editingButton.querySelector('[data-icon="pen-to-square"]')).not.toBeNull()
         fireEvent.click(editingButton)
         expect(screen.getByRole('button', {name: 'Scène'})).not.toBeNull()
+        expect(container.querySelector('.replay-expert-editor__frame-backdrop')).not.toBeNull()
     })
 })
