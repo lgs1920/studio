@@ -187,9 +187,9 @@ describe('CameraManager orbit', () => {
         vi.unstubAllGlobals()
     })
 
-    it('continues camera orbit commands while the Replay Expert mockup is open', async () => {
+    it('continues camera orbit commands while the Replay Expert editor is open', async () => {
         const {animationFrames, rotate} = installCameraManagerGlobals()
-        lgs.stores.ui.video = {replayExpertMockupActive: true}
+        lgs.stores.ui.video = {replayExpertEditorActive: true}
         const manager = new CameraManager()
         manager.proxy = {
             getTargetPositionInPixels: vi.fn(() => null),

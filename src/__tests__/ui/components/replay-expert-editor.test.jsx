@@ -1,0 +1,330 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: replay-expert-editor.test.jsx
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-13
+ * Last modified: 2026-12-13
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+import {ReplayExpertEditor} from '@Components/JourneyReplay/ReplayExpertEditor'
+import {CesiumInputGate} from '@Core/events/CesiumInputGate'
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react'
+import {Camera, Cartesian2, Cartesian3, ControllerHost, Ellipsoid, GeographicProjection, Matrix4, SceneMode} from 'cesium'
+import {proxy} from 'valtio'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+
+vi.mock('@Components/MainUI/widgets/list/ReplayTimelineContent', () => ({
+    ReplayTimelineContent: () => null,
+}))
+
+vi.mock('@Components/ToolsUI/cropper/Cropper', () => ({
+    Cropper: ({forceInteractiveCrop, boundsContainer, overlay, blockOutsideCrop, hideWidgetPanel, renderRatioWidget, options}) => (
+        <div data-testid="live-crop"
+             data-interactive={forceInteractiveCrop}
+             data-overlay={overlay}
+             data-block-outside-crop={blockOutsideCrop}
+             data-hide-widget-panel={hideWidgetPanel}
+             data-render-ratio-widget={renderRatioWidget}
+             data-has-info={Boolean(options?.infoComponent)}
+             data-bounds-class={boundsContainer?.className}
+             data-has-bounds={boundsContainer?.isConnected}>
+            <div className="crop-overlay"/>
+        </div>
+    ),
+}))
+
+vi.mock('@awesome.me/webawesome/dist/react', () => ({
+    WaButton: ({children, onClick, disabled}) => <button disabled={disabled} onClick={onClick}>{children}</button>,
+    WaIcon: () => null,
+    WaOption: ({children, value}) => <option value={value}>{children}</option>,
+    WaSelect: ({children, value, onChange, label}) => <select aria-label={label} value={value} onChange={onChange}>{children}</select>,
+    WaSplitPanel: ({children}) => <div>{children}</div>,
+}))
+
+describe('Replay Expert editor preview', () => {
+    let root
+    let container
+    let observerCallbacks
+    let gate
+    let camera
+    let viewer
+    let bounds
+    let cropMask
+    let cropConfig
+
+    beforeEach(() => {
+        root = document.createElement('div')
+        root.id = 'lgs1920-container'
+        container = document.createElement('div')
+        container.id = 'cesium-viewer'
+        const canvas = document.createElement('canvas')
+        container.append(canvas)
+        document.body.append(container, root)
+        Object.defineProperties(canvas, {
+            clientWidth: {value: 1280},
+            clientHeight: {value: 720},
+        })
+
+        const scene = {
+            canvas,
+            controllerHost: new ControllerHost(),
+            drawingBufferWidth: 1280,
+            drawingBufferHeight: 720,
+            ellipsoid: Ellipsoid.WGS84,
+            mapProjection: new GeographicProjection(),
+            mode: SceneMode.SCENE3D,
+            pixelRatio: 1,
+            requestRender: vi.fn(),
+            screenSpaceCameraController: {
+                enableInputs: true,
+                enableLook: true,
+                enableRotate: true,
+                enableTilt: true,
+                enableTranslate: true,
+                enableZoom: true,
+            },
+        }
+        camera = new Camera(scene)
+        camera.setView({
+            destination: Cartesian3.fromDegrees(5.8, 45.8, 2662),
+            orientation: {heading: 0.7, pitch: -0.8, roll: 0.2},
+        })
+        scene.camera = camera
+        viewer = {camera, container, scene, forceResize: vi.fn()}
+
+        cropMask = vi.fn()
+        cropConfig = {
+            cropDimensions: {left: 100, top: 60, width: 640, height: 360},
+            runtimeReady: true,
+        }
+        vi.stubGlobal('lgs', {
+            viewer,
+            configuration: {
+                videoFormats: [
+                    {label: 'Free', value: '0x0', locked: false},
+                    {label: 'Story', value: '9x16', aspectRatio: 9 / 16, locked: true},
+                ],
+            },
+            stores: {
+                main: proxy({theJourney: null}),
+                replay: proxy({}),
+                ui: {
+                    mainUI: {cameraFlight: proxy({running: false})},
+                    video: proxy({ratio: '0x0', replayExpertEditorActive: false, cropper: {id: 'video-crop-zone'}}),
+                },
+            },
+        })
+        vi.stubGlobal('__', {
+            ui: {
+                cameraManager: {stopRotate: vi.fn(async () => undefined)},
+                widgetManager: {
+                    applyCropToOverlay: cropMask,
+                    getWidgetConfig: () => ({
+                        ...cropConfig,
+                        outsideOverlay: root.querySelector('.crop-overlay'),
+                    }),
+                    getElementById: () => root.querySelector('[data-testid="live-crop"]'),
+                    updateCropRatio: vi.fn(),
+                },
+            },
+        })
+        gate = new CesiumInputGate(viewer)
+
+        bounds = new DOMRect(220, 60, 720, 480)
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => bounds)
+        observerCallbacks = new Set()
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback) {
+                this.callback = callback
+            }
+
+            /** Register one callback for the lifetime of this preview node. */
+            observe = () => observerCallbacks.add(this.callback)
+
+            /** Release the callback when the panel or editor unmounts. */
+            disconnect = () => observerCallbacks.delete(this.callback)
+        })
+    })
+
+    afterEach(() => {
+        cleanup()
+        gate?.destroy()
+        root?.remove()
+        container?.remove()
+        vi.restoreAllMocks()
+        vi.unstubAllGlobals()
+    })
+
+    /** Map the displayed crop corners back to the actual Cesium camera rays. */
+    const readCrop = () => {
+        const [{cropDimensions: crop}] = cropMask.mock.lastCall
+        const transform = container.style.getPropertyValue('--replay-expert-preview-surface-transform')
+        const overlayTransform = document.body.style.getPropertyValue('--replay-expert-preview-surface-transform')
+        const [, overlayLeft, overlayTop, overlayScale] = overlayTransform.match(/^translate\((.+)px, (.+)px\) scale\((.+)\)$/)
+        const [, left, top, zoom] = transform.match(/^translate\((.+)px, (.+)px\) scale\((.+)\)$/)
+        const scale = Number(zoom)
+        const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => camera.pickEllipsoid(new Cartesian2(
+            (Number(overlayLeft) + (crop.left + crop.width * x) * Number(overlayScale) - Number(left)) / scale,
+            (Number(overlayTop) + (crop.top + crop.height * y) * Number(overlayScale) - Number(top)) / scale,
+        ), Ellipsoid.WGS84))
+        expect(corners.every(Boolean)).toBe(true)
+        return {corners, scale}
+    }
+
+    /** Resize the monitor through the same observer used by the split panels. */
+    const resize = async nextBounds => {
+        bounds = nextBounds
+        await act(() => observerCallbacks.forEach(callback => callback()))
+    }
+
+    it.each([
+        ['Free', '0x0', new DOMRect(220, 60, 720, 245), new DOMRect(420, 60, 370, 480)],
+        ['Story', '9x16', new DOMRect(220, 60, 720, 245), new DOMRect(450, 60, 210, 480)],
+    ])('preserves all four ground points as the %s preview shrinks and expands', async (_format, ratio, shorter, narrower) => {
+        lgs.stores.ui.video.ratio = ratio
+        const {unmount} = render(<ReplayExpertEditor/>, {container: root})
+        await resize(bounds)
+        const original = readCrop()
+        const initialCamBallClip = document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip')
+        const initialVisibleViewerClip = document.body.style.getPropertyValue('--replay-expert-preview-visible-viewer-clip')
+        expect(initialCamBallClip).toMatch(/^inset\(/)
+        expect(initialCamBallClip).not.toBe('inset(50%)')
+        expect(initialVisibleViewerClip).toBe(initialCamBallClip)
+        const pose = Matrix4.clone(camera.viewMatrix)
+        const projection = Matrix4.clone(camera.frustum.projectionMatrix)
+
+        for (const nextBounds of [shorter, narrower]) {
+            await resize(nextBounds)
+            const resized = readCrop()
+            expect(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip')).not.toBe(initialCamBallClip)
+            expect(document.body.style.getPropertyValue('--replay-expert-preview-visible-viewer-clip'))
+                .toBe(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip'))
+            expect(resized.scale).toBeLessThan(original.scale)
+            resized.corners.forEach((corner, index) => {
+                expect(Cartesian3.distance(corner, original.corners[index])).toBeLessThan(1e-7)
+            })
+        }
+
+        bounds = new DOMRect(0, 60, 1280, 660)
+        fireEvent.click(screen.getByRole('button', {name: 'Expand'}))
+        const expanded = readCrop()
+        expect(expanded.scale).toBeGreaterThan(original.scale)
+        expect(document.body.style.getPropertyValue('--replay-expert-preview-visible-viewer-clip'))
+            .toBe(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip'))
+        expanded.corners.forEach((corner, index) => {
+            expect(Cartesian3.distance(corner, original.corners[index])).toBeLessThan(1e-7)
+        })
+        expect(Matrix4.equals(camera.viewMatrix, pose)).toBe(true)
+        expect(Matrix4.equals(camera.frustum.projectionMatrix, projection)).toBe(true)
+        expect(container.style.getPropertyValue('--replay-expert-preview-surface-width')).toBe('1280px')
+        expect(container.style.getPropertyValue('--replay-expert-preview-surface-height')).toBe('720px')
+        expect(viewer.forceResize).not.toHaveBeenCalled()
+        unmount()
+        expect(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip')).toBe('')
+    })
+
+    it('uses viewer-sized crop bounds and publishes edits to the video widgets', async () => {
+        render(<ReplayExpertEditor/>, {container: root})
+        await resize(bounds)
+        expect(screen.getByTestId('live-crop').dataset).toMatchObject({interactive: 'true', hasBounds: 'true'})
+        expect(screen.getByTestId('live-crop').dataset.boundsClass).toBe('replay-expert-editor__cropper-bounds')
+        expect(screen.getByTestId('live-crop').dataset).toMatchObject({
+            blockOutsideCrop: 'false',
+            hasInfo: 'true',
+            hideWidgetPanel: 'true',
+            overlay: 'true',
+            renderRatioWidget: 'false',
+        })
+        expect(document.body.style.getPropertyValue('--replay-expert-preview-surface-width')).toBe('1280px')
+        expect(document.body.style.getPropertyValue('--replay-expert-preview-surface-height')).toBe('720px')
+        const board = root.querySelector('[data-replay-expert-preview-video-board]')
+        expect(board.style.width).toBe('640px')
+
+        fireEvent(document, new CustomEvent('onCropUpdate', {detail: {
+            id: 'video-crop-zone',
+            crop: {left: 120, top: 90, width: 480, height: 270},
+        }}))
+        expect(board.style).toMatchObject({left: '120px', top: '90px', width: '480px', height: '270px'})
+
+        fireEvent.change(screen.getByRole('combobox', {name: 'Format'}), {target: {value: '9x16'}})
+        expect(__.ui.widgetManager.updateCropRatio).toHaveBeenCalledWith('video-crop-zone', '9x16', 9 / 16, true)
+        expect(lgs.stores.ui.video.ratio).toBe('9x16')
+    })
+
+    it('uses the existing journey focus when the startup flight has finished', async () => {
+        const focus = vi.fn(async () => undefined)
+        lgs.stores.main.theJourney = {slug: 'journey-a', tracksLoaded: true, focus}
+        const $flight = lgs.stores.ui.mainUI.cameraFlight
+        $flight.running = true
+        const {unmount} = render(<ReplayExpertEditor/>, {container: root})
+        expect(focus).not.toHaveBeenCalled()
+
+        await act(async () => {
+            $flight.running = false
+        })
+        expect(focus).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            flyingTime: 0,
+            preserveCameraPivot: true,
+            rotate: false,
+        }))
+        const {shouldApply} = focus.mock.lastCall[0]
+        expect(shouldApply()).toBe(true)
+
+        await resize(new DOMRect(220, 60, 720, 245))
+        expect(focus).toHaveBeenCalledOnce()
+        unmount()
+        expect(shouldApply()).toBe(false)
+    })
+
+    it('routes preview gestures to the native Cesium input controller without a replacement controller', () => {
+        const {unmount} = render(<ReplayExpertEditor/>, {container: root})
+        const {scene} = viewer
+        const preview = screen.getByRole('main', {name: 'Video preview'})
+        const controller = scene.screenSpaceCameraController
+        const canvasInput = vi.fn()
+        scene.canvas.addEventListener('pointerdown', canvasInput)
+        const event = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})
+        scene.canvas.dispatchEvent(event)
+
+        expect(event.defaultPrevented).toBe(false)
+        expect(canvasInput).toHaveBeenCalledOnce()
+        expect(controller.enableInputs).toBe(true)
+        expect(controller.enableTranslate).toBe(true)
+        expect(controller.enableZoom).toBe(true)
+        expect(controller.enableRotate).toBe(true)
+        expect(controller.enableTilt).toBe(true)
+        expect(controller.enableLook).toBe(true)
+        expect(preview.style.pointerEvents).toBe('none')
+        expect(scene.controllerHost.controllerCount).toBe(0)
+
+        unmount()
+        expect(scene.controllerHost.controllerCount).toBe(0)
+    })
+
+    it('keeps the native camera inputs enabled while restoring the preview layout on exit', () => {
+        const {unmount} = render(<ReplayExpertEditor/>, {container: root})
+        const controller = viewer.scene.screenSpaceCameraController
+        expect(__.ui.cameraManager.stopRotate).toHaveBeenCalledOnce()
+        expect(controller.enableRotate).toBe(true)
+        expect(controller.enableTilt).toBe(true)
+        expect(controller.enableLook).toBe(true)
+        expect(controller.enableInputs).toBe(true)
+
+        unmount()
+
+        expect(controller.enableInputs).toBe(true)
+        expect(controller.enableRotate).toBe(true)
+        expect(container.classList.contains('replay-expert-editor-preview-surface')).toBe(false)
+        expect(container.style.getPropertyValue('--replay-expert-preview-surface-transform')).toBe('')
+        expect(observerCallbacks.size).toBe(0)
+        expect(viewer.forceResize).toHaveBeenCalledOnce()
+    })
+})
