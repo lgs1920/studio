@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,8 @@ import {createRef, Profiler} from 'react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {proxyMap} from 'valtio/utils'
+import {VIDEO_WIDGETS_BOARD, WIDGET_REMOVED_EVENT} from '@Core/constants'
+import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePersistence'
 
 const widgetRendererHarness = vi.hoisted(() => ({
     renderWidget: vi.fn(async () => null),
@@ -233,6 +235,44 @@ describe('ReplayTimelinePreview', () => {
             )
         })
     })
+
+    it.each(['profile-widget#saved', 'dynamic-stats-widget#saved', 'text-widget#saved'])(
+        'persists Expert removal of %s so timeline restoration cannot recreate it', async widgetId => {
+            const widgetType = widgetId.split('#')[0]
+            const timeline = {
+                version: 1,
+                journeySlug: 'journey-1',
+                sourceSignature: 'saved',
+                widgetManifest: [widgetId],
+                tracks: [
+                    {id: widgetId, kind: widgetType, widgetId, clips: []},
+                    {id: 'replay', kind: 'replay', clips: []},
+                ],
+            }
+            const journey = setCurrentJourney({videoTimeline: timeline})
+            lgs.stores.ui.video.replayExpertEditorActive = true
+            lgs.stores.ui.widget.list.set(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD, zIndex: 4000})
+
+            render(<ReplayTimelinePreview/>)
+            await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.widgetManifest).toContain(widgetId))
+            journey.persistToDatabase.mockClear()
+
+            await act(async () => {
+                lgs.stores.ui.widget.list.delete(widgetId)
+                window.dispatchEvent(new CustomEvent(WIDGET_REMOVED_EVENT, {
+                    detail: {
+                        widgetId,
+                        widgetsBoard: VIDEO_WIDGETS_BOARD,
+                        expertReplay: true,
+                    },
+                }))
+            })
+
+            await waitFor(() => expect(journey.replay.videoTimeline.widgetManifest).not.toContain(widgetId))
+            expect(resolveReplayTimelineWidgetIds(journey.replay.videoTimeline.tracks)).not.toContain(widgetId)
+            expect(lgs.stores.replay.preparationTimeline.widgetManifest).not.toContain(widgetId)
+            expect(journey.persistToDatabase).toHaveBeenCalled()
+        })
 
     it('keeps registered mandatory widgets intact when another widget changes', async () => {
         const $list = lgs.stores.ui.widget.list

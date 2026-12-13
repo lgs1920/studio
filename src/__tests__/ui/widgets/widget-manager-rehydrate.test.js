@@ -8,14 +8,15 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-25
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { VIDEO_WIDGETS_BOARD } from '@Core/constants'
+import { CREDITS_WIDGET, LOGO_WIDGET, VIDEO_WIDGETS_BOARD, WIDGET_REMOVED_EVENT } from '@Core/constants'
+import { WidgetDynamicRenderer } from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
 
 vi.mock('@Utils/UIToast', () => ({
     UIToast: {
@@ -66,6 +67,9 @@ describe('WidgetManager video widget rehydration', () => {
             },
             stores: {
                 ui: {
+                    video: {
+                        replayExpertEditorActive: false,
+                    },
                     widget: {
                         list: new Map([[config.id, {widgetsBoard: VIDEO_WIDGETS_BOARD}]]),
                     },
@@ -130,6 +134,77 @@ describe('WidgetManager video widget rehydration', () => {
         expect(manager.toggleWidgetVisibility(widgetId)).toBe(true)
         expect(lgs.stores.ui.widget.list.get(widgetId).visible).toBe(true)
         expect(widget.classList.contains('lgs-widget-user-hidden')).toBe(false)
+    })
+
+    it('permanently removes optional Expert video content despite its default removal capability', async () => {
+        const widgetId = 'journey-stats-widget#expert'
+        const widgetType = widgetId.split('#')[0]
+        const elements = {[widgetId]: {text: {content: 'Distance'}}}
+        const onRemove = vi.fn()
+        config.id = widgetId
+        config.contextMenu = {canRemove: false}
+        config.onRemove = onRemove
+        manager.getWidgetConfig = vi.fn(() => config)
+        manager.getElementById = vi.fn(() => widget)
+        manager.disposeElement = vi.fn(async () => undefined)
+        lgs.stores.ui.video.replayExpertEditorActive = true
+        lgs.stores.ui.widget.list.set(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
+        lgs.settings = {
+            widgets: {
+                [widgetType]: {configuration: {elements}},
+            },
+        }
+
+        const destroyWidget = vi.spyOn(WidgetDynamicRenderer.instance, 'destroyWidget').mockImplementation(() => undefined)
+        const widgetRemoved = vi.fn()
+        window.addEventListener(WIDGET_REMOVED_EVENT, widgetRemoved)
+        try {
+            expect(manager.canRemoveWidget(widgetId)).toBe(true)
+            await expect(manager.removeWidget(widgetId)).resolves.toBe(true)
+
+            expect(elements).not.toHaveProperty(widgetId)
+            expect(manager.disposeElement).toHaveBeenCalledWith(widget)
+            expect(destroyWidget).toHaveBeenCalledWith(widgetId)
+            expect(onRemove).toHaveBeenCalledOnce()
+            expect(widgetRemoved).toHaveBeenCalledOnce()
+            expect(widgetRemoved.mock.calls[0][0].detail).toEqual({
+                widgetId,
+                widgetsBoard: VIDEO_WIDGETS_BOARD,
+                expertReplay: true,
+            })
+        }
+        finally {
+            window.removeEventListener(WIDGET_REMOVED_EVENT, widgetRemoved)
+            destroyWidget.mockRestore()
+        }
+    })
+
+    it.each([CREDITS_WIDGET, LOGO_WIDGET])('keeps the required %s overlay protected in Expert', widgetType => {
+        const widgetId = `${widgetType}#video`
+        config.id = widgetId
+        config.widgetsBoard = VIDEO_WIDGETS_BOARD
+        config.contextMenu = {canRemove: true}
+        manager.getWidgetConfig = vi.fn(() => config)
+        manager.getElementById = vi.fn(() => widget)
+        lgs.stores.ui.video.replayExpertEditorActive = true
+        lgs.stores.ui.widget.list.set(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
+
+        expect(manager.canRemoveWidget(widgetId)).toBe(false)
+    })
+
+    it('keeps the Basic removal capability settings unchanged', () => {
+        const optionalId = 'journey-stats-widget#basic'
+        config.id = optionalId
+        config.widgetsBoard = VIDEO_WIDGETS_BOARD
+        config.contextMenu = {canRemove: false}
+        lgs.stores.ui.video.replayExpertEditorActive = false
+        lgs.stores.ui.widget.list.set(optionalId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
+
+        expect(manager.canRemoveWidget(optionalId)).toBe(false)
+
+        config.contextMenu.canRemove = true
+
+        expect(manager.canRemoveWidget(optionalId)).toBe(true)
     })
 
     it('updates widget group membership in runtime state and persistence', async () => {

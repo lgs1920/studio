@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-10-18
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {Journey} from '@Core/Journey'
 import {
     normalizeJourneyReplayVideoTimeline,
+    removeReplayTimelineWidget,
     resolveReplayTimelineClips,
     resolveReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetManifest,
@@ -133,6 +134,69 @@ describe('Replay timeline persistence', () => {
             'text-widget#title',
             'date-widget#date',
         ])
+    })
+
+    it('removes an explicitly deleted widget from its saved manifest and track', () => {
+        const updated = removeReplayTimelineWidget(savedTimeline, 'text-widget#title')
+
+        expect(updated.widgetManifest).toEqual(['logo-widget'])
+        expect(updated.tracks.map(track => track.id)).toEqual(['replay'])
+        expect(resolveReplayTimelineWidgetIds(updated.tracks)).toEqual([])
+    })
+
+    it('keeps other widgets in a saved group when one member is deleted', () => {
+        const groupedTimeline = {
+            ...savedTimeline,
+            widgetManifest: ['profile-widget#one', 'stats-widget#one'],
+            tracks: [
+                {
+                    id: 'group-one',
+                    kind: 'widget-group',
+                    widgetIds: ['profile-widget#one', 'stats-widget#one'],
+                    clips: [],
+                },
+                savedTimeline.tracks[1],
+            ],
+        }
+
+        const updated = removeReplayTimelineWidget(groupedTimeline, 'profile-widget#one')
+
+        expect(updated.widgetManifest).toEqual(['stats-widget#one'])
+        expect(updated.tracks[0].widgetIds).toEqual(['stats-widget#one'])
+        expect(resolveReplayTimelineWidgetIds(updated.tracks)).toEqual(['stats-widget#one'])
+    })
+
+    it('removes a deleted clip from a serialized widget-group row and keeps its remaining widget', () => {
+        const groupId = 'widget-group#one'
+        const groupedTimeline = {
+            ...savedTimeline,
+            widgetManifest: ['profile-widget#one', 'stats-widget#one'],
+            tracks: [
+                {
+                    id: groupId,
+                    kind: 'widget-group',
+                    widgetGroup: groupId,
+                    widgetId: groupId,
+                    widgetIds: [groupId],
+                    clips: [
+                        {id: 'profile-clip', metadata: {widgetId: 'profile-widget#one'}},
+                        {id: 'stats-clip', metadata: {widgetId: 'stats-widget#one'}},
+                    ],
+                },
+                savedTimeline.tracks[1],
+            ],
+        }
+
+        const updated = removeReplayTimelineWidget(groupedTimeline, 'profile-widget#one')
+
+        expect(updated.tracks[0]).toMatchObject({
+            id: 'stats-widget#one',
+            kind: 'stats-widget',
+            widgetGroup: null,
+            widgetId: 'stats-widget#one',
+            widgetIds: ['stats-widget#one'],
+        })
+        expect(resolveReplayTimelineWidgetIds(updated.tracks)).toEqual(['stats-widget#one'])
     })
 
     it('converts edited Replay phase events back to ordered clip durations', () => {

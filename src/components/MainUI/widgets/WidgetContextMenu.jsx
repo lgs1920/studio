@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-21
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -61,10 +61,13 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
     const drawers = useSnapshot(lgs.stores.ui.drawers)
     const widget = useSnapshot(lgs.stores.ui.widget)
     const toolbars = useSnapshot(lgs.settings.ui.toolbars)
+    const video = useSnapshot(lgs.stores.ui.video)
 
     // Core widget data
     const element = __.ui.widgetManager.getElementById(targetId)
     const config = __.ui.widgetManager.getWidgetConfig(targetId)
+    const expertReplay = video.replayExpertEditorActive === true
+    const canRemove = __.ui.widgetManager.canRemoveWidget(targetId, {expertReplay})
     const isReplayRecordingMonitor = targetId === REPLAY_RECORDING_MONITOR_WIDGET_ID
     const canLock = config?.canLock ?? true
     const isLocked = canLock && Boolean(config?.locked)
@@ -81,26 +84,27 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
     const capabilities = useMemo(() => {
         if (!config?.contextMenu) {
             return {
-                hasAny:      canLock,
+                hasAny:      canLock || canRemove,
                 canReset:    false,
                 canEdit:     false,
-                canRemove:   false,
+                canRemove,
                 canPosition: false,
                 canDockable: false,
                 canDetach:   false,
             }
         }
         return {
-            hasAny:      canLock || canHide || canDockable || canDetach || __.ui.widgetManager.hasCapabilities(config.contextMenu, WIDGETS_CAPABILITIES),
+            hasAny:      canLock || canHide || canDockable || canDetach || canRemove
+                || __.ui.widgetManager.hasCapabilities(config.contextMenu, WIDGETS_CAPABILITIES),
             canReset:    config.contextMenu.canReset,
             canEdit:     config.contextMenu.canEdit,
-            canRemove:   config.contextMenu.canRemove,
+            canRemove,
             canPosition: config.contextMenu.canPosition && !isDocked,
             canSnapshot: config.contextMenu.canSnapshot,
             canDockable,
             canDetach,
         }
-    }, [canDetach, canDockable, canHide, canLock, config, isDocked])
+    }, [canDetach, canDockable, canHide, canLock, canRemove, config, isDocked])
 
     useEffect(() => {
         if ((isDocked || isDetached) && lgs.stores.ui.contextMenu?.visible) {

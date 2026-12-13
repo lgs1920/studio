@@ -22,10 +22,14 @@ import {
     CAMERA_INFORMATION_WIDGET, CREDITS_WIDGET, JOURNEY_EDITOR_DRAWER, JOURNEY_TOOLBAR_WIDGET, LOGO_WIDGET, PROFILE_WIDGET,
     SCENE_WIDGETS_BOARD,
     VIDEO_WIDGETS_BOARD, WIDGET_EDITOR_POST_RENDER_EVENT, WIDGET_EDITOR_PRE_RENDER_EVENT, WIDGET_LAYER_START,
+    WIDGET_REMOVED_EVENT,
     WIDGET_LAYER_STEP, WIDGETS_EDITOR_DRAWER,
 }                                from '@Core/constants'
 import { Export }                from '@Core/ui/Export'
-import { isReplayVideoWidgetAllowed } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
+import {
+    isReplayVideoWidgetAllowed,
+    REPLAY_VIDEO_WIDGET_TYPES,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import { WidgetDynamicRenderer } from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
 import { WidgetDBManager }       from '@Core/ui/widget-manager/WidgetDBManager'
 import { WidgetRotatable }       from '@Core/ui/widget-manager/WidgetRotatable'
@@ -786,13 +790,30 @@ export class WidgetManager {
      * Checks whether a widget can be removed from the scene.
      *
      * @param {string|null|undefined} widgetId - The widget ID
+     * @param {Object} [options] - Removal policy overrides
+     * @param {boolean} [options.expertReplay] - Whether the Expert Replay editor is active
      * @returns {boolean} True if the widget can be removed
      */
-    canRemoveWidget = (widgetId) => {
+    canRemoveWidget = (widgetId, {
+        expertReplay = lgs.stores?.ui?.video?.replayExpertEditorActive === true,
+    } = {}) => {
         if (!widgetId) {
             return false
         }
         const config = this.getWidgetConfig(widgetId)
+        const widgetsBoard = lgs.stores?.ui?.widget?.list?.get(widgetId)?.widgetsBoard
+            ?? config?.widgetsBoard
+        const isExpertVideoBoard = expertReplay && widgetsBoard === VIDEO_WIDGETS_BOARD
+        // Expert composition permits removing every content widget except Logo and Credits.
+        if (isExpertVideoBoard) {
+            const widgetType = widgetId.split('#')[0]
+            const isRequiredWidget = REPLAY_VIDEO_WIDGET_TYPES.includes(widgetType)
+            const isReplayContentWidget = isReplayVideoWidgetAllowed(widgetId, {basicReplay: false})
+            if (isRequiredWidget || !isReplayContentWidget) {
+                return false
+            }
+            return Boolean(this.getElementById(widgetId))
+        }
         return Boolean(config?.contextMenu?.canRemove && this.getElementById(widgetId))
     }
 
@@ -896,8 +917,15 @@ export class WidgetManager {
         const config = this.getWidgetConfig(widgetId)
         const onRemove = config?.onRemove
         const type = widgetId.split('#')[0]
+        const widgetsBoard = lgs.stores?.ui?.widget?.list?.get(widgetId)?.widgetsBoard
+            ?? config?.widgetsBoard
+        const expertReplay = lgs.stores?.ui?.video?.replayExpertEditorActive === true
 
         WidgetDynamicRenderer.instance.destroyWidget(widgetId)
+        // Publish the removal before disposal yields so Expert cannot restore the saved ID.
+        globalThis.window?.dispatchEvent?.(new CustomEvent(WIDGET_REMOVED_EVENT, {
+            detail: {widgetId, widgetsBoard, expertReplay},
+        }))
 
         const cameraSettings = lgs.settings?.ui?.camera
         if (type === CAMERA_INFORMATION_WIDGET && cameraSettings) {

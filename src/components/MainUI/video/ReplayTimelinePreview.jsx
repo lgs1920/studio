@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,6 +31,7 @@ import {
     REPLAY_RECORDING_MONITOR_WIDGET_ID,
     REPLAY_TIMELINE_WIDGET,
     VIDEO_WIDGETS_BOARD,
+    WIDGET_REMOVED_EVENT,
 } from '@Core/constants'
 import {REPLAY_TIMELINE_COLOR_SWATCHES, REPLAY_TIMELINE_UI, REPLAY_TIMELINE_ZOOM, clampReplayTimelineZoom} from './replayTimelineUtils'
 import {VideoRecordingSettingsToolbar} from './toolbox/VideoRecordingSettingsToolbar'
@@ -52,6 +53,7 @@ import {
 import {
     isReplayTimelineSourceUnchanged,
     normalizeJourneyReplayVideoTimeline,
+    removeReplayTimelineWidget,
     resolveReplayTimelineClips,
     resolveReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetManifest,
@@ -842,6 +844,48 @@ export const ReplayTimelinePreview = forwardRef(({
         lgs.stores.replay.preparationTimeline = nextTimelineState
         return nextTimelineState
     }, [journey, linkedPreparation, projection, projectionJourney.slug, projectionJourney.title, replay.basicPreparationActive, widgetManifest, widgetOrder])
+
+    useEffect(() => {
+        if (!linkedPreparation
+            || video.replayExpertEditorActive !== true
+            || replay.basicPreparationActive === true
+            || typeof window === 'undefined') {
+            return undefined
+        }
+
+        /** Remove deleted widget IDs from the active and Journey-owned timelines. */
+        const handleExpertWidgetRemoval = event => {
+            const {widgetId, widgetsBoard, expertReplay: removalWasInExpert} = event.detail ?? {}
+            if (typeof widgetId !== 'string'
+                || widgetsBoard !== VIDEO_WIDGETS_BOARD
+                || removalWasInExpert !== true) {
+                return
+            }
+
+            const preparationTimeline = lgs.stores.replay.preparationTimeline
+            const preparationBelongsToJourney = projectionJourney.slug
+                ? preparationTimeline?.journeySlug === projectionJourney.slug
+                : preparationTimeline?.journeySlug == null
+            const nextPreparationTimeline = preparationBelongsToJourney
+                ? removeReplayTimelineWidget(preparationTimeline, widgetId)
+                : null
+            const nextJourneyTimeline = journey
+                ? removeReplayTimelineWidget(journey.replay?.videoTimeline, widgetId)
+                : null
+            const nextTimeline = nextPreparationTimeline ?? nextJourneyTimeline
+            if (!nextTimeline) {
+                return
+            }
+
+            if (nextPreparationTimeline) {
+                lgs.stores.replay.preparationTimeline = nextPreparationTimeline
+            }
+            persistJourneyReplayVideoTimeline(journey, nextTimeline)
+        }
+
+        window.addEventListener(WIDGET_REMOVED_EVENT, handleExpertWidgetRemoval)
+        return () => window.removeEventListener(WIDGET_REMOVED_EVENT, handleExpertWidgetRemoval)
+    }, [journey, linkedPreparation, projectionJourney.slug, replay.basicPreparationActive, video.replayExpertEditorActive])
 
     useEffect(() => {
         if (!linkedPreparation || !globalThis.__?.widgets?.get || !globalThis.__?.ui?.widgetManager) {

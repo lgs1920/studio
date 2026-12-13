@@ -638,6 +638,9 @@ export const WIDGET_FONT_FAMILIES = ['System', ...WIDGET_GOOGLE_FONTS]
 export const WIDGET_EDITOR_PRE_RENDER_EVENT  = 'widget-editor-pre-render',
              WIDGET_EDITOR_POST_RENDER_EVENT = 'widget-editor-post-render'
 
+/** Event emitted after a widget is removed from the runtime composition. */
+export const WIDGET_REMOVED_EVENT = 'widget-removed'
+
 
 /**
  * Pattern for Latitude

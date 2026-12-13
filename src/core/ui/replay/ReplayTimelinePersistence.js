@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-10-18
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -115,6 +115,112 @@ export const resolveReplayTimelineWidgetManifest = (widgetOrder = [], previousId
     }
 
     return uniqueStrings(ids)
+}
+
+/**
+ * Remove an explicitly deleted widget from a saved Replay timeline snapshot.
+ *
+ * Manifest IDs intentionally keep rows mounted when a user removes a row from
+ * the timeline. This operation is for deleting the widget from the composition
+ * itself, so it removes both its manifest identity and its saved row references.
+ *
+ * @param {Object|null} value - Journey-owned timeline snapshot.
+ * @param {string} widgetId - Deleted widget instance ID.
+ * @returns {Object|null} Updated detached timeline or null when no reference exists.
+ */
+export const removeReplayTimelineWidget = (value, widgetId) => {
+    const timeline = normalizeJourneyReplayVideoTimeline(value)
+    if (!timeline || typeof widgetId !== 'string' || widgetId.trim() === '') {
+        return null
+    }
+
+    const hasManifestReference = timeline.widgetManifest.includes(widgetId)
+    const hasTrackReference = resolveReplayTimelineWidgetIds(timeline.tracks).includes(widgetId)
+    if (!hasManifestReference && !hasTrackReference) {
+        return null
+    }
+
+    const tracks = timeline.tracks.flatMap(track => {
+        if (track?.id === REPLAY_TRACK_ID || track?.kind === REPLAY_TRACK_ID) {
+            return [track]
+        }
+
+        const clipWidgetIds = uniqueStrings((track?.clips ?? []).flatMap(clip => [
+            clip?.widgetId,
+            clip?.metadata?.widgetId,
+        ]))
+        const trackHasReference = resolveReplayTimelineWidgetIds([track]).includes(widgetId)
+        if (!trackHasReference) {
+            return [track]
+        }
+
+        const hasGroupedMembers = Boolean(track?.widgetGroup)
+            || track?.kind === 'widget-group'
+            || track?.type === 'widget-group'
+            || track?.isGroup === true
+            || (Array.isArray(track?.widgetIds) && track.widgetIds.length > 1)
+            || Array.isArray(track?.members)
+            || clipWidgetIds.length > 1
+        const groupIdentityIds = new Set([
+            ...(track?.kind === 'widget-group' || track?.type === 'widget-group' || track?.isGroup === true
+                ? [track?.id]
+                : []),
+            track?.widgetGroup,
+        ].filter(Boolean))
+        const members = (track?.members ?? []).filter(member => member?.id !== widgetId)
+        const clips = (track?.clips ?? []).filter(clip => (
+            clip?.widgetId !== widgetId && clip?.metadata?.widgetId !== widgetId
+        ))
+        const ownWidgetIdMatches = track?.widgetId === widgetId || track?.id === widgetId
+
+        if (hasGroupedMembers) {
+            const remainingWidgetIds = uniqueStrings([
+                ...(track?.widgetIds ?? []),
+                ...members.map(member => member?.id),
+                ...clips.flatMap(clip => [clip?.widgetId, clip?.metadata?.widgetId]),
+                track?.widgetId,
+            ]).filter(id => id !== widgetId && !groupIdentityIds.has(id))
+            if (remainingWidgetIds.length === 0 && (ownWidgetIdMatches || trackHasReference)) {
+                return []
+            }
+
+            const nextId = remainingWidgetIds.length === 1
+                ? remainingWidgetIds[0]
+                : (track?.id === widgetId
+                    ? track.widgetGroup ?? remainingWidgetIds[0] ?? track.id
+                    : track.id)
+            const nextKind = track?.kind === 'widget-group' && remainingWidgetIds.length === 1
+                ? remainingWidgetIds[0].split('#')[0]
+                : track.kind
+            return [{
+                ...track,
+                id: nextId,
+                kind: nextKind,
+                widgetGroup: remainingWidgetIds.length > 1 ? track.widgetGroup ?? null : null,
+                widgetId: remainingWidgetIds.length === 1 ? remainingWidgetIds[0] : null,
+                widgetIds: remainingWidgetIds,
+                ...(Array.isArray(track.members) ? {members} : {}),
+                ...(Array.isArray(track.clips) ? {clips} : {}),
+            }]
+        }
+
+        if (ownWidgetIdMatches || trackHasReference) {
+            return []
+        }
+        return [track]
+    })
+
+    return {
+        version: timeline.version,
+        journeySlug: timeline.journeySlug,
+        sourceSignature: timeline.sourceSignature,
+        source: timeline.source,
+        direction: timeline.direction,
+        fps: timeline.fps,
+        timeline: timeline.timeline,
+        widgetManifest: timeline.widgetManifest.filter(id => id !== widgetId),
+        tracks,
+    }
 }
 
 /**

@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { WidgetContextMenu } from '@Components/MainUI/widgets/WidgetContextMenu'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 
@@ -39,6 +39,7 @@ describe('WidgetContextMenu visibility', () => {
                         open: null,
                         entity: null,
                     },
+                    video: proxy({replayExpertEditorActive: false}),
                     contextMenu: {
                         visible: true,
                     },
@@ -60,8 +61,10 @@ describe('WidgetContextMenu visibility', () => {
                         canLock: false,
                         contextMenu: {},
                     })),
+                    canRemoveWidget: vi.fn((id, {expertReplay} = {}) => expertReplay === true),
                     hasCapabilities: vi.fn(() => false),
                     editWidget: vi.fn(),
+                    removeWidget: vi.fn(),
                     setConfig: vi.fn(),
                     toggleWidgetVisibility: vi.fn(),
                 },
@@ -127,6 +130,39 @@ describe('WidgetContextMenu visibility', () => {
         fireEvent.click(screen.getByText('Edit'))
 
         expect(__.ui.widgetManager.editWidget).toHaveBeenCalledWith(widgetId, {toggle: true})
+    })
+
+    it('renders the removal action when the widget manager grants Expert removal', () => {
+        __.ui.widgetManager.getWidgetConfig.mockReturnValue({
+            canHide: false,
+            canLock: false,
+            contextMenu: {canRemove: false},
+        })
+        __.ui.widgetManager.canRemoveWidget.mockReturnValue(true)
+        __.ui.widgetManager.hasCapabilities.mockReturnValue(false)
+
+        render(<WidgetContextMenu targetId={widgetId} menuRef={{current: null}}/>)
+
+        fireEvent.click(screen.getByText('Remove'))
+
+        expect(__.ui.widgetManager.removeWidget).toHaveBeenCalledWith(widgetId)
+    })
+
+    it('updates the removal action when the Expert editor opens after the menu mounts', async () => {
+        __.ui.widgetManager.getWidgetConfig.mockReturnValue({
+            canHide: false,
+            canLock: false,
+            contextMenu: {canRemove: false},
+        })
+        render(<WidgetContextMenu targetId={widgetId} menuRef={{current: null}}/>)
+
+        expect(screen.queryByText('Remove')).toBeNull()
+
+        await act(async () => {
+            lgs.stores.ui.video.replayExpertEditorActive = true
+        })
+
+        expect(await screen.findByText('Remove')).toBeTruthy()
     })
 
     it('renders the top docking action for the dockable Replay Timeline', () => {

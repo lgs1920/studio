@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-13
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,6 +43,8 @@ export const WidgetsOrderingPanelContent = ({
 
     const $widget = lgs.stores.ui.widget
     const widget = useSnapshot($widget)
+    const video = useSnapshot(lgs.stores.ui.video)
+    const expertReplay = video.replayExpertEditorActive === true
     const excludedWidgetTypeSet = useMemo(() => new Set(excludedWidgetTypes), [excludedWidgetTypes])
 
     const activeWidgets = useMemo(() => {
@@ -85,7 +87,7 @@ export const WidgetsOrderingPanelContent = ({
                     label:  _elementConfig?.text?.content ?? _instance.name ?? _widgetType,
                     fixed:  _instance.fixedPosition ?? false,
                     canHide,
-                    canRemove: __.ui.widgetManager.canRemoveWidget(id),
+                    canRemove: __.ui.widgetManager.canRemoveWidget(id, {expertReplay}),
                     visible: entry?.visible !== false,
                     widgetGroup: entry?.widgetGroup ?? null,
                     widgetGroupLabel: entry?.widgetGroupLabel ?? null,
@@ -93,7 +95,7 @@ export const WidgetsOrderingPanelContent = ({
             })
             .filter(Boolean)
             .sort((a, b) => b.zIndex - a.zIndex)
-    }, [widget.list, widgetsBoard, excludedWidgetTypeSet, basicReplay])
+    }, [widget.list, widgetsBoard, excludedWidgetTypeSet, basicReplay, expertReplay])
 
     const widgetRows = useMemo(() => groupWidgetEntries(activeWidgets), [activeWidgets])
 
