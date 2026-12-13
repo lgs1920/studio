@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -134,9 +134,25 @@ describe('cartographic cache settings', () => {
 
     it('preserves the selected budget through existing settings hydration', () => {
         const section = new SettingsSection('app')
-        const selected = {tileCacheMaxBytes: 1024 ** 3}
-        const restored = section.update(selected, {tileCacheMaxBytes: 512 * 1024 ** 2, firstVisit: true})
+        const selected = {
+            tileCacheMaxBytes: 1024 ** 3,
+            gpu: {mapResolutionScale: 1, terrainQuality: 'high'},
+        }
+        const restored = section.update(selected, {
+            tileCacheMaxBytes: 512 * 1024 ** 2,
+            gpu: {
+                mapResolutionScale: 2,
+                reduceMapResolutionDuringOrbit: false,
+                terrainQuality: 'medium',
+            },
+            firstVisit: true,
+        })
         expect(restored.tileCacheMaxBytes).toBe(1024 ** 3)
+        expect(restored.gpu).toEqual({
+            mapResolutionScale: 1,
+            reduceMapResolutionDuringOrbit: false,
+            terrainQuality: 'high',
+        })
         expect(restored.firstVisit).toBe(true)
     })
 })

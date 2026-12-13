@@ -17,6 +17,10 @@ version: 1.0
 ########################################
 app:
   tileCacheMaxBytes: 536870912 # Persistent cartographic payload budget (512 MiB)
+  gpu:
+    mapResolutionScale: 2 # 1 is low sharpness and 2 is standard sharpness
+    reduceMapResolutionDuringOrbit: false # Use low map sharpness while orbiting
+    terrainQuality: medium # Low, medium, or high terrain refinement
   lastVisit: null         # Last visit date
   firstVisit: true        # Is it the first visit ?
   changelogToRead: true   # Used to check if there are news to read

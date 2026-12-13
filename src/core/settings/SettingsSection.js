@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-05-25
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,6 +24,9 @@ import {
 import {migrateLegacyBasicReplaySettings} from '@Core/ui/replay/ReplayModeSettings'
 import { detailedDiff }       from 'deep-object-diff'
 import { proxy, subscribe }   from 'valtio'
+
+/** Paths that accept new defaults while keeping existing user-selected values. */
+const SETTING_ADDITION_ALLOWLIST = ['app.gpu']
 
 /**
  * A class to manage a section of settings, handling initialization, updates, and storage in IndexedDB.
@@ -183,7 +186,13 @@ export class SettingsSection {
         }
 
         if (this.#data.added) {
-            this.#syncAddedValues(newConfig, diffs.added, SETTING_EXCLUSIONS, SETTING_EXCLUSION_ALLOWLIST, this.key)
+            this.#syncAddedValues(
+                newConfig,
+                diffs.added,
+                SETTING_EXCLUSIONS,
+                [...SETTING_EXCLUSION_ALLOWLIST, ...SETTING_ADDITION_ALLOWLIST],
+                this.key,
+            )
         }
         if (this.#data.deleted) {
             this.#syncDeletedValues(newConfig, diffs.deleted, SETTING_EXCLUSIONS, SETTING_EXCLUSION_ALLOWLIST, this.key)

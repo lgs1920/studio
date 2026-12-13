@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-13
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -36,6 +36,7 @@ const installCameraManagerGlobals = () => {
     const cameraChangedListeners = new Set()
     const scene = {
         cartesianToCanvasCoordinates: vi.fn(() => ({x: 0, y: 0})),
+        globe: {maximumScreenSpaceError: 2},
         postUpdate: {
             addEventListener: listener => {
                 postUpdateListeners.add(listener)
@@ -93,6 +94,13 @@ const installCameraManagerGlobals = () => {
         },
         scene,
         settings: {
+            app: {
+                gpu: {
+                    mapResolutionScale: 2,
+                    reduceMapResolutionDuringOrbit: false,
+                    terrainQuality: 'medium',
+                },
+            },
             camera: {
                 heading: 0,
                 height:  1200,
@@ -260,10 +268,12 @@ describe('CameraManager orbit', () => {
         expect(lgs.viewer.resolutionScale).toBe(2)
         expect(lgs.scene.msaaSamples).toBe(1)
         expect(lgs.scene.shadows).toBe(false)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(8)
         expect(lgs.scene.postUpdate.listenerCount).toBe(1)
 
         manager.restoreContinuousCameraRender()
         expect(lgs.scene.msaaSamples).toBe(1)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(8)
         expect(lgs.scene.postUpdate.listenerCount).toBe(1)
 
         manager.restoreContinuousCameraRender()
@@ -271,6 +281,7 @@ describe('CameraManager orbit', () => {
         expect(lgs.viewer.resolutionScale).toBe(2)
         expect(lgs.scene.msaaSamples).toBe(4)
         expect(lgs.scene.shadows).toBe(true)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(2)
         expect(lgs.scene.postUpdate.listenerCount).toBe(1)
         expect(lgs.scene.requestRender).toHaveBeenCalled()
 
@@ -279,15 +290,37 @@ describe('CameraManager orbit', () => {
         scheduler.destroy()
     })
 
-    it('lowers resolution for an orbit and restores the original scale afterward', () => {
+    it('uses the selected map and terrain quality outside orbit', () => {
         installCameraManagerGlobals()
         const manager = new CameraManager()
+        lgs.settings.app.gpu = {
+            mapResolutionScale: 1,
+            reduceMapResolutionDuringOrbit: false,
+            terrainQuality: 'high',
+        }
+        lgs.viewer = {resolutionScale: 2}
+
+        expect(manager.applyGpuSettings()).toBe(true)
+        expect(lgs.viewer.resolutionScale).toBe(1)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(1)
+    })
+
+    it('uses low map and terrain quality during orbit and restores the selected quality', () => {
+        installCameraManagerGlobals()
+        const manager = new CameraManager()
+        lgs.settings.app.gpu = {
+            mapResolutionScale: 2,
+            reduceMapResolutionDuringOrbit: true,
+            terrainQuality: 'high',
+        }
         lgs.viewer = {resolutionScale: 2}
 
         expect(manager.lowerOrbitResolution()).toBe(true)
         expect(lgs.viewer.resolutionScale).toBe(1)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(8)
         expect(manager.restoreOrbitResolution()).toBe(true)
         expect(lgs.viewer.resolutionScale).toBe(2)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(1)
     })
 
     it('releases orbit rendering resources when rotation was stopped through the store', async () => {
@@ -313,7 +346,7 @@ describe('CameraManager orbit', () => {
             rpm:       1,
         })
         expect(manager.renderQuality.locks).toBe(1)
-        expect(lgs.viewer.resolutionScale).toBe(1)
+        expect(lgs.viewer.resolutionScale).toBe(2)
 
         lgs.stores.ui.mainUI.rotate.running = false
         animationFrames[0]()

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-08
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -34,6 +34,7 @@ import { CameraUtils } from "@Utils/cesium/CameraUtils.js";
 import { getSceneRenderScheduler, requestSceneRender } from "@Utils/cesium/SceneRenderScheduler";
 import { UIToast } from "@Utils/UIToast";
 import {getMainSceneCameraPivot} from "@Core/ui/MainSceneCameraPivot"
+import {normalizeGpuRenderingSettings, terrainMaximumScreenSpaceError} from "@Core/ui/GpuRenderingSettings"
 import { Cartesian3, Cartographic, HeadingPitchRange, Math as CesiumMath, Matrix4 } from "cesium"
 import { snapshot } from "valtio";
 import { deepClone } from "valtio/utils";
@@ -62,9 +63,6 @@ const hasCameraCoordinates = (position) =>
   finiteNumber(position?.height) !== null;
 
 const CAMERA_LOCAL_STORAGE_KEY = 'lgs1920.camera.snapshot';
-const ORBIT_RESOLUTION_SCALE = 1
-const ORBIT_MAXIMUM_TERRAIN_SCREEN_SPACE_ERROR = 8
-
 const readLocalCamera = () => {
   try {
     const value = window.localStorage.getItem(CAMERA_LOCAL_STORAGE_KEY);
@@ -112,12 +110,9 @@ export class CameraManager {
     msaaSamples: null,
     shadows: null,
     scene: null,
-    globe: null,
-    maximumScreenSpaceError: null,
     continuousReleases: [],
   };
   #panoramicCancel = null;
-  #orbitResolution = null
   activeOrbitRetarget = null;
 
   constructor(settings) {
@@ -456,18 +451,7 @@ export class CameraManager {
     if (scene?.shadows) {
       scene.shadows = false;
     }
-
-    const globe = scene?.globe
-    const maximumScreenSpaceError = Number(globe?.maximumScreenSpaceError)
-    this.renderQuality.globe = globe ?? null
-    this.renderQuality.maximumScreenSpaceError = Number.isFinite(maximumScreenSpaceError)
-      ? maximumScreenSpaceError
-      : null
-    if (Number.isFinite(maximumScreenSpaceError)
-      && maximumScreenSpaceError < ORBIT_MAXIMUM_TERRAIN_SCREEN_SPACE_ERROR) {
-      // Coarser terrain reduces tile refinement work while the camera continuously changes its view.
-      globe.maximumScreenSpaceError = ORBIT_MAXIMUM_TERRAIN_SCREEN_SPACE_ERROR
-    }
+    this.applyGpuSettings()
   };
 
   /** Release one continuous-render consumer and restore quality after the final release. */
@@ -488,8 +472,7 @@ export class CameraManager {
       this.renderQuality.msaaSamples = null;
       this.renderQuality.shadows = null;
       this.renderQuality.scene = null;
-      this.renderQuality.globe = null;
-      this.renderQuality.maximumScreenSpaceError = null;
+      this.applyGpuSettings()
       return;
     }
 
@@ -504,51 +487,54 @@ export class CameraManager {
       this.renderQuality.shadows = null;
       shouldRequestRender = true;
     }
-    const globe = this.renderQuality.globe
-    if (globe && scene.globe === globe && this.renderQuality.maximumScreenSpaceError !== null) {
-      if (globe.maximumScreenSpaceError !== this.renderQuality.maximumScreenSpaceError) {
-        globe.maximumScreenSpaceError = this.renderQuality.maximumScreenSpaceError
-        shouldRequestRender = true
-      }
+    this.renderQuality.scene = null
+    if (this.applyGpuSettings()) {
+      shouldRequestRender = false
     }
-    this.renderQuality.maximumScreenSpaceError = null
-    this.renderQuality.globe = null
     if (shouldRequestRender) {
       requestSceneRender(scene);
     }
-    this.renderQuality.scene = null;
   };
 
-  /** Lower the main viewer resolution for the duration of a map orbit. */
-  lowerOrbitResolution = () => {
+  /** Apply the selected GPU quality, using the orbit override when requested. */
+  applyGpuSettings = ({orbiting} = {}) => {
     const viewer = lgs.viewer
     const scene = lgs.scene ?? viewer?.scene
-    const resolutionScale = Number(viewer?.resolutionScale)
-    if (!viewer || !scene || !Number.isFinite(resolutionScale) || resolutionScale <= ORBIT_RESOLUTION_SCALE) {
+    if (!viewer || viewer.isDestroyed?.() || !scene || scene.isDestroyed?.()) {
       return false
     }
 
-    this.#orbitResolution = {viewer, scene, resolutionScale}
-    viewer.resolutionScale = ORBIT_RESOLUTION_SCALE
-    requestSceneRender(scene)
-    return true
+    const settings = normalizeGpuRenderingSettings(lgs.settings?.app?.gpu)
+    const isOrbiting = orbiting ?? (this.isRotating() || this.move.type === CameraManager.ROTATE)
+    const resolutionScale = isOrbiting && settings.reduceMapResolutionDuringOrbit
+      ? 1
+      : settings.mapResolutionScale
+    const terrainQuality = isOrbiting || this.renderQuality.locks > 0 ? 'low' : settings.terrainQuality
+    const maximumScreenSpaceError = terrainMaximumScreenSpaceError(terrainQuality)
+    let changed = false
+
+    if (viewer.resolutionScale !== resolutionScale) {
+      viewer.resolutionScale = resolutionScale
+      changed = true
+    }
+    if (scene.globe && scene.globe.maximumScreenSpaceError !== maximumScreenSpaceError) {
+      scene.globe.maximumScreenSpaceError = maximumScreenSpaceError
+      changed = true
+    }
+    if (changed) {
+      requestSceneRender(scene)
+    }
+    return changed
   }
 
-  /** Restore the viewer resolution captured before the active map orbit. */
-  restoreOrbitResolution = () => {
-    const orbitResolution = this.#orbitResolution
-    this.#orbitResolution = null
-    const activeScene = lgs.scene ?? orbitResolution?.viewer?.scene
-    if (!orbitResolution || orbitResolution.viewer !== lgs.viewer
-      || orbitResolution.scene !== activeScene
-      || orbitResolution.viewer.isDestroyed?.()
-      || orbitResolution.scene.isDestroyed?.()) {
-      return false
-    }
+  /** Apply any configured map resolution reduction for an active orbit. */
+  lowerOrbitResolution = () => {
+    return this.applyGpuSettings({orbiting: true})
+  }
 
-    orbitResolution.viewer.resolutionScale = orbitResolution.resolutionScale
-    requestSceneRender(orbitResolution.scene)
-    return true
+  /** Restore user-selected GPU quality after the active map orbit ends. */
+  restoreOrbitResolution = () => {
+    return this.applyGpuSettings({orbiting: false})
   }
 
   /**

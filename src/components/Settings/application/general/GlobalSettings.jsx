@@ -8,20 +8,21 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-11-18
- * Last modified: 2026-10-20
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { CameraSettings }      from '@Components/Settings/application/general/CameraSettings'
-import { TileCacheSettings } from './TileCacheSettings'
+import { GpuSettings } from '@Components/Settings/application/general/GpuSettings'
 import { JourneyStatisticsSettings } from '@Components/Settings/application/general/JourneyStatisticsSettings'
+import { TileCacheSettings } from './TileCacheSettings'
 import { UnitsSystemSettings } from '@Components/Settings/application/general/UnitsSystemSettings'
 import { WaDetails } from '@awesome.me/webawesome/dist/react'
 import { memo, useRef } from 'react'
 
-/** Render general application preferences, including the local tile cache budget. */
+/** Render general application, GPU, and tile cache preferences. */
 export const GlobalSettings = memo(() => {
     const generalTools = useRef(null)
 
@@ -54,6 +55,10 @@ export const GlobalSettings = memo(() => {
 
             <WaDetails id="tile-cache-settings-details" small name="global-settings" className="lgs--details-hoverable">
                 <TileCacheSettings/>
+            </WaDetails>
+
+            <WaDetails id="gpu-settings-details" small name="global-settings" className="lgs--details-hoverable">
+                <GpuSettings/>
             </WaDetails>
 
         </div>

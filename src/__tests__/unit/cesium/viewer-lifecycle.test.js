@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -212,6 +212,18 @@ describe('Cesium viewer lifecycle', () => {
         expect(viewer).toBe(globalThis.lgs.viewer)
         expect(viewer.forceResize).toHaveBeenCalledOnce()
         expect(viewer.scene.requestRender).toHaveBeenCalledOnce()
+    })
+
+    it('uses the configured map sharpness when the viewer is created and restored', () => {
+        globalThis.lgs.settings.app = {gpu: {mapResolutionScale: 1}}
+
+        const viewer = ensureViewerBase()
+        expect(viewer.resolutionScale).toBe(1)
+
+        viewer.resolutionScale = 2
+        restoreVisibleViewerResolution(viewer)
+
+        expect(viewer.resolutionScale).toBe(1)
     })
 
     it('keeps a stable resolution from viewer startup through map reveal', async () => {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-11
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import '@shoelace-style/shoelace/dist/themes/light.css'
 import { RETIRED_SCENE_MODE_2D_VALUE, SCENE_MODE_3D } from '@Core/constants'
 import { CanvasEventManager } from '@Core/events/CanvasEventManager'
 import {constrainReplayCesiumCameraAboveTerrain} from '@Core/ui/replay/ReplayCesiumCameraAdapter'
+import {normalizeGpuRenderingSettings} from '@Core/ui/GpuRenderingSettings'
 import {getOrCreateSceneRenderScheduler, requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
 import { SceneUtils }                                                                                  from '@Utils/cesium/SceneUtils'
 import { Color, ScreenSpaceEventType, Viewer as CesiumViewer, WebMercatorProjection } from 'cesium'
@@ -30,7 +31,11 @@ let cameraTerrainCorrectionInProgress = false
 
 const VIEWER_BASE_COLOR = Color.fromCssColorString('hsla(125, 87%, 18%, 0.95)')
 const MAX_RENDER_RECOVERY_ATTEMPTS = 2
-const VISIBLE_VIEWER_RESOLUTION_SCALE = 2
+
+/** Read the persistent map resolution preference, falling back before settings hydrate. */
+const getVisibleViewerResolutionScale = () => normalizeGpuRenderingSettings(
+    globalThis.lgs?.settings?.app?.gpu
+).mapResolutionScale
 
 const isViewerDestroyed = viewer => {
     if (!viewer || typeof viewer.isDestroyed !== 'function') {
@@ -294,7 +299,7 @@ const getOrCreateViewer = () => {
                 baseLayer:             false,
                 baseLayerPicker:       false,
             })
-            lgs.viewer.resolutionScale = VISIBLE_VIEWER_RESOLUTION_SCALE
+            lgs.viewer.resolutionScale = getVisibleViewerResolutionScale()
         }
         catch (error) {
             console.error('[LGS1920][Cesium] Viewer construction failed.', {
@@ -474,13 +479,14 @@ export const ensureViewerBaseWithRetry = async ({attempts = 4, delayMs = 100} = 
     throw lastError
 }
 
-/** Keep the visible map at its startup resolution to avoid a second tile refinement pass. */
+/** Restore the configured visible map resolution after startup or viewer recovery. */
 export const restoreVisibleViewerResolution = viewer => {
-    if (!viewer || isViewerDestroyed(viewer) || viewer.resolutionScale === VISIBLE_VIEWER_RESOLUTION_SCALE) {
+    const resolutionScale = getVisibleViewerResolutionScale()
+    if (!viewer || isViewerDestroyed(viewer) || viewer.resolutionScale === resolutionScale) {
         return
     }
 
-    viewer.resolutionScale = VISIBLE_VIEWER_RESOLUTION_SCALE
+    viewer.resolutionScale = resolutionScale
     requestSceneRender(viewer.scene)
 }
 

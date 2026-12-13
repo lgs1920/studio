@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -183,6 +183,7 @@ export const LGS1920 = () => {
         await lgs.initManagers()
         __.layersAndTerrainManager = new LayersAndTerrainManager()
         ensureViewer()
+        __.ui.cameraManager?.applyGpuSettings?.()
         markStartup('managers-init-end')
         measureStartup('managers-init', 'managers-init-start', 'managers-init-end')
     }
