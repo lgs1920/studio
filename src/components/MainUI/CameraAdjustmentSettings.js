@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -67,7 +67,7 @@ export const applyCameraAdjustmentSettings = updates => {
     replayStore.camera = nextCamera
 
     const video = globalThis.lgs?.stores?.ui?.video
-    if (video?.editing === true || video?.replayExpertMockupActive === true) {
+    if (video?.editing === true || video?.replayExpertEditorActive === true) {
         globalThis.__?.ui?.replay?.refreshCamera?.({
             sample: replayStore.sample ?? null,
             suppressMoveEvents: true,

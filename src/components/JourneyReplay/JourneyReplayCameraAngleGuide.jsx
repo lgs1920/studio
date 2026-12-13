@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -129,11 +129,11 @@ export const JourneyReplayCameraAngleGuide = () => {
         || isJourneyReplayVideoCaptureActive()
     const guideVisible = !captureActive
                          && !dryRunActive
-                         && (video.editing === true || video.replayExpertMockupActive === true
+                         && (video.editing === true || video.replayExpertEditorActive === true
                              || drawers.open === REPLAY_DRAWER || replaying)
     const isPreparingReplay = guideVisible
         && !replaying
-        && (video.editing === true || video.replayExpertMockupActive === true
+        && (video.editing === true || video.replayExpertEditorActive === true
             || drawers.open === REPLAY_DRAWER)
     const previewCesiumCamera = isPreparingReplay && video.editing === true
     const cropElement = useSyncExternalStore(

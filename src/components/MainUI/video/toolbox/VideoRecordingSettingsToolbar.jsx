@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -790,7 +790,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     <span className="video-recording-settings-separator" aria-hidden="true"/>
                 ) : null}
 
-                {showActions && timelineSettings ? (
+                {showActions && timelineSettings && !video.replayExpertEditorActive ? (
                     <>
                         <WaTooltip for="open-replay-settings-from-timeline" placement="top">
                             {'Replay Settings'}

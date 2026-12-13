@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-11
- * Last modified: 2026-11-09
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,7 @@
 import * as kitIcons from '@awesome.me/kit-eb5c406148/icons/kit/custom'
 import * as kitDuotoneIcons from '@awesome.me/kit-eb5c406148/icons/kit-duotone/custom'
 import {
-    faArrowRightArrowLeft, faBuilding, faCirclePlus, faGlassesRound, faPaintbrushFine, faQuestion, faRulerVertical, faSpinnerScale, faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM,
+    faArrowRightArrowLeft, faBuilding, faCirclePlus, faFrame, faGlassesRound, faMagnet, faPaintbrushFine, faQuestion, faRulerVertical, faSpinnerScale, faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM,
 } from '@fortawesome/pro-regular-svg-icons'
 import {
     faArrowsLeftRight, faArrowsUpDown, faBasketShopping, faBottleWater, faBridge, faBusStop, faCableCar,
@@ -35,7 +35,7 @@ export const LGS1920_ICON_KITS = [
     {family: 'classic', icons: kitIcons},
     {family: 'duotone', icons: kitDuotoneIcons},
     {family: 'duotone', variant: 'regular', icons: {faCircle, faDiamond}},
-    {family: 'classic', variant: 'regular', icons: {faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM}},
+    {family: 'classic', variant: 'regular', icons: {faFrame, faMagnet, faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM}},
     {
         family: 'classic',
         variant: 'solid',

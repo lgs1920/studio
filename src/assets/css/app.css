@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-12
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -749,6 +749,7 @@ body.lgs-app-booting #cesium-viewer {
 
 .lgs-widget-control-box .moveable-guideline.lgs-widget-snap-grid-guideline {
     background: var(--wa-color-brand) !important;
+    opacity: 1 !important;
 }
 
 .lgs-widget-control-box .moveable-guideline.lgs-widget-snap-alignment-guideline {
@@ -772,6 +773,18 @@ body.lgs-app-booting #cesium-viewer {
 /* snap inside a target */
 .lgs-widget-control-box .moveable-bold:not(.moveable-bounds) {
     display: none;
+}
+
+.lgs-widget-control-box :is(.moveable-bold, .moveable-dashed).lgs-widget-snap-grid-guideline,
+.lgs-widget-control-box :is(.moveable-bold, .moveable-dashed).lgs-widget-snap-alignment-guideline,
+.lgs-widget-control-box :is(.moveable-bold, .moveable-dashed).lgs-widget-snap-center-guideline,
+.lgs-widget-control-box :is(.moveable-bold, .moveable-dashed).lgs-widget-snap-element-guideline {
+    display: block !important;
+    opacity: 1 !important;
+}
+
+.lgs-widget-control-box :is(.moveable-bold, .moveable-dashed).lgs-widget-snap-grid-guideline {
+    filter: drop-shadow(0 0 2px var(--wa-color-brand));
 }
 
 /* snap target on bounds. */

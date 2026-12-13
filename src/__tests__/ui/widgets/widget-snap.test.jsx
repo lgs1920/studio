@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-18
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -710,7 +710,7 @@ describe('Widget snap behavior', () => {
 
     it('keeps the preview crop frame pass-through while its handles stay interactive', () => {
         installGlobals()
-        lgs.stores.ui.video.replayExpertMockupActive = true
+        lgs.stores.ui.video.replayExpertEditorActive = true
 
         const {container} = renderWidget({
             id:                         'video-crop-zone',
@@ -839,7 +839,7 @@ describe('Widget snap behavior', () => {
         try {
             for (const {mode, crop, translation, expected, expectedContainer} of cases) {
                 const expert = mode === 'Expert'
-                lgs.stores.ui.video.replayExpertMockupActive = expert
+                lgs.stores.ui.video.replayExpertEditorActive = expert
                 const view = renderWidget({
                     id: 'video-crop-zone',
                     type: LGS_VISUAL_WIDGET,

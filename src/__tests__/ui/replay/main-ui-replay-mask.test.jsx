@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-14
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -338,7 +338,7 @@ describe('MainUI replay mask', () => {
     it.each([
         ['standard viewer', {mainUiHidden: false, video: {}}],
         ['Basic Replay preparation', {mainUiHidden: true, video: {editing: true}, basicPreparationActive: true}],
-        ['Expert Replay preparation', {mainUiHidden: true, video: {replayExpertMockupActive: true}}],
+        ['Expert Replay preparation', {mainUiHidden: true, video: {replayExpertEditorActive: true}}],
     ])('mounts the same target marker in the %s', (_phase, state) => {
         lgs.stores.replay.mainUiHidden = state.mainUiHidden
         lgs.stores.replay.basicPreparationActive = state.basicPreparationActive ?? false

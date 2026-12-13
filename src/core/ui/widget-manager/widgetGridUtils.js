@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-07-16
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -36,11 +36,15 @@ export const normalizeWidgetGridSize = (value, fallback = DEFAULT_WIDGET_GRID_SI
     return Math.min(Math.max(snapped, MIN_WIDGET_GRID_SIZE), MAX_WIDGET_GRID_SIZE)
 }
 
-export const getWidgetGridSettings = (settings = DEFAULT_WIDGET_GRID_SETTINGS) => ({
-    enabled: Boolean(settings?.enabled),
-    size:    normalizeWidgetGridSize(settings?.size),
-    snap:    settings?.snap === undefined ? DEFAULT_WIDGET_GRID_SETTINGS.snap : Boolean(settings.snap),
-})
+export const getWidgetGridSettings = (settings = DEFAULT_WIDGET_GRID_SETTINGS) => {
+    const enabled = Boolean(settings?.enabled)
+    const snap = settings?.snap === undefined ? DEFAULT_WIDGET_GRID_SETTINGS.snap : Boolean(settings.snap)
+    return {
+        enabled,
+        size: normalizeWidgetGridSize(settings?.size),
+        snap: enabled && snap,
+    }
+}
 
 const normalizeGridAxisSize = (size, axis) => {
     if (size && typeof size === 'object') {
@@ -69,9 +73,20 @@ const buildAxisLines = (center, min, max, size) => {
     return lines.sort((a, b) => a - b)
 }
 
-export const buildCenteredGridLines = (rect, size = DEFAULT_WIDGET_GRID_SIZE) => {
-    const gridSizeX = normalizeGridAxisSize(size, 'x')
-    const gridSizeY = normalizeGridAxisSize(size, 'y')
+/**
+ * Build grid lines centered on the target rectangle.
+ * @param {Object|null} rect - Target rectangle in the same coordinates as the rendered lines.
+ * @param {number|{x: number, y: number}} [size=DEFAULT_WIDGET_GRID_SIZE] - Grid spacing for each axis.
+ * @param {Object} [options] - Grid line calculation options.
+ * @param {boolean} [options.normalizeSize=true] - Normalize spacing to widget grid settings limits.
+ * @returns {{verticalGuidelines: number[], horizontalGuidelines: number[]}} Centered grid positions.
+ */
+export const buildCenteredGridLines = (rect, size = DEFAULT_WIDGET_GRID_SIZE, options = {}) => {
+    const normalizeSize = options?.normalizeSize !== false
+    const rawGridSizeX = size && typeof size === 'object' ? size.x : size
+    const rawGridSizeY = size && typeof size === 'object' ? size.y : size
+    const gridSizeX = normalizeSize ? normalizeGridAxisSize(size, 'x') : (toFiniteNumber(rawGridSizeX) ?? 0)
+    const gridSizeY = normalizeSize ? normalizeGridAxisSize(size, 'y') : (toFiniteNumber(rawGridSizeY) ?? 0)
     if (!rect || rect.width <= 0 || rect.height <= 0) {
         return {verticalGuidelines: [], horizontalGuidelines: []}
     }

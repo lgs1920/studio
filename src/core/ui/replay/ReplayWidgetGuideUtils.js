@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-22
- * Last modified: 2026-10-22
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -237,8 +237,8 @@ const resolveAxisSnapPoints = (orientation, rect, widgetRects) => {
  * @param {number} options.position - Crop-relative candidate position.
  * @param {Object} options.rect - Crop board rectangle.
  * @param {Object[]} [options.widgetRects=[]] - Peer widget rectangles.
- * @param {Object} [options.grid] - Active grid settings.
- * @param {number} [options.threshold=10] - Maximum snap distance in pixels.
+ * @param {Object} [options.grid] - Active grid settings, including screen-space grid spacing.
+ * @param {number} [options.threshold=16] - Maximum snap distance in pixels.
  * @returns {number} Snapped crop-relative position.
  */
 export const snapReplayWidgetGuidePosition = ({
@@ -247,7 +247,7 @@ export const snapReplayWidgetGuidePosition = ({
     rect,
     widgetRects = [],
     grid = null,
-    threshold = 10,
+    threshold = 16,
 }) => {
     if (!VALID_ORIENTATIONS.has(orientation) || !rect || rect.width <= 0 || rect.height <= 0) {
         return clampFraction(toFiniteNumber(position) ?? 0)
@@ -260,7 +260,7 @@ export const snapReplayWidgetGuidePosition = ({
     const candidates = resolveAxisSnapPoints(orientation, rect, widgetRects)
 
     if (grid?.enabled && grid?.snap) {
-        const lines = buildCenteredGridLines(rect, grid.size)
+        const lines = buildCenteredGridLines(rect, grid.size, {normalizeSize: false})
         candidates.push(...(horizontalAxis ? lines.horizontalGuidelines : lines.verticalGuidelines))
     }
 

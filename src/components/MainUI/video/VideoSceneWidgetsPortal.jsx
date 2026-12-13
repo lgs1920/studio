@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-28
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -67,7 +67,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
                               || video.finalizing === true
     const synchronizedRecording = video.exporting === true
                                   && replay.recordingSync === true
-    const expertPreview = video.replayExpertMockupActive === true
+    const expertPreview = video.replayExpertEditorActive === true
     const basicReplay = !expertPreview && isJourneyReplayBasicMode({replay})
     const widgetVisibility = getBasicReplayWidgetVisibility(main?.theJourney)
     const showBasicCompass = widgetVisibility.showCompass
@@ -127,7 +127,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
             return undefined
         }
 
-        const target = expertPreview ? document.querySelector('.replay-expert-editor-mockup') : document.body
+        const target = expertPreview ? document.querySelector('.replay-expert-editor') : document.body
         // Move the portal container without remounting its widget instances.
         target?.append(portalHost)
         return () => portalHost.remove()

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-14
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -251,7 +251,7 @@ describe('app orbit and panorama shortcuts', () => {
         expect(globalThis.__.ui.poiManager.stopRotationAndSync).toHaveBeenCalled()
     })
 
-    it('keeps rotation and panorama shortcuts available while the Replay Expert mockup is open', async () => {
+    it('keeps rotation and panorama shortcuts available while the Replay Expert editor is open', async () => {
         const {installAppShortcuts} = await import('@Core/events/appShortcuts')
         const callbacks = new Map()
         installedShortcutRemovers = installAppShortcuts({
@@ -261,7 +261,7 @@ describe('app orbit and panorama shortcuts', () => {
             },
         })
 
-        lgs.stores.ui.video.replayExpertMockupActive = true
+        lgs.stores.ui.video.replayExpertEditorActive = true
         await callbacks.get('Alt+Shift+O')(makeEvent())
         await callbacks.get('Alt+Shift+P')(makeEvent())
 

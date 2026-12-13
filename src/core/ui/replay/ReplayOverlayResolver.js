@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -330,7 +330,7 @@ export const hasJourneyReplayStopClips = () => {
 
 /** Return whether the video board is displaying its preparation content. */
 export const isVideoWidgetEditorPhase = (video = globalThis.lgs?.stores?.ui?.video) => {
-    return Boolean(video?.editing || video?.preRecording || video?.replayExpertMockupActive)
+    return Boolean(video?.editing || video?.preRecording || video?.replayExpertEditorActive)
            && !video?.exporting
            && !video?.finalizing
            && !video?.snapshot
@@ -354,7 +354,7 @@ export const shouldRenderVideoBoardWidget = ({
                                               } = {}) => {
     const isReplayExporting = replay?.deferredExportPlan?.runtime?.status === 'exporting'
     const isVideoCaptureActive = video?.editing
-                                  || video?.replayExpertMockupActive
+                                  || video?.replayExpertEditorActive
                                   || video?.preRecording
                                   || video?.exporting
                                   || video?.snapshot

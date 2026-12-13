@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -204,7 +204,7 @@ describe('Replay camera CamBall', () => {
     it('keeps the CamBall camera gestures available alongside native Cesium input in the Expert preview', async () => {
         const {video} = install()
         video.editing = false
-        video.replayExpertMockupActive = true
+        video.replayExpertEditorActive = true
         const pivot = Cartesian3.fromDegrees(7.25, 46.7, 550)
         const controller = {
             enableInputs: true,
@@ -283,7 +283,7 @@ describe('Replay camera CamBall', () => {
     it('uses the expanded preview bounds for CamBall movement', () => {
         const {video} = install()
         video.editing = false
-        video.replayExpertMockupActive = true
+        video.replayExpertEditorActive = true
         const canvas = document.createElement('canvas')
         canvas.getBoundingClientRect = () => ({left: 0, top: 0, right: 200, bottom: 160, width: 200, height: 160})
         lgs.canvas = canvas

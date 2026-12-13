@@ -2,46 +2,49 @@
  *
  * This file is part of the LGS1920/studio project.
  *
- * File: ReplayExpertEditorMockup.jsx
+ * File: ReplayExpertEditor.jsx
  *
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-11-28
- * Last modified: 2026-12-01
+ * Created on: 2026-12-13
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {REPLAY_TIMELINE_WIDGET} from '@Core/constants'
+import DrawerFooter from '@Components/DrawerFooter'
+import {JourneyReplayDrawer} from './JourneyReplayDrawer'
+import WaDrawer from '@Components/WaDrawerNonModal'
+import PanelActions from '@Components/PanelsActions'
+import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
+import {CameraAdjustmentOverlay} from '@Components/MainUI/CameraAdjustmentOverlay'
+import {ReplayCameraCamBall} from './ReplayCameraCamBall'
+import {cancelVideoEditing} from '@Components/MainUI/video/videoEditingCleanup'
+import {WidgetContextMenu} from '@Components/MainUI/widgets/WidgetContextMenu'
+import {ReplayWidgetGuideDropdown} from '@Components/MainUI/widgets/ReplayWidgetGuideDropdown'
+import {ReplayExpertWidgetAddDropdown} from '@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown'
+import {ReplayExpertGridControls} from '@Components/MainUI/widgets/ReplayExpertGridControls'
+import {WidgetGridOverlay} from '@Components/MainUI/widgets/WidgetGridOverlay'
+import {WidgetsPanelContent} from '@Components/MainUI/widgets/WidgetsPanelContent'
+import {WidgetsOrderingPanelContent} from '@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent'
+import {JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS, REPLAY_TIMELINE_WIDGET, VIDEO_WIDGETS_BOARD} from '@Core/constants'
 import {ReplayTimelineContent} from '@Components/MainUI/widgets/list/ReplayTimelineContent'
 import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
 import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
-import {finiteNumber, isJourneyReplayCameraActive} from '@Core/ui/replay/JourneyReplayRuntime'
-import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
 import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
-import {scheduleCameraAdjustmentWidgetCenter} from '@Components/MainUI/cameraAdjustmentWidgetPosition'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
-import {WaButton, WaIcon, WaOption, WaSelect, WaSplitPanel} from '@awesome.me/webawesome/dist/react'
+import {WaButton, WaIcon, WaSplitPanel, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
-import {useOptionalSnapshot} from '@Utils/ValtioUtils'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
+import {createPortal} from 'react-dom'
 import {useSnapshot} from 'valtio'
-import './ReplayExpertEditorMockup.css'
+import './ReplayExpertEditor.css'
 
-const MOCKUP_WIDGETS = Object.freeze([
-    {id: 'journey-stats', label: 'Journey stats', detail: 'Distance, duration and pace', icon: UI_ICONS.journey},
-    {id: 'profile', label: 'Elevation profile', detail: 'Follow the route profile', icon: UI_ICONS.elevationProfile},
-    {id: 'compass', label: 'Compass', detail: 'Heading and camera direction', icon: UI_ICONS.compass},
-    {id: 'credits', label: 'Credits', detail: 'Source and map attribution', icon: UI_ICONS.info},
-])
-
-const MOCKUP_SCENE_WIDGETS = Object.freeze([
-    {id: 'stats', label: 'Journey stats', detail: 'Visible for the full Replay'},
-    {id: 'profile', label: 'Elevation profile', detail: 'Visible from 00:08 to 00:38'},
-    {id: 'logo', label: 'Logo', detail: 'Pinned to the upper right'},
-])
+const WIDGET_GROUPS = [MULTI_PURPOSE_WIDGETS, JOURNEY_WIDGETS]
+const WIDGETS_DRAWER_ID = 'replay-expert-widgets-drawer'
+const WIDGETS_DRAWER_BUTTON_ID = 'replay-expert-widgets-button'
 
 /** Keep the crop mask and Moveable control box aligned with the scaled crop target. */
 const refreshPreviewCropGeometry = () => {
@@ -61,6 +64,34 @@ const refreshPreviewCropGeometry = () => {
         widgetManager.applyCropToOverlay?.(config)
     }
     widgetManager.getMoveable?.(cropperId)?.current?.updateRect?.()
+}
+
+/** Place the camera readout inside the transformed preview viewport. */
+const positionCameraAdjustmentReadout = (area, surface, layout) => {
+    const manager = globalThis.__?.ui?.widgetManager
+    const element = manager?.getElementById?.('camera-adjustment-widget')
+    const config = manager?.getWidgetConfig?.('camera-adjustment-widget')
+    if (!element || !config || !layout) {
+        return false
+    }
+
+    const areaBounds = area.getBoundingClientRect()
+    const widgetBounds = element.getBoundingClientRect()
+    const left = (areaBounds.left + areaBounds.width / 2 - layout.viewer.left) / layout.scale
+        - widgetBounds.width / layout.scale / 2
+    const top = (areaBounds.top + 12 - layout.viewer.top) / layout.scale
+    const position = {
+        left: Math.max(0, Math.min(surface.viewport.width - widgetBounds.width / layout.scale, left)),
+        top: Math.max(0, Math.min(surface.viewport.height - widgetBounds.height / layout.scale, top)),
+    }
+    config.position = position
+    config.persist = false
+    config.fromDB = false
+    element.style.left = `${position.left}px`
+    element.style.top = `${position.top}px`
+    manager.setConfig?.('camera-adjustment-widget', config)
+    manager.getMoveable?.('camera-adjustment-widget')?.current?.updateRect?.()
+    return true
 }
 
 /** Fit the viewer and size its overlay from the rendered Cesium canvas bounds. */
@@ -105,17 +136,18 @@ const applyPreviewLayout = (area, surface, aspectRatio) => {
     bodyStyle.setProperty('--replay-expert-preview-surface-height', `${surface.viewport.height}px`)
 
     const canvasBounds = surface.viewer.scene.canvas.getBoundingClientRect()
+    const previewBounds = area.getBoundingClientRect()
     const visibleViewer = {
-        left: Math.max(0, canvasBounds.left),
-        top: Math.max(0, canvasBounds.top),
-        right: Math.min(window.innerWidth, canvasBounds.right),
-        bottom: Math.min(window.innerHeight, canvasBounds.bottom),
+        left: Math.max(0, canvasBounds.left, previewBounds.left),
+        top: Math.max(0, canvasBounds.top, previewBounds.top),
+        right: Math.min(window.innerWidth, canvasBounds.right, previewBounds.right),
+        bottom: Math.min(window.innerHeight, canvasBounds.bottom, previewBounds.bottom),
     }
     const hasVisibleViewer = visibleViewer.right > visibleViewer.left && visibleViewer.bottom > visibleViewer.top
     const visibleViewerClip = hasVisibleViewer
         ? `inset(${visibleViewer.top}px ${window.innerWidth - visibleViewer.right}px ${window.innerHeight - visibleViewer.bottom}px ${visibleViewer.left}px)`
         : 'inset(50%)'
-    const cropperSurface = document.querySelector('.replay-expert-editor-mockup__cropper-surface')
+    const cropperSurface = document.querySelector('.replay-expert-editor__cropper-surface')
     const cropperBounds = cropperSurface?.getBoundingClientRect()
     const clippedViewer = cropperBounds && hasVisibleViewer
         ? {
@@ -155,49 +187,34 @@ const applyPreviewLayout = (area, surface, aspectRatio) => {
     return layout
 }
 
-/** Remove the mockup query parameter while preserving other URL state. */
-const removeReplayExpertMockupQuery = () => {
-    if (typeof window === 'undefined') {
-        return
-    }
-
-    const url = new URL(window.location.href)
-    url.searchParams.delete('replay-expert-mockup')
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
-}
-
-/** Render the video editor layout mockup around the live Cesium viewer. */
-export const ReplayExpertEditorMockup = ({onClose}) => {
+/** Render the standard Expert preparation workspace around the live Cesium viewer. */
+export const ReplayExpertEditor = () => {
     const $video = lgs.stores.ui.video
     const $cropper = lgs.stores.ui.video.cropper
     const video = useSnapshot($video)
     const main = useSnapshot(lgs.stores.main)
-    const replay = useSnapshot(lgs.stores.replay)
-    const cameraFlight = useOptionalSnapshot(lgs.stores.ui.mainUI?.cameraFlight)
     const _previewArea = useRef(null)
     const _previewSurface = useRef(null)
-    const _focusedJourney = useRef(null)
     const [splitPositions, setSplitPositions] = useState(readReplayExpertEditorSplitPositions)
     const _splitPositions = useRef(splitPositions)
     const _splitPositionSaveTimer = useRef(null)
     const _splitPositionSavePending = useRef(false)
     const [isPreviewFullscreen, setPreviewFullscreen] = useState(false)
+    const [isWidgetDrawerOpen, setWidgetDrawerOpen] = useState(false)
+    const drawerPlacement = lgs.editorSettingsProxy?.menu?.drawer || 'end'
+    const drawerRoot = __.ui.drawerManager?.drawerRoot
     const previewFormat = video.ratio ?? '0x0'
-    const journeyLabel = main.theJourney?.title ?? main.theJourney?.name ?? main.theJourney?.slug ?? 'Journey preview'
+    const trackLabel = main.theTrack?.title
+        ?? main.theJourney?.title
+        ?? main.theJourney?.name
+        ?? main.theJourney?.slug
+        ?? 'Journey preview'
     const videoFormats = globalThis.lgs?.configuration?.videoFormats ?? []
     const selectedFormat = videoFormats.find(format => format.value === previewFormat)
     const selectedRatio = Number(selectedFormat?.aspectRatio)
     const previewAspectRatio = selectedFormat?.locked === true && Number.isFinite(selectedRatio) && selectedRatio > 0
         ? selectedRatio
         : null
-    const canFocusJourney = !cameraFlight.running && !isJourneyReplayCameraActive(replay)
-        && !video.preRecording && !video.recording && !video.exporting && !video.snapshot && !video.finalizing
-    const replayAltitude = finiteNumber(replay.camera?.altitude
-        ?? main.theJourney?.replay?.expert?.camera?.altitude)
-    const replayAltitudeLabel = replayAltitude === null
-        ? '—'
-        : `${Math.round(replayAltitude).toLocaleString('en-US')} m`
-
     /** Flush the latest panel layout to browser storage. */
     const flushSplitPositionPersistence = useCallback(() => {
         if (_splitPositionSaveTimer.current !== null) {
@@ -220,6 +237,18 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
             flushSplitPositionPersistence()
         }, 150)
     }, [flushSplitPositionPersistence])
+
+    useEffect(() => {
+        if (!isPreviewFullscreen) {
+            setWidgetDrawerOpen(false)
+        }
+    }, [isPreviewFullscreen])
+
+    const handleWidgetDrawerAfterHide = useCallback(event => {
+        if (event?.target?.id === WIDGETS_DRAWER_ID) {
+            setWidgetDrawerOpen(false)
+        }
+    }, [])
 
     /** Keep Web Awesome split positions controlled and persist them after resizing. */
     const updateSplitPanelPosition = useCallback(event => {
@@ -249,20 +278,6 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
         }
     }, [flushSplitPositionPersistence])
 
-    /** Apply the format to the crop itself before fitting the viewer to the new aspect ratio. */
-    const updatePreviewFormat = useCallback(event => {
-        const preset = lgs.configuration.videoFormats.find(format => format.value === event.target.value)
-        const manager = __.ui.widgetManager
-        if (!preset || !manager.getWidgetConfig($cropper.id)?.runtimeReady) {
-            return
-        }
-        const [width, height] = preset.value.split('x').map(Number)
-        const ratio = width > 0 && height > 0 ? width / height : Number.NaN
-        manager.updateCropRatio($cropper.id, preset.value, ratio, preset.locked)
-        $video.ratio = preset.value
-        $cropper.aspectRatio = ratio
-    }, [$cropper, $video])
-
     useLayoutEffect(() => {
         const container = document.getElementById('lgs1920-container')
         if (!container) {
@@ -286,10 +301,8 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
         }
 
         container.classList.add('lgs-replay-expert-editor-active')
-        document.body.classList.add('lgs-replay-expert-mockup-active')
-        $video.replayExpertMockupActive = true
-        const cameraManager = globalThis.__?.ui?.cameraManager
-        cameraManager?.stopRotate?.()?.catch?.(error => console.warn('Could not stop the map orbit for Replay Expert', error))
+        document.body.classList.add('lgs-replay-expert-editor-active')
+        $video.replayExpertEditorActive = true
         requestSceneRender(viewer?.scene)
 
         return () => {
@@ -316,35 +329,15 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
             ]) {
                 document.body.style.removeProperty(property)
             }
-            _focusedJourney.current = null
-            document.body.classList.remove('lgs-replay-expert-mockup-active')
+            document.body.classList.remove('lgs-replay-expert-editor-active')
             container.classList.remove('lgs-replay-expert-editor-active', 'lgs-replay-expert-editor-fullscreen')
-            $video.replayExpertMockupActive = false
+            $video.replayExpertEditorActive = false
             if (viewer && !viewer.isDestroyed?.()) {
                 viewer.forceResize?.()
                 requestSceneRender(viewer.scene)
             }
         }
     }, [$video])
-
-    useEffect(() => {
-        const journey = currentReplayJourney()
-        const surface = _previewSurface.current
-        if (!surface || !canFocusJourney || !journey?.focus || _focusedJourney.current === journey
-            || (journey.tracksLoaded === false && !journey.startupSpatial?.centroid)) {
-            return
-        }
-        _focusedJourney.current = journey
-        void journey.focus({
-            resetCamera: true,
-            flyingTime: 0,
-            rotate: false,
-            preserveCameraPivot: true,
-            // The mockup places the camera immediately, without a normal navigation flight.
-            initializer: () => null,
-            shouldApply: () => _previewSurface.current === surface && currentReplayJourney() === journey,
-        }).catch(error => console.warn('Could not focus the Replay Expert preview', error))
-    }, [canFocusJourney, main.theJourney, main.theJourney?.tracksLoaded, main.theJourney?.startupSpatial?.centroid])
 
     useLayoutEffect(() => {
         document.getElementById('lgs1920-container')?.classList.toggle('lgs-replay-expert-editor-fullscreen', isPreviewFullscreen)
@@ -354,15 +347,27 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
         }
 
         const surface = _previewSurface.current
-        const cropperSurface = document.querySelector('.replay-expert-editor-mockup__cropper-surface')
-        let cancelCameraAdjustmentPosition = null
+        const cropperSurface = document.querySelector('.replay-expert-editor__cropper-surface')
+        let cameraReadoutFrame = null
+        let cameraReadoutAttempts = 0
         /** Measure the split panel once and update the map and crop with the same scale. */
         const updateLayout = () => {
             const layout = applyPreviewLayout(element, surface, previewAspectRatio)
-            cancelCameraAdjustmentPosition?.()
-            cancelCameraAdjustmentPosition = layout
-                ? scheduleCameraAdjustmentWidgetCenter('camera-adjustment-widget')
-                : null
+            if (layout && surface && isPreviewFullscreen) {
+                if (cameraReadoutFrame !== null) {
+                    cancelAnimationFrame(cameraReadoutFrame)
+                }
+                cameraReadoutAttempts = 0
+                const positionReadout = () => {
+                    cameraReadoutFrame = null
+                    if (!positionCameraAdjustmentReadout(element, surface, layout)
+                        && cameraReadoutAttempts < 12) {
+                        cameraReadoutAttempts += 1
+                        cameraReadoutFrame = requestAnimationFrame(positionReadout)
+                    }
+                }
+                cameraReadoutFrame = requestAnimationFrame(positionReadout)
+            }
         }
         updateLayout()
 
@@ -375,206 +380,168 @@ export const ReplayExpertEditorMockup = ({onClose}) => {
         return () => {
             observer?.disconnect()
             window.removeEventListener('resize', updateLayout)
-            cancelCameraAdjustmentPosition?.()
+            if (cameraReadoutFrame !== null) {
+                cancelAnimationFrame(cameraReadoutFrame)
+            }
         }
     }, [isPreviewFullscreen, previewAspectRatio])
 
-    /** Exit the mockup without changing the selected journey or Replay settings. */
-    const closeMockup = useCallback(() => {
-        removeReplayExpertMockupQuery()
-        onClose?.()
-    }, [onClose])
+    /** Commit the live crop before leaving Expert preparation. */
+    const exitEditor = useCallback(async () => {
+        await __.ui.widgetManager.syncCropDimensionsFromElement($cropper.id, true, 'editing-exit')
+        cancelVideoEditing()
+    }, [$cropper.id])
 
     const previewAction = isPreviewFullscreen ? UI_ACTIONS.reduce : UI_ACTIONS.expand
     const previewArea = (
-        <main slot={isPreviewFullscreen ? undefined : 'start'}
-              className="replay-expert-editor-mockup__preview-area"
+        <main slot="start"
+              className="replay-expert-editor__preview-area"
               ref={_previewArea}
               style={{pointerEvents: 'none'}}
               aria-label="Video preview">
             {!isPreviewFullscreen && (
-                <div className="replay-expert-editor-mockup__preview-caption">
+                <div className="replay-expert-editor__preview-caption">
                     <span>{'Full output frame'}</span>
                     <span>{'Canvas resizes to the available monitor area'}</span>
                 </div>
             )}
         </main>
     )
+    const widgetPanelContent = (
+        <>
+            <h2 className="replay-expert-editor__panel-heading">{'Video widgets'}</h2>
+            <WidgetsPanelContent groups={WIDGET_GROUPS} embedded showGridOverlay={!isPreviewFullscreen}/>
+            <WidgetsOrderingPanelContent widgetsBoard={VIDEO_WIDGETS_BOARD}/>
+        </>
+    )
+    const widgetPanel = (
+        <aside slot="end" className="replay-expert-editor__right-panel" aria-label="Video widgets">
+            {widgetPanelContent}
+        </aside>
+    )
+    const widgetDrawer = isPreviewFullscreen && isWidgetDrawerOpen ? (
+        <WaDrawer
+            id={WIDGETS_DRAWER_ID}
+            open={true}
+            modal={false}
+            placement={drawerPlacement}
+            className="replay-expert-widgets-drawer wa-theme-lgs1920"
+            data-capture-exclude=""
+            onWaAfterHide={handleWidgetDrawerAfterHide}
+        >
+            <span slot="label" className="replay-expert-widgets-drawer__title">
+                <WaIcon {...UI_ACTIONS.openReplayExpertWidgets.icon} aria-hidden="true"/>
+                {UI_ACTIONS.openReplayExpertWidgets.label}
+            </span>
+            <PanelActions/>
+            <div className="replay-expert-widgets-drawer__content">
+                <aside className="replay-expert-widgets-drawer__panel" aria-label="Video widgets">
+                    {widgetPanelContent}
+                </aside>
+            </div>
+            <DrawerFooter slot="footer"/>
+        </WaDrawer>
+    ) : null
+    const widgetDrawerPortal = widgetDrawer && drawerRoot
+        ? createPortal(widgetDrawer, drawerRoot)
+        : widgetDrawer
 
     return (
-        <div className="replay-expert-editor-mockup">
-            <header className="replay-expert-editor-mockup__header">
-                <div className="replay-expert-editor-mockup__brand">
+        <div className="replay-expert-editor wa-theme-lgs1920" data-capture-exclude="">
+            <header className="replay-expert-editor__header">
+                <div className="replay-expert-editor__brand">
                     <WaIcon {...UI_ICONS.journey} aria-hidden="true"/>
-                    <div>
-                        <strong>{'Replay Expert'}</strong>
-                        <span>{'Video editor mockup'}</span>
-                    </div>
+                    <strong title={trackLabel}>{trackLabel}</strong>
                 </div>
-                <div className="replay-expert-editor-mockup__journey">{journeyLabel}</div>
-                <div className="replay-expert-editor-mockup__actions">
-                    <span className="replay-expert-editor-mockup__mockup-tag">{'Mockup'}</span>
+                <div className="replay-expert-editor__actions">
+                    {isPreviewFullscreen && (
+                        <>
+                            <WaTooltip for={WIDGETS_DRAWER_BUTTON_ID} placement="bottom">
+                                {UI_ACTIONS.openReplayExpertWidgets.label}
+                            </WaTooltip>
+                            <WaButton
+                                id={WIDGETS_DRAWER_BUTTON_ID}
+                                size="s"
+                                appearance="plain"
+                                variant={isWidgetDrawerOpen ? 'brand' : 'neutral'}
+                                aria-label={UI_ACTIONS.openReplayExpertWidgets.label}
+                                aria-haspopup="dialog"
+                                aria-expanded={isWidgetDrawerOpen}
+                                onClick={() => setWidgetDrawerOpen(true)}
+                            >
+                                <WaIcon {...UI_ACTIONS.openReplayExpertWidgets.icon} aria-hidden="true"/>
+                            </WaButton>
+                        </>
+                    )}
+                    <ReplayExpertGridControls/>
+                    <span className="replay-expert-editor__action-separator" role="separator" aria-orientation="vertical"/>
+                    <ReplayWidgetGuideDropdown toolbar/>
+                    <ReplayExpertWidgetAddDropdown groups={WIDGET_GROUPS}/>
                     <WaButton size="s" appearance="outlined" onClick={() => setPreviewFullscreen(value => !value)}>
                         <WaIcon {...previewAction.icon} aria-hidden="true"/>
                         {previewAction.label}
                     </WaButton>
-                    <WaButton size="s" appearance="filled" variant="brand" disabled>
-                        <WaIcon {...UI_ACTIONS.exportReplayVideo.icon} aria-hidden="true"/>
-                        {UI_ACTIONS.exportReplayVideo.label}
-                    </WaButton>
-                    <WaButton size="s" appearance="plain" onClick={closeMockup}>
+                    <WaButton className="replay-expert-editor__exit-button" size="s" appearance="plain" onClick={exitEditor}>
                         <WaIcon {...UI_ACTIONS.exit.icon} aria-hidden="true"/>
                         {UI_ACTIONS.exit.label}
                     </WaButton>
                 </div>
             </header>
 
-            <ReplayExpertPreviewCropZone context={$cropper}/>
+            <ReplayExpertPreviewCropZone key={main.theJourney?.slug} context={$cropper}/>
+            <ReplayWidgetGuides/>
+            <WidgetContextMenu/>
+            {isPreviewFullscreen && <WidgetGridOverlay widgetsBoard={VIDEO_WIDGETS_BOARD}/>}
+            {isPreviewFullscreen && (
+                <>
+                    <ReplayCameraCamBall key="replay" mainScene={false}/>
+                    <CameraAdjustmentOverlay/>
+                </>
+            )}
 
-            <div className="replay-expert-editor-mockup__layout">
-                {isPreviewFullscreen ? previewArea : (
-                    <WaSplitPanel className="replay-expert-editor-mockup__bottom-split"
+            <div className="replay-expert-editor__layout">
+                {isPreviewFullscreen ? (
+                    previewArea
+                ) : (
+                    <WaSplitPanel className="replay-expert-editor__bottom-split"
                                   orientation="vertical"
                                   position={splitPositions.timeline}
                                   primary="end"
                                   aria-label="Resize Replay timeline"
                                   data-replay-expert-split="timeline"
                                   onWaReposition={updateSplitPanelPosition}>
-                        <div slot="start" className="replay-expert-editor-mockup__workspace">
-                            <WaSplitPanel className="replay-expert-editor-mockup__left-split"
+                        <div slot="start" className="replay-expert-editor__workspace">
+                            <WaSplitPanel className="replay-expert-editor__left-split"
                                           position={splitPositions.settings}
                                           primary="start"
                                           aria-label="Resize Replay Expert settings panel"
                                           data-replay-expert-split="settings"
                                           onWaReposition={updateSplitPanelPosition}>
-                                <aside slot="start" className="replay-expert-editor-mockup__left-panel" aria-label="Replay Expert settings">
-                                    <div className="replay-expert-editor-mockup__panel-heading">
-                                        <div>
-                                            <span className="replay-expert-editor-mockup__eyebrow">{'PREPARATION'}</span>
-                                            <h2>{'Replay Expert'}</h2>
-                                        </div>
-                                        <WaIcon {...UI_ICONS.edit} aria-hidden="true"/>
-                                    </div>
-
-                                    <div className="replay-expert-editor-mockup__section-tabs" aria-label="Replay sections">
-                                        <span className="is-selected">{'Replay'}</span>
-                                        <span>{'Camera'}</span>
-                                        <span>{'Clips'}</span>
-                                    </div>
-
-                                    <section className="replay-expert-editor-mockup__settings-section">
-                                        <h3>{'Playback'}</h3>
-                                        <div className="replay-expert-editor-mockup__setting-row">
-                                            <span>{'Duration'}</span><strong>{'00:45'}</strong>
-                                        </div>
-                                        <div className="replay-expert-editor-mockup__setting-row">
-                                            <span>{'Tracking'}</span><strong>{'Dynamic'}</strong>
-                                        </div>
-                                    </section>
-
-                                    <section className="replay-expert-editor-mockup__settings-section">
-                                        <h3>{'Camera'}</h3>
-                                        <div className="replay-expert-editor-mockup__setting-row">
-                                            <span>{'Altitude'}</span><strong>{replayAltitudeLabel}</strong>
-                                        </div>
-                                        <div className="replay-expert-editor-mockup__setting-row">
-                                            <span>{'Pitch'}</span><strong>{'-35°'}</strong>
-                                        </div>
-                                        <div className="replay-expert-editor-mockup__setting-row">
-                                            <span>{'Angle'}</span><strong>{'42°'}</strong>
-                                        </div>
-                                        <div className="replay-expert-editor-mockup__slider" aria-hidden="true"><span/></div>
-                                    </section>
-
-                                    <section className="replay-expert-editor-mockup__settings-section">
-                                        <h3>{'Video output'}</h3>
-                                        <WaSelect
-                                            label="Format"
-                                            label-at-start
-                                            size="s"
-                                            appearance="filled"
-                                            value={previewFormat}
-                                            onChange={updatePreviewFormat}
-                                        >
-                                            {videoFormats.map(format => (
-                                                <WaOption key={format.value} value={format.value}>{format.label}</WaOption>
-                                            ))}
-                                        </WaSelect>
-                                        <div className="replay-expert-editor-mockup__setting-row">
-                                            <span>{'Frame rate'}</span><strong>{'30 FPS'}</strong>
-                                        </div>
-                                    </section>
-
-                                    <div className="replay-expert-editor-mockup__panel-note">
-                                        <WaIcon {...UI_ICONS.info} aria-hidden="true"/>
-                                        <span>{'Settings stay beside the preview while you refine the Replay.'}</span>
-                                    </div>
+                                <aside slot="start" className="replay-expert-editor__left-panel" aria-label="Replay Expert settings">
+                                    <JourneyReplayDrawer embedded/>
                                 </aside>
 
                                 <WaSplitPanel slot="end"
-                                              className="replay-expert-editor-mockup__right-split"
+                                              className="replay-expert-editor__right-split"
                                               position={splitPositions.widgets}
                                               primary="end"
                                               aria-label="Resize video widgets panel"
                                               data-replay-expert-split="widgets"
                                               onWaReposition={updateSplitPanelPosition}>
                                     {previewArea}
-
-                                    <aside slot="end" className="replay-expert-editor-mockup__right-panel" aria-label="Video widgets">
-                                        <div className="replay-expert-editor-mockup__panel-heading">
-                                            <div>
-                                                <span className="replay-expert-editor-mockup__eyebrow">{'COMPOSITION'}</span>
-                                                <h2>{'Widgets'}</h2>
-                                            </div>
-                                            <span className="replay-expert-editor-mockup__count">{'3'}</span>
-                                        </div>
-
-                                        <div className="replay-expert-editor-mockup__widget-section">
-                                            <h3>{'Add to video'}</h3>
-                                            <div className="replay-expert-editor-mockup__widget-list">
-                                                {MOCKUP_WIDGETS.map(widget => (
-                                                    <article className="replay-expert-editor-mockup__widget-card" key={widget.id}>
-                                                        <WaIcon {...widget.icon} aria-hidden="true"/>
-                                                        <div>
-                                                            <strong>{widget.label}</strong>
-                                                            <span>{widget.detail}</span>
-                                                        </div>
-                                                        <WaButton size="s" appearance="outlined" disabled>
-                                                            <WaIcon {...UI_ACTIONS.addVideoWidget.icon} aria-hidden="true"/>
-                                                            {UI_ACTIONS.addVideoWidget.label}
-                                                        </WaButton>
-                                                    </article>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="replay-expert-editor-mockup__widget-section">
-                                            <h3>{'On the canvas'}</h3>
-                                            <div className="replay-expert-editor-mockup__scene-widget-list">
-                                                {MOCKUP_SCENE_WIDGETS.map((widget, index) => (
-                                                    <div className="replay-expert-editor-mockup__scene-widget" key={widget.id}>
-                                                        <span className="replay-expert-editor-mockup__widget-order">{index + 1}</span>
-                                                        <div>
-                                                            <strong>{widget.label}</strong>
-                                                            <span>{widget.detail}</span>
-                                                        </div>
-                                                        <WaIcon {...UI_ICONS.reduce} aria-hidden="true"/>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </aside>
+                                    {widgetPanel}
                                 </WaSplitPanel>
                             </WaSplitPanel>
                         </div>
-                        <div slot="end" className="replay-expert-editor-mockup__timeline-host">
-                            <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET} previewOnly/>
+                        <div slot="end" className="replay-expert-editor__timeline-host">
+                            <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET}/>
                         </div>
                     </WaSplitPanel>
                 )}
             </div>
+            {widgetDrawerPortal}
         </div>
     )
 }
 
-ReplayExpertEditorMockup.displayName = 'ReplayExpertEditorMockup'
+ReplayExpertEditor.displayName = 'ReplayExpertEditor'

@@ -2,13 +2,13 @@
  *
  * This file is part of the LGS1920/studio project.
  *
- * File: ReplayExpertEditorMockup.css
+ * File: ReplayExpertEditor.css
  *
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-11-28
- * Last modified: 2026-11-30
+ * Created on: 2026-12-13
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,9 +23,11 @@
     --replay-expert-preview-crop-controls-zindex: calc(var(--replay-expert-editor-shell-zindex) + 1);
     /* Keep the CamBall above crop handles in the preview stack. */
     --replay-expert-preview-cam-ball-zindex: calc(var(--replay-expert-preview-crop-controls-zindex) + 1);
+    /* Keep camera measurements above the editor panels. */
+    --replay-expert-preview-camera-readout-zindex: calc(var(--replay-expert-preview-cam-ball-zindex) + 1);
 }
 
-body.lgs-replay-expert-mockup-active {
+body.lgs-replay-expert-editor-active {
     /* Replace aspect-ratio letterboxing with a theme-aware surface behind the viewer. */
     background-color: var(--wa-color-surface-default);
     background-image: radial-gradient(
@@ -44,8 +46,8 @@ body.lgs-replay-expert-mockup-active {
     --bottom: 0px;
     /* Keep the editor shell flush with the left edge. */
     --left: 0px;
-    /* Keep the mockup shell aligned to the full application window. */
-    --replay-expert-editor-header-height: 3.75rem;
+    /* Keep the editor shell aligned to the full application window. */
+    --replay-expert-editor-header-height: 3rem;
     /* Keep crop handles above widgets so their edges remain reachable. */
     --replay-expert-preview-crop-zindex: calc(var(--lgs-video-widgets-zindex) + 1);
 
@@ -78,10 +80,19 @@ body.lgs-replay-expert-mockup-active {
         pointer-events: none !important;
     }
 
+    & .lgs-widget-container[data-widget="camera-adjustment-widget"] {
+        z-index: var(--replay-expert-preview-camera-readout-zindex) !important;
+    }
+
     & .replay-camera-cam-ball-layer > .replay-camera-cam-ball-shell {
         /* Let the CamBall receive input above the preview surface. */
         pointer-events: auto !important;
     }
+}
+
+body.lgs-replay-expert-editor-active #drawer-root {
+    /* Keep Replay drawers above the full-screen editor surface. */
+    z-index: calc(var(--replay-expert-editor-shell-zindex) + 1);
 }
 
 #cesium-viewer.replay-expert-editor-preview-surface {
@@ -105,7 +116,7 @@ body.lgs-replay-expert-mockup-active {
     }
 }
 
-.replay-expert-editor-mockup {
+.replay-expert-editor {
     position: absolute;
     z-index: var(--replay-expert-editor-shell-zindex);
     inset: 0;
@@ -114,10 +125,10 @@ body.lgs-replay-expert-mockup-active {
     color: var(--wa-color-text-normal);
     pointer-events: none;
 
-    & .replay-expert-editor-mockup__header {
+    & .replay-expert-editor__header {
         flex: 0 0 var(--replay-expert-editor-header-height);
         display: grid;
-        grid-template-columns: minmax(12rem, 1fr) minmax(10rem, 1fr) minmax(24rem, 1fr);
+        grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
         gap: var(--wa-space-m, 1rem);
         padding-inline: var(--wa-space-m, 1rem);
@@ -127,7 +138,7 @@ body.lgs-replay-expert-mockup-active {
         pointer-events: auto;
     }
 
-    & .replay-expert-editor-mockup__layout {
+    & .replay-expert-editor__layout {
         flex: 1 1 auto;
         min-width: 0;
         min-height: 0;
@@ -159,34 +170,34 @@ body.lgs-replay-expert-mockup-active {
         background: var(--wa-color-brand-fill-loud);
     }
 
-    & .replay-expert-editor-mockup__left-split::part(divider),
-    & .replay-expert-editor-mockup__right-split::part(divider) {
+    & .replay-expert-editor__left-split::part(divider),
+    & .replay-expert-editor__right-split::part(divider) {
         cursor: col-resize;
     }
 
-    & .replay-expert-editor-mockup__bottom-split::part(divider) {
+    & .replay-expert-editor__bottom-split::part(divider) {
         cursor: row-resize;
     }
 
-    & .replay-expert-editor-mockup__left-split {
+    & .replay-expert-editor__left-split {
         /* Preserve space for the monitor and right drawer at narrow widths. */
         --min: min(19rem, 35vw);
         --max: min(32rem, calc(100% - min(19rem, 32vw) - min(12rem, 30vw)));
     }
 
-    & .replay-expert-editor-mockup__right-split {
+    & .replay-expert-editor__right-split {
         /* Preserve a useful monitor width beside the right drawer. */
         --min: min(19rem, 32vw);
         --max: min(32rem, calc(100% - min(12rem, 30vw)));
     }
 
-    & .replay-expert-editor-mockup__bottom-split {
+    & .replay-expert-editor__bottom-split {
         /* Keep the timeline tall enough to expose its ruler and tracks. */
         --min: max(9.75rem, min(15rem, 25vh));
         --max: min(32rem, calc(100% - min(12rem, 30vh)));
     }
 
-    & .replay-expert-editor-mockup__workspace {
+    & .replay-expert-editor__workspace {
         display: block;
         width: 100%;
         height: 100%;
@@ -196,15 +207,14 @@ body.lgs-replay-expert-mockup-active {
         pointer-events: none;
     }
 
-    & .replay-expert-editor-mockup__brand,
-    & .replay-expert-editor-mockup__actions,
-    & .replay-expert-editor-mockup__journey {
+    & .replay-expert-editor__brand,
+    & .replay-expert-editor__actions {
         display: flex;
         align-items: center;
         min-width: 0;
     }
 
-    & .replay-expert-editor-mockup__brand {
+    & .replay-expert-editor__brand {
         gap: var(--wa-space-s, 0.75rem);
 
         & > wa-icon {
@@ -212,42 +222,79 @@ body.lgs-replay-expert-mockup-active {
             font-size: 1.4rem;
         }
 
-        & > div {
-            display: grid;
-            gap: 0.1rem;
-        }
-
         & strong {
+            min-width: 0;
+            overflow: hidden;
             font-size: var(--wa-font-size-m);
             line-height: 1.1;
-        }
-
-        & span {
-            color: var(--wa-color-text-quiet);
-            font-size: var(--wa-font-size-xs);
-        }
-    }
-
-    & .replay-expert-editor-mockup__journey {
-        justify-content: center;
-        overflow: hidden;
-        font-size: var(--wa-font-size-s);
-        font-weight: 600;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    & .replay-expert-editor-mockup__actions {
-        justify-content: flex-end;
-        gap: var(--wa-space-xs, 0.5rem);
-
-        & wa-button::part(base) {
+            text-overflow: ellipsis;
             white-space: nowrap;
         }
     }
 
-    & .replay-expert-editor-mockup__mockup-tag,
-    & .replay-expert-editor-mockup__count {
+    & .replay-expert-editor__actions {
+        justify-content: flex-end;
+        gap: var(--wa-space-xs, 0.5rem);
+
+        & .replay-guide-dropdown--toolbar {
+            display: inline-flex;
+            flex: 0 0 auto;
+        }
+
+        & .replay-expert-widget-add-dropdown {
+            display: inline-flex;
+            flex: 0 0 auto;
+        }
+
+        & wa-button::part(button) {
+            white-space: nowrap;
+        }
+    }
+
+    & .replay-expert-editor__grid-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--wa-space-2xs);
+    }
+
+    & .replay-expert-editor__action-separator {
+        flex: 0 0 1px;
+        height: 1.5rem;
+        margin-inline: var(--wa-space-2xs);
+        background: var(--wa-color-surface-border);
+    }
+
+    & .replay-expert-editor__grid-control {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    & .replay-expert-editor__grid-size-popup {
+        position: absolute;
+        z-index: var(--replay-expert-editor-tools-zindex);
+        inset-block-start: calc(100% + var(--wa-space-2xs));
+        inset-inline-start: 50%;
+        width: 10rem;
+        max-width: calc(100vw - var(--wa-space-s) - var(--wa-space-s));
+        padding: var(--wa-space-2xs);
+        border: 1px solid var(--wa-color-surface-border);
+        border-radius: var(--wa-border-radius-m);
+        background: var(--wa-color-surface-raised);
+        box-shadow: var(--wa-shadow-m);
+        pointer-events: auto;
+        transform: translateX(-50%);
+    }
+
+    & .replay-expert-editor__grid-size-input {
+        width: 100%;
+
+        &::part(input) {
+            text-align: right;
+        }
+    }
+
+    & .replay-expert-editor__count {
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -263,8 +310,8 @@ body.lgs-replay-expert-mockup-active {
         text-transform: uppercase;
     }
 
-    & .replay-expert-editor-mockup__left-panel,
-    & .replay-expert-editor-mockup__right-panel {
+    & .replay-expert-editor__left-panel,
+    & .replay-expert-editor__right-panel {
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
@@ -279,15 +326,15 @@ body.lgs-replay-expert-mockup-active {
         pointer-events: auto;
     }
 
-    & .replay-expert-editor-mockup__left-panel {
+    & .replay-expert-editor__left-panel {
         gap: var(--wa-space-m, 1rem);
     }
 
-    & .replay-expert-editor-mockup__right-panel {
+    & .replay-expert-editor__right-panel {
         gap: var(--wa-space-m, 1rem);
     }
 
-    & .replay-expert-editor-mockup__panel-heading {
+    & .replay-expert-editor__panel-heading {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -305,7 +352,7 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__eyebrow {
+    & .replay-expert-editor__eyebrow {
         display: block;
         margin-bottom: var(--wa-space-2xs, 0.25rem);
         color: var(--wa-color-text-quiet);
@@ -314,7 +361,7 @@ body.lgs-replay-expert-mockup-active {
         letter-spacing: 0.08em;
     }
 
-    & .replay-expert-editor-mockup__section-tabs {
+    & .replay-expert-editor__section-tabs {
         display: flex;
         gap: var(--wa-space-m, 1rem);
         padding-bottom: var(--wa-space-xs, 0.5rem);
@@ -334,8 +381,8 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__settings-section,
-    & .replay-expert-editor-mockup__widget-section {
+    & .replay-expert-editor__settings-section,
+    & .replay-expert-editor__widget-section {
         display: grid;
         gap: var(--wa-space-s, 0.75rem);
 
@@ -349,11 +396,11 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__settings-section wa-select {
+    & .replay-expert-editor__settings-section wa-select {
         width: 100%;
     }
 
-    & .replay-expert-editor-mockup__setting-row {
+    & .replay-expert-editor__setting-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -374,7 +421,7 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__slider {
+    & .replay-expert-editor__slider {
         height: 0.3rem;
         margin: var(--wa-space-xs, 0.5rem) var(--wa-space-s, 0.75rem);
         border-radius: var(--wa-border-radius-pill);
@@ -389,7 +436,7 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__panel-note {
+    & .replay-expert-editor__panel-note {
         display: flex;
         align-items: flex-start;
         gap: var(--wa-space-xs, 0.5rem);
@@ -407,7 +454,7 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__preview-area {
+    & .replay-expert-editor__preview-area {
         position: relative;
         display: grid;
         width: 100%;
@@ -420,7 +467,7 @@ body.lgs-replay-expert-mockup-active {
         pointer-events: none;
     }
 
-    & .replay-expert-editor-mockup__cropper-surface {
+    & .replay-expert-editor__cropper-surface {
         /* Keep a screen-space root so the crop mask can follow the measured viewer bounds. */
         position: fixed;
         z-index: var(--replay-expert-preview-crop-zindex);
@@ -430,7 +477,7 @@ body.lgs-replay-expert-mockup-active {
         pointer-events: none;
     }
 
-    & :is(.replay-expert-editor-mockup__cropper-bounds, .replay-expert-editor-mockup__cropper-content) {
+    & :is(.replay-expert-editor__cropper-bounds, .replay-expert-editor__cropper-content) {
         position: absolute;
         top: 0;
         left: 0;
@@ -438,20 +485,20 @@ body.lgs-replay-expert-mockup-active {
         height: var(--replay-expert-preview-surface-height, 100vh);
     }
 
-    & .replay-expert-editor-mockup__cropper-content {
+    & .replay-expert-editor__cropper-content {
         /* Scale the crop, mask, and Moveable together from their common canvas origin. */
         transform: var(--replay-expert-preview-surface-transform, none);
         transform-origin: top left;
     }
 
-    & .replay-expert-editor-mockup__cropper-bounds,
-    & .replay-expert-editor-mockup__video-widget-bounds {
+    & .replay-expert-editor__cropper-bounds,
+    & .replay-expert-editor__video-widget-bounds {
         position: absolute;
         visibility: hidden;
         pointer-events: none;
     }
 
-    & .replay-expert-editor-mockup__preview-caption {
+    & .replay-expert-editor__preview-caption {
         position: absolute;
         z-index: 2;
         right: var(--wa-space-m, 1rem);
@@ -465,21 +512,21 @@ body.lgs-replay-expert-mockup-active {
         pointer-events: none;
     }
 
-    & .replay-expert-editor-mockup__right-panel {
-        & .replay-expert-editor-mockup__widget-section + .replay-expert-editor-mockup__widget-section {
+    & .replay-expert-editor__right-panel {
+        & .replay-expert-editor__widget-section + .replay-expert-editor__widget-section {
             padding-top: var(--wa-space-s, 0.75rem);
             border-top: 1px solid var(--wa-color-surface-border);
         }
     }
 
-    & .replay-expert-editor-mockup__widget-list,
-    & .replay-expert-editor-mockup__scene-widget-list {
+    & .replay-expert-editor__widget-list,
+    & .replay-expert-editor__scene-widget-list {
         display: grid;
         gap: var(--wa-space-xs, 0.5rem);
     }
 
-    & .replay-expert-editor-mockup__widget-card,
-    & .replay-expert-editor-mockup__scene-widget {
+    & .replay-expert-editor__widget-card,
+    & .replay-expert-editor__scene-widget {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         align-items: center;
@@ -518,7 +565,7 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__widget-card {
+    & .replay-expert-editor__widget-card {
         grid-template-columns: auto minmax(0, 1fr);
 
         & wa-button {
@@ -527,7 +574,7 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__scene-widget {
+    & .replay-expert-editor__scene-widget {
         grid-template-columns: auto minmax(0, 1fr) auto;
 
         & > wa-icon:last-child {
@@ -536,7 +583,7 @@ body.lgs-replay-expert-mockup-active {
         }
     }
 
-    & .replay-expert-editor-mockup__widget-order {
+    & .replay-expert-editor__widget-order {
         display: grid;
         width: 1.5rem;
         height: 1.5rem;
@@ -548,7 +595,7 @@ body.lgs-replay-expert-mockup-active {
         font-weight: 700;
     }
 
-    & .replay-expert-editor-mockup__timeline-host {
+    & .replay-expert-editor__timeline-host {
         box-sizing: border-box;
         display: grid;
         width: 100%;
@@ -560,33 +607,66 @@ body.lgs-replay-expert-mockup-active {
         pointer-events: auto;
     }
 
-    & .replay-expert-editor-mockup__timeline-host .lgs-replay-timeline-content {
+    & .replay-expert-editor__timeline-host .lgs-replay-timeline-content {
         display: grid;
         min-width: 0;
         min-height: 0;
     }
 
-    & .replay-expert-editor-mockup__timeline-host .replay-timeline-preview {
+    & .replay-expert-editor__timeline-host .replay-timeline-preview {
         min-width: 0;
         min-height: 0;
     }
 }
 
+.replay-expert-widgets-drawer {
+    /* Keep enough width for the widget list without taking over the preview. */
+    --size: min(32rem, calc(100vw - 2rem));
+}
+
+.replay-expert-widgets-drawer::part(body) {
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.replay-expert-widgets-drawer__title {
+    display: flex;
+    align-items: center;
+    gap: var(--wa-space-s, 0.75rem);
+}
+
+.replay-expert-widgets-drawer__content {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.replay-expert-widgets-drawer__panel {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--wa-space-m, 1rem);
+    gap: var(--wa-space-m, 1rem);
+}
+
 #lgs1920-container.lgs-replay-expert-editor-fullscreen {
-    & .replay-expert-editor-mockup__header {
+    & .replay-expert-editor__header {
         background: color-mix(in oklab, var(--wa-color-surface-raised) 90%, transparent);
     }
 }
 
 @media (max-width: 1200px) {
-    .replay-expert-editor-mockup {
-        & .replay-expert-editor-mockup__header {
+    .replay-expert-editor {
+        & .replay-expert-editor__header {
             grid-template-columns: minmax(0, 1fr) auto;
-        }
-
-        & .replay-expert-editor-mockup__journey,
-        & .replay-expert-editor-mockup__mockup-tag {
-            display: none;
         }
     }
 }
@@ -594,18 +674,17 @@ body.lgs-replay-expert-mockup-active {
 @media (max-width: 620px) {
     #lgs1920-container.lgs-replay-expert-editor-active {
         /* Reduce the header on narrow screens. */
-        --replay-expert-editor-header-height: 3.25rem;
+        --replay-expert-editor-header-height: 2.75rem;
     }
 
-    .replay-expert-editor-mockup {
-        & .replay-expert-editor-mockup__header {
+    .replay-expert-editor {
+        & .replay-expert-editor__header {
             gap: var(--wa-space-xs, 0.5rem);
             padding-inline: var(--wa-space-s, 0.75rem);
         }
 
-        & .replay-expert-editor-mockup__brand span,
-        & .replay-expert-editor-mockup__actions wa-button:nth-of-type(2) {
+        & .replay-expert-editor__actions .replay-expert-editor__exit-button {
             display: none;
-    }
+        }
     }
 }

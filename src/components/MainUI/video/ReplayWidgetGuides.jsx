@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-22
- * Last modified: 2026-12-12
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START} from '@Core/constants'
+import {getReplayExpertCropZoneElement, getReplayExpertCropZoneScale} from '@Components/JourneyReplay/replayExpertCropBounds'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {
     journeyReplayExpertWidgetGuides,
@@ -27,6 +28,7 @@ import {
     syncJourneyReplayExpertWidgetGuides,
 } from '@Core/ui/replay/ReplayWidgetGuideUtils'
 import {REPLAY_USER_MODE_EXPERT, resolveJourneyReplayUserMode} from '@Core/ui/replay/ReplayUserModeConstants'
+import {getWidgetGridSettings} from '@Core/ui/widget-manager/widgetGridUtils'
 import {WaIcon} from '@awesome.me/webawesome/dist/react'
 import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
@@ -34,7 +36,9 @@ import {createPortal} from 'react-dom'
 import {useSnapshot} from 'valtio'
 
 const EMPTY_GRID = {enabled: false, snap: false, size: 30}
-const GUIDE_SNAP_THRESHOLD = 10
+const GUIDE_SNAP_THRESHOLD = 16
+const MAX_GUIDE_SNAP_THRESHOLD = 40
+const GUIDE_GRID_SNAP_THRESHOLD_RATIO = 0.9
 const GUIDE_DRAG_SHIFT_STEP = 10
 
 /**
@@ -50,10 +54,10 @@ const sameRect = (a, b) => a?.left === b?.left
     && a?.height === b?.height
 
 /**
- * Read a usable viewport rectangle from the Replay widget board.
+ * Read a usable viewport rectangle from the active Replay crop zone.
  *
- * @param {HTMLElement|null} board - Replay widget board element.
- * @returns {Object|null} Board bounds or null when the board has no area.
+ * @param {HTMLElement|null} board - Replay crop-zone element.
+ * @returns {Object|null} Crop bounds or null when the crop has no area.
  */
 const getBoardRect = board => {
     const rect = board?.getBoundingClientRect?.()
@@ -85,11 +89,10 @@ export const ReplayWidgetGuides = () => {
     const video = useSnapshot(lgs.stores.ui.video)
     const widgetList = useSnapshot(lgs.stores.ui.widget.list)
     const gridSnapshot = useOptionalSnapshot(lgs.settings?.ui?.widgets?.grid, EMPTY_GRID)
-    const grid = useMemo(() => ({
-        enabled: Boolean(gridSnapshot.enabled),
-        snap: Boolean(gridSnapshot.snap),
-        size: gridSnapshot.size,
-    }), [gridSnapshot.enabled, gridSnapshot.size, gridSnapshot.snap])
+    const grid = useMemo(
+        () => getWidgetGridSettings(gridSnapshot),
+        [gridSnapshot.enabled, gridSnapshot.size, gridSnapshot.snap],
+    )
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
     const isActive = video.editing === true
         && replay.recordingSync === true
@@ -99,7 +102,7 @@ export const ReplayWidgetGuides = () => {
     const [menu, setMenu] = useState(null)
     const [dragCursor, setDragCursor] = useState(null)
     const [placementPreview, setPlacementPreview] = useState(null)
-    const boardRef = useRef(null)
+    const cropZoneRef = useRef(null)
     const dragRef = useRef(null)
     const menuElementRef = useRef(null)
 
@@ -132,15 +135,16 @@ export const ReplayWidgetGuides = () => {
     useEffect(() => {
         if (!isActive) {
             setRect(null)
-            boardRef.current = null
+            cropZoneRef.current = null
             setDragCursor(null)
             setPlacementPreview(null)
             return undefined
         }
 
         let frame = null
-        let observedBoard = null
+        let observedVideoBoard = null
         let observedCropZone = null
+        let observedCropperContent = null
         let observedPreviewArea = null
         let resizeObserver = null
         /** Schedule a measured update of the active Replay crop bounds. */
@@ -151,22 +155,25 @@ export const ReplayWidgetGuides = () => {
             frame = requestAnimationFrame(() => {
                 frame = null
                 const widgetManager = __.ui.widgetManager
-                const board = widgetManager.resolveWidgetsBoardContainer(VIDEO_WIDGETS_BOARD)
-                const cropZone = document.querySelector(
-                    `.replay-expert-editor__cropper-content [data-widget-id="${VIDEO_WIDGETS_BOARD}"]`,
-                ) ?? widgetManager.getElementById?.(VIDEO_WIDGETS_BOARD)
+                const videoBoard = widgetManager.resolveWidgetsBoardContainer(VIDEO_WIDGETS_BOARD)
+                const cropZone = getReplayExpertCropZoneElement()
+                const cropperContent = document.querySelector('.replay-expert-editor__cropper-content')
                 const previewArea = document.querySelector('.replay-expert-editor__preview-area')
-                if (board !== observedBoard || cropZone !== observedCropZone || previewArea !== observedPreviewArea) {
+                if (videoBoard !== observedVideoBoard
+                    || cropZone !== observedCropZone
+                    || cropperContent !== observedCropperContent
+                    || previewArea !== observedPreviewArea) {
                     resizeObserver?.disconnect()
-                    observedBoard = board
+                    observedVideoBoard = videoBoard
                     observedCropZone = cropZone
+                    observedCropperContent = cropperContent
                     observedPreviewArea = previewArea
-                    for (const element of new Set([board, cropZone, previewArea].filter(Boolean))) {
+                    for (const element of new Set([videoBoard, cropZone, cropperContent, previewArea].filter(Boolean))) {
                         resizeObserver?.observe(element)
                     }
                 }
-                boardRef.current = board ?? null
-                const nextRect = getBoardRect(cropZone) ?? getBoardRect(board)
+                cropZoneRef.current = cropZone ?? null
+                const nextRect = getBoardRect(cropZone)
                 setRect(current => sameRect(current, nextRect) ? current : nextRect)
             })
         }
@@ -237,8 +244,8 @@ export const ReplayWidgetGuides = () => {
      * @returns {DOMRect[]} Bounds of visible peer widgets on the Replay board.
      */
     const readPeerWidgetRects = useCallback(() => {
-        const board = boardRef.current
-        if (!board) {
+        const cropZone = cropZoneRef.current
+        if (!cropZone) {
             return []
         }
         const boardWidgets = new Set(Array.from(widgetList.entries())
@@ -266,13 +273,25 @@ export const ReplayWidgetGuides = () => {
      */
     const resolvePosition = useCallback((orientation, clientCoordinate, sourceRect = rect) => {
         const position = replayWidgetGuidePositionFromPointer(orientation, clientCoordinate, sourceRect)
+        const cropScale = getReplayExpertCropZoneScale()
+        const scaledGridSize = {
+            x: grid.size * cropScale.x,
+            y: grid.size * cropScale.y,
+        }
+        const axisGridSize = orientation === 'horizontal' ? scaledGridSize.y : scaledGridSize.x
+        const snapThreshold = grid.enabled && grid.snap
+            ? Math.min(
+                MAX_GUIDE_SNAP_THRESHOLD,
+                Math.max(GUIDE_SNAP_THRESHOLD, axisGridSize * GUIDE_GRID_SNAP_THRESHOLD_RATIO),
+            )
+            : GUIDE_SNAP_THRESHOLD
         return snapReplayWidgetGuidePosition({
             orientation,
             position,
             rect: sourceRect,
             widgetRects: readPeerWidgetRects(),
-            grid,
-            threshold: GUIDE_SNAP_THRESHOLD,
+            grid: {...grid, size: scaledGridSize},
+            threshold: snapThreshold,
         })
     }, [grid, readPeerWidgetRects, rect])
 
@@ -330,10 +349,10 @@ export const ReplayWidgetGuides = () => {
         const coordinate = guide.orientation === 'horizontal' ? event.clientY : event.clientX
         if (event.shiftKey) {
             const pointerPosition = replayWidgetGuidePositionFromPointer(guide.orientation, coordinate, rect)
-            const boardRect = getBoardRect(boardRef.current)
+            const cropRect = getBoardRect(cropZoneRef.current)
             const extent = guide.orientation === 'horizontal'
-                ? boardRect?.height ?? rect.height
-                : boardRect?.width ?? rect.width
+                ? cropRect?.height ?? rect.height
+                : cropRect?.width ?? rect.width
             if (Number.isFinite(extent) && extent >= GUIDE_DRAG_SHIFT_STEP) {
                 const maxStep = Math.floor(extent / GUIDE_DRAG_SHIFT_STEP)
                 const roundedStep = Math.max(0, Math.min(maxStep, Math.round(pointerPosition * extent / GUIDE_DRAG_SHIFT_STEP)))
@@ -359,10 +378,10 @@ export const ReplayWidgetGuides = () => {
             return
         }
         const isDragging = dragRef.current?.id === guide.id && dragRef.current.pointerId === event.pointerId
-        const boardRect = isDragging ? getBoardRect(boardRef.current) : null
+        const cropRect = isDragging ? getBoardRect(cropZoneRef.current) : null
         const extent = guide.orientation === 'horizontal'
-            ? boardRect?.height ?? rect?.height
-            : boardRect?.width ?? rect?.width
+            ? cropRect?.height ?? rect?.height
+            : cropRect?.width ?? rect?.width
         const distance = isDragging && Number.isFinite(position) && Number.isFinite(extent)
             ? Math.round(position * extent)
             : null

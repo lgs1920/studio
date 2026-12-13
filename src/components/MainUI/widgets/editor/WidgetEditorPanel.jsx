@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-20
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -91,7 +91,7 @@ export const WidgetEditorPanel = () => {
     const replaySettings = useSnapshot(lgs.settings.ui.replay)
     const replay = useSnapshot(lgs.stores.replay)
     const menuSettings = useSnapshot(lgs.editorSettingsProxy.menu)
-    const expertPreview = video.replayExpertMockupActive === true
+    const expertPreview = video.replayExpertEditorActive === true
     const basicReplay = !expertPreview && isJourneyReplayBasicMode({settings: replaySettings, replay})
 
     const [widgetPosition, setWidgetPosition] = useState(null)

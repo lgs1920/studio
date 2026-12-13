@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -332,7 +332,7 @@ describe('VideoSceneWidgetsPortal', () => {
 
     it('keeps mounted widgets and restores the Expert composition when the preview opens', async () => {
         const editor = document.createElement('div')
-        editor.className = 'replay-expert-editor-mockup'
+        editor.className = 'replay-expert-editor'
         document.body.append(editor)
         try {
             lgs.settings.ui.replay.userMode = 'basic'
@@ -345,7 +345,7 @@ describe('VideoSceneWidgetsPortal', () => {
 
             await act(async () => {
                 lgs.stores.ui.video.editing = false
-                lgs.stores.ui.video.replayExpertMockupActive = true
+                lgs.stores.ui.video.replayExpertEditorActive = true
             })
 
             expect(editor.querySelector(creditsSelector)).toBe(credits)
@@ -359,7 +359,7 @@ describe('VideoSceneWidgetsPortal', () => {
 
             await act(async () => {
                 lgs.stores.ui.video.editing = true
-                lgs.stores.ui.video.replayExpertMockupActive = false
+                lgs.stores.ui.video.replayExpertEditorActive = false
             })
             expect(document.querySelector(creditsSelector)).toBe(credits)
             expect(editor.querySelector(creditsSelector)).toBeNull()

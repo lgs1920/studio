@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-02
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -208,7 +208,7 @@ describe('replay stats widget visibility', () => {
 
     it('shows video widget content during Expert preview without entering recording preparation', () => {
         const video = lgs.stores.ui.video
-        Object.assign(video, {editing: false, preRecording: false, replayExpertMockupActive: true})
+        Object.assign(video, {editing: false, preRecording: false, replayExpertEditorActive: true})
 
         expect(isVideoWidgetEditorPhase()).toBe(true)
         expect(resolveReplayVideoStatsWidgetVisibility({mode: 'dynamic'})).toBe(true)

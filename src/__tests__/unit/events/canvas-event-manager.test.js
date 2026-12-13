@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -274,7 +274,7 @@ describe('CanvasEventManager', () => {
         cropZone.addEventListener('pointerdown', cropZoneInput)
         document.body.append(cropZone)
         const $video = lgs.stores.ui.video
-        $video.replayExpertMockupActive = true
+        $video.replayExpertEditorActive = true
 
         expect(cropZone.classList.contains('replay-crop-zone-input-shield')).toBe(false)
         const cropEvent = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})
@@ -289,7 +289,7 @@ describe('CanvasEventManager', () => {
         expect(viewer.scene.screenSpaceCameraController.enableInputs).toBe(true)
 
         lgs.stores.replay.playing = true
-        $video.replayExpertMockupActive = false
+        $video.replayExpertEditorActive = false
         expect(viewer.scene.screenSpaceCameraController.enableRotate).toBe(false)
         expect(cropZone.classList.contains('replay-crop-zone-input-shield')).toBe(true)
         const blockedCropEvent = new PointerEvent('pointerdown', {bubbles: true, cancelable: true})

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-30
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -86,15 +86,15 @@ export const ReplayExpertPreviewCropZone = ({context}) => {
 
     return (
         <>
-            <div className="replay-expert-editor-mockup__cropper-surface">
+            <div className="replay-expert-editor__cropper-surface">
                 <div
-                    className="replay-expert-editor-mockup__cropper-bounds"
+                    className="replay-expert-editor__cropper-bounds"
                     ref={setBoundsContainerElement}
                     aria-hidden="true"
                 />
                 {boundsContainer && (
                     <div
-                        className="replay-expert-editor-mockup__cropper-content"
+                        className="replay-expert-editor__cropper-content"
                         data-widget-layout-surface=""
                         ref={_cropperSurface}
                     >
@@ -113,7 +113,7 @@ export const ReplayExpertPreviewCropZone = ({context}) => {
                 )}
             </div>
             <div
-                className="replay-expert-editor-mockup__video-widget-bounds defined"
+                className="replay-expert-editor__video-widget-bounds defined"
                 data-replay-expert-preview-video-board={VIDEO_WIDGETS_BOARD}
                 ref={_videoWidgetBounds}
                 aria-hidden="true"

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-11-07
- * Last modified: 2026-10-22
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,17 +27,14 @@ import { WidgetDynamicRenderer } from '@Core/ui/widget-manager/dynamic-render/Wi
 import {
     DEFAULT_WIDGET_GRID_SETTINGS,
     getWidgetGridSettings,
-    MAX_WIDGET_GRID_SIZE,
-    MIN_WIDGET_GRID_SIZE,
     normalizeWidgetGridSize,
-    WIDGET_GRID_SIZE_STEP,
 }                                from '@Core/ui/widget-manager/widgetGridUtils'
 import { isWidgetAvailable }     from '@Core/ui/widget-manager/widgetAvailability'
 import { getWidgetInstanceStats } from '@Core/ui/widget-manager/widgetInstancePolicy'
-import { REPLAY_USER_MODE_EXPERT, resolveJourneyReplayUserMode } from '@Core/ui/replay/ReplayUserModeConstants'
-import { nextReplayWidgetGuidePosition, setReplayWidgetGuidePlacement } from '@Core/ui/replay/ReplayWidgetGuideUtils'
+import {ReplayWidgetGuideDropdown} from '@Components/MainUI/widgets/ReplayWidgetGuideDropdown'
+import {WidgetGridSizeInput} from '@Components/MainUI/widgets/WidgetGridSizeInput'
 import { useOptionalSnapshot }    from '@Utils/ValtioUtils'
-import { WaDivider, WaDropdown, WaDropdownItem, WaIcon, WaNumberInput, WaSwitch } from '@awesome.me/webawesome/dist/react'
+import { WaDivider, WaIcon, WaSwitch } from '@awesome.me/webawesome/dist/react'
 import classNames                from 'classnames'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot }           from 'valtio'
@@ -47,17 +44,21 @@ import { useSnapshot }           from 'valtio'
  * Handles event propagation to avoid conflicts with draggable parent containers.
  *
  * @param {Object} props
+ * @param {boolean} [props.embedded=false] - The active widget list is already beside the catalog.
  * @param {Iterable<string>} props.groups - Group IDs to show in the panel
  * @param {string} [props.themeClassName='wa-theme-lgs1920-on-map'] - Theme class applied to the panel
  * @returns {JSX.Element | null}
  */
-export const WidgetsPanelContent = ({groups, themeClassName = 'wa-theme-lgs1920-on-map'}) => {
+export const WidgetsPanelContent = ({
+    groups,
+    themeClassName = 'wa-theme-lgs1920-on-map',
+    embedded = false,
+    showGridOverlay = true,
+}) => {
     const _widgetDeckPanel = useRef(null)
     const widgetDynamicRenderer = WidgetDynamicRenderer.instance
     const widget = useSnapshot(lgs.stores.ui.widget)
     const video = useSnapshot(lgs.stores.ui.video)
-    const replay = useOptionalSnapshot(lgs.stores?.replay, {recordingSync: false, basicPreparationActive: false})
-    const replaySettings = useOptionalSnapshot(lgs.settings?.ui?.replay, {userMode: 'basic'})
     const gridSnapshot = useOptionalSnapshot(lgs.settings?.ui?.widgets?.grid, DEFAULT_WIDGET_GRID_SETTINGS)
     const grid = useMemo(
         () => getWidgetGridSettings(gridSnapshot),
@@ -69,16 +70,10 @@ export const WidgetsPanelContent = ({groups, themeClassName = 'wa-theme-lgs1920-
         || video.exporting
         || video.snapshot
         || video.finalizing
+        || video.replayExpertEditorActive
         || video.cropper?.widgetEditor === true
         || video.cropper?.ratioEditor === true
     const widgetsBoard = isVideoBoardContext ? VIDEO_WIDGETS_BOARD : SCENE_WIDGETS_BOARD
-    const canAddReplayGuide = video.editing === true
-        && replay.recordingSync === true
-        && replay.basicPreparationActive !== true
-        && resolveJourneyReplayUserMode({replay, settings: replaySettings}) === REPLAY_USER_MODE_EXPERT
-    const canAddHorizontalGuide = nextReplayWidgetGuidePosition('horizontal', replay.alignmentGuides) !== null
-    const canAddVerticalGuide = nextReplayWidgetGuidePosition('vertical', replay.alignmentGuides) !== null
-
     // Counter to ensure new widgets are placed on top of the stack
     const _widgetIndex = useRef(WIDGET_LAYER_START)
     const availableGroups = useMemo(() => widgetDynamicRenderer.theGroups(groups), [groups, widgetDynamicRenderer])
@@ -185,25 +180,6 @@ export const WidgetsPanelContent = ({groups, themeClassName = 'wa-theme-lgs1920-
     }
 
     /**
-     * Starts placement for a guide with the selected orientation.
-     * @param {'horizontal'|'vertical'} orientation - Guide axis selected from the menu.
-     */
-    const chooseGuideOrientation = orientation => {
-        setReplayWidgetGuidePlacement(orientation)
-    }
-
-    /**
-     * Applies the orientation selected in the Web Awesome dropdown.
-     * @param {CustomEvent} event - Dropdown selection event containing its selected item.
-     */
-    const handleGuideOrientationSelection = event => {
-        const orientation = event.detail?.item?.value
-        if (orientation === 'horizontal' || orientation === 'vertical') {
-            chooseGuideOrientation(orientation)
-        }
-    }
-
-    /**
      * Resolve board-aware instance availability from the shared widget policy.
      * @param {string} groupKey - Catalog group containing the widget.
      * @param {string} widgetKey - Catalog widget ID or concrete instance ID.
@@ -238,7 +214,7 @@ export const WidgetsPanelContent = ({groups, themeClassName = 'wa-theme-lgs1920-
     }
 
     const updateGridEnabled = (event) => {
-        updateGridSettings({enabled: event.target.checked})
+        updateGridSettings({enabled: event.target.checked, snap: false})
     }
 
     const updateGridSize = (event) => {
@@ -304,7 +280,7 @@ export const WidgetsPanelContent = ({groups, themeClassName = 'wa-theme-lgs1920-
             onMouseDown={handleInteraction}
             onTouchStart={handleInteraction}
         >
-            <WidgetGridOverlay widgetsBoard={widgetsBoard}/>
+            {showGridOverlay && <WidgetGridOverlay widgetsBoard={widgetsBoard}/>}
 
             <div className="widget-deck-entry widget-deck-title">
                 <WaIcon name="box"/>
@@ -329,19 +305,7 @@ export const WidgetsPanelContent = ({groups, themeClassName = 'wa-theme-lgs1920-
                     {grid.enabled && (
                         <div className="widget-grid-setting-content">
                             <div className="widget-grid-setting-row">
-                                <WaNumberInput
-                                    className="widget-grid-size-input"
-                                    size="s"
-                                    appearance="filled"
-                                    aria-label="Grid size"
-                                    min={MIN_WIDGET_GRID_SIZE}
-                                    max={MAX_WIDGET_GRID_SIZE}
-                                    step={WIDGET_GRID_SIZE_STEP}
-                                    value={`${grid.size}`}
-                                    onInput={updateGridSize}
-                                >
-                                    <span slot="end">px</span>
-                                </WaNumberInput>
+                                <WidgetGridSizeInput value={grid.size} onInput={updateGridSize}/>
                             </div>
                             <div className="widget-grid-setting-row">
                                 <WaSwitch
@@ -362,39 +326,7 @@ export const WidgetsPanelContent = ({groups, themeClassName = 'wa-theme-lgs1920-
                 </li>
             </ul>
 
-            {canAddReplayGuide && (
-                <ul className="widget-group replay-guide-menu">
-                    <li className="replay-guide-menu-entry">
-                        <WaDropdown
-                            className="replay-guide-dropdown"
-                            placement="right-start"
-                            distance={4}
-                            onWaSelect={handleGuideOrientationSelection}
-                        >
-                            <button
-                                type="button"
-                                slot="trigger"
-                                aria-haspopup="menu"
-                                className="widget-deck-entry widget-deck-item small replay-guide-menu-trigger"
-                                onMouseDown={handleInteraction}
-                                onTouchStart={handleInteraction}
-                            >
-                                <WaIcon name="ruler" variant="regular"/>
-                                <span className="widget-name">Add Guide</span>
-                                <WaIcon name="chevron-right" variant="regular"/>
-                            </button>
-                            <WaDropdownItem value="horizontal" disabled={!canAddHorizontalGuide}>
-                                <WaIcon slot="icon" name="grip-lines" variant="regular"/>
-                                Horizontal
-                            </WaDropdownItem>
-                            <WaDropdownItem value="vertical" disabled={!canAddVerticalGuide}>
-                                <WaIcon slot="icon" name="grip-lines-vertical" variant="regular"/>
-                                Vertical
-                            </WaDropdownItem>
-                        </WaDropdown>
-                    </li>
-                </ul>
-            )}
+            <ReplayWidgetGuideDropdown/>
 
             {[...availableGroups.entries()].map(([groupKey, groupValue]) => (
                 <ul key={groupKey} className="widget-group">
@@ -432,7 +364,7 @@ export const WidgetsPanelContent = ({groups, themeClassName = 'wa-theme-lgs1920-
                 </ul>
             ))}
 
-            {canManageVideoWidgets && (
+            {canManageVideoWidgets && !embedded && (
                 <ul className="widget-group widget-group-management">
                     <li className="widget-deck-entry widget-deck-divider widget-no-hover">
                         <WaDivider/>

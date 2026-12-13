@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -227,7 +227,7 @@ const advanceCamBallTerrainTilt = (state, measuredTilt, now) => {
 
 /** Resolve the visible map area used by this screen-space control. */
 const getCamBallViewerBounds = () => {
-    const expertPreview = globalThis.lgs?.stores?.ui?.video?.replayExpertMockupActive === true
+    const expertPreview = globalThis.lgs?.stores?.ui?.video?.replayExpertEditorActive === true
         && typeof document !== 'undefined'
     if (expertPreview) {
         const previewLayout = document.body?.style
@@ -254,7 +254,7 @@ const getCamBallViewerBounds = () => {
 
     let bounds = {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom}
     if (expertPreview) {
-        const previewBounds = document.querySelector('.replay-expert-editor-mockup__preview-area')?.getBoundingClientRect?.()
+        const previewBounds = document.querySelector('.replay-expert-editor__preview-area')?.getBoundingClientRect?.()
         if (previewBounds?.width > 0 && previewBounds?.height > 0) {
             bounds = {
                 left: Math.max(bounds.left, previewBounds.left),
@@ -308,7 +308,7 @@ const mainCameraContext = ({allowOrbit = false} = {}) => {
     const scene = studio?.scene
     const camera = studio?.camera
     const controller = scene?.screenSpaceCameraController
-    const camBallPreviewInput = video?.replayExpertMockupActive === true
+    const camBallPreviewInput = video?.replayExpertEditorActive === true
     if (!camera || !controller || (!controller.enableInputs && !camBallPreviewInput) || scene.mode === SceneMode.MORPHING
         || video?.editing || video?.preRecording || video?.exporting || video?.snapshot || video?.finalizing
         || (!allowOrbit && ui?.mainUI?.rotate?.running)
@@ -1159,7 +1159,7 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
         if (!available) return undefined
         const canvas = globalThis.lgs?.canvas ?? globalThis.lgs?.viewer?.scene?.canvas
         const viewer = globalThis.lgs?.viewer?.container
-        const preview = document.querySelector('.replay-expert-editor-mockup__preview-area')
+        const preview = document.querySelector('.replay-expert-editor__preview-area')
         let frame = null
         /** Clamp the existing screen position after a viewer layout change. */
         const updatePosition = () => {
@@ -1184,7 +1184,7 @@ export const ReplayCameraCamBall = ({mainScene = false} = {}) => {
             mutationObserver?.disconnect()
             window.removeEventListener('resize', scheduleUpdate)
         }
-    }, [available, setConstrainedPosition, video.replayExpertMockupActive])
+    }, [available, setConstrainedPosition, video.replayExpertEditorActive])
 
     useEffect(() => {
         if (!available) return

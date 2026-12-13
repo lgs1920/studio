@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -444,8 +444,10 @@ const REPLAY_TAB_POIS = 'pois'
 const REPLAY_ADVANCED_CAMERA_POPUP_ANCHOR_ID = 'replay-advanced-camera-popup-anchor'
 const REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID = 'replay-advanced-camera-setup-button'
 
-export const JourneyReplayDrawer = memo(() => {
+/** Render Replay settings in the application drawer or the Expert workspace. */
+export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
     const {drawers: {open: drawerOpen, navigation: drawerNavigation}} = useSnapshot(lgs.stores.ui)
+    const settingsVisible = embedded || drawerOpen === REPLAY_DRAWER
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
     const currentJourney = currentReplayJourney()
     const poiList = lgs.stores.main.components.pois.list
@@ -685,10 +687,10 @@ export const JourneyReplayDrawer = memo(() => {
     }, [drawerOpen, drawerNavigation?.tab, journeySlug])
 
     useEffect(() => {
-        if (drawerOpen !== REPLAY_DRAWER || activeTab !== REPLAY_TAB_PREPARATION) {
+        if (!settingsVisible || activeTab !== REPLAY_TAB_PREPARATION) {
             setAdvancedCameraPopupOpen(false)
         }
-    }, [activeTab, drawerOpen])
+    }, [activeTab, settingsVisible])
 
     useEffect(() => {
         if (drawerOpen === REPLAY_DRAWER && isExpertMode
@@ -698,7 +700,7 @@ export const JourneyReplayDrawer = memo(() => {
     }, [drawerNavigation, drawerOpen, isExpertMode])
 
     useEffect(() => {
-        if (drawerOpen !== REPLAY_DRAWER || activeTab !== REPLAY_TAB_STYLE) {
+        if (!settingsVisible || activeTab !== REPLAY_TAB_STYLE) {
             return
         }
 
@@ -707,13 +709,13 @@ export const JourneyReplayDrawer = memo(() => {
         })
 
         return () => cancelAnimationFrame(frame)
-    }, [activeTab, drawerOpen, journeySlug])
+    }, [activeTab, journeySlug, settingsVisible])
 
     useEffect(() => {
-        if (drawerOpen === REPLAY_DRAWER) {
+        if (!embedded && drawerOpen === REPLAY_DRAWER) {
             __.ui.drawerManager.restoreDrawerUiState?.(drawerRef.current)
         }
-    }, [drawerOpen])
+    }, [drawerOpen, embedded])
 
     const refreshNearbyReplayPOIs = useCallback(() => {
         if (!hasJourney) {
@@ -745,7 +747,7 @@ export const JourneyReplayDrawer = memo(() => {
     }, [currentJourney, hasJourney, replaySettings.poiDistance, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters])
 
     useEffect(() => {
-        if (drawerOpen !== REPLAY_DRAWER || activeTab !== REPLAY_TAB_POIS) {
+        if (!settingsVisible || activeTab !== REPLAY_TAB_POIS) {
             return
         }
 
@@ -767,7 +769,7 @@ export const JourneyReplayDrawer = memo(() => {
 
             refreshNearbyReplayPOIs()
         }, 0)
-    }, [activeTab, currentJourney, drawerOpen, replaySettings.poiDistance, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters, hasJourney, journeySlug, refreshNearbyReplayPOIs])
+    }, [activeTab, currentJourney, settingsVisible, replaySettings.poiDistance, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters, hasJourney, journeySlug, refreshNearbyReplayPOIs])
 
     useEffect(() => {
         const handlePOIAdded = () => {
@@ -1123,14 +1125,14 @@ export const JourneyReplayDrawer = memo(() => {
 
         await __.ui.poiManager.updatePOI(poiId, {replay: next}, {immediate: true})
         setPoiRevision(current => current + 1)
-        if (drawerOpen === REPLAY_DRAWER && hasJourney) {
+        if (settingsVisible && hasJourney) {
             lgs.stores.replay.nearbyPois = __.ui.poiManager?.getJourneyReplayPOIsForJourney?.(
                 currentJourney,
                 replaySettings.poiDistance,
                 replayGlobalPOIFilter,
             ) ?? []
         }
-    }, [currentJourney, drawerOpen, replaySettings.poiDistance, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters, hasJourney])
+    }, [currentJourney, settingsVisible, replaySettings.poiDistance, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters, hasJourney])
 
     const updatePOIJourneyReplayVisibility = useCallback((poiId, event) => {
         const visible = getChecked(event)
@@ -1238,14 +1240,14 @@ export const JourneyReplayDrawer = memo(() => {
             if (hasJourney
                 && isExpertMode
                 && activeTab === REPLAY_TAB_PREPARATION
-                && drawerOpen === REPLAY_DRAWER) {
+                && settingsVisible) {
                 _cameraAngleSlider.current?.focus()
             }
         }
 
         target.addEventListener(REPLAY_CAMERA_ANGLE_GUIDE_CHANGE_EVENT, handleCameraAngleGuideChange)
         return () => target.removeEventListener(REPLAY_CAMERA_ANGLE_GUIDE_CHANGE_EVENT, handleCameraAngleGuideChange)
-    }, [activeTab, drawerOpen, hasJourney, isExpertMode])
+    }, [activeTab, hasJourney, isExpertMode, settingsVisible])
 
     const updateHideOtherJourneys = useCallback((event) => {
         const enabled = Boolean(event?.target?.checked)
@@ -1495,45 +1497,27 @@ export const JourneyReplayDrawer = memo(() => {
     }, [])
 
     const drawerRoot = __.ui.drawerManager.drawerRoot
-    const content = (
-        <>
-            {drawerOpen === REPLAY_DRAWER &&
-                <WaDrawer
-                    ref={drawerRef}
-                    id={REPLAY_DRAWER}
-                    open={true}
-                    resize={true}
-                    onWaAfterHide={handleRequestClose}
-                    onSlAfterHide={closeDrawer}
-                    placement={drawerPlacement}
-                    className={classNames('replay-drawer', {'drawer-is-stacked': isStacked})}
-                >
-                    <span slot="label" className="replay-drawer-title">
-                        <WaIcon name="sliders" variant="regular"/>
-                        {REPLAY_LABEL}
-                    </span>
-                    <PanelActions stackedPanel={isStacked} onBack={isStacked ? closeDrawerWithManager : null}>
-                        {hasJourney && (
-                            <>
-                                <WaTooltip for={REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID} placement="bottom">
-                                    {advancedCameraSetupLabel}
-                                </WaTooltip>
-                                <WaButton
-                                    id={REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID}
-                                    className="replay-advanced-camera-button"
-                                    size="l"
-                                    appearance="plain"
-                                    variant="brand"
-                                    aria-label={advancedCameraSetupLabel}
-                                    onClick={() => setAdvancedCameraPopupOpen(!advancedCameraPopupOpen)}
-                                >
-                                    <WaIcon name="camera-sliders" size="l"/>
-                                </WaButton>
-                            </>
-                        )}
-                    </PanelActions>
-
+    const advancedCameraAction = hasJourney && (
+    <>
+        <WaTooltip for={REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID} placement="bottom">
+            {advancedCameraSetupLabel}
+        </WaTooltip>
+        <WaButton
+            id={REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID}
+            className="replay-advanced-camera-button"
+            size="l"
+            appearance="plain"
+            variant="brand"
+            aria-label={advancedCameraSetupLabel}
+            onClick={() => setAdvancedCameraPopupOpen(!advancedCameraPopupOpen)}
+        >
+            <WaIcon name="camera-sliders" size="l"/>
+        </WaButton>
+    </>
+    )
+    const settingsContent = (
                     <div className="replay-drawer-content">
+                        {embedded && advancedCameraAction}
                         <PopupAnchor id={REPLAY_ADVANCED_CAMERA_POPUP_ANCHOR_ID}/>
                         {!hasJourney ? (
                             <p className="replay-empty-state">{`Import or select a journey to use ${REPLAY_LABEL}.`}</p>
@@ -2331,6 +2315,31 @@ export const JourneyReplayDrawer = memo(() => {
                              </>
                          )}
                     </div>
+    )
+    if (embedded) {
+        return <div id={REPLAY_DRAWER} data-drawer-navigation-root="">{settingsContent}</div>
+    }
+    const content = (
+        <>
+            {drawerOpen === REPLAY_DRAWER &&
+                <WaDrawer
+                    ref={drawerRef}
+                    id={REPLAY_DRAWER}
+                    open={true}
+                    resize={true}
+                    onWaAfterHide={handleRequestClose}
+                    onSlAfterHide={closeDrawer}
+                    placement={drawerPlacement}
+                    className={classNames('replay-drawer', {'drawer-is-stacked': isStacked})}
+                >
+                    <span slot="label" className="replay-drawer-title">
+                        <WaIcon name="sliders" variant="regular"/>
+                        {REPLAY_LABEL}
+                    </span>
+                    <PanelActions stackedPanel={isStacked} onBack={isStacked ? closeDrawerWithManager : null}>
+                        {advancedCameraAction}
+                    </PanelActions>
+                    {settingsContent}
                     <DrawerFooter/>
                 </WaDrawer>
             }

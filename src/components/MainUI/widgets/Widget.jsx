@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -651,17 +651,20 @@ const WidgetHost = ({
     // Snapping logic
     const snapSettings = useMemo(() => {
         const s = config?.snapSensitivity ?? 'medium'
-        return s === 'low' ? {threshold: 20, gap: true} : s === 'high' ? {threshold: 5, gap: false} : {
-            threshold: 10,
+        return s === 'low' ? {threshold: 40, gap: true} : s === 'high' ? {threshold: 20, gap: false} : {
+            threshold: 30,
             gap:       true,
         }
     }, [config?.snapSensitivity])
-    const {threshold: snapThreshold, gap: snapGap} = snapSettings
+    const {gap: snapGap} = snapSettings
     const canSnapWidget = isVisualWidget && (config?.snappable ?? true)
     // Moveable's Snappable engine also enforces bounds, independently of alignment snapping.
     const useBoundsEngine = canSnapWidget || canDrag || canResize || canScale || canRotate
     const canSnapCenter = canSnapWidget && !config.isCropper
     const gridSnapEnabled = canSnapWidget && widgetGrid.enabled && widgetGrid.snap
+    const snapThreshold = gridSnapEnabled
+        ? Math.min(snapSettings.threshold, widgetGrid.size * 0.9)
+        : snapSettings.threshold
     const replayAlignmentGuides = Array.isArray(replay.alignmentGuides) ? replay.alignmentGuides : EMPTY_REPLAY_ALIGNMENT_GUIDES
     const replayAlignmentGuidesActive = config.widgetsBoard === VIDEO_WIDGETS_BOARD
         && !config.isCropper
@@ -2065,7 +2068,7 @@ const WidgetHost = ({
             snappable={useBoundsEngine}
             snapDirections={canSnapWidget ? {top: true, right: true, bottom: true, left: true, center: canSnapCenter, middle: canSnapCenter} : false}
             elementSnapDirections={canSnapWidget ? {top: true, left: true, bottom: true, right: true, center: canSnapCenter, middle: canSnapCenter} : false}
-            maxSnapElementGuidelineDistance={canSnapWidget ? 10 : 0}
+            maxSnapElementGuidelineDistance={canSnapWidget ? 30 : 0}
             renderDirections={showMoveableControls ? visibleResizeDirections : []}
             zoom={config.isCropper && showMoveableControls ? 1 : controlBox.zoom}
             onRender={(event) => !config.isCropper && (event.target.style.cssText += event.cssText)}

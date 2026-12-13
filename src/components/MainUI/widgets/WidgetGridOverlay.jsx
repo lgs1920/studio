@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-07-16
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,12 +19,15 @@ import {
     DEFAULT_WIDGET_GRID_SETTINGS,
     getWidgetGridSettings,
 } from '@Core/ui/widget-manager/widgetGridUtils'
-import { WIDGET_LAYER_START } from '@Core/constants'
+import {VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START} from '@Core/constants'
+import {getReplayExpertCropZoneElement, getReplayExpertCropZoneScale} from '@Components/JourneyReplay/replayExpertCropBounds'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import {useSnapshot} from 'valtio'
 
 const EMPTY_RECT = null
+const IDENTITY_SCALE = {x: 1, y: 1}
 
 const sameRect = (a, b) => (
     a?.left === b?.left &&
@@ -35,8 +38,17 @@ const sameRect = (a, b) => (
     a?.bottom === b?.bottom
 )
 
-const readBoardRect = widgetsBoard => {
-    const board = __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard)
+/** Compare horizontal and vertical preview scale values. */
+const sameScale = (a, b) => a?.x === b?.x && a?.y === b?.y
+
+const resolveGridBoundsElement = (widgetsBoard, isReplayExpertEditorActive) => (
+    isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD
+        ? getReplayExpertCropZoneElement()
+        : __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard)
+)
+
+const readBoardRect = (widgetsBoard, isReplayExpertEditorActive) => {
+    const board = resolveGridBoundsElement(widgetsBoard, isReplayExpertEditorActive)
     const rect = board?.getBoundingClientRect?.()
     if (!rect || rect.width <= 0 || rect.height <= 0) {
         return EMPTY_RECT
@@ -54,54 +66,92 @@ const readBoardRect = widgetsBoard => {
 
 export const WidgetGridOverlay = ({widgetsBoard}) => {
     const gridSnapshot = useOptionalSnapshot(lgs.settings?.ui?.widgets?.grid, DEFAULT_WIDGET_GRID_SETTINGS)
+    const video = useSnapshot(lgs.stores.ui.video)
+    const isReplayExpertEditorActive = video.replayExpertEditorActive === true
     const grid = useMemo(
         () => getWidgetGridSettings(gridSnapshot),
         [gridSnapshot.enabled, gridSnapshot.size],
     )
-    const [rect, setRect] = useState(() => readBoardRect(widgetsBoard))
+    const [rect, setRect] = useState(() => readBoardRect(widgetsBoard, isReplayExpertEditorActive))
+    const [gridScale, setGridScale] = useState(() => (
+        isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD
+            ? getReplayExpertCropZoneScale()
+            : IDENTITY_SCALE
+    ))
 
     useEffect(() => {
         if (!grid.enabled) {
             setRect(EMPTY_RECT)
             return
         }
-
-        const board = __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard)
-        if (!board) {
+        if (isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD) {
             setRect(EMPTY_RECT)
-            return
         }
 
         let frame = null
+        let resizeObserver = null
+        let observedElements = []
         const updateRect = () => {
             if (frame !== null) {
                 cancelAnimationFrame(frame)
             }
             frame = requestAnimationFrame(() => {
                 frame = null
-                const next = readBoardRect(widgetsBoard)
+                const boundsElement = resolveGridBoundsElement(widgetsBoard, isReplayExpertEditorActive)
+                const board = __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard)
+                const previewArea = isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD
+                    ? document.querySelector('.replay-expert-editor__preview-area')
+                    : null
+                const nextElements = Array.from(new Set([board, boundsElement, previewArea].filter(Boolean)))
+                if (nextElements.length !== observedElements.length
+                    || nextElements.some(element => !observedElements.includes(element))) {
+                    resizeObserver?.disconnect()
+                    observedElements = nextElements
+                    observedElements.forEach(element => resizeObserver?.observe(element))
+                }
+
+                const next = readBoardRect(widgetsBoard, isReplayExpertEditorActive)
                 setRect(current => sameRect(current, next) ? current : next)
+                const nextScale = isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD
+                    ? getReplayExpertCropZoneScale()
+                    : IDENTITY_SCALE
+                setGridScale(current => sameScale(current, nextScale) ? current : nextScale)
             })
         }
 
+        resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateRect) : null
         updateRect()
 
-        const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateRect) : null
-        observer?.observe(board)
+        const cropperDomObserver = isReplayExpertEditorActive && typeof MutationObserver !== 'undefined'
+            ? new MutationObserver(updateRect)
+            : null
+        cropperDomObserver?.observe(document.body, {childList: true, subtree: true})
+        const previewLayoutObserver = isReplayExpertEditorActive && typeof MutationObserver !== 'undefined'
+            ? new MutationObserver(updateRect)
+            : null
+        previewLayoutObserver?.observe(document.body, {attributes: true, attributeFilter: ['style']})
+        document.addEventListener('onCropUpdate', updateRect)
         window.addEventListener('resize', updateRect)
 
         return () => {
             if (frame !== null) {
                 cancelAnimationFrame(frame)
             }
-            observer?.disconnect()
+            resizeObserver?.disconnect()
+            cropperDomObserver?.disconnect()
+            previewLayoutObserver?.disconnect()
+            document.removeEventListener('onCropUpdate', updateRect)
             window.removeEventListener('resize', updateRect)
         }
-    }, [grid.enabled, widgetsBoard])
+    }, [grid.enabled, isReplayExpertEditorActive, widgetsBoard])
 
+    const lineSizeX = grid.size * (isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD ? gridScale.x : 1)
+    const lineSizeY = grid.size * (isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD ? gridScale.y : 1)
     const lines = useMemo(
-        () => rect ? buildCenteredGridLines(rect, grid.size) : {verticalGuidelines: [], horizontalGuidelines: []},
-        [grid.size, rect],
+        () => rect
+            ? buildCenteredGridLines(rect, {x: lineSizeX, y: lineSizeY}, {normalizeSize: false})
+            : {verticalGuidelines: [], horizontalGuidelines: []},
+        [lineSizeX, lineSizeY, rect],
     )
 
     if (!grid.enabled || !rect || typeof document === 'undefined') {

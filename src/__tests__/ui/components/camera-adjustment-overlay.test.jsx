@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -289,7 +289,7 @@ describe('CameraAdjustmentOverlay', () => {
                     }),
                     ui: {
                         video: proxy({
-                            replayExpertMockupActive: true,
+                            replayExpertEditorActive: true,
                             [captureState]: true,
                         }),
                     },
@@ -310,7 +310,7 @@ describe('CameraAdjustmentOverlay', () => {
     )
 
     it('restores the Replay drone preview after capture returns to preparation', async () => {
-        const video = proxy({replayExpertMockupActive: true, preRecording: false, exporting: false})
+        const video = proxy({replayExpertEditorActive: true, preRecording: false, exporting: false})
         globalThis.lgs = {
             stores: {
                 replay: proxy({

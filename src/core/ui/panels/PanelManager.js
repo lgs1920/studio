@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-11-09
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -151,7 +151,7 @@ export class PanelManager {
             return null
         }
 
-        return document.querySelector(`wa-drawer[id="${drawerId}"]`)
+        return document.querySelector(`:is(wa-drawer, [data-drawer-navigation-root])[id="${drawerId}"]`)
     }
 
     /**
@@ -218,7 +218,7 @@ export class PanelManager {
             return explicitKey
         }
 
-        const drawer = element.closest?.('wa-drawer')
+        const drawer = element.closest?.('wa-drawer, [data-drawer-navigation-root]')
         const siblings = drawer ? Array.from(drawer.querySelectorAll(selector)) : []
         const index = siblings.indexOf(element)
 

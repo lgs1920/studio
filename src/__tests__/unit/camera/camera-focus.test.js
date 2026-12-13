@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -138,7 +138,7 @@ describe('camera focus defaults', () => {
     it('keeps same-target rotation commands available while the Expert preview is open', async () => {
         const journey = makeJourney()
         installFocusGlobals(journey)
-        lgs.stores = {ui: {video: {replayExpertMockupActive: true}}}
+        lgs.stores = {ui: {video: {replayExpertEditorActive: true}}}
 
         await SceneUtils.focus({longitude: 0, latitude: 0, height: 0}, {
             flyingTime: 2,

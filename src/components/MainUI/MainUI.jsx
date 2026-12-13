@@ -8,12 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {isReplayExpertEditorOpen} from '@Core/ui/replay/ReplayUserModeConstants'
 import { Compass }          from '@Components/MainUI/compass/Compass'
 import { CameraAdjustmentOverlay } from '@Components/MainUI/CameraAdjustmentOverlay'
 import { JourneyReplayCameraAngleGuide } from '@Components/JourneyReplay/JourneyReplayCameraAngleGuide'
@@ -238,10 +239,11 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
     const isJourneyReplayUiHidden = replay.mainUiHidden === true
     const replayCameraActive = isJourneyReplayCameraActive(replay)
     const basicReplayPreparationActive = replay.basicPreparationActive === true
+    const expertEditorOpen = isReplayExpertEditorOpen(video, replay)
     const shouldMountCameraTarget = !videoCaptureActive
-        && (!isJourneyReplayUiHidden || video.editing || video.replayExpertMockupActive
+        && (!isJourneyReplayUiHidden || video.editing || video.replayExpertEditorActive
             || basicReplayPreparationActive || replayCameraActive)
-    const forceReplayCameraTargetVisible = video.editing || video.replayExpertMockupActive
+    const forceReplayCameraTargetVisible = video.editing || video.replayExpertEditorActive
         || basicReplayPreparationActive || replayCameraActive
 
     return (
@@ -312,7 +314,7 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                             </>
                         )}
 
-                        {!video.editing && !video.replayExpertMockupActive && (
+                        {!video.editing && !video.replayExpertEditorActive && (
                             <>
                                 <div id="bottom-left-ui">
 
@@ -330,7 +332,7 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                         <LayersPanel/>
                         <TracksEditor/>
                         <JourneyGroupsDrawer/>
-                        <JourneyReplayDrawer/>
+                        {!isReplayExpertEditorOpen(video, replay) && <JourneyReplayDrawer/>}
                         <MapPOIEditPanel/>
                         {replay.basicPreparationActive !== true
                          && !video.preRecording && !video.exporting && !video.snapshot && !video.finalizing && (
@@ -344,8 +346,11 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                 </>
             )}
             {shouldMountCameraTarget && <CameraTarget forceVisible={forceReplayCameraTargetVisible}/>}
-            {(video.editing || video.replayExpertMockupActive) && !videoCaptureActive && <CameraAdjustmentOverlay/>}
-            <ReplayCameraCamBall key={video.editing ? 'replay' : 'main'} mainScene={!video.editing}/>
+            {(video.editing || video.replayExpertEditorActive) && !videoCaptureActive && !expertEditorOpen
+                && <CameraAdjustmentOverlay/>}
+            {!expertEditorOpen && (
+                <ReplayCameraCamBall key={video.editing ? 'replay' : 'main'} mainScene={!video.editing}/>
+            )}
             <ReplayMarkerTerrainWarning videoPreparation={video.editing} capturing={videoCaptureActive}/>
             <ContextMenuRenderer/>
             <MapPOIMoveOverlay/>

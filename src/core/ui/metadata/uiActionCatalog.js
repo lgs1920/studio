@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -127,6 +127,34 @@ export const UI_ACTIONS = Object.freeze({
     addVideoWidget: {
         label: 'Add widget',
         icon: UI_ICONS.add,
+    },
+    openReplayExpertWidgets: {
+        label: 'Video widgets',
+        icon: iconProps('bars'),
+    },
+    addReplayExpertWidgets: {
+        label: 'Widgets',
+        icon: iconProps('box'),
+    },
+    addReplayWidgetGuide: {
+        label: 'Guides',
+        icon: iconProps('ruler'),
+    },
+    showWidgetGrid: {
+        label: 'Show grid',
+        icon: iconProps('frame', 'regular', {family: 'classic', library: 'lgs1920'}),
+    },
+    hideWidgetGrid: {
+        label: 'Hide grid',
+        icon: iconProps('frame-slash', 'regular', {family: 'classic', library: 'lgs1920'}),
+    },
+    enableWidgetGridSnap: {
+        label: 'Enable snap to grid',
+        icon: iconProps('magnet', 'regular', {family: 'classic', library: 'lgs1920'}),
+    },
+    disableWidgetGridSnap: {
+        label: 'Disable snap to grid',
+        icon: iconProps('magnet-slash', 'regular', {family: 'classic', library: 'lgs1920'}),
     },
     exportReplayVideo: {
         label: 'Export video',

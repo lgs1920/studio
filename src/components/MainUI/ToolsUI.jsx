@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-13
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,6 @@
 
 import { CameraAndTargetPanel }     from '@Components/cesium/CameraAndTargetPanel/CameraAndTargetPanel'
 import { VideoRecordingSettingsWidget } from '@Components/MainUI/video/toolbox/VideoRecordingSettingsWidget'
-import { DynamicWidget } from '@Components/MainUI/widgets/DynamicWidget'
 import { VideoSettingsInfo }    from '@Components/MainUI/video/VideoSettingsInfo'
 import { SceneWidgetsRenderer } from '@Components/MainUI/widgets/SceneWidgetsRenderer'
 import { DockedWidgetDrawer } from '@Components/MainUI/widgets/DockedWidgetDrawer'
@@ -26,17 +25,17 @@ import { Cropper }           from '@Components/ToolsUI/cropper/Cropper'
 import { VideoRecordingScreenArea } from '@Components/MainUI/video/VideoRecordingScreenArea'
 import {VideoSceneWidgetsPortal} from '@Components/MainUI/video/VideoSceneWidgetsPortal'
 import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
-import {ReplayExpertEditorMockup} from '@Components/JourneyReplay/ReplayExpertEditorMockup'
+import {ReplayExpertEditor} from '@Components/JourneyReplay/ReplayExpertEditor'
 import {
-    JOURNEY_TOOLBAR_WIDGET, JOURNEY_WIDGETS, REPLAY_TIMELINE_WIDGET, SCENE_WIDGETS_BOARD,
+    JOURNEY_TOOLBAR_WIDGET,
 } from '@Core/constants'
-import {hydrateDockedWidget} from '@Core/ui/widget-manager/WidgetDockManager'
+import {isReplayExpertEditorOpen} from '@Core/ui/replay/ReplayUserModeConstants'
 import {
     resetReplayPreparationMapStart,
     scheduleReplayPreparationEntry,
 } from '@Core/ui/replay/ReplayPreparationStartScheduler'
 import { JourneyToolbarWidget }     from '@Editor/JourneyToolbarWidget'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useSnapshot }              from 'valtio/index'
 
 export const ToolsUI = () => {
@@ -44,21 +43,13 @@ export const ToolsUI = () => {
     const {video} = useSnapshot(lgs.stores.ui)
     const replay = useSnapshot(lgs.stores.replay)
     const main = useSnapshot(lgs.stores.main)
-    const widget = useSnapshot(lgs.stores.ui.widget)
     const $cropper = lgs.stores.ui.video.cropper
     const _journeyToolbarHiddenByVideoCapture = useRef(false)
     const _replayPreparationActive = useRef(false)
-    const [replayExpertMockupVisible, setReplayExpertMockupVisible] = useState(() => (
-        typeof window !== 'undefined'
-        && new URLSearchParams(window.location.search).get('replay-expert-mockup') === '1'
-    ))
+    const expertEditorOpen = isReplayExpertEditorOpen(video, replay)
     const videoWidgetsActive = video.editing || video.preRecording || video.exporting
         || video.snapshot || video.finalizing
 
-    const renderLinkedTimeline = video.editing === true
-        && video.timelinePreviewActive === true
-        && replay.recordingSync === true
-        && widget.docked?.id?.split('#')[0] !== REPLAY_TIMELINE_WIDGET
     const preparationActive = video.editing
         && (replay.recordingSync === true || replay.basicPreparationActive === true)
         && !(video.preRecording || video.exporting || video.snapshot || video.finalizing)
@@ -78,12 +69,6 @@ export const ToolsUI = () => {
             _journeyToolbarHiddenByVideoCapture.current = false
         }
     }, [replay.active, replay.paused, replay.playing, video.preRecording, video.exporting, video.recording, video.snapshot, video.finalizing])
-
-    useEffect(() => {
-        if (renderLinkedTimeline) {
-            hydrateDockedWidget()
-        }
-    }, [renderLinkedTimeline])
 
     useEffect(() => {
         if (!preparationActive) {
@@ -134,8 +119,8 @@ export const ToolsUI = () => {
 
     return (
         <div id="lgs-tools-ui">
-            {replayExpertMockupVisible ? (
-                <ReplayExpertEditorMockup onClose={() => setReplayExpertMockupVisible(false)}/>
+            {expertEditorOpen ? (
+                <ReplayExpertEditor/>
             ) : video.editing ? (
                 <>
                     <Cropper key={main.theJourney?.slug ?? 'no-journey'} overlay source={lgs.canvas}
@@ -147,15 +132,6 @@ export const ToolsUI = () => {
                     <ReplayWidgetGuides/>
                     {!(video.timelinePreviewActive === true && replay.recordingSync === true) && (
                         <VideoRecordingSettingsWidget id="video-recording-settings-widget"/>
-                    )}
-                    {renderLinkedTimeline && (
-                        <DynamicWidget
-                            id="replay-timeline-widget"
-                            props={{
-                                group:        JOURNEY_WIDGETS,
-                                widgetsBoard: SCENE_WIDGETS_BOARD,
-                            }}
-                        />
                     )}
                     <WidgetContextMenu/>
                 </>
@@ -169,10 +145,10 @@ export const ToolsUI = () => {
                  </>
              )}
 
-            {(replayExpertMockupVisible || videoWidgetsActive) && <VideoSceneWidgetsPortal context={$cropper}/>}
-            {!replayExpertMockupVisible && <SceneWidgetsRenderer/>}
-            {!replayExpertMockupVisible && <DockedWidgetDrawer/>}
-            {!replayExpertMockupVisible && <DetachedWidgetPortal/>}
+            {videoWidgetsActive && <VideoSceneWidgetsPortal context={$cropper}/>}
+            {!expertEditorOpen && <SceneWidgetsRenderer/>}
+            {!expertEditorOpen && <DockedWidgetDrawer/>}
+            {!expertEditorOpen && <DetachedWidgetPortal/>}
         </div>
     )
 }
