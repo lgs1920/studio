@@ -150,7 +150,10 @@ describe('WidgetManager video widget rehydration', () => {
         manager.getElementById = vi.fn(() => widget)
         manager.disposeElement = vi.fn(async () => undefined)
         lgs.stores.ui.video.replayExpertEditorActive = true
-        lgs.stores.ui.widget.list.set(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
+        const widgetGroup = 'group#expert'
+        const groupMemberId = 'dynamic-time-widget#expert'
+        lgs.stores.ui.widget.list.set(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD, widgetGroup})
+        lgs.stores.ui.widget.list.set(groupMemberId, {widgetsBoard: VIDEO_WIDGETS_BOARD, widgetGroup})
         lgs.settings = {
             widgets: {
                 [widgetType]: {configuration: {elements}},
@@ -173,6 +176,8 @@ describe('WidgetManager video widget rehydration', () => {
                 widgetId,
                 widgetsBoard: VIDEO_WIDGETS_BOARD,
                 expertReplay: true,
+                widgetGroup,
+                widgetGroupWidgetIds: [groupMemberId],
             })
         }
         finally {
