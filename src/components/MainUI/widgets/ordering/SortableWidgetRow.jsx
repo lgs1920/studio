@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-13
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,18 +18,22 @@ import { ToggleStateIcon }                    from '@Components/ToggleStateIcon'
 import { EDIT_WIDGET_ICON }                   from '@Core/constants'
 import { UI_ACTIONS }                          from '@Core/ui/metadata/uiActionCatalog'
 import { WaButton, WaCard, WaIcon, WaTooltip } from '@awesome.me/webawesome/dist/react'
-import { useMemo }                             from 'react'
+import { useId, useMemo }                      from 'react'
 import { useSnapshot }    from 'valtio'
 
 /**
- * Row component for the sortable list.
- * Targets the specific configuration proxy for name reactivity.
- * * @param {Object} props - Component properties.
+ * Render a sortable widget row with management actions.
+ * @param {Object} props - Component properties.
  * @param {Object} props.widget - Widget data object.
+ * @param {boolean} [props.draggable=true] - Whether the row can be reordered.
+ * @returns {JSX.Element}
  */
 export const SortableWidgetRow = ({widget, draggable = true}) => {
     /** @type {string} Extract widget base type from id */
     const widgetType = widget.id.split('#')[0]
+    const widgetNameTooltipId = `sortable-widget-name-${useId()}`
+    const widgetVisibilityTooltipId = `sortable-widget-visibility-${useId()}`
+    const visibilityActionLabel = widget.visible ? 'Hide widget' : 'Show widget'
 
     /** @type {Object} Valtio proxy reference */
     const $instance = lgs.settings.widgets[widgetType]
@@ -46,13 +50,13 @@ export const SortableWidgetRow = ({widget, draggable = true}) => {
      * Resolves name by looking into the reactive configuration.
      * Prevents re-computation unless specific snapshot values change.
      */
-    const displayName = useMemo(() => {
-        const rawName = elementConfig?.text?.content
-            ?? instance?.name
-            ?? widget.type
-
-        return rawName.length > 25 ? `${rawName.slice(0, 25)}...` : rawName
-    }, [elementConfig?.text?.content, instance?.name, widget.type])
+    const fullName = elementConfig?.text?.content
+        ?? instance?.name
+        ?? widget.type
+    const displayName = useMemo(
+        () => fullName.length > 25 ? `${fullName.slice(0, 25)}...` : fullName,
+        [fullName],
+    )
 
     /**
      * Toggles the visibility of the current widget through the shared manager action.
@@ -112,20 +116,23 @@ export const SortableWidgetRow = ({widget, draggable = true}) => {
                 className={`lgs--card-hoverable ${draggable ? 'widget-ordering-row' : 'widget-ordering-child'} ${widget.fixed ? 'widget-row-fixed' : ''}`}
                 data-id={draggable ? widget.id : undefined}
         >
-            <WaIcon name="grip-dots-vertical" variant="solid" className="icon-widget"/>&nbsp;
+            {draggable && <><WaIcon name="grip-dots-vertical" variant="solid" className="icon-widget"/>&nbsp;</>}
             <WaIcon name={instance.icon} variant="regular" className="icon-widget"/>
-            <div className="sortable-widget-info">
+            <div id={widgetNameTooltipId} className="sortable-widget-info">
                 {displayName}
             </div>
             <div className="widget-ordering-actions">
+                <WaTooltip for={widgetNameTooltipId} placement="top">{fullName}</WaTooltip>
                 {widget.canHide && (
                     <div onClick={event => event.stopPropagation()}>
+                        <WaTooltip placement="top" for={widgetVisibilityTooltipId}>{visibilityActionLabel}</WaTooltip>
                         <ToggleStateIcon
+                            id={widgetVisibilityTooltipId}
                             initial={widget.visible}
                             size="s"
                             appearance="plain"
                             buttonVariant="neutral"
-                            aria-label={widget.visible ? 'Hide widget' : 'Show widget'}
+                            aria-label={visibilityActionLabel}
                             onChange={toggleVisibility}
                         />
                     </div>

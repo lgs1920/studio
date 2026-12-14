@@ -32,11 +32,21 @@ import { SortableWidgetGroupRow } from './SortableWidgetGroupRow'
 const NO_EXCLUDED_WIDGET_TYPES = []
 const CORE_FIXED_WIDGET_TYPES = [CREDITS_WIDGET, LOGO_WIDGET, REPLAY_TIMELINE_WIDGET]
 
+/**
+ * Render the widget ordering card with a local or inherited scroll viewport.
+ * @param {Object} props
+ * @param {string} props.widgetsBoard - Board whose widgets are shown.
+ * @param {boolean} [props.externalScrollbar=false] - Use the parent panel's scrollbar.
+ * @param {Array|null} [props.timelineTracks=null] - Tracks defining the Expert widget order.
+ * @returns {JSX.Element}
+ */
 export const WidgetsOrderingPanelContent = ({
     widgetsBoard,
     excludedWidgetTypes = NO_EXCLUDED_WIDGET_TYPES,
     basicReplay = null,
     fillHeight = false,
+    externalScrollbar = false,
+    timelineTracks = null,
 }) => {
     const _scroll = useRef(null)
     const _sortable = useRef(null)
@@ -50,6 +60,7 @@ export const WidgetsOrderingPanelContent = ({
         && (typeof basicReplay === 'boolean'
             ? basicReplay
             : !expertReplay && isJourneyReplayBasicMode())
+    const canReorder = !(widgetsBoard === VIDEO_WIDGETS_BOARD && expertReplay)
     const excludedWidgetTypeSet = useMemo(() => new Set(excludedWidgetTypes), [excludedWidgetTypes])
 
     const activeWidgets = useMemo(() => {
@@ -101,7 +112,68 @@ export const WidgetsOrderingPanelContent = ({
             .sort((a, b) => b.zIndex - a.zIndex)
     }, [widget.list, widgetsBoard, excludedWidgetTypeSet, activeBasicReplay, expertReplay])
 
-    const widgetRows = useMemo(() => groupWidgetEntries(activeWidgets), [activeWidgets])
+    const timelineOrder = useMemo(() => {
+        if (!Array.isArray(timelineTracks) || timelineTracks.length === 0) {
+            return null
+        }
+
+        const activeWidgetIds = new Set(activeWidgets.map(widget => widget.id))
+        const order = new Map()
+        timelineTracks.forEach((track, index) => {
+            const trackWidgetIds = [
+                track?.widgetId,
+                ...(track?.widgetIds ?? []),
+                ...(track?.members ?? []).map(member => member?.id),
+                ...(track?.clips ?? []).flatMap(clip => [clip?.metadata?.widgetId, clip?.widgetId]),
+            ].filter(widgetId => typeof widgetId === 'string')
+
+            if (track?.id && activeWidgetIds.has(track.id)) {
+                trackWidgetIds.push(track.id)
+            }
+            if (track?.widgetGroup) {
+                activeWidgets
+                    .filter(widget => widget.widgetGroup === track.widgetGroup)
+                    .forEach(widget => trackWidgetIds.push(widget.id))
+            }
+
+            trackWidgetIds.forEach(widgetId => {
+                if (activeWidgetIds.has(widgetId) && !order.has(widgetId)) {
+                    order.set(widgetId, index)
+                }
+            })
+        })
+
+        return order
+    }, [activeWidgets, timelineTracks])
+    const orderedWidgets = useMemo(() => {
+        if (!timelineOrder) {
+            return activeWidgets
+        }
+
+        return [...activeWidgets].sort((left, right) => {
+            const leftOrder = timelineOrder.get(left.id)
+            const rightOrder = timelineOrder.get(right.id)
+            if (leftOrder === undefined && rightOrder === undefined) {
+                return right.zIndex - left.zIndex
+            }
+            if (leftOrder === undefined) {
+                return 1
+            }
+            if (rightOrder === undefined) {
+                return -1
+            }
+            return leftOrder - rightOrder || right.zIndex - left.zIndex
+        })
+    }, [activeWidgets, timelineOrder])
+    const widgetRows = useMemo(() => groupWidgetEntries(orderedWidgets), [orderedWidgets])
+    const widgetList = (
+        <div ref={_list} className="widget-sortable-list">
+            {widgetRows.map(row => row.isGroup
+                ? <SortableWidgetGroupRow key={row.id} group={row} draggable={canReorder}/>
+                : <SortableWidgetRow key={row.id} widget={row} draggable={canReorder}/>
+            )}
+        </div>
+    )
 
     /**
      * Finalizes the new order by updating all layers (state, store, cache, disk)
@@ -117,7 +189,7 @@ export const WidgetsOrderingPanelContent = ({
      * SortableJS Initialization
      */
     useEffect(() => {
-        if (!_list.current || widgetRows.length === 0) {
+        if (!_list.current || widgetRows.length === 0 || !canReorder) {
             _sortable.current?.destroy()
             _sortable.current = null
             return
@@ -146,19 +218,19 @@ export const WidgetsOrderingPanelContent = ({
             _sortable.current?.destroy()
             _sortable.current = null
         }
-    }, [widgetRows, finalizeReorder])
+    }, [canReorder, widgetRows, finalizeReorder])
 
     return (
-        <WaCard appearance="plain" className={classNames('widget-ordering-panel', {'widget-ordering-panel-fill': fillHeight})}>
+        <WaCard appearance="plain" className={classNames('widget-ordering-panel', {
+            'widget-ordering-panel-fill': fillHeight,
+            'widget-ordering-panel-external-scroll': externalScrollbar,
+        })}>
             <div className="widget-list-container">
-                <LGSScrollbars ref={_scroll} autoHide>
-                    <div ref={_list} className="widget-sortable-list">
-                        {widgetRows.map(row => row.isGroup
-                            ? <SortableWidgetGroupRow key={row.id} group={row}/>
-                            : <SortableWidgetRow key={row.id} widget={row}/>
-                        )}
-                    </div>
-                </LGSScrollbars>
+                {externalScrollbar ? widgetList : (
+                    <LGSScrollbars ref={_scroll} autoHide>
+                        {widgetList}
+                    </LGSScrollbars>
+                )}
             </div>
             <WaDivider/>
         </WaCard>

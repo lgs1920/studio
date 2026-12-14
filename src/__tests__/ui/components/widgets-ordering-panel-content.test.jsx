@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,7 +23,9 @@ import {proxy} from 'valtio'
 vi.mock('@Components/MainUI/LGSScrollbars', async () => {
     const React = await import('react')
     return {
-        LGSScrollbars: React.forwardRef(({children}, ref) => <div ref={ref}>{children}</div>),
+        LGSScrollbars: React.forwardRef(({children}, ref) => (
+            <div ref={ref} data-testid="ordering-panel-scrollbar">{children}</div>
+        )),
     }
 })
 
@@ -110,5 +112,40 @@ describe('WidgetsOrderingPanelContent', () => {
         })
 
         expect(screen.queryByRole('button', {name: 'Remove'})).toBeNull()
+    })
+
+    it('uses the parent panel scrollbar when requested', () => {
+        render(<WidgetsOrderingPanelContent widgetsBoard={VIDEO_WIDGETS_BOARD} externalScrollbar/>)
+
+        expect(screen.queryByTestId('ordering-panel-scrollbar')).toBeNull()
+        expect(document.querySelector('.widget-ordering-panel-external-scroll')).not.toBeNull()
+    })
+
+    it('follows Expert timeline track order without enabling widget sorting', () => {
+        const dynamicWidgetId = 'dynamic-time-widget#expert'
+        lgs.settings.widgets['dynamic-time-widget'] = proxy({
+            name: 'Dynamic Time',
+            icon: 'clock',
+            configuration: {default: {}, user: {}, elements: {}},
+        })
+        lgs.stores.ui.widget.list.set(dynamicWidgetId, {
+            visible: true,
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            zIndex: 4500,
+        })
+        lgs.stores.ui.video.replayExpertEditorActive = true
+
+        const {container} = render(
+            <WidgetsOrderingPanelContent
+                widgetsBoard={VIDEO_WIDGETS_BOARD}
+                timelineTracks={[{id: widgetId}, {id: dynamicWidgetId}]}
+            />,
+        )
+
+        expect([...container.querySelectorAll('.sortable-widget-info')].map(element => element.textContent)).toEqual([
+            'Journey stats',
+            'Dynamic Time',
+        ])
+        expect(container.querySelectorAll('.widget-ordering-row')).toHaveLength(0)
     })
 })

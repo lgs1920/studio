@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-02
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,9 +22,10 @@ import {SortableWidgetRow} from './SortableWidgetRow'
  *
  * @param {Object} props - Component properties.
  * @param {Object} props.group - Group entry and its member widgets.
+ * @param {boolean} [props.draggable=true] - Whether the group can be reordered.
  * @returns {JSX.Element} Group row.
  */
-export const SortableWidgetGroupRow = ({group}) => {
+export const SortableWidgetGroupRow = ({group, draggable = true}) => {
     return (
         <div className="widget-ordering-group" data-id={group.id}>
             <WaDetails open
@@ -32,8 +33,8 @@ export const SortableWidgetGroupRow = ({group}) => {
                        iconPlacement="end"
                        className="widget-ordering-group-details"
             >
-                <div slot="summary" className="widget-ordering-group-summary widget-ordering-group-handle">
-                    <WaIcon name="grip-dots-vertical" variant="solid" className="icon-widget"/>&nbsp;
+                <div slot="summary" className={`widget-ordering-group-summary${draggable ? ' widget-ordering-group-handle' : ''}`}>
+                    {draggable && <><WaIcon name="grip-dots-vertical" variant="solid" className="icon-widget"/>&nbsp;</>}
                     <div className="sortable-widget-info">
                         {group.label ?? group.members[0]?.label ?? 'Widget'}
                     </div>

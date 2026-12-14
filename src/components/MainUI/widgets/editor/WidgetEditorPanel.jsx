@@ -80,8 +80,8 @@ const buildCanvasPreviewBackground = () => {
 
 /**
  * Dynamic widget editor panel.
- * Orchestrates dynamic component loading and provides a tabbed interface for
- * previewing and ordering widgets.
+ * Orchestrates dynamic component loading and provides preview and ordering
+ * controls for widgets.
  */
 export const WidgetEditorPanel = () => {
     const $ui = lgs.stores.ui
@@ -301,6 +301,44 @@ export const WidgetEditorPanel = () => {
             )}
         </div>
     )
+    const widgetPreviewPanel = (
+        <section
+            className="editor-preview-zone lgs-widget-preview"
+            data-widget-preview-entity={drawers.entity}
+            style={{'--lgs-widget-preview-bg': previewBg ? `url(${previewBg})` : 'none'}}
+        >
+            <div
+                className="lgs-widget-preview-rotation-stage"
+                data-widget-preview-rotation-stage
+                data-widget-preview-rotation={previewRotation}
+                style={{transform: `rotate(${previewRotation}deg)`}}
+            >
+                <Suspense fallback={PreviewLoadingFallback}>
+                    {PreviewComponent ? (
+                        <PreviewComponent
+                            key={`preview:${widgetPresetKey}`}
+                            entity={drawers.entity}
+                            data={data}
+                            syncGlobalCompass={syncGlobalCompass}
+                        />
+                    ) : (
+                        <div className="default-preview">
+                            <WaIcon library="fa" name={data.icon}/>
+                        </div>
+                    )}
+                </Suspense>
+            </div>
+        </section>
+    )
+    const widgetOrderingPanel = hasBoardWidgets && (
+        <section className="editor-ordering-zone">
+            <WidgetsOrderingPanelContent
+                widgetsBoard={cached.widgetsBoard}
+                excludedWidgetTypes={excludedOrderingWidgetTypes}
+                basicReplay={basicReplay}
+            />
+        </section>
+    )
 
     const drawerRoot = __.ui.drawerManager.drawerRoot
     const content = (
@@ -321,58 +359,28 @@ export const WidgetEditorPanel = () => {
 
             <div className="drawer-content lgs-editor-layout">
                 <div className="editor-header-zones">
-                    <WaTabGroup className="editor-tabs">
-                        <WaTab slot="nav" panel="preview">
-                            <WaIcon size="s" name="image"/> Preview
-                        </WaTab>
+                    {expertPreview ? widgetPreviewPanel : (
+                        <WaTabGroup className="editor-tabs">
+                            <WaTab slot="nav" panel="preview">
+                                <WaIcon size="s" name="image"/> Preview
+                            </WaTab>
 
-                        {hasBoardWidgets &&
-                        <WaTab slot="nav" panel="ordering">
-                            <WaIcon size="s" name="layer"/> Widgets
-                        </WaTab>
-                        }
+                            {hasBoardWidgets && (
+                                <WaTab slot="nav" panel="ordering">
+                                    <WaIcon size="s" name="layer"/> Widgets
+                                </WaTab>
+                            )}
 
-                        <WaTabPanel name="preview">
-                            <section
-                                className="editor-preview-zone lgs-widget-preview"
-                                data-widget-preview-entity={drawers.entity}
-                                style={{'--lgs-widget-preview-bg': previewBg ? `url(${previewBg})` : 'none'}}
-                            >
-                                <div
-                                    className="lgs-widget-preview-rotation-stage"
-                                    data-widget-preview-rotation-stage
-                                    data-widget-preview-rotation={previewRotation}
-                                    style={{transform: `rotate(${previewRotation}deg)`}}
-                                >
-                                    <Suspense fallback={PreviewLoadingFallback}>
-                                        {PreviewComponent ? (
-                                            <PreviewComponent
-                                                key={`preview:${widgetPresetKey}`}
-                                                entity={drawers.entity}
-                                                data={data}
-                                                syncGlobalCompass={syncGlobalCompass}
-                                            />
-                                        ) : (
-                                             <div className="default-preview">
-                                                 <WaIcon library="fa" name={data.icon}/>
-                                             </div>
-                                         )}
-                                    </Suspense>
-                                </div>
-                            </section>
-                        </WaTabPanel>
-                        {hasBoardWidgets &&
-                        <WaTabPanel name="ordering">
-                            <section className="editor-ordering-zone">
-                                <WidgetsOrderingPanelContent
-                                    widgetsBoard={cached.widgetsBoard}
-                                    excludedWidgetTypes={excludedOrderingWidgetTypes}
-                                    basicReplay={basicReplay}
-                                />
-                            </section>
-                        </WaTabPanel>
-                        }
-                    </WaTabGroup>
+                            <WaTabPanel name="preview">
+                                {widgetPreviewPanel}
+                            </WaTabPanel>
+                            {hasBoardWidgets && (
+                                <WaTabPanel name="ordering">
+                                    {widgetOrderingPanel}
+                                </WaTabPanel>
+                            )}
+                        </WaTabGroup>
+                    )}
                 </div>
 
                 <div className="editor-body-zone">
