@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,7 +26,7 @@ import { PopupAnchor } from '@Components/PopupAnchor'
 import { PopupDrawer } from '@Components/PopupDrawer'
 import WaDrawer     from '@Components/WaDrawerNonModal'
 import { ADD_POI_EVENT, REPLAY_DRAWER, REPLAY_TERRAIN_CORRECTION_CONTROL_ID } from '@Core/constants'
-import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
+import { UI_ACTIONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import classNames from 'classnames'
 import {
     clampJourneyReplayNumber, DEFAULT_REPLAY_CAMERA, DEFAULT_REPLAY_SCOPE, ensureJourneyReplaySettings, REPLAY_CAMERA_ALTITUDE_CONSTANT,
@@ -439,15 +439,34 @@ const REPLAY_POI_HIDDEN_FIELDS = [
 ]
 const REPLAY_TAB_PREPARATION = 'runner'
 const REPLAY_TAB_STYLE = 'style'
+const REPLAY_TAB_WIDGETS = 'widgets'
 const REPLAY_TAB_CLIPS = 'clips'
 const REPLAY_TAB_POIS = 'pois'
 const REPLAY_ADVANCED_CAMERA_POPUP_ANCHOR_ID = 'replay-advanced-camera-popup-anchor'
 const REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID = 'replay-advanced-camera-setup-button'
 
-/** Render Replay settings in the application drawer or the Expert workspace. */
-export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
+/**
+ * Render Replay settings in the application drawer or an embedded Expert side panel.
+ *
+ * @param {Object} props - Replay drawer presentation options.
+ * @param {boolean} [props.embedded=false] - Render content inside an existing layout column.
+ * @param {'expert'|'tools'|null} [props.embeddedPanel=null] - Embedded panel content to show.
+ * @param {React.ReactNode} [props.embeddedWidgetsContent=null] - Widget management content for the tools panel.
+ * @returns {JSX.Element} Replay drawer content.
+ */
+export const JourneyReplayDrawer = memo(({
+    embedded = false,
+    embeddedPanel = null,
+    embeddedWidgetsContent = null,
+}) => {
     const {drawers: {open: drawerOpen, navigation: drawerNavigation}} = useSnapshot(lgs.stores.ui)
-    const settingsVisible = embedded || drawerOpen === REPLAY_DRAWER
+    const video = useSnapshot(lgs.stores.ui.video)
+    const isExpertEditorActive = video.replayExpertEditorActive === true
+    const isReplayDrawerVisible = drawerOpen === REPLAY_DRAWER && !isExpertEditorActive
+    const settingsVisible = embedded || isReplayDrawerVisible
+    const isEmbeddedToolsPanel = embeddedPanel === 'tools'
+    const showExpertTabs = embeddedPanel !== 'tools'
+    const showToolsTabs = embeddedPanel !== 'expert'
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
     const currentJourney = currentReplayJourney()
     const poiList = lgs.stores.main.components.pois.list
@@ -510,7 +529,7 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
         : null
     const camera = normalizeJourneyReplayCamera(preparedBasicCamera ?? effectiveReplaySettings.camera)
     const readiness = normalizeJourneyReplayReadiness(effectiveReplaySettings.readiness)
-    const [activeTab, setActiveTab] = useState(REPLAY_TAB_PREPARATION)
+    const [activeTab, setActiveTab] = useState(isEmbeddedToolsPanel ? REPLAY_TAB_WIDGETS : REPLAY_TAB_PREPARATION)
     const [advancedCameraPopupOpen, setAdvancedCameraPopupOpen] = useState(false)
     const advancedCameraSetupLabel = advancedCameraPopupOpen ? 'Close advanced camera setup' : 'Advanced camera setup'
     const [effectPreviewBackground, setEffectPreviewBackground] = useState(null)
@@ -615,6 +634,10 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
     ])
 
     useEffect(() => {
+        if (isEmbeddedToolsPanel || (!embedded && isExpertEditorActive)) {
+            return
+        }
+
         const replayRuntime = lgs.stores.replay
         const journeyChanged = previousJourneySlug.current !== journeySlug
         previousJourneySlug.current = journeySlug
@@ -678,13 +701,16 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
         currentJourney?.replay?.stop,
         getBasicReplaySettings(currentJourney?.replay),
         journeySlug,
+        isEmbeddedToolsPanel,
+        embedded,
+        isExpertEditorActive,
     ])
 
     useEffect(() => {
-        if (drawerOpen === REPLAY_DRAWER) {
+        if (!embeddedPanel && isReplayDrawerVisible) {
             setActiveTab(drawerNavigation?.tab ?? REPLAY_TAB_PREPARATION)
         }
-    }, [drawerOpen, drawerNavigation?.tab, journeySlug])
+    }, [drawerNavigation?.tab, embeddedPanel, isReplayDrawerVisible, journeySlug])
 
     useEffect(() => {
         if (!settingsVisible || activeTab !== REPLAY_TAB_PREPARATION) {
@@ -693,11 +719,12 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
     }, [activeTab, settingsVisible])
 
     useEffect(() => {
-        if (drawerOpen === REPLAY_DRAWER && isExpertMode
+        if (!isEmbeddedToolsPanel && drawerOpen === REPLAY_DRAWER && isExpertMode
+            && (embedded || !isExpertEditorActive)
             && drawerNavigation?.target?.id === REPLAY_TERRAIN_CORRECTION_CONTROL_ID) {
             setAdvancedCameraPopupOpen(true)
         }
-    }, [drawerNavigation, drawerOpen, isExpertMode])
+    }, [drawerNavigation, drawerOpen, embedded, isExpertEditorActive, isEmbeddedToolsPanel, isExpertMode])
 
     useEffect(() => {
         if (!settingsVisible || activeTab !== REPLAY_TAB_STYLE) {
@@ -712,10 +739,10 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
     }, [activeTab, journeySlug, settingsVisible])
 
     useEffect(() => {
-        if (!embedded && drawerOpen === REPLAY_DRAWER) {
+        if (!embedded && isReplayDrawerVisible) {
             __.ui.drawerManager.restoreDrawerUiState?.(drawerRef.current)
         }
-    }, [drawerOpen, embedded])
+    }, [embedded, isReplayDrawerVisible])
 
     const refreshNearbyReplayPOIs = useCallback(() => {
         if (!hasJourney) {
@@ -1497,13 +1524,19 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
     }, [])
 
     const drawerRoot = __.ui.drawerManager.drawerRoot
+    const advancedCameraPopupAnchorId = embeddedPanel
+        ? `${REPLAY_ADVANCED_CAMERA_POPUP_ANCHOR_ID}-${embeddedPanel}`
+        : REPLAY_ADVANCED_CAMERA_POPUP_ANCHOR_ID
+    const advancedCameraSetupButtonId = embeddedPanel
+        ? `${REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID}-${embeddedPanel}`
+        : REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID
     const advancedCameraAction = hasJourney && (
     <>
-        <WaTooltip for={REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID} placement="bottom">
+        <WaTooltip for={advancedCameraSetupButtonId} placement="bottom">
             {advancedCameraSetupLabel}
         </WaTooltip>
         <WaButton
-            id={REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID}
+            id={advancedCameraSetupButtonId}
             className="replay-advanced-camera-button"
             size="l"
             appearance="plain"
@@ -1515,66 +1548,99 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
         </WaButton>
     </>
     )
+    const replayEmptyMessage = `Import or select a journey to use ${REPLAY_LABEL}.`
     const settingsContent = (
                     <div className="replay-drawer-content">
-                        {embedded && advancedCameraAction}
-                        <PopupAnchor id={REPLAY_ADVANCED_CAMERA_POPUP_ANCHOR_ID}/>
-                        {!hasJourney ? (
-                            <p className="replay-empty-state">{`Import or select a journey to use ${REPLAY_LABEL}.`}</p>
+                        {embedded && !isEmbeddedToolsPanel && advancedCameraAction}
+                        {!isEmbeddedToolsPanel && <PopupAnchor id={advancedCameraPopupAnchorId}/>}
+                        {!hasJourney && !isEmbeddedToolsPanel ? (
+                            <p className="replay-empty-state">{replayEmptyMessage}</p>
                         ) : (
                              <>
-                                 <section className="replay-drawer-pinned-controls" aria-label="Replay overview">
-                                     <div className={classNames('replay-drawer-pinned-row replay-drawer-pinned-row--summary', {
-                                         'has-journey-filter': isExpertMode,
-                                     })}>
-                                         {isExpertMode && (
-                                             <WaSwitch
-                                                 label-at-start
-                                                 width-auto
-                                                 size="xs"
-                                                 className="replay-hide-other-journeys-switch"
-                                                 checked={hideOtherJourneys}
-                                                 onChange={updateHideOtherJourneys}
-                                             >
-                                                 {'Hide other journeys'}
-                                             </WaSwitch>
-                                         )}
-                                         <div className="replay-total-duration-row" aria-live="polite">
-                                             <span className="replay-total-duration-label">{'Total duration (s)'}</span>
-                                             <strong className="replay-total-duration-value">{formatSeconds(totalVideoDurationSeconds)}</strong>
+                                 {embeddedPanel !== 'tools' && hasJourney && (
+                                     <section className="replay-drawer-pinned-controls" aria-label="Replay overview">
+                                         <div className={classNames('replay-drawer-pinned-row replay-drawer-pinned-row--summary', {
+                                             'has-journey-filter': isExpertMode,
+                                         })}>
+                                             {isExpertMode && (
+                                                 <WaSwitch
+                                                     label-at-start
+                                                     width-auto
+                                                     size="xs"
+                                                     className="replay-hide-other-journeys-switch"
+                                                     checked={hideOtherJourneys}
+                                                     onChange={updateHideOtherJourneys}
+                                                 >
+                                                     {'Hide other journeys'}
+                                                 </WaSwitch>
+                                             )}
+                                             <div className="replay-total-duration-row" aria-live="polite">
+                                                 <span className="replay-total-duration-label">{'Total duration (s)'}</span>
+                                                 <strong className="replay-total-duration-value">{formatSeconds(totalVideoDurationSeconds)}</strong>
+                                             </div>
                                          </div>
-                                     </div>
-                                 </section>
-                                 <WaDivider/>
-                                 <WaTabGroup className="replay-tabs" onWaTabShow={updateActiveTab}>
-                                    <WaTab slot="nav" panel="runner" onClick={setReplayTab(REPLAY_TAB_PREPARATION)}>
-                                        <JourneyReplayTabLabelWithBadge
-                                            icon="clock"
-                                            label={isExpertMode ? 'Preparation' : 'Playback'}
-                                            count={0}
-                                        />
-                                    </WaTab>
-                                     <WaTab slot="nav" panel={REPLAY_TAB_STYLE} onClick={setReplayTab(REPLAY_TAB_STYLE)}>
-                                        <WaIcon name="paintbrush-pencil" variant="regular"/>
-                                        {'Style'}
-                                    </WaTab>
-                                    <WaTab slot="nav" panel="clips" onClick={setReplayTab('clips')}>
-                                        <JourneyReplayTabLabelWithBadge
-                                            icon="sparkles"
-                                            label="Clips"
-                                            count={selectedClipCount}
-                                            ariaLabel={`${selectedClipCount} selected clip${selectedClipCount > 1 ? 's' : ''}`}
-                                        />
-                                    </WaTab>
-                                    <WaTab slot="nav" panel="pois" onClick={setReplayTab(REPLAY_TAB_POIS)}>
-                                        <JourneyReplayTabLabelWithBadge
-                                            icon="location-dot"
-                                            label="POIs"
-                                            count={visibleOrAnimatedNearbyPOICount}
-                                            ariaLabel={`${visibleOrAnimatedNearbyPOICount} visible or animated POI${visibleOrAnimatedNearbyPOICount > 1 ? 's' : ''}`}
-                                        />
-                                    </WaTab>
+                                     </section>
+                                 )}
+                                 {embeddedPanel !== 'tools' && hasJourney && <WaDivider/>}
+                                 <WaTabGroup
+                                     className="replay-tabs"
+                                     active={activeTab}
+                                     onWaTabShow={updateActiveTab}
+                                 >
+                                    {isEmbeddedToolsPanel && (
+                                        <WaTab slot="nav" panel={REPLAY_TAB_WIDGETS} onClick={setReplayTab(REPLAY_TAB_WIDGETS)}>
+                                            <WaIcon {...UI_ACTIONS.addReplayExpertWidgets.icon}/>
+                                            {UI_LABELS.widgets}
+                                        </WaTab>
+                                    )}
+                                    {showExpertTabs && (
+                                        <>
+                                            <WaTab slot="nav" panel="runner" onClick={setReplayTab(REPLAY_TAB_PREPARATION)}>
+                                                <JourneyReplayTabLabelWithBadge
+                                                    icon="clock"
+                                                    label={isExpertMode ? 'Preparation' : 'Playback'}
+                                                    count={0}
+                                                />
+                                            </WaTab>
+                                            <WaTab slot="nav" panel={REPLAY_TAB_STYLE} onClick={setReplayTab(REPLAY_TAB_STYLE)}>
+                                                <WaIcon name="paintbrush-pencil" variant="regular"/>
+                                                {'Style'}
+                                            </WaTab>
+                                        </>
+                                    )}
+                                    {showToolsTabs && (
+                                        <>
+                                            <WaTab slot="nav" panel={REPLAY_TAB_CLIPS} onClick={setReplayTab(REPLAY_TAB_CLIPS)}>
+                                                <JourneyReplayTabLabelWithBadge
+                                                    icon="sparkles"
+                                                    label={UI_LABELS.clips}
+                                                    count={selectedClipCount}
+                                                    ariaLabel={`${selectedClipCount} selected clip${selectedClipCount > 1 ? 's' : ''}`}
+                                                />
+                                            </WaTab>
+                                            <WaTab slot="nav" panel={REPLAY_TAB_POIS} onClick={setReplayTab(REPLAY_TAB_POIS)}>
+                                                <JourneyReplayTabLabelWithBadge
+                                                    icon="location-dot"
+                                                    label={UI_LABELS.pois}
+                                                    count={visibleOrAnimatedNearbyPOICount}
+                                                    ariaLabel={`${visibleOrAnimatedNearbyPOICount} visible or animated POI${visibleOrAnimatedNearbyPOICount > 1 ? 's' : ''}`}
+                                                />
+                                            </WaTab>
+                                        </>
+                                    )}
 
+                                    {isEmbeddedToolsPanel && (
+                                        <WaTabPanel name={REPLAY_TAB_WIDGETS}>
+                                            <LGSScrollbars>
+                                                <div className="replay-tab-panel">
+                                                    {embeddedWidgetsContent}
+                                                </div>
+                                            </LGSScrollbars>
+                                        </WaTabPanel>
+                                    )}
+
+                                    {showExpertTabs && (
+                                        <>
                                      <WaTabPanel name="runner">
                                          <LGSScrollbars>
                                              <div className="replay-tab-panel">
@@ -1753,8 +1819,8 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
                                                  {advancedCameraPopupOpen && (
                                                      <PopupDrawer
                                                          active={advancedCameraPopupOpen}
-                                                         anchor={REPLAY_ADVANCED_CAMERA_POPUP_ANCHOR_ID}
-                                                         outsideAnchors={[REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID]}
+                                                         anchor={advancedCameraPopupAnchorId}
+                                                         outsideAnchors={[advancedCameraSetupButtonId]}
                                                          onRequestClose={() => setAdvancedCameraPopupOpen(false)}
                                                          popupProps={{
                                                              placement:       'bottom',
@@ -2106,19 +2172,27 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
                                              </div>
                                          </LGSScrollbars>
                                      </WaTabPanel>
+                                        </>
+                                    )}
 
+                                    {showToolsTabs && (
+                                        <>
                                      <WaTabPanel name={REPLAY_TAB_CLIPS}>
-                                         <LGSScrollbars>
-                                             <div className="replay-tab-panel">
-                                                 <JourneyReplayClipsTab
-                                                     settings={replaySettings}
-                                                     state={replayState}
-                                                 />
-                                             </div>
-                                         </LGSScrollbars>
+                                         {hasJourney ? (
+                                             <LGSScrollbars>
+                                                 <div className="replay-tab-panel">
+                                                     <JourneyReplayClipsTab
+                                                         settings={replaySettings}
+                                                         state={replayState}
+                                                     />
+                                                 </div>
+                                             </LGSScrollbars>
+                                         ) : <p className="replay-empty-state">{replayEmptyMessage}</p>}
                                      </WaTabPanel>
-                                     <WaTabPanel name="pois">
-                                         {activeTab === REPLAY_TAB_POIS && (
+                                     <WaTabPanel name={REPLAY_TAB_POIS}>
+                                         {!hasJourney ? (
+                                             <p className="replay-empty-state">{replayEmptyMessage}</p>
+                                         ) : activeTab === REPLAY_TAB_POIS && (
                                              <LGSScrollbars>
                                                 <div className="replay-tab-panel">
                                                 <div className="replay-poi-switches">
@@ -2311,17 +2385,20 @@ export const JourneyReplayDrawer = memo(({embedded = false} = {}) => {
                                              </LGSScrollbars>
                                          )}
                                      </WaTabPanel>
+                                        </>
+                                    )}
                                  </WaTabGroup>
                              </>
                          )}
                     </div>
     )
     if (embedded) {
-        return <div id={REPLAY_DRAWER} data-drawer-navigation-root="">{settingsContent}</div>
+        const embeddedId = embeddedPanel ? `${REPLAY_DRAWER}-${embeddedPanel}` : REPLAY_DRAWER
+        return <div id={embeddedId} className="replay-drawer-embedded-root" data-drawer-navigation-root="">{settingsContent}</div>
     }
     const content = (
         <>
-            {drawerOpen === REPLAY_DRAWER &&
+            {isReplayDrawerVisible &&
                 <WaDrawer
                     ref={drawerRef}
                     id={REPLAY_DRAWER}

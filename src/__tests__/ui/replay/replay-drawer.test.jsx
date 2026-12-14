@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -139,11 +139,19 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
             {children}
         </label>
     )
-    const WaTabGroup = ({children, onWaTabShow}) => {
+    /** Resolve nested fragments so the tab-group mock mirrors rendered DOM children. */
+    const flattenTabChildren = children => {
         const childrenArray = Array.isArray(children) ? children : [children]
+        return childrenArray.flatMap(child => child?.type === Symbol.for('react.fragment')
+            ? flattenTabChildren(child.props.children)
+            : [child])
+    }
+    const WaTabGroup = ({children, active: controlledActive, onWaTabShow}) => {
+        const childrenArray = flattenTabChildren(children)
         const tabs = childrenArray.filter(child => child?.type === WaTab)
         const panels = childrenArray.filter(child => child?.type === WaTabPanel)
-        const [active, setActive] = useState(tabs[0]?.props?.panel)
+        const [selectedTab, setSelectedTab] = useState(controlledActive ?? tabs[0]?.props?.panel)
+        const active = controlledActive ?? selectedTab
 
         return (
             <div>
@@ -153,7 +161,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
                             key={tab.props.panel}
                             type="button"
                             onClick={() => {
-                                setActive(tab.props.panel)
+                                setSelectedTab(tab.props.panel)
                                 tab.props.onClick?.()
                                 onWaTabShow?.({detail: {name: tab.props.panel}})
                             }}
@@ -402,6 +410,44 @@ describe('JourneyReplayDrawer', () => {
         expect(view.queryByRole('button', {name: 'Start Journey Replay'})).toBeNull()
         expect(view.queryByRole('button', {name: 'Pause Journey Replay'})).toBeNull()
         expect(view.queryByRole('button', {name: 'Reset Expert Replay from Basic Replay'})).toBeNull()
+    })
+
+    it('shows only Expert settings in the embedded Expert side panel', () => {
+        const view = render(<JourneyReplayDrawer embedded embeddedPanel="expert"/>)
+
+        expect(view.getByRole('button', {name: 'Preparation'})).not.toBeNull()
+        expect(view.getByRole('button', {name: 'Style'})).not.toBeNull()
+        expect(view.queryByRole('button', {name: /Clips/})).toBeNull()
+        expect(view.queryByRole('button', {name: /POIs/})).toBeNull()
+        expect(view.queryByTestId('wa-drawer')).toBeNull()
+    })
+
+    it('groups Widgets, Clips, and POIs in the embedded tools side panel', () => {
+        const view = render(
+            <JourneyReplayDrawer
+                embedded
+                embeddedPanel="tools"
+                embeddedWidgetsContent={<div data-testid="embedded-video-widgets"/>}
+            />,
+        )
+
+        expect(view.getByRole('button', {name: 'Widgets'})).not.toBeNull()
+        expect(view.getByRole('button', {name: /Clips/})).not.toBeNull()
+        expect(view.getByRole('button', {name: /POIs/})).not.toBeNull()
+        expect(view.getByTestId('embedded-video-widgets')).not.toBeNull()
+        expect(view.queryByRole('button', {name: 'Preparation'})).toBeNull()
+        expect(view.queryByRole('button', {name: 'Style'})).toBeNull()
+        expect(view.queryByLabelText('Hide other journeys')).toBeNull()
+        expect(view.queryByRole('button', {name: 'Advanced camera setup'})).toBeNull()
+        expect(view.queryByTestId('wa-drawer')).toBeNull()
+    })
+
+    it('hides the floating Replay drawer while the Expert editor owns the side columns', () => {
+        lgs.stores.ui.video.replayExpertEditorActive = true
+
+        const view = render(<JourneyReplayDrawer/>)
+
+        expect(view.queryByTestId('wa-drawer')).toBeNull()
     })
 
     it('groups video settings in Expert Preparation during linked video preparation', async () => {
@@ -1315,6 +1361,7 @@ describe('JourneyReplayDrawer', () => {
             expect(__.ui.poiManager.getJourneyReplayPOIsForJourney).toHaveBeenCalledWith(
                 globalThis.lgs.stores.main.theJourney,
                 globalThis.lgs.settings.ui.replay.poiDistance,
+                {includeGlobalPois: true, globalPoiDistanceMeters: globalThis.lgs.settings.ui.replay.poiDistance},
             )
             expect(globalThis.lgs.stores.replay.nearbyPois).toEqual([
                 {poi: {id: 'poi-1'}, source: 'global-near-journey'},

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,7 @@
 
 import {ReplayExpertEditor} from '@Components/JourneyReplay/ReplayExpertEditor'
 import {CesiumInputGate} from '@Core/events/CesiumInputGate'
-import {act, cleanup, fireEvent, render, screen} from '@testing-library/react'
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {Camera, Cartesian2, Cartesian3, ControllerHost, Ellipsoid, GeographicProjection, Matrix4, SceneMode} from 'cesium'
 import {proxy} from 'valtio'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
@@ -41,12 +41,51 @@ vi.mock('@Components/ToolsUI/cropper/Cropper', () => ({
     ),
 }))
 
+vi.mock('@Components/JourneyReplay/ReplayCameraCamBall', () => ({
+    ReplayCameraCamBall: ({compactPreview}) => (
+        <div data-testid="expert-preview-cam-ball" data-compact-preview={String(compactPreview)}/>
+    ),
+}))
+
+vi.mock('@Components/JourneyReplay/JourneyReplayDrawer', () => ({
+    JourneyReplayDrawer: ({embeddedPanel, embeddedWidgetsContent}) => (
+        <div data-testid={`expert-side-panel-${embeddedPanel}`}>
+            {embeddedWidgetsContent}
+        </div>
+    ),
+}))
+
+vi.mock('@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown', () => ({
+    ReplayExpertWidgetAddDropdown: () => null,
+}))
+
+vi.mock('@Components/MainUI/widgets/WidgetContextMenu', () => ({
+    WidgetContextMenu: () => null,
+}))
+
+vi.mock('@Components/MainUI/widgets/WidgetsPanelContent', () => ({
+    WidgetsPanelContent: () => null,
+}))
+
+vi.mock('@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent', () => ({
+    WidgetsOrderingPanelContent: () => null,
+}))
+
+vi.mock('@Components/MainUI/widgets/WidgetGridOverlay', () => ({
+    WidgetGridOverlay: () => null,
+}))
+
+vi.mock('@Components/MainUI/CameraAdjustmentOverlay', () => ({
+    CameraAdjustmentOverlay: () => null,
+}))
+
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, onClick, disabled}) => <button disabled={disabled} onClick={onClick}>{children}</button>,
     WaIcon: () => null,
     WaOption: ({children, value}) => <option value={value}>{children}</option>,
     WaSelect: ({children, value, onChange, label}) => <select aria-label={label} value={value} onChange={onChange}>{children}</select>,
-    WaSplitPanel: ({children}) => <div>{children}</div>,
+    WaSplitPanel: ({children, ...props}) => <div {...props}>{children}</div>,
+    WaTooltip: () => null,
 }))
 
 describe('Replay Expert editor preview', () => {
@@ -107,6 +146,7 @@ describe('Replay Expert editor preview', () => {
         }
         vi.stubGlobal('lgs', {
             viewer,
+            editorSettingsProxy: {menu: proxy({drawer: 'start'})},
             configuration: {
                 videoFormats: [
                     {label: 'Free', value: '0x0', locked: false},
@@ -119,6 +159,7 @@ describe('Replay Expert editor preview', () => {
                 ui: {
                     mainUI: {cameraFlight: proxy({running: false})},
                     video: proxy({ratio: '0x0', replayExpertEditorActive: false, cropper: {id: 'video-crop-zone'}}),
+                widget: proxy({list: proxy(new Map()), cache: new Map()}),
                 },
             },
         })
@@ -184,6 +225,42 @@ describe('Replay Expert editor preview', () => {
         bounds = nextBounds
         await act(() => observerCallbacks.forEach(callback => callback()))
     }
+
+    it('keeps the CamBall available in reduced and fullscreen preview modes', () => {
+        const {unmount} = render(<ReplayExpertEditor/>, {container: root})
+        const camBall = screen.getByTestId('expert-preview-cam-ball')
+        expect(camBall.dataset.compactPreview).toBe('true')
+
+        fireEvent.click(screen.getByRole('button', {name: 'Expand'}))
+        expect(camBall.dataset.compactPreview).toBe('false')
+
+        fireEvent.click(screen.getByRole('button', {name: 'Reduce'}))
+        expect(camBall.dataset.compactPreview).toBe('true')
+        unmount()
+    })
+
+    it.each([
+        ['start', 'start', 'end'],
+        ['end', 'end', 'start'],
+    ])('places Replay and the tools drawer on the configured %s side', (placement, expertSlot, toolsSlot) => {
+        lgs.editorSettingsProxy.menu.drawer = placement
+        render(<ReplayExpertEditor/>, {container: root})
+
+        const expertPanel = screen.getByLabelText('Replay Expert settings')
+        const toolsPanel = screen.getByLabelText('Replay tools')
+        expect(within(expertPanel).getByTestId('expert-side-panel-expert')).not.toBeNull()
+        expect(within(toolsPanel).getByTestId('expert-side-panel-tools')).not.toBeNull()
+        expect(within(toolsPanel).getByRole('heading', {name: 'Video widgets'})).not.toBeNull()
+        expect(expertPanel.slot).toBe(expertSlot)
+        expect(toolsPanel.slot).toBe(toolsSlot)
+        expect(root.querySelector('.replay-expert-editor__expert-split').getAttribute('primary')).toBe(expertSlot)
+        expect(root.querySelector('.replay-expert-editor__tools-split').getAttribute('primary')).toBe(toolsSlot)
+        expect(root.querySelector('.replay-expert-editor__preview-area').slot).toBe(expertSlot)
+        expect(root.querySelector('.replay-expert-editor__grid-controls')).toBeNull()
+        expect(root.querySelector('.replay-guide-dropdown--toolbar')).toBeNull()
+        expect(root.querySelector('.replay-expert-widget-add-dropdown')).toBeNull()
+        expect(root.querySelector('wa-drawer')).toBeNull()
+    })
 
     it.each([
         ['Free', '0x0', new DOMRect(220, 60, 720, 245), new DOMRect(420, 60, 370, 480)],

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,13 +20,10 @@ import {CameraAdjustmentOverlay} from '@Components/MainUI/CameraAdjustmentOverla
 import {ReplayCameraCamBall} from './ReplayCameraCamBall'
 import {cancelVideoEditing} from '@Components/MainUI/video/videoEditingCleanup'
 import {WidgetContextMenu} from '@Components/MainUI/widgets/WidgetContextMenu'
-import {ReplayWidgetGuideDropdown} from '@Components/MainUI/widgets/ReplayWidgetGuideDropdown'
-import {ReplayExpertWidgetAddDropdown} from '@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown'
-import {ReplayExpertGridControls} from '@Components/MainUI/widgets/ReplayExpertGridControls'
 import {WidgetGridOverlay} from '@Components/MainUI/widgets/WidgetGridOverlay'
 import {WidgetsPanelContent} from '@Components/MainUI/widgets/WidgetsPanelContent'
 import {WidgetsOrderingPanelContent} from '@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent'
-import {JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS, REPLAY_TIMELINE_WIDGET, VIDEO_WIDGETS_BOARD} from '@Core/constants'
+import {END, JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS, REPLAY_TIMELINE_WIDGET, START, VIDEO_WIDGETS_BOARD} from '@Core/constants'
 import {createPortal} from 'react-dom'
 import {ReplayTimelineContent} from '@Components/MainUI/widgets/list/ReplayTimelineContent'
 import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
@@ -189,6 +186,9 @@ export const ReplayExpertEditor = () => {
     const $cropper = lgs.stores.ui.video.cropper
     const video = useSnapshot($video)
     const main = useSnapshot(lgs.stores.main)
+    const {drawer: replayDrawerPlacement} = useSnapshot(lgs.editorSettingsProxy.menu)
+    const expertPanelSlot = replayDrawerPlacement === END ? END : START
+    const toolsPanelSlot = expertPanelSlot === START ? END : START
     const _previewArea = useRef(null)
     const _previewSurface = useRef(null)
     const [splitPositions, setSplitPositions] = useState(readReplayExpertEditorSplitPositions)
@@ -380,7 +380,7 @@ export const ReplayExpertEditor = () => {
         ? UI_ACTIONS.openReplayExpertEditor
         : UI_ACTIONS.showReplayExpertScene
     const previewArea = (
-        <main slot="start"
+        <main slot={expertPanelSlot}
               className="replay-expert-editor__preview-area"
               ref={_previewArea}
               style={{pointerEvents: 'none'}}
@@ -401,8 +401,12 @@ export const ReplayExpertEditor = () => {
         </>
     )
     const widgetPanel = (
-        <aside slot="end" className="replay-expert-editor__right-panel" aria-label="Video widgets">
-            {widgetPanelContent}
+        <aside slot={toolsPanelSlot} className="replay-expert-editor__right-panel" aria-label="Replay tools">
+            <JourneyReplayDrawer
+                embedded
+                embeddedPanel="tools"
+                embeddedWidgetsContent={widgetPanelContent}
+            />
         </aside>
     )
     return (
@@ -414,10 +418,6 @@ export const ReplayExpertEditor = () => {
                     <strong title={trackLabel}>{trackLabel}</strong>
                 </div>
                 <div className="replay-expert-editor__actions">
-                    <ReplayExpertGridControls/>
-                    <span className="replay-expert-editor__action-separator" role="separator" aria-orientation="vertical"/>
-                    <ReplayWidgetGuideDropdown toolbar/>
-                    <ReplayExpertWidgetAddDropdown groups={WIDGET_GROUPS}/>
                     <WaButton size="s" appearance="outlined" onClick={() => setPreviewFullscreen(value => !value)}>
                         <WaIcon {...previewAction.icon} aria-hidden="true"/>
                         {previewAction.label}
@@ -450,20 +450,23 @@ export const ReplayExpertEditor = () => {
                                   data-replay-expert-split="timeline"
                                   onWaReposition={updateSplitPanelPosition}>
                         <div slot="start" className="replay-expert-editor__workspace">
-                            <WaSplitPanel className="replay-expert-editor__left-split"
+                            <WaSplitPanel className="replay-expert-editor__expert-split"
                                           position={splitPositions.settings}
-                                          primary="start"
+                                          primary={expertPanelSlot}
                                           aria-label="Resize Replay Expert settings panel"
                                           data-replay-expert-split="settings"
                                           onWaReposition={updateSplitPanelPosition}>
-                                <aside slot="start" className="replay-expert-editor__left-panel" aria-label="Replay Expert settings">
-                                    <JourneyReplayDrawer embedded/>
+                                <aside slot={expertPanelSlot} className="replay-expert-editor__left-panel" aria-label="Replay Expert settings">
+                                    <div className="replay-expert-editor__panel-heading">
+                                        <h2>{'Replay Expert'}</h2>
+                                    </div>
+                                    <JourneyReplayDrawer embedded embeddedPanel="expert"/>
                                 </aside>
 
-                                <WaSplitPanel slot="end"
-                                              className="replay-expert-editor__right-split"
+                                <WaSplitPanel slot={toolsPanelSlot}
+                                              className="replay-expert-editor__tools-split"
                                               position={splitPositions.widgets}
-                                              primary="end"
+                                              primary={toolsPanelSlot}
                                               aria-label="Resize video widgets panel"
                                               data-replay-expert-split="widgets"
                                               onWaReposition={updateSplitPanelPosition}>
