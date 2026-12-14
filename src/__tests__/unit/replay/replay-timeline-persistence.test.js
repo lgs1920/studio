@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -82,6 +82,25 @@ describe('Replay timeline persistence', () => {
         })
         expect(normalized.tracks).not.toBe(savedTimeline.tracks)
         expect(resolveReplayTimelineWidgetIds(normalized.tracks)).toEqual(['text-widget#title'])
+    })
+
+    it('does not infer widget IDs from empty generic tracks', () => {
+        expect(resolveReplayTimelineWidgetIds([
+            {id: 'track-1', kind: 'track', clips: []},
+            {id: 'widget-group#empty', kind: 'widget-group', clips: []},
+        ])).toEqual([])
+    })
+
+    it('collects every widget referenced by a shared track', () => {
+        expect(resolveReplayTimelineWidgetIds([{
+            id: 'track-1',
+            kind: 'track',
+            members: [{id: 'text-widget#title'}, {id: 'date-widget#date'}],
+            clips: [
+                {id: 'title-clip', metadata: {widgetId: 'text-widget#title'}},
+                {id: 'date-clip', widgetId: 'date-widget#date'},
+            ],
+        }])).toEqual(['text-widget#title', 'date-widget#date'])
     })
 
     it('preserves the timeline when a Journey is deserialized', () => {

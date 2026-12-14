@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -72,12 +72,17 @@ export const resolveReplayTimelineWidgetIds = tracks => {
             continue
         }
 
-        const trackIds = [track?.widgetId, ...(Array.isArray(track?.widgetIds) ? track.widgetIds : [])]
+        const trackIds = [
+            track?.widgetId,
+            ...(Array.isArray(track?.widgetIds) ? track.widgetIds : []),
+            ...(Array.isArray(track?.members) ? track.members.map(member => member?.id) : []),
+        ]
         for (const clip of track?.clips ?? []) {
             trackIds.push(clip?.metadata?.widgetId, clip?.widgetId)
         }
 
-        if (!trackIds.some(Boolean) && !track?.widgetGroup && track?.id) {
+        const isGenericTrack = track?.kind === 'track' || track?.kind === 'widget-group'
+        if (!trackIds.some(Boolean) && !track?.widgetGroup && !isGenericTrack && track?.id) {
             trackIds.push(track.id)
         }
         ids.push(...trackIds)

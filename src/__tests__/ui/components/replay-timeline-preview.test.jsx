@@ -1344,6 +1344,7 @@ describe('ReplayTimelinePreview', () => {
     })
 
     it('keeps a track created from the first add-track event', async () => {
+        const journey = setCurrentJourney()
         const {container} = render(<ReplayTimelinePreview/>)
         const timelineElement = container.querySelector('lgs1920-timeline')
         const createdTrack = {
@@ -1354,6 +1355,7 @@ describe('ReplayTimelinePreview', () => {
             clips: [],
         }
         const tracks = [createdTrack, ...timelineElement.tracks]
+        widgetRendererHarness.renderWidget.mockClear()
 
         timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-add-track', {
             detail: {tracks, track: createdTrack, trackId: createdTrack.id},
@@ -1366,6 +1368,10 @@ describe('ReplayTimelinePreview', () => {
             'journey-stats-widget',
             'replay',
         ]))
+        await waitFor(() => expect(journey.replay.videoTimeline?.tracks
+            .some(track => track.id === 'track-1')).toBe(true))
+        expect(widgetRendererHarness.renderWidget.mock.calls
+            .some(([, widgetId]) => widgetId === 'track-1')).toBe(false)
     })
 
     it('uses the configured text content as the displayed track label', () => {
