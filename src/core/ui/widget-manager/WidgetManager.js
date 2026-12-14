@@ -961,14 +961,27 @@ export class WidgetManager {
         const config = this.getWidgetConfig(widgetId)
         const onRemove = config?.onRemove
         const type = widgetId.split('#')[0]
-        const widgetsBoard = lgs.stores?.ui?.widget?.list?.get(widgetId)?.widgetsBoard
+        const widgetList = lgs.stores?.ui?.widget?.list
+        const widgetEntry = widgetList?.get(widgetId)
+        const widgetGroup = widgetEntry?.widgetGroup ?? null
+        const widgetGroupWidgetIds = widgetGroup
+            ? Array.from(widgetList?.entries?.() ?? [])
+                .filter(([id, entry]) => id !== widgetId && entry?.widgetGroup === widgetGroup)
+                .map(([id]) => id)
+            : []
+        const widgetsBoard = widgetEntry?.widgetsBoard
             ?? config?.widgetsBoard
         const expertReplay = lgs.stores?.ui?.video?.replayExpertEditorActive === true
 
         WidgetDynamicRenderer.instance.destroyWidget(widgetId)
         // Publish the removal before disposal yields so Expert cannot restore the saved ID.
         globalThis.window?.dispatchEvent?.(new CustomEvent(WIDGET_REMOVED_EVENT, {
-            detail: {widgetId, widgetsBoard, expertReplay},
+            detail: {
+                widgetId,
+                widgetsBoard,
+                expertReplay,
+                ...(widgetGroup ? {widgetGroup, widgetGroupWidgetIds} : {}),
+            },
         }))
 
         const cameraSettings = lgs.settings?.ui?.camera

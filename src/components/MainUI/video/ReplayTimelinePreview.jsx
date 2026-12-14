@@ -550,7 +550,7 @@ const toDisplayTracks = rows => [...(rows ?? [])].reverse().map(row => ({
     widgetGroup: row.widgetGroup ?? null,
     clipResizable: row.clipResizable === true,
     widgetId: row.widgetId ?? (row.isGroup ? null : row.id),
-    widgetIds: row.widgetIds ?? (row.isGroup ? [] : [row.id]),
+    widgetIds: row.widgetIds ?? (row.isGroup ? row.members?.map(member => member.id) ?? [] : [row.id]),
     colorClasses: row.colorClasses,
     visible: row.visible,
     editable: row.editable !== false,
@@ -559,6 +559,7 @@ const toDisplayTracks = rows => [...(rows ?? [])].reverse().map(row => ({
     clips: (row.actions ?? []).map(action => ({
         id: action.id,
         kind: action.kind,
+        widgetId: action.widgetId ?? null,
         label: action.label,
         icon: action.icon,
         colorClasses: action.colorClasses,
@@ -898,7 +899,13 @@ export const ReplayTimelinePreview = forwardRef(({
 
         /** Remove deleted widget IDs from the active and Journey-owned timelines. */
         const handleExpertWidgetRemoval = event => {
-            const {widgetId, widgetsBoard, expertReplay: removalWasInExpert} = event.detail ?? {}
+            const {
+                widgetId,
+                widgetsBoard,
+                expertReplay: removalWasInExpert,
+                widgetGroup,
+                widgetGroupWidgetIds = [],
+            } = event.detail ?? {}
             if (typeof widgetId !== 'string'
                 || widgetsBoard !== VIDEO_WIDGETS_BOARD
                 || !isReplayVideoWidgetAllowed(widgetId, {basicReplay: false})
@@ -907,14 +914,15 @@ export const ReplayTimelinePreview = forwardRef(({
             }
 
             const preparationTimeline = lgs.stores.replay.preparationTimeline
+            const removalContext = {widgetGroup, widgetGroupWidgetIds}
             const preparationBelongsToJourney = projectionJourney.slug
                 ? preparationTimeline?.journeySlug === projectionJourney.slug
                 : preparationTimeline?.journeySlug == null
             const nextPreparationTimeline = preparationBelongsToJourney
-                ? removeReplayTimelineWidget(preparationTimeline, widgetId)
+                ? removeReplayTimelineWidget(preparationTimeline, widgetId, removalContext)
                 : null
             const nextJourneyTimeline = journey
-                ? removeReplayTimelineWidget(journey.replay?.videoTimeline, widgetId)
+                ? removeReplayTimelineWidget(journey.replay?.videoTimeline, widgetId, removalContext)
                 : null
             const nextTimeline = nextPreparationTimeline ?? nextJourneyTimeline
             if (!nextTimeline) {

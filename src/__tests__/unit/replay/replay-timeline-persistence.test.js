@@ -185,6 +185,33 @@ describe('Replay timeline persistence', () => {
         expect(resolveReplayTimelineWidgetIds(updated.tracks)).toEqual(['stats-widget#one'])
     })
 
+    it('removes a widget-group track when its last widget is deleted', () => {
+        const groupId = 'widget-group#legacy'
+        const groupedTimeline = {
+            ...savedTimeline,
+            widgetManifest: ['profile-widget#one'],
+            tracks: [
+                {
+                    id: groupId,
+                    kind: 'widget-group',
+                    widgetGroup: groupId,
+                    widgetId: null,
+                    widgetIds: [],
+                    clips: [],
+                },
+                savedTimeline.tracks[1],
+            ],
+        }
+
+        const updated = removeReplayTimelineWidget(groupedTimeline, 'profile-widget#one', {
+            widgetGroup: groupId,
+            widgetGroupWidgetIds: [],
+        })
+
+        expect(updated.tracks.map(track => track.id)).toEqual(['replay'])
+        expect(updated.widgetManifest).toEqual([])
+    })
+
     it('removes a deleted clip from a serialized widget-group row and keeps its remaining widget', () => {
         const groupId = 'widget-group#one'
         const groupedTimeline = {

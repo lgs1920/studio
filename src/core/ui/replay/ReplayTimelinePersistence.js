@@ -131,9 +131,15 @@ export const resolveReplayTimelineWidgetManifest = (widgetOrder = [], previousId
  *
  * @param {Object|null} value - Journey-owned timeline snapshot.
  * @param {string} widgetId - Deleted widget instance ID.
+ * @param {Object} [options] - Runtime group membership for older snapshots.
+ * @param {string|null} [options.widgetGroup] - Group containing the deleted widget.
+ * @param {string[]} [options.widgetGroupWidgetIds] - Remaining group members.
  * @returns {Object|null} Updated detached timeline or null when no reference exists.
  */
-export const removeReplayTimelineWidget = (value, widgetId) => {
+export const removeReplayTimelineWidget = (value, widgetId, {
+    widgetGroup = null,
+    widgetGroupWidgetIds = [],
+} = {}) => {
     const timeline = normalizeJourneyReplayVideoTimeline(value)
     if (!timeline || typeof widgetId !== 'string' || widgetId.trim() === '') {
         return null
@@ -141,6 +147,9 @@ export const removeReplayTimelineWidget = (value, widgetId) => {
 
     const hasManifestReference = timeline.widgetManifest.includes(widgetId)
     const hasTrackReference = resolveReplayTimelineWidgetIds(timeline.tracks).includes(widgetId)
+        || (Boolean(widgetGroup) && timeline.tracks.some(track => (
+            track?.widgetGroup === widgetGroup || track?.id === widgetGroup
+        )))
     if (!hasManifestReference && !hasTrackReference) {
         return null
     }
@@ -154,7 +163,10 @@ export const removeReplayTimelineWidget = (value, widgetId) => {
             clip?.widgetId,
             clip?.metadata?.widgetId,
         ]))
+        const trackMatchesRemovedGroup = Boolean(widgetGroup)
+            && (track?.widgetGroup === widgetGroup || track?.id === widgetGroup)
         const trackHasReference = resolveReplayTimelineWidgetIds([track]).includes(widgetId)
+            || trackMatchesRemovedGroup
         if (!trackHasReference) {
             return [track]
         }
@@ -166,23 +178,29 @@ export const removeReplayTimelineWidget = (value, widgetId) => {
             || (Array.isArray(track?.widgetIds) && track.widgetIds.length > 1)
             || Array.isArray(track?.members)
             || clipWidgetIds.length > 1
-        const groupIdentityIds = new Set([
-            ...(track?.kind === 'widget-group' || track?.type === 'widget-group' || track?.isGroup === true
-                ? [track?.id]
-                : []),
-            track?.widgetGroup,
-        ].filter(Boolean))
         const members = (track?.members ?? []).filter(member => member?.id !== widgetId)
         const clips = (track?.clips ?? []).filter(clip => (
             clip?.widgetId !== widgetId && clip?.metadata?.widgetId !== widgetId
         ))
         const ownWidgetIdMatches = track?.widgetId === widgetId || track?.id === widgetId
+        const remainingMemberIds = new Set([
+            ...members.map(member => member?.id),
+            ...clipWidgetIds.filter(id => id !== widgetId),
+            ...(trackMatchesRemovedGroup ? widgetGroupWidgetIds : []),
+        ])
+        const groupIdentityIds = new Set([
+            ...(track?.kind === 'widget-group' || track?.type === 'widget-group' || track?.isGroup === true
+                ? [track?.id]
+                : []),
+            track?.widgetGroup,
+        ].filter(groupId => groupId && !remainingMemberIds.has(groupId)))
 
         if (hasGroupedMembers) {
             const remainingWidgetIds = uniqueStrings([
                 ...(track?.widgetIds ?? []),
                 ...members.map(member => member?.id),
                 ...clips.flatMap(clip => [clip?.widgetId, clip?.metadata?.widgetId]),
+                ...(trackMatchesRemovedGroup ? widgetGroupWidgetIds : []),
                 track?.widgetId,
             ]).filter(id => id !== widgetId && !groupIdentityIds.has(id))
             if (remainingWidgetIds.length === 0 && (ownWidgetIdMatches || trackHasReference)) {
