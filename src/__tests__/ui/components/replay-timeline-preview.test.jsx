@@ -214,6 +214,8 @@ describe('ReplayTimelinePreview', () => {
         expect(timelineElement.tracks.slice(0, 2).flatMap(track => track.clips).every(clip => (
             clip.editable === true && clip.resizable === true
         ))).toBe(true)
+        expect(timelineElement.tracks[0].widgetIds).toEqual(['dynamic-stats-widget'])
+        expect(timelineElement.tracks[0].clips[0].widgetId).toBe('dynamic-stats-widget')
         expect(timelineElement.tracks[2].clips.every(clip => (
             clip.editable === false && clip.resizable === false
         ))).toBe(true)
@@ -271,9 +273,68 @@ describe('ReplayTimelinePreview', () => {
 
             await waitFor(() => expect(journey.replay.videoTimeline.widgetManifest).not.toContain(widgetId))
             expect(resolveReplayTimelineWidgetIds(journey.replay.videoTimeline.tracks)).not.toContain(widgetId)
+            expect(journey.replay.videoTimeline.tracks.map(track => track.id)).toEqual(['replay'])
             expect(lgs.stores.replay.preparationTimeline.widgetManifest).not.toContain(widgetId)
             expect(journey.persistToDatabase).toHaveBeenCalled()
         })
+
+    it('removes an Expert timeline track when its last grouped widget is deleted', async () => {
+        const widgetId = 'text-widget#only'
+        const groupId = 'widget-group#legacy'
+        const journey = setCurrentJourney({videoTimeline: {
+            version: 1,
+            journeySlug: 'journey-1',
+            sourceSignature: 'saved',
+            widgetManifest: [widgetId],
+            tracks: [
+                {
+                    id: groupId,
+                    kind: 'widget-group',
+                    widgetGroup: groupId,
+                    widgetId: null,
+                    widgetIds: [],
+                    clips: [],
+                },
+                {id: 'replay', kind: 'replay', clips: []},
+            ],
+        }})
+        globalThis.lgs.settings.widgets['text-widget'] = {name: 'Text', icon: 'font'}
+        globalThis.lgs.stores.ui.video.replayExpertEditorActive = true
+        globalThis.lgs.stores.ui.widget.list.set(widgetId, {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            widgetGroup: groupId,
+            zIndex: 4002,
+        })
+
+        const {container} = render(<ReplayTimelinePreview/>)
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.tracks
+            .some(track => track.widgetGroup === groupId)).toBe(true))
+        const groupTrack = lgs.stores.replay.preparationTimeline.tracks.find(track => track.widgetGroup === groupId)
+        expect(groupTrack.widgetIds).toEqual([widgetId])
+        expect(groupTrack.clips[0].widgetId).toBe(widgetId)
+        const remainingTrackIds = lgs.stores.replay.preparationTimeline.tracks
+            .filter(track => track.widgetGroup !== groupId)
+            .map(track => track.id)
+        journey.persistToDatabase.mockClear()
+
+        await act(async () => {
+            lgs.stores.ui.widget.list.delete(widgetId)
+            window.dispatchEvent(new CustomEvent(WIDGET_REMOVED_EVENT, {
+                detail: {
+                    widgetId,
+                    widgetsBoard: VIDEO_WIDGETS_BOARD,
+                    expertReplay: true,
+                    widgetGroup: groupId,
+                    widgetGroupWidgetIds: [],
+                },
+            }))
+        })
+
+        await waitFor(() => expect(journey.replay.videoTimeline.tracks.map(track => track.id)).toEqual(remainingTrackIds))
+        expect(lgs.stores.replay.preparationTimeline.tracks.map(track => track.id)).toEqual(remainingTrackIds)
+        expect(journey.persistToDatabase).toHaveBeenCalled()
+        expect(container.querySelector('lgs1920-timeline').tracks.map(track => track.id)).toEqual(remainingTrackIds)
+    })
 
     it('keeps registered mandatory widgets intact when another widget changes', async () => {
         const $list = lgs.stores.ui.widget.list
@@ -1189,10 +1250,16 @@ describe('ReplayTimelinePreview', () => {
 
         const {container} = render(<ReplayTimelinePreview/>)
         const timelineElement = container.querySelector('lgs1920-timeline')
+        const groupTrack = timelineElement.tracks.find(track => track.id === 'group#one')
+        expect(groupTrack.widgetIds).toEqual(['text-widget#one', 'text-widget#two'])
+        expect(groupTrack.clips.map(clip => clip.widgetId).sort()).toEqual([
+            'text-widget#one',
+            'text-widget#two',
+        ])
         const tracks = timelineElement.tracks.map(track => track.id === 'group#one'
             ? {
                 ...track,
-                clips: track.clips.filter(clip => clip.metadata?.widgetId !== 'text-widget#two'),
+                clips: track.clips.filter(clip => clip.widgetId !== 'text-widget#two'),
             }
             : track)
 
