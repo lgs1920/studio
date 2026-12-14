@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-
 /*******************************************************************************
  *
  * This file is part of the LGS1920/studio project.
@@ -10,11 +9,11 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-11
- * Last modified: 2026-09-11
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
- *******************************************************************************/
+ ******************************************************************************/
 
 import {spawnSync} from 'node:child_process'
 import process from 'node:process'
@@ -48,10 +47,21 @@ export const parsePort = value => {
  */
 export const parseUnixProcessIds = (output, port) => [...new Set(
     output
-        .match(/\b\d+\b/gu)
-        ?.map(Number)
-        .filter(processId => processId > 1 && processId !== port)
-        ?? [],
+        .split(/\r?\n/u)
+        .flatMap(line => {
+            const lsofMatch = line.match(/^\s*(\d+)\s*$/u)
+            if (lsofMatch) {
+                return [Number(lsofMatch[1])]
+            }
+
+            const fuserMatch = line.match(/^\s*(\d+)\/tcp:\s*(.*)$/u)
+            if (!fuserMatch || Number(fuserMatch[1]) !== port) {
+                return []
+            }
+
+            return fuserMatch[2].match(/\b\d+\b/gu)?.map(Number) ?? []
+        })
+        .filter(processId => processId > 1 && processId !== port),
 )]
 
 /**
@@ -78,13 +88,18 @@ export const parseWindowsProcessIds = (output, port) => [...new Set(
 const inspectWith = (command, argumentsList) => {
     const result = spawnSync(command, argumentsList, {encoding: 'utf8'})
     if (result.error?.code === 'ENOENT') {
-        return {available: false, output: ''}
+        return {available: false, stdout: '', stderr: '', status: null}
     }
     if (result.error) {
         throw result.error
     }
 
-    return {available: true, output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`}
+    return {
+        available: true,
+        stdout: result.stdout ?? '',
+        stderr: result.stderr ?? '',
+        status: result.status,
+    }
 }
 
 /**
@@ -102,20 +117,42 @@ export const getListeningProcessIds = port => {
             throw new Error('Unable to inspect TCP ports: netstat is unavailable')
         }
 
-        return parseWindowsProcessIds(result.output, validatedPort)
+        if (result.status !== 0) {
+            throw new Error(`Unable to inspect TCP ports with netstat${result.stderr.trim() ? `: ${result.stderr.trim()}` : ''}`)
+        }
+
+        return parseWindowsProcessIds(`${result.stdout}\n${result.stderr}`, validatedPort)
     }
 
     const lsofResult = inspectWith('lsof', ['-nP', '-t', `-iTCP:${validatedPort}`, '-sTCP:LISTEN'])
     if (lsofResult.available) {
-        return parseUnixProcessIds(lsofResult.output, validatedPort)
+        const processIds = parseUnixProcessIds(lsofResult.stdout, validatedPort)
+        if (processIds.length > 0) {
+            return processIds
+        }
     }
 
     const fuserResult = inspectWith('fuser', ['-n', 'tcp', String(validatedPort)])
     if (fuserResult.available) {
-        return parseUnixProcessIds(fuserResult.output, validatedPort)
+        const output = `${fuserResult.stdout}\n${fuserResult.stderr}`
+        const processIds = parseUnixProcessIds(output, validatedPort)
+        if (processIds.length > 0) {
+            return processIds
+        }
+
+        if (!output.trim() && [0, 1].includes(fuserResult.status)) {
+            return []
+        }
+
+        throw new Error(`Unable to inspect TCP port ${validatedPort} with fuser${output.trim() ? `: ${output.trim()}` : ''}`)
     }
 
-    throw new Error('Unable to inspect TCP ports: lsof and fuser are unavailable')
+    if (lsofResult.available && [0, 1].includes(lsofResult.status) && !lsofResult.stderr.trim()) {
+        return []
+    }
+
+    const lsofError = lsofResult.stderr.trim() || lsofResult.stdout.trim()
+    throw new Error(`Unable to inspect TCP port ${validatedPort}: ${lsofError || 'lsof and fuser are unavailable'}`)
 }
 
 /**
