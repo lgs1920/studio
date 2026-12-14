@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -73,6 +73,7 @@ export const DynamicTimeWidget = ({
         {sync: video.exporting === true},
     )
     const dynamicFrameState = resolveReplayDynamicFrameState(replay)
+    const editorPhase = isVideoWidgetEditorPhase(video)
     const isReplayActive = Boolean(
         dynamicFrameState?.active
         || replay?.active
@@ -80,9 +81,12 @@ export const DynamicTimeWidget = ({
         || replay?.paused
         || replay?.clipSequenceActive,
     )
+    const shouldUseReplaySample = isReplayActive || (!editorPhase && (
+        video.exporting || video.finalizing || video.snapshot
+    ))
     const replayController = __.ui?.replay?.controller ?? null
     const sample = useMemo(() => {
-        if (!isReplayActive) {
+        if (!shouldUseReplaySample) {
             return null
         }
 
@@ -91,18 +95,17 @@ export const DynamicTimeWidget = ({
                ?? replay?.liveSample
                ?? replayController?.currentSample?.()
                ?? null
-    }, [dynamicFrameState, isReplayActive, replay, replayController])
+    }, [dynamicFrameState, replay, replayController, shouldUseReplaySample])
     const timestamp = useMemo(() => resolveDynamicTimeTimestamp({
         sample,
         journeyDate,
-        progress: isReplayActive ? replay?.progress : 0,
-    }), [isReplayActive, journeyDate, replay?.progress, sample])
+        progress: shouldUseReplaySample ? dynamicFrameState?.progress ?? replay?.progress : 0,
+    }), [dynamicFrameState?.progress, journeyDate, replay?.progress, sample, shouldUseReplaySample])
     const hourFormat = element.hourFormat === '12' ? '12' : '24'
     const timeText = useMemo(
         () => formatDynamicTime(timestamp, hourFormat, timeZone),
         [hourFormat, timeZone, timestamp],
     )
-    const editorPhase = isVideoWidgetEditorPhase(video)
     const timelineVisibility = useMemo(() => (
         isVideoBoard ? resolveReplayTimelineWidgetVisibility({widgetId: id, replay}) : null
     ), [id, isVideoBoard, replay])

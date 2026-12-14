@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,7 +18,10 @@ import {
     filterReplayVideoWidgetKeys,
     getReplayVideoWidgetTypes,
     getReplayVideoWidgetKeys,
+    getReplayVideoWidgetRegistrationId,
     isReplayVideoWidgetAllowed,
+    resolveReplayVideoWidgetMode,
+    scopeReplayVideoWidgetId,
     REPLAY_VIDEO_WIDGET_TYPES,
     REPLAY_VIDEO_BASIC_WIDGET_TYPES,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
@@ -47,13 +50,13 @@ describe('Replay video widget policy', () => {
 
     it('keeps only one Compass instance visible in Basic Replay', () => {
         expect(filterReplayVideoWidgetKeys([
-            'compass-widget#top',
-            'journey-stats-widget#expert',
-            'compass-widget#bottom',
-            'credits-widget#video',
+            'compass-widget#basic-replay#top',
+            'journey-stats-widget#expert-replay#expert',
+            'compass-widget#basic-replay#bottom',
+            'credits-widget#basic-replay',
         ], {basicReplay: true})).toEqual([
-            'compass-widget#top',
-            'credits-widget#video',
+            'compass-widget#basic-replay#top',
+            'credits-widget#basic-replay',
         ])
     })
 
@@ -81,9 +84,9 @@ describe('Replay video widget policy', () => {
                 ui: {
                     widget: {
                         list: new Map([
-                            ['compass-widget#top', {widgetsBoard: 'video-crop-zone', zIndex: 6000}],
-                            ['compass-widget#bottom', {widgetsBoard: 'video-crop-zone', zIndex: 5000}],
-                            ['credits-widget#video', {widgetsBoard: 'video-crop-zone', zIndex: 10000}],
+                            ['compass-widget#basic-replay#top', {widgetsBoard: 'video-crop-zone', zIndex: 6000}],
+                            ['compass-widget#basic-replay#bottom', {widgetsBoard: 'video-crop-zone', zIndex: 5000}],
+                            ['credits-widget#basic-replay', {widgetsBoard: 'video-crop-zone', zIndex: 10000}],
                         ]),
                     },
                 },
@@ -91,8 +94,8 @@ describe('Replay video widget policy', () => {
         }
 
         expect(getReplayVideoWidgetKeys({basicReplay: true})).toEqual([
-            'compass-widget#bottom',
-            'credits-widget#video',
+            'compass-widget#basic-replay#bottom',
+            'credits-widget#basic-replay',
         ])
     })
 
@@ -102,38 +105,40 @@ describe('Replay video widget policy', () => {
             stores: {replay: {userMode: 'expert', basicPreparationActive: false}},
         }
         expect(filterReplayVideoWidgetKeys([
-            'journey-stats-widget#1',
-            'compass-widget#1',
-            'credits-widget#video',
-            'logo-widget',
-            'text-widget#title',
+            'journey-stats-widget#expert-replay#1',
+            'compass-widget#expert-replay#1',
+            'credits-widget#expert-replay',
+            'logo-widget#expert-replay',
+            'text-widget#expert-replay#title',
             'video-crop-zone',
             'replay-timeline-widget',
-            'compass-widget#1',
+            'compass-widget#expert-replay#1',
         ])).toEqual([
-            'journey-stats-widget#1',
-            'compass-widget#1',
-            'credits-widget#video',
-            'logo-widget',
-            'text-widget#title',
+            'journey-stats-widget#expert-replay#1',
+            'compass-widget#expert-replay#1',
+            'credits-widget#expert-replay',
+            'logo-widget#expert-replay',
+            'text-widget#expert-replay#title',
         ])
-        expect(isReplayVideoWidgetAllowed('credits-widget#video')).toBe(true)
-        expect(isReplayVideoWidgetAllowed('compass-widget#1')).toBe(true)
-        expect(isReplayVideoWidgetAllowed('logo-widget')).toBe(true)
-        expect(isReplayVideoWidgetAllowed('journey-stats-widget#1')).toBe(true)
-        expect(isReplayVideoWidgetAllowed('text-widget#title')).toBe(true)
+        expect(isReplayVideoWidgetAllowed('credits-widget#expert-replay')).toBe(true)
+        expect(isReplayVideoWidgetAllowed('compass-widget#expert-replay#1')).toBe(true)
+        expect(isReplayVideoWidgetAllowed('logo-widget#expert-replay')).toBe(true)
+        expect(isReplayVideoWidgetAllowed('journey-stats-widget#expert-replay#1')).toBe(true)
+        expect(isReplayVideoWidgetAllowed('text-widget#expert-replay#title')).toBe(true)
         expect(filterReplayVideoWidgetKeys([
-            'journey-stats-widget#1',
-            'compass-widget#1',
-            'credits-widget#video',
-            'logo-widget',
-            'text-widget#title',
+            'journey-stats-widget#expert-replay#1',
+            'compass-widget#basic-replay#1',
+            'credits-widget#basic-replay',
+            'logo-widget#basic-replay',
+            'profile-widget#basic-replay',
+            'text-widget#expert-replay#title',
         ], {basicReplay: true})).toEqual([
-            'compass-widget#1',
-            'credits-widget#video',
-            'logo-widget',
+            'compass-widget#basic-replay#1',
+            'credits-widget#basic-replay',
+            'logo-widget#basic-replay',
+            'profile-widget#basic-replay',
         ])
-        expect(isReplayVideoWidgetAllowed('journey-stats-widget#1', {basicReplay: true})).toBe(false)
+        expect(isReplayVideoWidgetAllowed('journey-stats-widget#expert-replay#1', {basicReplay: true})).toBe(false)
         expect(isReplayVideoWidgetAllowed('text-widget#title', {basicReplay: true})).toBe(false)
         expect(isReplayVideoWidgetAllowed('video-crop-zone')).toBe(false)
         expect(isReplayVideoWidgetAllowed('replay-timeline-widget')).toBe(false)
@@ -173,5 +178,36 @@ describe('Replay video widget policy', () => {
             'journey-stats-widget',
             'logo-widget',
         ])
+    })
+
+    it('orders mandatory composition widgets above content regardless of the supplied order', () => {
+        expect(getReplayVideoWidgetKeys({
+            widgetKeys: ['logo-widget', 'text-widget#cover', 'credits-widget'],
+            basicReplay: false,
+        })).toEqual([
+            'text-widget#cover',
+            'logo-widget',
+            'credits-widget',
+        ])
+    })
+
+    it('assigns every Replay video instance to exactly one mode', () => {
+        const basicId = 'profile-widget#basic-replay#instance'
+        const expertId = 'profile-widget#expert-replay#instance'
+        const legacyExpertId = 'profile-widget#legacy-instance'
+
+        expect(getReplayVideoWidgetRegistrationId('profile-widget', {basicReplay: true}))
+            .toBe('profile-widget#basic-replay')
+        expect(getReplayVideoWidgetRegistrationId('profile-widget', {basicReplay: false}))
+            .toBe('profile-widget#expert-replay')
+        expect(resolveReplayVideoWidgetMode(basicId)).toBe('basic')
+        expect(resolveReplayVideoWidgetMode(expertId)).toBe('expert')
+        expect(resolveReplayVideoWidgetMode(legacyExpertId)).toBe('expert')
+        expect(scopeReplayVideoWidgetId(legacyExpertId, 'basic'))
+            .toBe('profile-widget#basic-replay#legacy-instance')
+        expect(filterReplayVideoWidgetKeys([basicId, expertId, legacyExpertId], {basicReplay: true}))
+            .toEqual([basicId])
+        expect(filterReplayVideoWidgetKeys([basicId, expertId, legacyExpertId], {basicReplay: false}))
+            .toEqual([expertId, legacyExpertId])
     })
 })

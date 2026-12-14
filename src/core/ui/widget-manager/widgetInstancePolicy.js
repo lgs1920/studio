@@ -8,11 +8,17 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-22
- * Last modified: 2026-10-22
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
+
+import {VIDEO_WIDGETS_BOARD} from '@Core/constants'
+import {
+    getActiveReplayVideoMode,
+    isReplayVideoWidgetOwnedByMode,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 
 /**
  * Resolve the maximum number of instances declared by a widget catalog entry.
@@ -31,6 +37,7 @@ export const resolveWidgetInstanceLimit = widgetDefinition => {
  * @param {Object|null} options.widgetDefinition - Catalog definition for the widget.
  * @param {Map<string, Object>} options.widgetCache - Runtime widget registrations.
  * @param {string|undefined} [options.widgetsBoard] - Optional board filter.
+ * @param {string|null} [options.replayMode] - Optional Replay owner filter for video widgets.
  * @returns {{count: number, max: number, remaining: number, maxReached: boolean}} Instance statistics.
  */
 export const getWidgetInstanceStats = ({
@@ -38,9 +45,13 @@ export const getWidgetInstanceStats = ({
     widgetDefinition,
     widgetCache,
     widgetsBoard,
+    replayMode,
 }) => {
     const baseId = String(widgetId ?? '').split('#')[0]
     const max = resolveWidgetInstanceLimit(widgetDefinition)
+    const activeReplayMode = widgetsBoard === VIDEO_WIDGETS_BOARD
+        ? replayMode ?? getActiveReplayVideoMode()
+        : null
     let count = 0
 
     for (const [id, entry] of widgetCache?.entries?.() ?? []) {
@@ -48,6 +59,10 @@ export const getWidgetInstanceStats = ({
             continue
         }
         if (widgetsBoard !== undefined && entry?.widgetsBoard !== widgetsBoard) {
+            continue
+        }
+        if (widgetsBoard === VIDEO_WIDGETS_BOARD
+            && !isReplayVideoWidgetOwnedByMode(id, activeReplayMode, entry)) {
             continue
         }
         count++

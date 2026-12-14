@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-30
- * Last modified: 2026-10-22
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -218,6 +218,27 @@ describe('Widget persistence bootstrap', () => {
                                                                 widgetsBoard: 'video-crop-zone',
                                                                 zIndex:       WIDGET_LAYER_START,
                                                             })
+    })
+
+    it('keeps singleton instances persisted for both Replay modes', async () => {
+        const basicId = `${JOURNEY_STATS_WIDGET}#basic-replay`
+        const expertId = `${JOURNEY_STATS_WIDGET}#expert-replay`
+        const position = {
+            group: JOURNEY_WIDGETS,
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            zIndex: WIDGET_LAYER_START,
+        }
+        addPersistedRecord(basicId, position)
+        addPersistedRecord(expertId, position)
+
+        await new WidgetCache().init()
+
+        expect(records.has(basicId)).toBe(true)
+        expect(records.has(expertId)).toBe(true)
+        expect(widgetListStore.get(basicId)?.replayMode).toBe('basic')
+        expect(widgetListStore.get(expertId)?.replayMode).toBe('expert')
+        expect(widgetCacheStore.get(basicId)?.replayMode).toBe('basic')
+        expect(widgetCacheStore.get(expertId)?.replayMode).toBe('expert')
     })
 
     it('restores a persisted hidden state for a widget instance', async () => {

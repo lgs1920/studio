@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,6 +30,10 @@ import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {isWidgetAvailable} from '@Core/ui/widget-manager/widgetAvailability'
 import {getWidgetInstanceStats} from '@Core/ui/widget-manager/widgetInstancePolicy'
 import {WidgetDynamicRenderer} from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
+import {
+    REPLAY_VIDEO_MODE_EXPERT,
+    resolveReplayVideoWidgetMode,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {WaButton, WaDropdown, WaDropdownItem, WaIcon} from '@awesome.me/webawesome/dist/react'
 import {useCallback, useMemo, useRef} from 'react'
 import {useSnapshot} from 'valtio'
@@ -61,9 +65,11 @@ export const ReplayExpertWidgetAddDropdown = ({groups = DEFAULT_GROUPS}) => {
                 widgetDefinition,
                 widgetCache: widget.cache,
                 widgetsBoard: VIDEO_WIDGETS_BOARD,
+                replayMode: REPLAY_VIDEO_MODE_EXPERT,
             })
             const canRender = widgetDynamicRenderer.canRenderWidget(groupKey, widgetKey, {
                 widgetsBoard: VIDEO_WIDGETS_BOARD,
+                replayMode: REPLAY_VIDEO_MODE_EXPERT,
             }).canRender
 
             return [{
@@ -85,6 +91,7 @@ export const ReplayExpertWidgetAddDropdown = ({groups = DEFAULT_GROUPS}) => {
             .filter(([id, entry]) => {
                 const widgetType = id.split('#')[0]
                 return entry?.widgetsBoard === VIDEO_WIDGETS_BOARD
+                    && resolveReplayVideoWidgetMode(id, entry) === REPLAY_VIDEO_MODE_EXPERT
                     && widgetType !== CREDITS_WIDGET
                     && widgetType !== LOGO_WIDGET
             })
@@ -112,7 +119,10 @@ export const ReplayExpertWidgetAddDropdown = ({groups = DEFAULT_GROUPS}) => {
         const widgetDefinition = availableGroups.get(groupKey)?.widgets.get(widgetKey)
         if (!widgetDefinition
             || !isWidgetAvailable(widgetDefinition, {widgetsBoard: VIDEO_WIDGETS_BOARD})
-            || !widgetDynamicRenderer.canRenderWidget(groupKey, widgetKey, {widgetsBoard: VIDEO_WIDGETS_BOARD}).canRender) {
+                || !widgetDynamicRenderer.canRenderWidget(groupKey, widgetKey, {
+                    widgetsBoard: VIDEO_WIDGETS_BOARD,
+                    replayMode: REPLAY_VIDEO_MODE_EXPERT,
+                }).canRender) {
             return
         }
 
@@ -125,6 +135,7 @@ export const ReplayExpertWidgetAddDropdown = ({groups = DEFAULT_GROUPS}) => {
         void widgetDynamicRenderer.renderWidget(groupKey, widgetId, {
             ...textWidgetPosition,
             widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode: REPLAY_VIDEO_MODE_EXPERT,
             forceRefresh: true,
             ...additionalProps,
         })

@@ -8,16 +8,16 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { LGS_VISUAL_WIDGET, LGS_WIDGET, SCENE_WIDGETS_BOARD, SECOND, WIDGETS_CAPABILITIES } from '@Core/constants'
+import { LGS_VISUAL_WIDGET, LGS_WIDGET, SCENE_WIDGETS_BOARD, SECOND, VIDEO_CROP_ZONE, VIDEO_WIDGETS_BOARD, WIDGETS_CAPABILITIES } from '@Core/constants'
 import { getWidgetInstanceStats } from './widgetInstancePolicy'
 import { isNonDistortingWidget } from './widgetResizeUtils'
-import {readWidgetLayoutRect} from './widgetLayoutRect'
+import {hasCollapsedVideoGeometry, hasVideoBoardArea, readWidgetLayoutRect} from './widgetLayoutRect'
 import {restoreJourneyReplayCrop} from '@Core/ui/replay/ReplayCropSettings'
 import { v4 as uuid }                                      from 'uuid'
 
@@ -781,6 +781,13 @@ export class WidgetCoreRegistry {
                     this.#applyRatioToConfig(config, resolvedRatio, shouldUseRequestedRatio)
                 }
                 config.attachTo = savedWidget.attachTo || config.attachTo || 'center'
+                // Rebuild only unusable geometry from this widget's own anchor and intrinsic size.
+                if (requestedWidgetsBoard === VIDEO_WIDGETS_BOARD && hasCollapsedVideoGeometry(savedWidget)) {
+                    config.fromDB = false
+                    config.savedRatios = null
+                    config.attachTo = initialConfig.attachTo ?? config.attachTo
+                    config.scale = initialConfig.scale ?? {x: 1, y: 1}
+                }
                 // Prefer initialConfig.zIndex if explicitly provided (for newly added widgets)
                 if (initialConfig.zIndex !== undefined) {
                     config.zIndex = initialConfig.zIndex
@@ -807,7 +814,8 @@ export class WidgetCoreRegistry {
 
         this.#widgets.set(elementId, config)
         // Keep the live crop through subsequent lookups, including a drag ending on the same Journey.
-        if (!canReuseRuntimeConfig || config.replayCropJourneySlug !== globalThis.lgs?.theJourney?.slug) {
+        if (!canReuseRuntimeConfig || config.replayCropJourneySlug !== globalThis.lgs?.theJourney?.slug
+            || (elementId === VIDEO_CROP_ZONE && !hasVideoBoardArea(config.cropDimensions))) {
             restoreJourneyReplayCrop(config)
         }
         return config
@@ -842,6 +850,10 @@ export class WidgetCoreRegistry {
         }
 
         const containerRect = config.container.getBoundingClientRect()
+        if ((config.widgetsBoard === VIDEO_WIDGETS_BOARD && !hasVideoBoardArea(containerRect))
+            || (widgetId === VIDEO_CROP_ZONE && !hasVideoBoardArea(config.cropDimensions))) {
+            return null
+        }
 
         const useCropDimensions = config.isCropper && Number.isFinite(config.cropDimensions?.width) && Number.isFinite(config.cropDimensions?.height)
         const liveLeft = parseFloat(element.style.left || '')
@@ -1033,7 +1045,7 @@ export class WidgetCoreRegistry {
     hasCapabilities = (source, attrs) =>
         attrs.some(attr => Boolean(source?.[attr]))
 
-    #widgetsStats = (groupId, widgetId, widgetsBoard = undefined) => {
+    #widgetsStats = (groupId, widgetId, widgetsBoard = undefined, replayMode = undefined) => {
         const $widget = lgs.stores.ui.widget
         const group = __.widgets.get(groupId)
         const base = widgetId.split('#')[0]
@@ -1043,6 +1055,7 @@ export class WidgetCoreRegistry {
             widgetDefinition: widget,
             widgetCache: $widget.cache,
             widgetsBoard,
+            replayMode,
         })
     }
     /**
@@ -1054,8 +1067,8 @@ export class WidgetCoreRegistry {
      * @returns {number} number of instances
      *
      */
-    countWidgets = (group, widget, widgetsBoard = undefined) => {
-        const {count} = this.#widgetsStats(group, widget, widgetsBoard)
+    countWidgets = (group, widget, widgetsBoard = undefined, replayMode = undefined) => {
+        const {count} = this.#widgetsStats(group, widget, widgetsBoard, replayMode)
         return count
     }
 
@@ -1066,8 +1079,8 @@ export class WidgetCoreRegistry {
      * @param {string} widget - Widget ID (can include ID prefixed, e.g., 'myWidget#uuid').
      * @returns {boolean} True if the max is reached, false otherwise.
      */
-    isMaxWidgetsReached = (group, widget, widgetsBoard = undefined) => {
-        const {maxReached} = this.#widgetsStats(group, widget, widgetsBoard)
+    isMaxWidgetsReached = (group, widget, widgetsBoard = undefined, replayMode = undefined) => {
+        const {maxReached} = this.#widgetsStats(group, widget, widgetsBoard, replayMode)
         return maxReached
     }
 
@@ -1078,8 +1091,8 @@ export class WidgetCoreRegistry {
      * @param {string} widget - Widget ID (can include ID prefixed, e.g., 'myWidget#uuid').
      * @returns {number} the maximum  allowed instances
      */
-    maxWidgets = (group, widget, widgetsBoard = undefined) => {
-        const {max} = this.#widgetsStats(group, widget, widgetsBoard)
+    maxWidgets = (group, widget, widgetsBoard = undefined, replayMode = undefined) => {
+        const {max} = this.#widgetsStats(group, widget, widgetsBoard, replayMode)
         return max
     }
 
@@ -1090,8 +1103,8 @@ export class WidgetCoreRegistry {
      * @param {string} widget - Widget ID (can include ID prefixed, e.g., 'myWidget#uuid').
      * @returns {number} The remaining number of instances.
      */
-    remainingWidgets = (group, widget, widgetsBoard = undefined) => {
-        const {remaining} = this.#widgetsStats(group, widget, widgetsBoard)
+    remainingWidgets = (group, widget, widgetsBoard = undefined, replayMode = undefined) => {
+        const {remaining} = this.#widgetsStats(group, widget, widgetsBoard, replayMode)
         return remaining
     }
 }

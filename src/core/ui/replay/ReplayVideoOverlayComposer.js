@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { LGS_WIDGET_SCALE_BASE, VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import { resolveVideoOverlayVisibility } from '@Core/ui/replay/ReplayOverlayResolver'
 import { getReplayVideoWidgetKeys } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
+import {isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import { normalizeReplayVideoCropRect } from '@Core/ui/replay/ReplayVideoRenderSpec'
 import { replayVideoTraceDebug } from '@Core/ui/replay/ReplayVideoTraceDebug'
 import { renderReplayWidgetFrames } from '@Core/ui/replay/ReplayWidgetFrameRenderers'
@@ -142,10 +143,15 @@ export const resolveReplayVideoWidgetScale = (el, configScale) => {
     return {x: matrixScaleX || baseScaleX, y: matrixScaleY || baseScaleY}
 }
 
-const getSortedVideoWidgetKeys = ({widgetKeys = null, widgetsBoard = VIDEO_WIDGETS_BOARD} = {}) => {
+const getSortedVideoWidgetKeys = ({
+    widgetKeys = null,
+    widgetsBoard = VIDEO_WIDGETS_BOARD,
+    replay = globalThis.lgs?.stores?.replay ?? null,
+} = {}) => {
     return getReplayVideoWidgetKeys({
         widgetKeys: Array.isArray(widgetKeys) ? widgetKeys : null,
         widgetsBoard,
+        basicReplay: isJourneyReplayBasicMode({replay}),
     })
 }
 
@@ -155,7 +161,7 @@ export const getVisibleReplayVideoWidgetKeys = ({
     widgetsBoard = VIDEO_WIDGETS_BOARD,
     replay = globalThis.lgs?.stores?.replay ?? null,
     controller = globalThis.__?.ui?.replay?.controller ?? null,
-} = {}) => getSortedVideoWidgetKeys({widgetKeys, widgetsBoard}).filter(widgetId => {
+} = {}) => getSortedVideoWidgetKeys({widgetKeys, widgetsBoard, replay}).filter(widgetId => {
     const widgetEl = globalThis.__?.ui?.widgetManager?.getElementById?.(widgetId)
     return Boolean(widgetEl) && resolveVideoOverlayVisibility({widgetId, widgetEl, replay, controller})
 })
@@ -466,7 +472,7 @@ export const buildReplayVideoComposerOverlays = ({
         })
     }
 
-    for (const key of getSortedVideoWidgetKeys({widgetKeys, widgetsBoard})) {
+    for (const key of getSortedVideoWidgetKeys({widgetKeys, widgetsBoard, replay})) {
         const widgetEl = globalThis.__?.ui?.widgetManager?.getElementById?.(key)
         if (!skipVisibilityChecks && !resolveVideoOverlayVisibility({widgetId: key, widgetEl, replay, controller})) {
             continue

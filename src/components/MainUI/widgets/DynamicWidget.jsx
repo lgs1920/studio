@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-11-07
- * Last modified: 2026-11-05
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { WidgetDynamicRenderer }         from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
 import {resolveWidgetCatalogGroup} from '@Core/ui/widget-manager/resolveWidgetCatalogGroup'
 import { VIDEO_WIDGETS_BOARD } from '@Core/constants'
+import {resolveReplayVideoWidgetMode} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import { WidgetContentOnlyContext } from '@Components/MainUI/widgets/WidgetContexts'
 import { WaSpinner } from '@awesome.me/webawesome/dist/react'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
@@ -36,8 +37,17 @@ const resolveWidgetInstanceId = (id, widgetsBoard = null) => {
         return id
     }
 
+    const requestedType = String(id).split('#')[0]
+    const requestedMode = id.includes('#')
+        ? resolveReplayVideoWidgetMode(id, exactEntry)
+        : null
     return Array.from(widgetList.entries()).find(([widgetId, entry]) => {
-        return widgetId.startsWith(`${id}#`) && (!widgetsBoard || entry?.widgetsBoard === widgetsBoard)
+        const sameInstance = id.includes('#') ? widgetId === id : widgetId.split('#')[0] === requestedType
+        return sameInstance
+            && (!widgetsBoard || entry?.widgetsBoard === widgetsBoard)
+            && (widgetsBoard !== VIDEO_WIDGETS_BOARD
+                || !requestedMode
+                || resolveReplayVideoWidgetMode(widgetId, entry) === requestedMode)
     })?.[0] ?? id
 }
 
@@ -255,7 +265,8 @@ const ensureWidget = async (id, props = {}) => {
     const renderer = WidgetDynamicRenderer.instance
     const widgetsBoard = entity.widgetsBoard ?? props.widgetsBoard ?? cache?.widgetsBoard
     const zIndex = entity.zIndex ?? props.zIndex ?? cache?.zIndex
-    const LazyWidget = await renderer.renderWidget(group, id, {widgetsBoard, forceRefresh: true, zIndex})
+    const replayMode = entity.replayMode ?? props.replayMode ?? cache?.replayMode
+    const LazyWidget = await renderer.renderWidget(group, id, {widgetsBoard, replayMode, forceRefresh: true, zIndex})
     if (LazyWidget) {
         const widgetId = resolveWidgetInstanceId(id, widgetsBoard)
         return {component: LazyWidget, widgetId}

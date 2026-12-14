@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-22
- * Last modified: 2026-10-22
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -65,7 +65,57 @@ describe('widget instance limits', () => {
             widgetDefinition: catalog.widgets['profile-widget'],
             widgetCache,
             widgetsBoard: 'video-crop-zone',
+            replayMode: 'expert',
         })).toEqual({count: 2, max: 20, remaining: 18, maxReached: false})
+    })
+
+    it('counts video widget instances independently for Basic and Expert Replay', () => {
+        const widgetCache = new Map([
+            ['profile-widget#basic-replay#basic', {widgetsBoard: 'video-crop-zone', replayMode: 'basic'}],
+            ['profile-widget#expert-replay#expert', {widgetsBoard: 'video-crop-zone', replayMode: 'expert'}],
+        ])
+        const options = {
+            widgetId: 'profile-widget',
+            widgetDefinition: catalog.widgets['profile-widget'],
+            widgetCache,
+            widgetsBoard: 'video-crop-zone',
+        }
+
+        expect(getWidgetInstanceStats({...options, replayMode: 'basic'}))
+            .toMatchObject({count: 1, remaining: 19, maxReached: false})
+        expect(getWidgetInstanceStats({...options, replayMode: 'expert'}))
+            .toMatchObject({count: 1, remaining: 19, maxReached: false})
+    })
+
+    it('scopes an Expert render request away from the matching Basic Replay instance', () => {
+        const widgetId = 'text-widget#basic-replay#same-id'
+        const widgetList = new Map([
+            [widgetId, {widgetsBoard: 'video-crop-zone', replayMode: 'basic'}],
+        ])
+        lgs.stores.ui.widget.list = widgetList
+        __.ui = {
+            widgetCache: {get: vi.fn(), set: vi.fn()},
+            widgetManager: {
+                isMaxWidgetsReached: vi.fn(() => false),
+                remainingWidgets: vi.fn(() => 200),
+                maxWidgets: vi.fn(() => 200),
+                defineElementId: vi.fn(),
+            },
+        }
+
+        const admission = WidgetDynamicRenderer.instance.canRenderWidget(
+            'journey-widgets',
+            widgetId,
+            {widgetsBoard: 'video-crop-zone', replayMode: 'expert', forceRefresh: true},
+        )
+
+        expect(admission).toMatchObject({
+            canRender: true,
+            widgetId: 'text-widget#expert-replay#same-id',
+            existingInList: null,
+            replayMode: 'expert',
+        })
+        expect(widgetList.has('text-widget#basic-replay#same-id')).toBe(true)
     })
 
     it('enforces one shared limit when the widget is listed in multiple groups', () => {
@@ -79,14 +129,14 @@ describe('widget instance limits', () => {
         }
 
         const registry = new WidgetCoreRegistry()
-        expect(registry.countWidgets('journey-widgets', 'profile-widget', 'video-crop-zone')).toBe(19)
-        expect(registry.remainingWidgets('scene-widgets', 'profile-widget', 'video-crop-zone')).toBe(1)
-        expect(registry.isMaxWidgetsReached('scene-widgets', 'profile-widget', 'video-crop-zone')).toBe(false)
+        expect(registry.countWidgets('journey-widgets', 'profile-widget', 'video-crop-zone', 'expert')).toBe(19)
+        expect(registry.remainingWidgets('scene-widgets', 'profile-widget', 'video-crop-zone', 'expert')).toBe(1)
+        expect(registry.isMaxWidgetsReached('scene-widgets', 'profile-widget', 'video-crop-zone', 'expert')).toBe(false)
         expect(registry.isMaxWidgetsReached('scene-widgets', 'profile-widget', 'scene')).toBe(false)
 
         lgs.stores.ui.widget.cache.set('profile-widget#20', {group: 'scene-widgets', widgetsBoard: 'video-crop-zone'})
-        expect(registry.isMaxWidgetsReached('scene-widgets', 'profile-widget', 'video-crop-zone')).toBe(true)
-        expect(registry.remainingWidgets('journey-widgets', 'profile-widget', 'video-crop-zone')).toBe(0)
+        expect(registry.isMaxWidgetsReached('scene-widgets', 'profile-widget', 'video-crop-zone', 'expert')).toBe(true)
+        expect(registry.remainingWidgets('journey-widgets', 'profile-widget', 'video-crop-zone', 'expert')).toBe(0)
     })
 
     it('reserves the final slot while a repeatable widget component is loading', async () => {
@@ -122,10 +172,16 @@ describe('widget instance limits', () => {
         const renderer = WidgetDynamicRenderer.instance
         renderer.registry = {getLazyComponent: vi.fn(() => componentLoad)}
 
-        const firstRender = renderer.renderWidget(groupId, widgetId, {widgetsBoard: 'video-crop-zone'})
+        const firstRender = renderer.renderWidget(groupId, widgetId, {
+            widgetsBoard: 'video-crop-zone',
+            replayMode: 'expert',
+        })
         nextWidgetId = `${widgetId}#overflow`
 
-        await expect(renderer.renderWidget(groupId, widgetId, {widgetsBoard: 'video-crop-zone'})).resolves.toBeNull()
+        await expect(renderer.renderWidget(groupId, widgetId, {
+            widgetsBoard: 'video-crop-zone',
+            replayMode: 'expert',
+        })).resolves.toBeNull()
 
         resolveComponent(() => null)
         await expect(firstRender).resolves.toBeTypeOf('function')

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-25
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -66,6 +66,7 @@ describe('WidgetManager video widget rehydration', () => {
                 xs: 5,
             },
             stores: {
+                replay: {},
                 ui: {
                     video: {
                         replayExpertEditorActive: false,
@@ -75,6 +76,7 @@ describe('WidgetManager video widget rehydration', () => {
                     },
                 },
             },
+            settings: {ui: {replay: {userMode: 'expert'}}},
         }
         widgetCache = {mount: vi.fn()}
         globalThis.__ = {ui: {widgetCache}}
@@ -193,11 +195,12 @@ describe('WidgetManager video widget rehydration', () => {
     })
 
     it('keeps the Basic removal capability settings unchanged', () => {
-        const optionalId = 'journey-stats-widget#basic'
+        const optionalId = 'journey-stats-widget#basic-replay#stats'
         config.id = optionalId
         config.widgetsBoard = VIDEO_WIDGETS_BOARD
         config.contextMenu = {canRemove: false}
         lgs.stores.ui.video.replayExpertEditorActive = false
+        lgs.settings.ui.replay.userMode = 'basic'
         lgs.stores.ui.widget.list.set(optionalId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
 
         expect(manager.canRemoveWidget(optionalId)).toBe(false)
@@ -205,6 +208,30 @@ describe('WidgetManager video widget rehydration', () => {
         config.contextMenu.canRemove = true
 
         expect(manager.canRemoveWidget(optionalId)).toBe(true)
+    })
+
+    it('does not expose Expert widget management from Basic Replay', async () => {
+        const expertId = 'journey-stats-widget#expert-replay#stats'
+        config.id = expertId
+        config.widgetsBoard = VIDEO_WIDGETS_BOARD
+        config.widgetGroup = null
+        config.contextMenu = {canRemove: true}
+        lgs.stores.ui.video.replayExpertEditorActive = false
+        lgs.settings.ui.replay.userMode = 'basic'
+        lgs.stores.ui.widget.list.set(expertId, {widgetsBoard: VIDEO_WIDGETS_BOARD, replayMode: 'expert'})
+        const setConfig = vi.spyOn(manager, 'setConfig')
+
+        expect(manager.isWidgetManagedInActiveReplayMode(expertId)).toBe(false)
+        expect(manager.canRemoveWidget(expertId)).toBe(false)
+        expect(manager.setConfig(expertId, {...config, locked: true})).toBe(false)
+        expect(setConfig).toHaveBeenCalledOnce()
+        setConfig.mockClear()
+        await manager.updateWidgetGroups(new Map([[expertId, 'basic-track']]))
+
+        expect(config.widgetGroup).toBeNull()
+        expect(config.locked).toBeUndefined()
+        expect(lgs.stores.ui.widget.list.get(expertId).widgetGroup).toBeUndefined()
+        expect(setConfig).not.toHaveBeenCalled()
     })
 
     it('updates widget group membership in runtime state and persistence', async () => {

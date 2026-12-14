@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -227,10 +227,11 @@ describe('ReplayTimelinePreview', () => {
         await waitFor(() => {
             expect(widgetRendererHarness.renderWidget).toHaveBeenCalledWith(
                 'multi-purpose-widgets',
-                'credits-widget',
+                'credits-widget#expert-replay',
                 {
                     widgetsBoard: 'video-crop-zone',
                     forceRefresh: true,
+                    replayMode: 'expert',
                 },
             )
         })
@@ -721,6 +722,7 @@ describe('ReplayTimelinePreview', () => {
             {
                 widgetsBoard: 'video-crop-zone',
                 forceRefresh: true,
+                replayMode: 'expert',
             },
         ))
     })

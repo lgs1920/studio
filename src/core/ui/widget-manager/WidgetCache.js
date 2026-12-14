@@ -8,14 +8,15 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-11-07
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { JOURNEY_WIDGETS, SCENE_WIDGETS, WIDGET_LAYER_START, WIDGETS_STORE } from '@Core/constants'
+import { JOURNEY_WIDGETS, SCENE_WIDGETS, VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START, WIDGETS_STORE } from '@Core/constants'
 import { stripWidgetDefinitionMetadata, WIDGET_DEFINITION_METADATA_KEYS } from './WidgetDBManager'
+import {resolveReplayVideoWidgetMode} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 
 /**
  * Utility class providing a clean, reactive API over the global Valtio proxy cache.
@@ -57,7 +58,7 @@ export class WidgetCache {
      * @param {Object} options
      */
     set = (key, options) => {
-        const {group, component, mounted, widgetGroup, widgetsBoard, zIndex} = options
+        const {group, component, mounted, widgetGroup, widgetsBoard, zIndex, replayMode} = options
 
         this.#cache.set(key, {
             group:        group ?? null,
@@ -65,6 +66,7 @@ export class WidgetCache {
             component: component ?? null,
             mounted:      mounted ?? false,
             widgetsBoard: widgetsBoard ?? null,
+            replayMode: replayMode ?? null,
             zIndex: zIndex ?? 0,
         })
     }
@@ -269,7 +271,11 @@ export class WidgetCache {
                 continue
             }
 
-            const scopeKey = `${this.#getBaseWidgetId(widget.id)}:${widget.position.widgetsBoard || this.#defaultBoard}`
+            const widgetsBoard = widget.position.widgetsBoard || this.#defaultBoard
+            const replayMode = widgetsBoard === VIDEO_WIDGETS_BOARD
+                ? resolveReplayVideoWidgetMode(widget.id, widget.position)
+                : ''
+            const scopeKey = `${this.#getBaseWidgetId(widget.id)}:${widgetsBoard}:${replayMode}`
             const current = keepers.get(scopeKey)
 
             if (!current) {
@@ -316,6 +322,9 @@ export class WidgetCache {
                     widgetGroup:  position.widgetGroup,
                     component: null,
                     widgetsBoard: position.widgetsBoard,
+                    replayMode: position.widgetsBoard === VIDEO_WIDGETS_BOARD
+                        ? resolveReplayVideoWidgetMode(widgetId, position)
+                        : null,
                 })
 
                 $widget.list.set(widgetId, {
@@ -323,6 +332,9 @@ export class WidgetCache {
                     widgetGroup:  position.widgetGroup,
                     visible:      position.visible !== false,
                     widgetsBoard: position.widgetsBoard,
+                    replayMode: position.widgetsBoard === VIDEO_WIDGETS_BOARD
+                        ? resolveReplayVideoWidgetMode(widgetId, position)
+                        : null,
                 })
             }
         }
@@ -347,6 +359,9 @@ export class WidgetCache {
                 group:        position.group,
                 widgetGroup:  position.widgetGroup,
                 widgetsBoard: position.widgetsBoard,
+                replayMode: position.widgetsBoard === VIDEO_WIDGETS_BOARD
+                    ? resolveReplayVideoWidgetMode(id, position)
+                    : null,
                 zIndex:       zIndex,
             })
             // Create  global store
@@ -355,6 +370,9 @@ export class WidgetCache {
                 widgetGroup: position.widgetGroup,
                 visible: position.visible !== false,
                 widgetsBoard: position.widgetsBoard || this.#defaultBoard,
+                replayMode: position.widgetsBoard === VIDEO_WIDGETS_BOARD
+                    ? resolveReplayVideoWidgetMode(id, position)
+                    : null,
                 zIndex,
             }
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,11 @@
 import { VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import {WidgetDynamicRenderer} from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
 import {resolveWidgetCatalogGroup} from '@Core/ui/widget-manager/resolveWidgetCatalogGroup'
-import { getReplayVideoWidgetKeys } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
+import {
+    getReplayVideoWidgetKeys,
+    REPLAY_VIDEO_MODE_BASIC,
+    REPLAY_VIDEO_MODE_EXPERT,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePersistence'
 import {
     normalizeJourneyReplayClips, REPLAY_CLIP_SLOT_START, REPLAY_CLIP_SLOT_STOP,
@@ -906,7 +910,10 @@ export const captureReplayDeferredExportContext = ({
     const cachedEntries = [...(widgetCache?.getAll?.({widgetsBoard})?.entries?.() ?? [])]
     const cachedEntryById = new Map(cachedEntries)
     const widgetEntries = widgetsBoard === VIDEO_WIDGETS_BOARD
-                         ? getReplayVideoWidgetKeys({widgetsBoard}).map(widgetId => [
+                         ? getReplayVideoWidgetKeys({
+                             widgetsBoard,
+                             basicReplay: isJourneyReplayBasicMode({replay}),
+                         }).map(widgetId => [
                              widgetId,
                              widgetCache?.get?.(widgetId) ?? cachedEntryById.get(widgetId),
                          ])
@@ -1245,6 +1252,8 @@ export const waitForReplayWidgetsReady = async ({
  * @returns {Promise<string[]>} Registered widget IDs to await before capture.
  */
 export const prepareReplayTimelineWidgets = async ({replay = null, basicReplay} = {}) => {
+    const resolvedBasicReplay = basicReplay ?? isJourneyReplayBasicMode({replay})
+    const replayMode = resolvedBasicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT
     const timeline = replay?.preparationTimeline
     const manifest = [...new Set([
         ...(timeline?.widgetManifest ?? []),
@@ -1253,10 +1262,10 @@ export const prepareReplayTimelineWidgets = async ({replay = null, basicReplay} 
     const widgetKeys = getReplayVideoWidgetKeys({
         widgetKeys: manifest,
         widgetsBoard: VIDEO_WIDGETS_BOARD,
-        basicReplay,
+        basicReplay: resolvedBasicReplay,
     })
     const widgetList = globalThis.lgs?.stores?.ui?.widget?.list
-    const registeredKeys = getReplayVideoWidgetKeys({widgetsBoard: VIDEO_WIDGETS_BOARD, basicReplay})
+    const registeredKeys = getReplayVideoWidgetKeys({widgetsBoard: VIDEO_WIDGETS_BOARD, basicReplay: resolvedBasicReplay})
     const registeredTypes = new Set(registeredKeys.map(widgetId => widgetId.split('#')[0]))
     const renderer = WidgetDynamicRenderer.instance
 
@@ -1273,6 +1282,7 @@ export const prepareReplayTimelineWidgets = async ({replay = null, basicReplay} 
         }
         return renderer.renderWidget(group, widgetId, {
             widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode,
             forceRefresh: true,
         })
     }))

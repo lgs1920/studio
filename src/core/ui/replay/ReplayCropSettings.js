@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-11-08
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {VIDEO_CROP_ZONE} from '@Core/constants'
+import {hasVideoBoardArea} from '../widget-manager/widgetLayoutRect'
 
 /** Serialize writes for each Journey so older crop edits cannot finish after newer edits. */
 const cropWrites = new WeakMap()
@@ -29,8 +30,7 @@ const aspectRatioFromFormatValue = value => {
 
 /** Normalize the Journey-owned crop dimensions and ratio, rejecting invalid stored sizes. */
 export const normalizeReplayCropZone = value => {
-    if (!Number.isFinite(value?.width) || !Number.isFinite(value?.height)
-        || value.width <= 0 || value.height <= 0) {
+    if (!hasVideoBoardArea(value)) {
         return null
     }
     const ratioValue = typeof value.ratio?.value === 'string' ? value.ratio.value : 'free'
@@ -57,7 +57,7 @@ export const restoreJourneyReplayCrop = (config, journey = globalThis.lgs?.theJo
         return
     }
     const bounds = (config.container ?? globalThis.lgs?.canvas)?.getBoundingClientRect?.()
-    if (!(bounds?.width > 0 && bounds?.height > 0)) {
+    if (!hasVideoBoardArea(bounds)) {
         return
     }
     const saved = normalizeReplayCropZone(journey.replay?.cropZone)

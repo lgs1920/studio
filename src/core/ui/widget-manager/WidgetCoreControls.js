@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,11 @@
 import { COMPASS_WIDGET, CREDITS_WIDGET, LGS_VISUAL_WIDGET, LOGO_WIDGET, SCENE_WIDGETS_BOARD, VIDEO_CROP_ZONE, VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import { v4 as uuid }        from 'uuid'
 import { constrainWidgetDimensions, fitWidgetDimensionsToBounds, isNonDistortingWidget } from './widgetResizeUtils'
-import {readWidgetLayoutRect} from './widgetLayoutRect'
+import {hasVideoBoardArea, readWidgetLayoutRect} from './widgetLayoutRect'
+import {
+    getActiveReplayVideoMode,
+    isReplayVideoWidgetOwnedByMode,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 
 /**
  * Handles widget layout, control box visibility, and setup routines.
@@ -53,16 +57,14 @@ export class WidgetCoreControls {
      * Keeps video widgets inside the crop and carries their relative position
      * forward when the crop changes dimensions.
      */
-    repositionWidgetsForBoard = (widgetsBoard, nextBoardRect = null, previousBoardRect = null) => {
+    repositionWidgetsForBoard = (widgetsBoard, nextBoardRect = null, previousBoardRect = null, replayMode = null) => {
         if (widgetsBoard !== VIDEO_WIDGETS_BOARD || typeof document === 'undefined') {
             return 0
         }
 
         const cropConfig = this.#registry.getWidgetConfig(VIDEO_CROP_ZONE)
-        const liveCrop = __.ui.widgetManager.getElementById?.(VIDEO_CROP_ZONE)
-        const board = liveCrop?.isConnected
-            ? liveCrop
-            : __.ui.widgetManager.resolveWidgetsBoardBoundsContainer(widgetsBoard)
+        const board = __.ui.widgetManager.resolveWidgetsBoardBoundsContainer(widgetsBoard)
+            ?? __.ui.widgetManager.getElementById?.(VIDEO_CROP_ZONE)
         const measured = readWidgetLayoutRect(board)
         const container = cropConfig?.container?.getBoundingClientRect?.()
         const fallback = nextBoardRect && container
@@ -85,12 +87,12 @@ export class WidgetCoreControls {
         // coordinate space. Prefer that value to the live DOM measurement,
         // which can still report the cropper's temporary 1–2 px layout while
         // React and ResizeObserver settle.
-        const source = fallback ?? (measured?.width > 0 && measured?.height > 0 ? measured : null)
-        if (!source || source.width <= 0 || source.height <= 0) {
+        const source = fallback ?? measured
+        if (!hasVideoBoardArea(source)) {
             return 0
         }
 
-        const hasPreviousBoardRect = previousFallback?.width > 0 && previousFallback?.height > 0
+        const hasPreviousBoardRect = hasVideoBoardArea(previousFallback)
         const positionSource = hasPreviousBoardRect ? previousFallback : source
 
         const boardRect = {
@@ -108,10 +110,12 @@ export class WidgetCoreControls {
             height: positionSource.height,
         }
         const clamp = (value, min, max) => Math.max(min, Math.min(value, max))
+        const activeReplayMode = replayMode ?? getActiveReplayVideoMode()
         let adapted = 0
 
         for (const config of this.#registry.widgets.values()) {
-            if (config.widgetsBoard !== widgetsBoard || config.isCropper) {
+            if (config.widgetsBoard !== widgetsBoard || config.isCropper
+                || !isReplayVideoWidgetOwnedByMode(config.id, activeReplayMode)) {
                 continue
             }
 
@@ -158,7 +162,7 @@ export class WidgetCoreControls {
             ), 0, 1)
             const fitScale = Math.min(boardRect.width / baseWidth, boardRect.height / baseHeight)
             const minimumScale = Number.isFinite(Number(config.minScale)) ? Number(config.minScale) : 0
-            const maximumScale = Number.isFinite(Number(config.maxScale)) ? Number(config.maxScale) : Number.POSITIVE_INFINITY
+            const maximumScale = Number(config.maxScale) > 0 ? Number(config.maxScale) : Number.POSITIVE_INFINITY
             const fixedScale = Math.max(0, Math.min(
                 fitScale,
                 maximumScale,
@@ -759,6 +763,10 @@ export class WidgetCoreControls {
             if (this.#registry.isResizing) {
                 return
             }
+            // Preserve the last usable reference while the preview surface is being replaced.
+            if (config.id === VIDEO_CROP_ZONE && !hasVideoBoardArea(boundsTarget.getBoundingClientRect())) {
+                return
+            }
             const oldBounds = {...config.bounds}
             const mv = this.#registry.getMoveable(elementId)
             const newBounds = this.refreshBounds(config, mv?.current)
@@ -784,7 +792,7 @@ export class WidgetCoreControls {
                         Number.isFinite(config.margin) ? config.margin : 0,
                         oldBounds,
                     )
-                    if (cropResult) {
+                    if (cropResult && (config.id !== VIDEO_CROP_ZONE || hasVideoBoardArea(cropResult.crop))) {
                         const {crop, changed, outOfBounds} = cropResult
                         element.style.left = `${crop.left}px`
                         element.style.top = `${crop.top}px`

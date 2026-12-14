@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,6 +43,7 @@ describe('getReplayVideoOverlayMetrics', () => {
     })
 
     afterEach(() => {
+        vi.restoreAllMocks()
         globalThis.__ = undefined
         globalThis.lgs = undefined
     })
@@ -60,6 +61,7 @@ describe('getReplayVideoOverlayMetrics', () => {
     it('reads scale from a CSS matrix when DOMMatrix is unavailable', () => {
         const widget = document.createElement('div')
         widget.style.transform = 'matrix(2, 0, 0, 3, 0, 0)'
+        vi.spyOn(globalThis, 'getComputedStyle').mockReturnValue({transform: widget.style.transform})
 
         expect(resolveReplayVideoWidgetScale(widget, 1)).toEqual({x: 2, y: 3})
     })
@@ -159,6 +161,7 @@ describe('getReplayVideoOverlayMetrics', () => {
         }
 
         globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'expert'}}},
             viewer: {
                 container: document.createElement('div'),
             },
@@ -204,6 +207,8 @@ describe('getReplayVideoOverlayMetrics', () => {
         const widgetEl = document.createElement('div')
         const widgetCanvas = document.createElement('canvas')
         widgetCanvas.className = 'lgs-widget-canvas'
+        widgetCanvas.width = 100
+        widgetCanvas.height = 40
         widgetCanvas.style.width = '100px'
         widgetCanvas.style.height = '40px'
         widgetEl.appendChild(widgetCanvas)
@@ -212,7 +217,10 @@ describe('getReplayVideoOverlayMetrics', () => {
             beginUpdate: vi.fn(),
             endUpdate: vi.fn(),
         }
-        globalThis.lgs = {viewer: {container: document.createElement('div')}}
+        globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'expert'}}},
+            viewer: {container: document.createElement('div')},
+        }
         globalThis.__ = {
             ui: {
                 widgetManager: {
@@ -221,6 +229,7 @@ describe('getReplayVideoOverlayMetrics', () => {
                 },
             },
         }
+        vi.spyOn(Widget2Canvas, 'get').mockReturnValue(null)
 
         buildReplayVideoComposerOverlays({
             composer,
@@ -253,7 +262,10 @@ describe('getReplayVideoOverlayMetrics', () => {
             beginUpdate: vi.fn(),
             endUpdate: vi.fn(),
         }
-        globalThis.lgs = {viewer: {container: document.createElement('div')}}
+        globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'expert'}}},
+            viewer: {container: document.createElement('div')},
+        }
         globalThis.__ = {
             ui: {
                 widgetManager: {
@@ -304,6 +316,7 @@ describe('getReplayVideoOverlayMetrics', () => {
         }
 
         globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'expert'}}},
             viewer: {
                 container: document.createElement('div'),
             },
@@ -353,6 +366,7 @@ describe('Replay video widget capture density', () => {
 
 describe('Replay video widget capture canvas resolution', () => {
     afterEach(() => {
+        vi.restoreAllMocks()
         globalThis.__ = undefined
         globalThis.lgs = undefined
     })
@@ -373,6 +387,7 @@ describe('Replay video widget capture canvas resolution', () => {
         }
 
         globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'expert'}}},
             viewer: {
                 container: document.createElement('div'),
             },
@@ -435,7 +450,10 @@ describe('Replay video widget capture canvas resolution', () => {
             beginUpdate: vi.fn(),
             endUpdate: vi.fn(),
         }
-        globalThis.lgs = {viewer: {container: document.createElement('div')}}
+        globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'expert'}}},
+            viewer: {container: document.createElement('div')},
+        }
         globalThis.__ = {
             ui: {
                 widgetManager: {
@@ -459,6 +477,66 @@ describe('Replay video widget capture canvas resolution', () => {
         }))
     })
 
+    it('composes the Basic Profile instance while excluding the Expert Profile instance', () => {
+        const basicId = 'profile-widget#basic-replay'
+        const expertId = 'profile-widget#expert-replay#saved'
+        const basicElement = document.createElement('div')
+        const basicCanvas = document.createElement('canvas')
+        basicCanvas.className = 'lgs-widget-canvas'
+        basicCanvas.width = 200
+        basicCanvas.height = 80
+        basicElement.appendChild(basicCanvas)
+        const expertElement = document.createElement('div')
+        const expertCanvas = document.createElement('canvas')
+        expertCanvas.className = 'lgs-widget-canvas'
+        expertCanvas.width = 500
+        expertCanvas.height = 200
+        expertElement.appendChild(expertCanvas)
+        const elements = new Map([[basicId, basicElement], [expertId, expertElement]])
+        const composer = {
+            addOverlay: vi.fn(),
+            beginUpdate: vi.fn(),
+            endUpdate: vi.fn(),
+        }
+
+        globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'basic'}}},
+            viewer: {container: document.createElement('div')},
+            stores: {
+                replay: {basicPreparationActive: true, recordingSync: true},
+                ui: {
+                    widget: {
+                        list: new Map([
+                            [basicId, {widgetsBoard: 'video-crop-zone', replayMode: 'basic'}],
+                            [expertId, {widgetsBoard: 'video-crop-zone', replayMode: 'expert'}],
+                        ]),
+                    },
+                },
+            },
+        }
+        globalThis.__ = {
+            ui: {
+                widgetManager: {
+                    getElementById: vi.fn(widgetId => elements.get(widgetId)),
+                    getWidgetConfig: vi.fn(widgetId => ({
+                        position: widgetId === basicId ? {left: 10, top: 20} : {left: 30, top: 40},
+                    })),
+                },
+            },
+        }
+
+        buildReplayVideoComposerOverlays({
+            composer,
+            cropRect: {left: 0, top: 0, width: 320, height: 180},
+            widgetKeys: [expertId, basicId],
+        })
+
+        expect(composer.addOverlay).toHaveBeenCalledOnce()
+        expect(composer.addOverlay).toHaveBeenCalledWith(basicCanvas, expect.objectContaining({x: 10, y: 20}))
+        expect(composer.addOverlay).not.toHaveBeenCalledWith(expertCanvas, expect.anything())
+        expect(isReplayVideoWidgetReady(basicId)).toBe(true)
+    })
+
     it('waits for mounting before a delayed clip and for a bitmap only when that clip becomes visible', () => {
         const widgetId = 'text-widget#later'
         const container = document.createElement('div')
@@ -473,7 +551,10 @@ describe('Replay video widget capture canvas resolution', () => {
                 clips: [{start: 5, end: 10, metadata: {widgetId}}],
             }]},
         }
-        globalThis.lgs = {stores: {replay}}
+        globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'expert'}}},
+            stores: {replay},
+        }
         globalThis.__ = {ui: {
             widgetCache: {isMounted: () => mounted},
             widgetManager: {getElementById: () => element},

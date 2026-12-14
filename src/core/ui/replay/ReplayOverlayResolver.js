@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,14 @@
 
 import { VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import {REPLAY_CLIP_SLOT_POST_REPLAY, REPLAY_CLIP_SLOT_PRE_REPLAY} from './JourneyReplayClips'
+import {
+    getReplayVideoWidgetModeFromId,
+    getReplayVideoWidgetType,
+    REPLAY_VIDEO_MODE_BASIC,
+    REPLAY_VIDEO_WIDGET_TYPES,
+    resolveReplayVideoWidgetMode,
+} from './ReplayVideoWidgetPolicy'
+import {isJourneyReplayBasicMode} from './ReplayUserModeConstants'
 import {
     resolvePublishedReplayExportFrame,
     resolvePublishedReplayFrame,
@@ -25,6 +33,9 @@ const VIDEO_STATS_WIDGET_MODES = Object.freeze({
     'dynamic-stats-widget': 'dynamic',
     'journey-stats-widget': 'journey',
 })
+
+/** Composition widgets that must not inherit timeline visibility edits. */
+const REPLAY_VIDEO_REQUIRED_WIDGET_TYPES = new Set(REPLAY_VIDEO_WIDGET_TYPES)
 
 const REPLAY_VIDEO_PHASE_REPLAY = 'replay'
 const REPLAY_VIDEO_PHASE_PRE_REPLAY = REPLAY_CLIP_SLOT_PRE_REPLAY
@@ -183,14 +194,14 @@ const getReplayTimelineTrackWidgetIds = track => {
 }
 
 /**
- * Resolve a widget's visibility from its active Replay timeline track and clips.
+ * Resolve a widget's visibility for linked Replay while preserving mandatory composition widgets.
  *
  * @param {Object} options - Visibility resolution options.
  * @param {string} [options.widgetId=''] - Widget instance identifier.
  * @param {string|null} [options.mode=null] - Replay stats mode when no widget ID is supplied.
  * @param {Object|null} [options.replay] - Replay store or snapshot.
  * @param {Object|null} [options.controller] - Optional active Replay controller.
- * @returns {boolean|null} Timeline visibility, or null when no applicable track exists.
+ * @returns {boolean|null} Replay visibility override, or null to use default visibility.
  */
 export const resolveReplayTimelineWidgetVisibility = ({
     widgetId = '',
@@ -201,9 +212,51 @@ export const resolveReplayTimelineWidgetVisibility = ({
     const replayState = replay ?? defaultReplayStore()
     const preparationTimeline = replayState?.preparationTimeline
     const tracks = preparationTimeline?.tracks
-    if (!Array.isArray(tracks) || !isJourneyReplayLinked(replayState)) {
+    if (!isJourneyReplayLinked(replayState)) {
         return null
     }
+
+    const resolvedWidgetId = widgetId
+                             || (mode === 'dynamic' ? 'dynamic-stats-widget'
+                                 : mode === 'journey' ? 'journey-stats-widget' : '')
+    if (!resolvedWidgetId) {
+        return null
+    }
+
+    const widgetEntry = globalThis.lgs?.stores?.ui?.widget?.list?.get?.(resolvedWidgetId)
+    const requestedWidgetType = getReplayVideoWidgetType(resolvedWidgetId)
+    const requestedReplayMode = resolveReplayVideoWidgetMode(resolvedWidgetId, widgetEntry)
+
+    const timelineWidgetIds = [
+        ...(preparationTimeline?.widgetManifest ?? []),
+        ...(tracks ?? []).filter(track => track?.id !== 'replay' && track?.kind !== 'replay')
+            .flatMap(getReplayTimelineTrackWidgetIds),
+    ].map(String)
+    const timelineReplayModes = new Set(timelineWidgetIds
+        .filter(id => id && getReplayVideoWidgetType(id) !== 'replay')
+        .map(id => getReplayVideoWidgetModeFromId(id) ?? resolveReplayVideoWidgetMode(id)))
+    if (timelineReplayModes.size === 1 && !timelineReplayModes.has(requestedReplayMode)) {
+        return null
+    }
+
+    if (REPLAY_VIDEO_REQUIRED_WIDGET_TYPES.has(requestedWidgetType)) {
+        return true
+    }
+
+    if (requestedReplayMode === REPLAY_VIDEO_MODE_BASIC
+        && isJourneyReplayBasicMode({replay: replayState})
+        && ['compass-widget', 'profile-widget'].includes(requestedWidgetType)) {
+        return true
+    }
+    if (!Array.isArray(tracks)) {
+        return null
+    }
+
+    const widgetManifest = preparationTimeline.widgetManifest
+    const isConcreteWidgetId = String(resolvedWidgetId).includes('#')
+    // Older timelines identify a widget by type while current widgets may have instance IDs.
+    const hasTypeLevelManifestEntry = Array.isArray(widgetManifest)
+        && widgetManifest.some(id => String(id) === requestedWidgetType)
 
     const exportFrameState = resolveReplayExportFrameState(replayState)
     const dynamicFrameState = exportFrameState
@@ -236,26 +289,17 @@ export const resolveReplayTimelineWidgetVisibility = ({
                                        ?? visibilityState?.frameTimeMs)
                        ?? 0
 
-    const resolvedWidgetId = widgetId
-                             || (mode === 'dynamic' ? 'dynamic-stats-widget'
-                                 : mode === 'journey' ? 'journey-stats-widget' : '')
-    if (!resolvedWidgetId) {
-        return null
-    }
-
-    const requestedWidgetType = String(resolvedWidgetId).split('#')[0]
     const exactTracks = tracks.filter(track => getReplayTimelineTrackWidgetIds(track).includes(String(resolvedWidgetId)))
     const matchingTracks = exactTracks.length > 0
         ? exactTracks
-        : String(resolvedWidgetId).includes('#')
+        : isConcreteWidgetId && !hasTypeLevelManifestEntry
             ? []
-            : tracks.filter(track => getReplayTimelineTrackWidgetIds(track).some(id => id.split('#')[0] === requestedWidgetType))
+            : tracks.filter(track => getReplayTimelineTrackWidgetIds(track).some(id => (
+                id.split('#')[0] === requestedWidgetType
+            )))
     if (matchingTracks.length === 0) {
-        const widgetManifest = preparationTimeline.widgetManifest
-        const knownWidget = Array.isArray(widgetManifest) && widgetManifest.some(id => (
-            String(id) === String(resolvedWidgetId)
-            || String(id).split('#')[0] === requestedWidgetType
-        ))
+        const knownWidget = Array.isArray(widgetManifest)
+            && widgetManifest.some(id => String(id) === String(resolvedWidgetId))
         if (knownWidget) {
             return false
         }
@@ -279,7 +323,7 @@ export const resolveReplayTimelineWidgetVisibility = ({
             const clipWidgetId = clip.metadata?.widgetId ?? clip.widgetId ?? null
             const matchesWidget = clipWidgetId
                 ? String(clipWidgetId) === String(resolvedWidgetId)
-                  || (!String(resolvedWidgetId).includes('#')
+                  || ((!isConcreteWidgetId || hasTypeLevelManifestEntry)
                       && String(clipWidgetId).split('#')[0] === requestedWidgetType)
                 : memberIds.length === 1
             if (!matchesWidget) {

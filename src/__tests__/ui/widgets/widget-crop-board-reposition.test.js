@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-19
- * Last modified: 2026-09-30
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -51,7 +51,10 @@ describe('crop board widget repositioning', () => {
             setConfig: vi.fn(),
         }
         globalThis.__ = {ui: {widgetManager: manager}}
-        globalThis.lgs = {gutter: {xs: 5}}
+        globalThis.lgs = {
+            gutter: {xs: 5},
+            settings: {ui: {replay: {userMode: 'expert'}}},
+        }
         controls = new WidgetCoreControls(registry)
     })
 

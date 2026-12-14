@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-11-05
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,7 +29,10 @@ vi.mock('@Components/MainUI/widgets/Widget', () => ({
 }))
 
 vi.mock('@Components/Profile/ProfileChart', () => ({
-    ProfileChart: ({height, width}) => <div data-testid="profile-chart" data-height={height} data-width={width}/>,
+    ProfileChart: ({height, width, basicReplayProfile}) => (
+        <div data-testid="profile-chart" data-height={height} data-width={width}
+             data-basic-replay-profile={String(Boolean(basicReplayProfile))}/>
+    ),
 }))
 
 import {ProfileWidget} from '@Components/Profile/ProfileWidget'
@@ -89,6 +92,17 @@ describe('ProfileWidget resize ratio', () => {
             expect(widgetMocks.config.constrainResizeToContent).toBe(false)
             expect(screen.getByTestId('profile-chart').dataset.width).toBe('100%')
             expect(screen.getByTestId('profile-chart').dataset.height).toBe('100%')
+        })
+    })
+
+    it('keeps the Basic Replay profile drawable from its instance identity', async () => {
+        render(<ProfileWidget id="profile-widget#basic-replay"
+                              context={proxy({widgetsBoard: 'video-crop-zone'})}/>)
+
+        await waitFor(() => {
+            expect(screen.getByTestId('profile-widget-host')).not.toBeNull()
+            expect(widgetMocks.config.mandatory).toBe(true)
+            expect(screen.getByTestId('profile-chart').dataset.basicReplayProfile).toBe('true')
         })
     })
 })

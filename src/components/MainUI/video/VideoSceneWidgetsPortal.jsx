@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-28
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,11 +19,14 @@ import { WidgetPreviewContext } from '@Components/MainUI/widgets/WidgetContexts'
 import { MapOverlaySurface } from '@Components/MainUI/MapOverlaySurface'
 import { WaSpinner } from '@awesome.me/webawesome/dist/react'
 import { VIDEO_WIDGETS_BOARD } from '@Core/constants'
+import {hasVideoBoardArea} from '@Core/ui/widget-manager/widgetLayoutRect'
 import { WidgetDynamicRenderer } from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
 import { resolveWidgetCatalogGroup } from '@Core/ui/widget-manager/resolveWidgetCatalogGroup'
 import {
     filterReplayVideoWidgetKeys,
     getBasicReplayWidgetVisibility,
+    REPLAY_VIDEO_MODE_BASIC,
+    REPLAY_VIDEO_MODE_EXPERT,
     getReplayVideoWidgetRegistrationId,
     getReplayVideoWidgetTypes,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
@@ -69,6 +72,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
                                   && replay.recordingSync === true
     const expertPreview = video.replayExpertEditorActive === true
     const basicReplay = !expertPreview && isJourneyReplayBasicMode({replay})
+    const replayMode = basicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT
     const widgetVisibility = getBasicReplayWidgetVisibility(main?.theJourney)
     const showBasicCompass = widgetVisibility.showCompass
     const showBasicProfile = widgetVisibility.showProfile
@@ -77,12 +81,17 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const allWidgetEntries = Array.from(list.entries())
         .filter(([, props]) => props?.widgetsBoard === VIDEO_WIDGETS_BOARD)
         .sort(([, a], [, b]) => (b.zIndex || 0) - (a.zIndex || 0))
+    const widgetEntryById = new Map(allWidgetEntries)
     const widgetIdsForPolicy = [...allWidgetEntries]
         .sort(([, a], [, b]) => (a.zIndex || 0) - (b.zIndex || 0))
         .map(([widgetId]) => widgetId)
     const allowedWidgetIds = new Set(filterReplayVideoWidgetKeys(
         widgetIdsForPolicy,
-        {basicReplay, widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile}},
+        {
+            basicReplay,
+            widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
+            widgetEntries: widgetEntryById,
+        },
     ))
     const widgetEntries = allWidgetEntries
         .filter(([key]) => allowedWidgetIds.has(key))
@@ -95,7 +104,11 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const timelineWidgetIds = filterReplayVideoWidgetKeys([
         ...(timeline?.widgetManifest ?? []),
         ...resolveReplayTimelineWidgetIds(timeline?.tracks),
-    ], {basicReplay, widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile}}).join('|')
+    ], {
+        basicReplay,
+        widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
+        widgetEntries: widgetEntryById,
+    }).join('|')
 
     const [boardElement, setBoardElement] = useState(null)
     const [boardReady, setBoardReady] = useState(false)
@@ -235,7 +248,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
             }
 
             const rect = boardElement.getBoundingClientRect?.()
-            const ready = Boolean(rect && rect.width > 0 && rect.height > 0)
+            const ready = hasVideoBoardArea(rect)
             setBoardReady(current => current === ready ? current : ready)
         }
 
@@ -281,12 +294,13 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
             }
             void renderer.renderWidget(group, widgetId, {
                 widgetsBoard: VIDEO_WIDGETS_BOARD,
+                replayMode,
                 forceRefresh: true,
             }).catch(error => {
                 console.error(`[LGS1920][ReplayWidgets] Failed to mount ${widgetId}`, error)
             })
         }
-    }, [boardReady, hidden, basicReplay, expertPreview, showBasicCompass, showBasicProfile, timelineWidgetIds, widgetIds])
+    }, [boardReady, hidden, basicReplay, expertPreview, replayMode, showBasicCompass, showBasicProfile, timelineWidgetIds, widgetIds])
 
     useEffect(() => {
         if (!boardReady || hidden || !videoCaptureActive || !widgetIds) {
@@ -299,8 +313,8 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         }
         _rehydrateKey.current = 'active'
 
-        void __.ui.widgetManager.rehydrateWidgetsByBoard(VIDEO_WIDGETS_BOARD)
-    }, [boardReady, hidden, videoCaptureActive, widgetIds])
+        void __.ui.widgetManager.rehydrateWidgetsByBoard(VIDEO_WIDGETS_BOARD, replayMode)
+    }, [boardReady, hidden, replayMode, videoCaptureActive, widgetIds])
 
     useEffect(() => {
         if (!videoCaptureActive) {

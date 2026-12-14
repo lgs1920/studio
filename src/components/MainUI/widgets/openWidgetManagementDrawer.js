@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-20
- * Last modified: 2026-10-01
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,10 @@
 import {
     COMPASS_WIDGET, CREDITS_WIDGET, LOGO_WIDGET, SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD, WIDGET_MANAGEMENT_DRAWER,
 } from '@Core/constants'
+import {
+    getActiveReplayVideoMode,
+    isReplayVideoWidgetOwnedByMode,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 
 const resolveCurrentBoard = () => {
     const currentWidgetId = lgs.stores.ui.widget.current?.id
@@ -55,6 +59,8 @@ export const getManageableWidgets = (widgetsBoard, widgetList = lgs.stores?.ui?.
         const widgetType = id.split('#')[0]
         return entry?.widgetsBoard === widgetsBoard &&
             !excludedWidgetTypes.has(widgetType) &&
+            (widgetsBoard !== VIDEO_WIDGETS_BOARD
+                || isReplayVideoWidgetOwnedByMode(id, getActiveReplayVideoMode(), entry)) &&
             Boolean(lgs.settings.widgets?.[widgetType])
     })
 }

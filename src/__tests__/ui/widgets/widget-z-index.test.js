@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-21
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { describe, expect, it } from 'vitest'
+import {VIDEO_WIDGETS_BOARD} from '@Core/constants'
 import { resolveActiveWidgetZIndex } from '@Components/MainUI/widgets/widgetZIndex'
 
 describe('resolveActiveWidgetZIndex', () => {
@@ -72,5 +73,40 @@ describe('resolveActiveWidgetZIndex', () => {
             config:            {zIndex: 4001},
             widgetDefinition:  {alwaysOnTop: true},
         })).toBe(12000)
+    })
+
+    it('keeps Logo and Credits above video content while the editor Timeline stays above both', () => {
+        const widgets = new Map([
+            ['credits-widget', {widgetsBoard: VIDEO_WIDGETS_BOARD, zIndex: 4000}],
+            ['logo-widget', {widgetsBoard: VIDEO_WIDGETS_BOARD, zIndex: 4001}],
+            ['text-widget#1', {widgetsBoard: VIDEO_WIDGETS_BOARD, zIndex: 12000}],
+            ['journey-stats-widget#1', {widgetsBoard: VIDEO_WIDGETS_BOARD, zIndex: 18000}],
+            ['replay-timeline-widget', {widgetsBoard: VIDEO_WIDGETS_BOARD, zIndex: 4002}],
+            ['scene-text-widget#1', {widgetsBoard: 'scene-widgets', zIndex: 50000}],
+        ])
+        const videoBoardConfig = {widgetsBoard: VIDEO_WIDGETS_BOARD}
+
+        const creditsZIndex = resolveActiveWidgetZIndex({
+            widgetId: 'credits-widget',
+            widgetListSnapshot: widgets,
+            config: {...videoBoardConfig, zIndex: 4000},
+            widgetDefinition: {alwaysOnTop: true},
+        })
+        const logoZIndex = resolveActiveWidgetZIndex({
+            widgetId: 'logo-widget',
+            widgetListSnapshot: widgets,
+            config: {...videoBoardConfig, zIndex: 4001},
+            widgetDefinition: {alwaysOnTop: true},
+        })
+        const timelineZIndex = resolveActiveWidgetZIndex({
+            widgetId: 'replay-timeline-widget',
+            widgetListSnapshot: widgets,
+            config: {...videoBoardConfig, zIndex: 4002},
+            widgetDefinition: {},
+        })
+
+        expect(creditsZIndex).toBe(18001)
+        expect(logoZIndex).toBe(18001)
+        expect(timelineZIndex).toBe(18002)
     })
 })

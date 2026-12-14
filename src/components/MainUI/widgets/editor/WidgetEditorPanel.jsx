@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-20
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,7 +30,12 @@ import {
 import {
     WidgetRegistry,
 }   from '@Core/ui/widget-manager/registry/WidgetRegistry'
-import {isReplayVideoWidgetAllowed} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
+import {
+    isReplayVideoWidgetAllowed,
+    isReplayVideoWidgetOwnedByMode,
+    REPLAY_VIDEO_MODE_BASIC,
+    REPLAY_VIDEO_MODE_EXPERT,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
 
 import WaDrawer from '@Components/WaDrawerNonModal'
@@ -103,6 +108,9 @@ export const WidgetEditorPanel = () => {
     const cached = ui.widget.cache.get(drawers.entity)
     const _widgetRegistry = useMemo(() => new WidgetRegistry(), [])
     const widgetType = drawers.entity?.split('#')[0] ?? null
+    const activeReplayMode = basicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT
+    const ownsActiveReplayMode = cached?.widgetsBoard !== VIDEO_WIDGETS_BOARD
+        || isReplayVideoWidgetOwnedByMode(drawers.entity, activeReplayMode, cached)
     const widgetConfiguration = useOptionalSnapshot(
         lgs.settings.widgets?.[widgetType]?.configuration,
         WIDGET_CONFIGURATION_FALLBACK,
@@ -111,7 +119,7 @@ export const WidgetEditorPanel = () => {
     const isVisible = drawers.open === WIDGETS_EDITOR_DRAWER && (
         video.editing || cached?.widgetsBoard === SCENE_WIDGETS_BOARD
         || (expertPreview && cached?.widgetsBoard === VIDEO_WIDGETS_BOARD)
-    )
+    ) && ownsActiveReplayMode
     useManagedStylesheet(WIDGET_EDITOR_STYLESHEET_ID, isVisible ? widgetEditorStylesheetHref : null)
 
     // Check stacked state via manager instead of snapshot property
@@ -246,7 +254,7 @@ export const WidgetEditorPanel = () => {
                     && _widgetType !== CREDITS_WIDGET
                     && _widgetType !== LOGO_WIDGET
                     && (cached.widgetsBoard !== VIDEO_WIDGETS_BOARD
-                        || isReplayVideoWidgetAllowed(id, {basicReplay}))
+                        || isReplayVideoWidgetAllowed(id, {basicReplay, entry}))
             })
             .map(([id, entry], index) => {
                 const _widgetType = id.split('#')[0]

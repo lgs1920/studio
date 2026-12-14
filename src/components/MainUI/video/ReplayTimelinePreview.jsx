@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -47,8 +47,11 @@ import {WidgetDynamicRenderer} from '@Core/ui/widget-manager/dynamic-render/Widg
 import {resolveWidgetCatalogGroup} from '@Core/ui/widget-manager/resolveWidgetCatalogGroup'
 import {
     filterReplayVideoWidgetKeys,
+    REPLAY_VIDEO_MODE_BASIC,
+    REPLAY_VIDEO_MODE_EXPERT,
     getReplayVideoWidgetRegistrationId,
     getReplayVideoWidgetTypes,
+    isReplayVideoWidgetAllowed,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {
     isReplayTimelineSourceUnchanged,
@@ -415,6 +418,14 @@ const resolveWidgetLabel = (id, type, definition) => {
 }
 
 /**
+ * Resolve runtime Replay ownership metadata for a widget referenced by a timeline.
+ * @param {string} widgetId - Concrete widget instance identifier.
+ * @returns {Object|null} Runtime registration metadata.
+ */
+const resolveReplayWidgetEntry = widgetId => globalThis.lgs?.stores?.ui?.widget?.list?.get?.(widgetId)
+    ?? globalThis.__?.ui?.widgetCache?.get?.(widgetId)
+
+/**
  * Convert the video widget store into canonical bottom-to-top track order.
  *
  * @param {Map} widgetList - Reactive widget list snapshot.
@@ -426,6 +437,7 @@ const resolveVideoWidgetOrder = (widgetList, widgetSettings) => {
     .filter(([id, entry]) => {
         const widgetType = id.split('#')[0]
         return entry?.widgetsBoard === VIDEO_WIDGETS_BOARD
+            && isReplayVideoWidgetAllowed(id, {basicReplay: false, entry})
             && widgetType !== REPLAY_TIMELINE_WIDGET
             && widgetType !== REPLAY_RECORDING_MONITOR_WIDGET_ID
             && Boolean(resolveWidgetDefinition(widgetType, widgetSettings))
@@ -490,6 +502,36 @@ const resolveVideoWidgetOrder = (widgetList, widgetSettings) => {
             widgetIds: widget.members.map(member => member.id),
         }
     })
+}
+
+/** Remove widgets owned by another Replay mode from a saved Expert timeline. */
+const filterExpertReplayTimeline = timeline => {
+    const normalized = normalizeJourneyReplayVideoTimeline(timeline)
+    if (!normalized) {
+        return null
+    }
+
+    const widgetIds = new Set([
+        ...normalized.widgetManifest,
+        ...resolveReplayTimelineWidgetIds(normalized.tracks),
+    ])
+    return [...widgetIds].filter(widgetId => !isReplayVideoWidgetAllowed(widgetId, {
+        basicReplay: false,
+        entry: resolveReplayWidgetEntry(widgetId),
+    }))
+        .reduce((current, widgetId) => removeReplayTimelineWidget(current, widgetId) ?? current, normalized)
+}
+
+/** Check whether a timeline still contains IDs owned by another Replay mode. */
+const hasExpertReplayWidgetLeak = timeline => {
+    const widgetIds = [
+        ...(timeline?.widgetManifest ?? []),
+        ...resolveReplayTimelineWidgetIds(timeline?.tracks),
+    ]
+    return widgetIds.some(widgetId => !isReplayVideoWidgetAllowed(widgetId, {
+        basicReplay: false,
+        entry: resolveReplayWidgetEntry(widgetId),
+    }))
 }
 
 /**
@@ -708,7 +750,7 @@ export const ReplayTimelinePreview = forwardRef(({
     }, [projectionJourney, projectionReplay, projectionReplaySettings, video.fps, widgetOrder])
     const preparationTimeline = replay.preparationTimeline
     const journeyTimeline = useMemo(
-        () => normalizeJourneyReplayVideoTimeline(projectionJourney.replay.videoTimeline),
+        () => filterExpertReplayTimeline(projectionJourney.replay.videoTimeline),
         [projectionJourney.replay.videoTimeline],
     )
     const currentTimelineBelongsToJourney = projectionJourney.slug
@@ -717,6 +759,7 @@ export const ReplayTimelinePreview = forwardRef(({
     const hasCurrentPreparationTimeline = preparationTimeline != null
         && currentTimelineBelongsToJourney
         && preparationTimeline.sourceSignature === projection.signature
+        && !hasExpertReplayWidgetLeak(preparationTimeline)
     const journeyTimelineBelongsToJourney = journeyTimeline != null
         && (!projectionJourney.slug || journeyTimeline.journeySlug === projectionJourney.slug)
     const canRestoreJourneyTimeline = journeyTimelineBelongsToJourney
@@ -858,6 +901,7 @@ export const ReplayTimelinePreview = forwardRef(({
             const {widgetId, widgetsBoard, expertReplay: removalWasInExpert} = event.detail ?? {}
             if (typeof widgetId !== 'string'
                 || widgetsBoard !== VIDEO_WIDGETS_BOARD
+                || !isReplayVideoWidgetAllowed(widgetId, {basicReplay: false})
                 || removalWasInExpert !== true) {
                 return
             }
@@ -894,8 +938,10 @@ export const ReplayTimelinePreview = forwardRef(({
 
         const renderer = WidgetDynamicRenderer.instance
         const basicReplay = replay.basicPreparationActive === true
+        const replayMode = basicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT
         const currentWidgetIds = new Set(Array.from(widgetList.entries())
-            .filter(([, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD)
+            .filter(([id, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD
+                && isReplayVideoWidgetAllowed(id, {basicReplay, entry}))
             .map(([id]) => id))
         const currentWidgetTypes = new Set([...currentWidgetIds].map(id => id.split('#')[0]))
         for (const widgetType of getReplayVideoWidgetTypes({basicReplay})) {
@@ -912,6 +958,7 @@ export const ReplayTimelinePreview = forwardRef(({
             }
             void renderer.renderWidget(group, widgetId, {
                 widgetsBoard: VIDEO_WIDGETS_BOARD,
+                replayMode,
                 forceRefresh: true,
             }).catch(error => {
                 console.error(`[LGS1920][ReplayWidgets] Failed to register ${widgetType}`, error)
@@ -931,6 +978,7 @@ export const ReplayTimelinePreview = forwardRef(({
             }
             void renderer.renderWidget(group, widgetId, {
                 widgetsBoard: VIDEO_WIDGETS_BOARD,
+                replayMode,
                 forceRefresh: true,
             }).catch(error => {
                 console.error(`[LGS1920][ReplayWidgets] Failed to restore ${widgetId}`, error)
@@ -945,6 +993,7 @@ export const ReplayTimelinePreview = forwardRef(({
             : currentPreparationTimeline?.journeySlug == null
         const hasCompatiblePreparationTimeline = currentStateBelongsToJourney
             && currentPreparationTimeline?.sourceSignature === projection.signature
+            && !hasExpertReplayWidgetLeak(currentPreparationTimeline)
         if (!linkedPreparation || hasCompatiblePreparationTimeline) {
             return
         }

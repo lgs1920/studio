@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,7 +18,10 @@ import { Widget }                                                               
 import {
     HOUR, JOURNEY_WIDGETS, LGS_VISUAL_WIDGET, SCENE_WIDGETS, SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD,
 } from '@Core/constants'
-import { isJourneyReplayBasicMode } from '@Core/ui/replay/ReplayUserModeConstants'
+import {
+    REPLAY_VIDEO_MODE_BASIC,
+    resolveReplayVideoWidgetMode,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
 import { useEffect, useMemo, useState } from 'react'
 import { useSnapshot }                                                                  from 'valtio'
@@ -45,12 +48,8 @@ export const ProfileWidget = ({id, context, zIndex, widgetsBoard: persistedWidge
     const journey = lgs.theJourney
     const journeySlug = journey?.slug ?? null
     const widgetsBoard = contextState.widgetsBoard || persistedWidgetsBoard || ''
-    const replay = useSnapshot(lgs.stores.replay)
-    const video = useSnapshot(lgs.stores.ui.video)
-    const replaySettings = useSnapshot(lgs.settings.ui.replay)
     const basicReplayProfile = widgetsBoard === VIDEO_WIDGETS_BOARD
-        && !video.replayExpertEditorActive
-        && isJourneyReplayBasicMode({replay, settings: replaySettings})
+        && resolveReplayVideoWidgetMode(id) === REPLAY_VIDEO_MODE_BASIC
     const [lastValidData, setLastValidData] = useState({journeySlug: null, data: null})
 
     /**

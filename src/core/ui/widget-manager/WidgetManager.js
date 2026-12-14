@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-15
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@
  * Singleton class acting as an interface for managing draggable and resizable widgets.
  * Delegates functionality to specialized classes.
  */
+import {hasCollapsedVideoGeometry, hasVideoBoardArea} from './widgetLayoutRect'
 import {
     CAMERA_INFORMATION_WIDGET, CREDITS_WIDGET, JOURNEY_EDITOR_DRAWER, JOURNEY_TOOLBAR_WIDGET, LOGO_WIDGET, PROFILE_WIDGET,
     SCENE_WIDGETS_BOARD,
@@ -27,7 +28,12 @@ import {
 }                                from '@Core/constants'
 import { Export }                from '@Core/ui/Export'
 import {
+    getActiveReplayVideoMode,
     isReplayVideoWidgetAllowed,
+    isReplayVideoWidgetOwnedByMode,
+    normalizeReplayVideoMode,
+    REPLAY_VIDEO_MODE_BASIC,
+    REPLAY_VIDEO_MODE_EXPERT,
     REPLAY_VIDEO_WIDGET_TYPES,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import { WidgetDynamicRenderer } from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
@@ -77,6 +83,15 @@ export class WidgetManager {
 
     /** @type {WidgetCoreControls} Instance of WidgetCoreControls */
     #controls
+
+    #isReplayVideoWidgetManaged = (widgetId, replayMode = getActiveReplayVideoMode()) => {
+        const entry = lgs.stores?.ui?.widget?.list?.get(widgetId)
+            ?? globalThis.__?.ui?.widgetCache?.get?.(widgetId)
+        const config = this.getWidgetConfig(widgetId)
+        const widgetsBoard = entry?.widgetsBoard ?? config?.widgetsBoard
+        return widgetsBoard !== VIDEO_WIDGETS_BOARD
+            || isReplayVideoWidgetOwnedByMode(widgetId, replayMode, entry)
+    }
 
     WIDGET_RENDERED_EVENT = 'widget-rendered'
     ALL_WIDGETS_RENDERED_EVENT = 'all-widgets-rendered'
@@ -278,6 +293,8 @@ export class WidgetManager {
      */
     getWidgetConfig = elementId => this.#registry.getWidgetConfig(elementId)
 
+    isWidgetManagedInActiveReplayMode = elementId => this.#isReplayVideoWidgetManaged(elementId)
+
     /**
      * Retrieves the widget element by ID.
      * @param {string} id - The widget ID
@@ -358,7 +375,16 @@ export class WidgetManager {
      * @param {string} elementId - The element ID
      * @param {Object} config - Widget configuration
      */
-    setConfig = (elementId, config) => this.#registry.setConfig(elementId, config)
+    setConfig = (elementId, config) => {
+        const entry = lgs.stores?.ui?.widget?.list?.get(elementId)
+            ?? globalThis.__?.ui?.widgetCache?.get?.(elementId)
+        const widgetsBoard = config?.widgetsBoard ?? entry?.widgetsBoard ?? this.getWidgetConfig(elementId)?.widgetsBoard
+        if (widgetsBoard === VIDEO_WIDGETS_BOARD
+            && !isReplayVideoWidgetOwnedByMode(elementId, getActiveReplayVideoMode(), entry)) {
+            return false
+        }
+        return this.#registry.setConfig(elementId, config)
+    }
 
     /**
      * Toggles the user-controlled visibility of a hideable widget.
@@ -368,7 +394,7 @@ export class WidgetManager {
      * @returns {boolean|null} The resulting visibility, or null when the widget cannot be hidden
      */
     toggleWidgetVisibility = (widgetId, visible) => {
-        if (!widgetId) {
+        if (!widgetId || !this.#isReplayVideoWidgetManaged(widgetId)) {
             return null
         }
 
@@ -450,8 +476,8 @@ export class WidgetManager {
      * @param {DOMRect|Object} previousBoardRect
      * @returns {number}
      */
-    repositionWidgetsForBoard = (widgetsBoard, nextBoardRect = null, previousBoardRect = null) =>
-        this.#controls.repositionWidgetsForBoard(widgetsBoard, nextBoardRect, previousBoardRect)
+    repositionWidgetsForBoard = (widgetsBoard, nextBoardRect = null, previousBoardRect = null, replayMode = null) =>
+        this.#controls.repositionWidgetsForBoard(widgetsBoard, nextBoardRect, previousBoardRect, replayMode)
 
     /**
      * Handles the start of a scale event.
@@ -550,7 +576,7 @@ export class WidgetManager {
      * @returns {number} number of instances
      *
      */
-    countWidgets = (group, widget, widgetsBoard = undefined) => this.#registry.countWidgets(group, widget, widgetsBoard)
+    countWidgets = (group, widget, widgetsBoard = undefined, replayMode = undefined) => this.#registry.countWidgets(group, widget, widgetsBoard, replayMode)
     /**
      * Checks if a widget has reached its maximum allowed instances.
      *
@@ -558,7 +584,7 @@ export class WidgetManager {
      * @param {string} widget - Widget ID (can include ID prefixed, e.g., 'myWidget#uuid').
      * @returns {boolean} True if the max is reached, false otherwise.
      */
-    isMaxWidgetsReached = (group, widget, widgetsBoard = undefined) => this.#registry.isMaxWidgetsReached(group, widget, widgetsBoard)
+    isMaxWidgetsReached = (group, widget, widgetsBoard = undefined, replayMode = undefined) => this.#registry.isMaxWidgetsReached(group, widget, widgetsBoard, replayMode)
     /**
      * Returns maximum allowed widget instances.
      *
@@ -566,7 +592,7 @@ export class WidgetManager {
      * @param {string} widget - Widget ID (can include ID prefixed, e.g., 'myWidget#uuid').
      * @returns {number} the maximum  allowed instances
      */
-    maxWidgets = (group, widget, widgetsBoard = undefined) => this.#registry.maxWidgets(group, widget, widgetsBoard)
+    maxWidgets = (group, widget, widgetsBoard = undefined, replayMode = undefined) => this.#registry.maxWidgets(group, widget, widgetsBoard, replayMode)
 
     /**
      * Applies crop dimensions to the overlay element.
@@ -580,7 +606,7 @@ export class WidgetManager {
      * @param {string} widget - Widget ID (can include ID prefixed, e.g., 'myWidget#uuid').
      * @returns {number} The remaining number of instances.
      */
-    remainingWidgets = (group, widget, widgetsBoard = undefined) => this.#registry.remainingWidgets(group, widget, widgetsBoard)
+    remainingWidgets = (group, widget, widgetsBoard = undefined, replayMode = undefined) => this.#registry.remainingWidgets(group, widget, widgetsBoard, replayMode)
 
     applyCropToOverlay = config => this.#cropper.applyCropToOverlay(config)
 
@@ -603,6 +629,9 @@ export class WidgetManager {
      * @returns {Promise<void>}
      */
     saveWidgetPosition = async (widgetId, config, preparation = true) => {
+        if (!this.#isReplayVideoWidgetManaged(widgetId)) {
+            return
+        }
 
         const positionData = preparation
                              ? this.#registry.preparePositionDataForStorage(widgetId, config)
@@ -627,6 +656,7 @@ export class WidgetManager {
         const ids = [...new Set(orderedWidgetIds ?? [])]
             .filter(Boolean)
             .filter(id => ![CREDITS_WIDGET, LOGO_WIDGET].includes(id.split('#')[0]))
+            .filter(id => this.#isReplayVideoWidgetManaged(id))
         const $list = lgs.stores.ui.widget.list
         const updates = ids.map((id, index) => {
             const current = $list.get(id)
@@ -673,6 +703,9 @@ export class WidgetManager {
             : Object.entries(widgetGroups ?? {})
 
         await Promise.all(updates.map(async ([widgetId, widgetGroup]) => {
+            if (!this.#isReplayVideoWidgetManaged(widgetId)) {
+                return
+            }
             const groupId = widgetGroup || null
             const config = this.getWidgetConfig(widgetId)
             if (config) {
@@ -720,6 +753,9 @@ export class WidgetManager {
             }
             for (const [widgetId, currentEntry] of widgetList.entries()) {
                 if (currentEntry?.widgetGroup !== groupId || currentEntry.widgetGroupLabel === label) {
+                    continue
+                }
+                if (!this.#isReplayVideoWidgetManaged(widgetId)) {
                     continue
                 }
                 widgetList.set(widgetId, {...currentEntry, widgetGroupLabel: label})
@@ -780,7 +816,7 @@ export class WidgetManager {
      * @returns {boolean} True if the widget can be snapped
      */
     canSnapshotWidget = (widgetId) => {
-        if (!widgetId) {
+        if (!widgetId || !this.#isReplayVideoWidgetManaged(widgetId)) {
             return false
         }
         const config = this.getWidgetConfig(widgetId)
@@ -796,6 +832,7 @@ export class WidgetManager {
      */
     canRemoveWidget = (widgetId, {
         expertReplay = lgs.stores?.ui?.video?.replayExpertEditorActive === true,
+        replayMode,
     } = {}) => {
         if (!widgetId) {
             return false
@@ -803,7 +840,14 @@ export class WidgetManager {
         const config = this.getWidgetConfig(widgetId)
         const widgetsBoard = lgs.stores?.ui?.widget?.list?.get(widgetId)?.widgetsBoard
             ?? config?.widgetsBoard
-        const isExpertVideoBoard = expertReplay && widgetsBoard === VIDEO_WIDGETS_BOARD
+        const activeReplayMode = normalizeReplayVideoMode(replayMode)
+            ?? (expertReplay ? REPLAY_VIDEO_MODE_EXPERT : getActiveReplayVideoMode())
+        if (widgetsBoard === VIDEO_WIDGETS_BOARD
+            && !this.#isReplayVideoWidgetManaged(widgetId, activeReplayMode)) {
+            return false
+        }
+        const isExpertVideoBoard = activeReplayMode === REPLAY_VIDEO_MODE_EXPERT
+            && widgetsBoard === VIDEO_WIDGETS_BOARD
         // Expert composition permits removing every content widget except Logo and Credits.
         if (isExpertVideoBoard) {
             const widgetType = widgetId.split('#')[0]
@@ -824,7 +868,7 @@ export class WidgetManager {
      * @returns {boolean} True if the widget editor can be opened
      */
     canEditWidget = (widgetId) => {
-        if (!widgetId) {
+        if (!widgetId || !this.#isReplayVideoWidgetManaged(widgetId)) {
             return false
         }
         const config = this.getWidgetConfig(widgetId)
@@ -1131,7 +1175,7 @@ export class WidgetManager {
      * @param {string} widgetsBoard
      * @returns {Promise<number>} Number of refreshed widgets
      */
-    rehydrateWidgetsByBoard = async (widgetsBoard) => {
+    rehydrateWidgetsByBoard = async (widgetsBoard, replayMode = undefined) => {
         if (!widgetsBoard) {
             return 0
         }
@@ -1142,20 +1186,26 @@ export class WidgetManager {
         }
 
         const referenceRect = referenceContainer.getBoundingClientRect?.()
-        if (!referenceRect || referenceRect.width <= 0 || referenceRect.height <= 0) {
+        if (!referenceRect || referenceRect.width <= 0 || referenceRect.height <= 0
+            || (widgetsBoard === VIDEO_WIDGETS_BOARD && !hasVideoBoardArea(referenceRect))) {
             return 0
         }
 
+        const activeReplayMode = normalizeReplayVideoMode(replayMode) ?? getActiveReplayVideoMode()
         const entries = [...lgs.stores.ui.widget.list.entries()]
             .filter(([widgetId, entry]) => entry?.widgetsBoard === widgetsBoard
-                && (widgetsBoard !== VIDEO_WIDGETS_BOARD || isReplayVideoWidgetAllowed(widgetId)))
+                && (widgetsBoard !== VIDEO_WIDGETS_BOARD || isReplayVideoWidgetAllowed(widgetId, {
+                    basicReplay: activeReplayMode === REPLAY_VIDEO_MODE_BASIC,
+                    entry,
+                })))
 
         let refreshed = 0
         for (const [widgetId, entry] of entries) {
             const config = this.getWidgetConfig(widgetId)
             const element = this.getElementById(widgetId)
             const saved = await this.getWidgetPosition(widgetId)
-            if (!config || !element || !saved) {
+            if (!config || !element || !saved
+                || (widgetsBoard === VIDEO_WIDGETS_BOARD && hasCollapsedVideoGeometry(saved))) {
                 continue
             }
 
@@ -1239,7 +1289,7 @@ export class WidgetManager {
         // coordinate system; referenceRect is an on-screen rectangle and must
         // not be passed as if it were cropDimensions (that double-counts the
         // crop offset and clamps widgets into corners).
-        this.repositionWidgetsForBoard(widgetsBoard)
+        this.repositionWidgetsForBoard(widgetsBoard, null, null, activeReplayMode)
 
         return refreshed
     }
@@ -1256,7 +1306,12 @@ export class WidgetManager {
      * @param {string} widgetId - The widget ID
      * @returns {Promise<void>}
      */
-    deleteWidgetPosition = async widgetId => this.#widgetDB.deleteWidgetPosition(widgetId)
+    deleteWidgetPosition = async widgetId => {
+        if (!this.#isReplayVideoWidgetManaged(widgetId)) {
+            return
+        }
+        await this.#widgetDB.deleteWidgetPosition(widgetId)
+    }
 
     /**
      * Retrieves the moveable reference for an element ID.

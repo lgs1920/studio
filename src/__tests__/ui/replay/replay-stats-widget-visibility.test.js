@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-02
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -492,6 +492,104 @@ describe('replay stats widget visibility', () => {
 
         expect(resolveReplayTimelineWidgetVisibility({widgetId: 'text-widget#removed', replay})).toBe(false)
         expect(resolveReplayTimelineWidgetVisibility({widgetId: 'other-widget#1', replay})).toBe(null)
+    })
+
+    it.each(['logo-widget', 'credits-widget'])('keeps mandatory %s visible when its saved manifest has no timeline row', widgetId => {
+        const replay = {
+            recordingSync: true,
+            preparationTimeline: {
+                widgetManifest: [widgetId],
+                timeline: {durationMillis: 5000},
+                tracks: [],
+            },
+        }
+
+        expect(resolveReplayTimelineWidgetVisibility({widgetId, replay})).toBe(true)
+        expect(resolveVideoOverlayVisibility({widgetId, replay})).toBe(true)
+    })
+
+    it.each(['logo-widget', 'credits-widget'])('keeps mandatory %s visible when a saved track hides it', widgetId => {
+        const replay = {
+            recordingSync: true,
+            dynamicFrameState: {active: true, frameTimeMs: 1000},
+            preparationTimeline: {
+                widgetManifest: [widgetId],
+                timeline: {durationMillis: 5000},
+                tracks: [{
+                    id: widgetId,
+                    widgetId,
+                    visible: false,
+                    clips: [{
+                        start: 0,
+                        end: 5,
+                        visible: false,
+                        metadata: {widgetId},
+                    }],
+                }],
+            },
+        }
+
+        expect(resolveReplayTimelineWidgetVisibility({widgetId, replay})).toBe(true)
+        expect(resolveVideoOverlayVisibility({widgetId, replay})).toBe(true)
+    })
+
+    it('does not apply Expert timeline visibility to a Basic Profile instance', () => {
+        const replay = {
+            recordingSync: true,
+            basicPreparationActive: true,
+            preparationTimeline: {
+                widgetManifest: ['profile-widget#expert-replay'],
+                timeline: {durationMillis: 5000},
+                tracks: [{
+                    id: 'profile-widget#expert-replay',
+                    widgetId: 'profile-widget#expert-replay',
+                    visible: false,
+                    clips: [{start: 0, end: 5, visible: false}],
+                }],
+            },
+        }
+
+        expect(resolveReplayTimelineWidgetVisibility({widgetId: 'profile-widget#basic-replay', replay})).toBe(null)
+    })
+
+    it.each(['credits-widget', 'logo-widget'])('does not apply Expert mandatory visibility to Basic %s', widgetType => {
+        const replay = {
+            recordingSync: true,
+            basicPreparationActive: true,
+            preparationTimeline: {
+                widgetManifest: [`${widgetType}#expert-replay`],
+                tracks: [{
+                    id: `${widgetType}#expert-replay`,
+                    widgetId: `${widgetType}#expert-replay`,
+                    visible: false,
+                    clips: [{start: 0, end: 5, visible: false}],
+                }],
+            },
+        }
+
+        expect(resolveReplayTimelineWidgetVisibility({
+            widgetId: `${widgetType}#basic-replay`,
+            replay,
+        })).toBe(null)
+    })
+
+    it('keeps the Basic Profile visible when its own timeline row is hidden', () => {
+        const replay = {
+            recordingSync: true,
+            basicPreparationActive: true,
+            preparationTimeline: {
+                widgetManifest: ['profile-widget#basic-replay'],
+                timeline: {durationMillis: 5000},
+                tracks: [{
+                    id: 'profile-widget#basic-replay',
+                    widgetId: 'profile-widget#basic-replay',
+                    visible: false,
+                    clips: [{start: 0, end: 5, visible: false}],
+                }],
+            },
+        }
+
+        expect(resolveReplayTimelineWidgetVisibility({widgetId: 'profile-widget#basic-replay', replay})).toBe(true)
     })
 
     it('uses the canonical timeline playhead over stale preparation and active-frame times', () => {

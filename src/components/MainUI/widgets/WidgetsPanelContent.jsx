@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-11-07
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,6 +31,12 @@ import {
 }                                from '@Core/ui/widget-manager/widgetGridUtils'
 import { isWidgetAvailable }     from '@Core/ui/widget-manager/widgetAvailability'
 import { getWidgetInstanceStats } from '@Core/ui/widget-manager/widgetInstancePolicy'
+import {
+    getActiveReplayVideoMode,
+    isReplayVideoWidgetAllowed,
+    REPLAY_VIDEO_MODE_BASIC,
+    resolveReplayVideoWidgetMode,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {ReplayWidgetGuideDropdown} from '@Components/MainUI/widgets/ReplayWidgetGuideDropdown'
 import {WidgetGridSizeInput} from '@Components/MainUI/widgets/WidgetGridSizeInput'
 import { useOptionalSnapshot }    from '@Utils/ValtioUtils'
@@ -59,6 +65,7 @@ export const WidgetsPanelContent = ({
     const widgetDynamicRenderer = WidgetDynamicRenderer.instance
     const widget = useSnapshot(lgs.stores.ui.widget)
     const video = useSnapshot(lgs.stores.ui.video)
+    const replay = useSnapshot(lgs.stores.replay)
     const gridSnapshot = useOptionalSnapshot(lgs.settings?.ui?.widgets?.grid, DEFAULT_WIDGET_GRID_SETTINGS)
     const grid = useMemo(
         () => getWidgetGridSettings(gridSnapshot),
@@ -74,6 +81,13 @@ export const WidgetsPanelContent = ({
         || video.cropper?.widgetEditor === true
         || video.cropper?.ratioEditor === true
     const widgetsBoard = isVideoBoardContext ? VIDEO_WIDGETS_BOARD : SCENE_WIDGETS_BOARD
+    const replayMode = widgetsBoard === VIDEO_WIDGETS_BOARD
+        ? (video.replayExpertEditorActive === true
+            ? getActiveReplayVideoMode()
+            : (replay.basicPreparationActive === true || lgs.settings?.ui?.replay?.userMode === REPLAY_VIDEO_MODE_BASIC
+                ? REPLAY_VIDEO_MODE_BASIC
+                : getActiveReplayVideoMode()))
+        : null
     // Counter to ensure new widgets are placed on top of the stack
     const _widgetIndex = useRef(WIDGET_LAYER_START)
     const availableGroups = useMemo(() => widgetDynamicRenderer.theGroups(groups), [groups, widgetDynamicRenderer])
@@ -108,6 +122,8 @@ export const WidgetsPanelContent = ({
             .filter(([id, entry]) => {
                 const type = id.split('#')[0]
                 return entry?.widgetsBoard === widgetsBoard
+                    && (widgetsBoard !== VIDEO_WIDGETS_BOARD
+                        || resolveReplayVideoWidgetMode(id, entry) === replayMode)
                     && type !== CREDITS_WIDGET
                     && type !== LOGO_WIDGET
             })
@@ -118,7 +134,7 @@ export const WidgetsPanelContent = ({
         const zIndex = Math.max(_widgetIndex.current, currentMax + WIDGET_LAYER_STEP)
         _widgetIndex.current = zIndex + WIDGET_LAYER_STEP
         return zIndex
-    }, [widgetsBoard])
+    }, [replayMode, widgetsBoard])
 
     /**
      * Adds a new instance of a widget to the map.
@@ -153,13 +169,14 @@ export const WidgetsPanelContent = ({
             ...props,
             ...textWidgetPosition,
             widgetsBoard,
+            replayMode,
             forceRefresh: true,
             ...additionalProps,
         })
 
         // Ensure the global list Map is ordered correctly after insertion
         sortWidgetStore()
-    }, [nextWidgetZIndex, sortWidgetStore, widgetDynamicRenderer, widgetsBoard])
+    }, [nextWidgetZIndex, replayMode, sortWidgetStore, widgetDynamicRenderer, widgetsBoard])
 
     /**
      * Stops event propagation for both mouse and touch interactions.
@@ -194,6 +211,7 @@ export const WidgetsPanelContent = ({
             widgetDefinition: definition,
             widgetCache: widget.cache,
             widgetsBoard,
+            replayMode,
         })
     }
 
@@ -236,6 +254,13 @@ export const WidgetsPanelContent = ({
                     if (widgetToRender?.widgetsBoard !== widgetsBoard) {
                         continue
                     }
+                    if (widgetsBoard === VIDEO_WIDGETS_BOARD
+                        && !isReplayVideoWidgetAllowed(widgetToRender.id, {
+                            basicReplay: replayMode === REPLAY_VIDEO_MODE_BASIC,
+                            entry: widgetToRender,
+                        })) {
+                        continue
+                    }
                     // Pass existing widget data to preserve its original zIndex
                     addWidget(groupId, widgetToRender.id, widgetToRender)
                 }
@@ -249,7 +274,13 @@ export const WidgetsPanelContent = ({
             for (const [groupId, group] of availableGroups.entries()) {
                 for (const [widgetId, widgetDef] of group.widgets) {
                     const existingMandatory = Array.from(lgs.stores.ui.widget.list.entries()).some(([id, entry]) => {
-                        return id.startsWith(widgetId) && entry?.widgetsBoard === widgetsBoard
+                        return id.split('#')[0] === widgetId
+                            && entry?.widgetsBoard === widgetsBoard
+                            && (widgetsBoard !== VIDEO_WIDGETS_BOARD
+                                || isReplayVideoWidgetAllowed(id, {
+                                    basicReplay: replayMode === REPLAY_VIDEO_MODE_BASIC,
+                                    entry,
+                                }))
                     })
                     if (widgetDef.mandatory && !existingMandatory && isWidgetAvailable(widgetDef, {widgetsBoard})) {
                         addWidget(groupId, widgetId)
@@ -265,7 +296,7 @@ export const WidgetsPanelContent = ({
         }
 
         initializePanel()
-    }, [addWidget, availableGroups, widgetsBoard])
+    }, [addWidget, availableGroups, replayMode, widgetsBoard])
 
     if (!isInitialized) {
         return null

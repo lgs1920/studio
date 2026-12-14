@@ -8,11 +8,19 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-29
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
+
+/** A video board must exceed the widget host's default 10 px minimum on both axes. */
+export const hasVideoBoardArea = rect => Number.isFinite(rect?.width) && Number.isFinite(rect?.height)
+    && rect.width > 10 && rect.height > 10
+
+/** Detect saved video widgets fitted into a border-only crop before scale limits were applied. */
+export const hasCollapsedVideoGeometry = saved => saved?.width > 0 && saved.height > 0
+    && Math.max(saved.width * (saved.scale?.x ?? 1), saved.height * (saved.scale?.y ?? 1)) <= 10
 
 /**
  * Read widget geometry in the same coordinates as its unscaled bounds.

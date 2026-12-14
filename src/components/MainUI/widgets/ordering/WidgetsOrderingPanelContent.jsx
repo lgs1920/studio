@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import {
     CREDITS_WIDGET, LOGO_WIDGET, REPLAY_TIMELINE_WIDGET, VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START, WIDGET_LAYER_STEP,
 } from '@Core/constants'
 import {isReplayVideoWidgetAllowed} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
+import {isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import { WaCard, WaDivider }                        from '@awesome.me/webawesome/dist/react'
 import classNames from 'classnames'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -45,6 +46,10 @@ export const WidgetsOrderingPanelContent = ({
     const widget = useSnapshot($widget)
     const video = useSnapshot(lgs.stores.ui.video)
     const expertReplay = video.replayExpertEditorActive === true
+    const activeBasicReplay = widgetsBoard === VIDEO_WIDGETS_BOARD
+        && (typeof basicReplay === 'boolean'
+            ? basicReplay
+            : !expertReplay && isJourneyReplayBasicMode())
     const excludedWidgetTypeSet = useMemo(() => new Set(excludedWidgetTypes), [excludedWidgetTypes])
 
     const activeWidgets = useMemo(() => {
@@ -59,8 +64,7 @@ export const WidgetsOrderingPanelContent = ({
                     !CORE_FIXED_WIDGET_TYPES.includes(_widgetType) &&
                     !excludedWidgetTypeSet.has(_widgetType) &&
                     (widgetsBoard !== VIDEO_WIDGETS_BOARD
-                        || typeof basicReplay !== 'boolean'
-                        || isReplayVideoWidgetAllowed(id, {basicReplay}))
+                        || isReplayVideoWidgetAllowed(id, {basicReplay: activeBasicReplay, entry}))
             })
             .map(([id, entry], index) => {
                 const _widgetType = id.split('#')[0]
@@ -95,7 +99,7 @@ export const WidgetsOrderingPanelContent = ({
             })
             .filter(Boolean)
             .sort((a, b) => b.zIndex - a.zIndex)
-    }, [widget.list, widgetsBoard, excludedWidgetTypeSet, basicReplay, expertReplay])
+    }, [widget.list, widgetsBoard, excludedWidgetTypeSet, activeBasicReplay, expertReplay])
 
     const widgetRows = useMemo(() => groupWidgetEntries(activeWidgets), [activeWidgets])
 

@@ -8,15 +8,21 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-11
- * Last modified: 2026-10-22
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { WIDGET_LAYER_START } from '@Core/constants'
+import { VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START } from '@Core/constants'
 import { isWidgetAvailable } from '@Core/ui/widget-manager/widgetAvailability'
 import { WidgetRegistry }     from '@Core/ui/widget-manager/registry/WidgetRegistry'
+import {
+    getActiveReplayVideoMode,
+    isReplayVideoWidgetOwnedByMode,
+    normalizeReplayVideoMode,
+    scopeReplayVideoWidgetId,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 
 /**
  * Singleton class responsible for dynamically rendering and managing widgets.
@@ -94,7 +100,9 @@ export class WidgetDynamicRenderer {
      * @param {string|null|undefined} widgetsBoard - Target widget board.
      * @returns {string} Reservation key shared across catalog groups.
      */
-    #instanceReservationKey = (widgetId, widgetsBoard) => `${this.#getBaseKey(widgetId)}:${widgetsBoard ?? ''}`
+    #instanceReservationKey = (widgetId, widgetsBoard, replayMode) => (
+        `${this.#getBaseKey(widgetId)}:${widgetsBoard ?? ''}:${widgetsBoard === VIDEO_WIDGETS_BOARD ? replayMode ?? '' : ''}`
+    )
 
     /**
      * Count widget creations that have passed admission but are not registered yet.
@@ -102,8 +110,8 @@ export class WidgetDynamicRenderer {
      * @param {string|null|undefined} widgetsBoard - Target widget board.
      * @returns {number} Number of active reservations.
      */
-    #pendingInstanceCount = (widgetId, widgetsBoard) => (
-        this.#pendingInstanceReservations.get(this.#instanceReservationKey(widgetId, widgetsBoard)) ?? 0
+    #pendingInstanceCount = (widgetId, widgetsBoard, replayMode) => (
+        this.#pendingInstanceReservations.get(this.#instanceReservationKey(widgetId, widgetsBoard, replayMode)) ?? 0
     )
 
     /**
@@ -112,9 +120,9 @@ export class WidgetDynamicRenderer {
      * @param {string|null|undefined} widgetsBoard - Target widget board.
      * @returns {string} Reservation key to release after registration.
      */
-    #reserveWidgetInstance = (widgetId, widgetsBoard) => {
-        const key = this.#instanceReservationKey(widgetId, widgetsBoard)
-        this.#pendingInstanceReservations.set(key, this.#pendingInstanceCount(widgetId, widgetsBoard) + 1)
+    #reserveWidgetInstance = (widgetId, widgetsBoard, replayMode) => {
+        const key = this.#instanceReservationKey(widgetId, widgetsBoard, replayMode)
+        this.#pendingInstanceReservations.set(key, this.#pendingInstanceCount(widgetId, widgetsBoard, replayMode) + 1)
         return key
     }
 
@@ -135,17 +143,17 @@ export class WidgetDynamicRenderer {
         return __.ui.widgetManager.maxWidgets(group, this.#getBaseKey(key)) === 1
     }
 
-    #getPendingRenderKey(group, key, widgetsBoard) {
+    #getPendingRenderKey(group, key, widgetsBoard, replayMode) {
         if (!group || !key) {
             return null
         }
 
         if (this.#isSingletonWidget(group, key)) {
-            return `${group}:${this.#getBaseKey(key)}:${widgetsBoard ?? ''}`
+            return `${group}:${this.#getBaseKey(key)}:${widgetsBoard ?? ''}:${widgetsBoard === VIDEO_WIDGETS_BOARD ? replayMode ?? '' : ''}`
         }
 
         if (key.includes('#')) {
-            return `${group}:${key}:${widgetsBoard ?? ''}`
+            return `${group}:${key}:${widgetsBoard ?? ''}:${widgetsBoard === VIDEO_WIDGETS_BOARD ? replayMode ?? '' : ''}`
         }
 
         return null
@@ -158,53 +166,68 @@ export class WidgetDynamicRenderer {
         const {widgetsBoard, forceRefresh} = props
         const baseKey = this.#getBaseKey(key)
         const isConcreteInstance = key.includes('#')
-        const lookupKey = isConcreteInstance ? key : baseKey
+        const replayMode = widgetsBoard === VIDEO_WIDGETS_BOARD
+            ? normalizeReplayVideoMode(props.replayMode) ?? getActiveReplayVideoMode()
+            : null
+        const scopedKey = widgetsBoard === VIDEO_WIDGETS_BOARD
+            ? scopeReplayVideoWidgetId(key, replayMode)
+            : key
+        const lookupKey = isConcreteInstance ? scopedKey : baseKey
         const widgetDef = __.widgets.get(group)?.widgets?.get(baseKey)
 
         if (!isWidgetAvailable(widgetDef, {widgetsBoard})) {
             return {canRender: false, widgetId: null, existingInList: null}
         }
 
-        const existingInList = this.findExistingInList(lookupKey, widgetsBoard)
+        const existingInList = this.findExistingInList(lookupKey, widgetsBoard, replayMode)
+            ?? (isConcreteInstance && scopedKey !== key
+                ? this.findExistingInList(key, widgetsBoard, replayMode)
+                : null)
         if (existingInList && forceRefresh) {
-            return {canRender: true, widgetId: existingInList, existingInList}
+            return {canRender: true, widgetId: existingInList, existingInList, replayMode}
         }
 
         const widgetManager = __.ui.widgetManager
-        const isMaxReached = widgetManager.isMaxWidgetsReached(group, baseKey, widgetsBoard)
-        const remainingSlots = widgetManager.remainingWidgets?.(group, baseKey, widgetsBoard)
+        const isMaxReached = widgetManager.isMaxWidgetsReached(group, baseKey, widgetsBoard, replayMode)
+        const remainingSlots = widgetManager.remainingWidgets?.(group, baseKey, widgetsBoard, replayMode)
         const pendingMaxReached = Number.isFinite(remainingSlots)
-            && this.#pendingInstanceCount(baseKey, widgetsBoard) >= remainingSlots
+            && this.#pendingInstanceCount(baseKey, widgetsBoard, replayMode) >= remainingSlots
 
         if (!isConcreteInstance && this.#isSingletonWidget(group, baseKey) && existingInList) {
             return {canRender: false, widgetId: null, existingInList}
         }
 
         if (!isMaxReached && !pendingMaxReached) {
-            const widgetId = isConcreteInstance ? key : __.ui.widgetManager.defineElementId(group, baseKey)
-            return {canRender: true, widgetId, existingInList: null}
+            const widgetId = isConcreteInstance
+                ? scopedKey
+                : scopeReplayVideoWidgetId(__.ui.widgetManager.defineElementId(group, baseKey), replayMode)
+            return {canRender: true, widgetId, existingInList: null, replayMode}
         }
 
-        return {canRender: false, widgetId: null, existingInList}
+        return {canRender: false, widgetId: null, existingInList, replayMode}
     }
 
     /**
      * Renders a widget. Ensures resolution is complete before store injection.
      */
     async renderWidget(group, key, props = {}) {
-        const pendingRenderKey = this.#getPendingRenderKey(group, key, props.widgetsBoard)
+        const replayMode = props.widgetsBoard === VIDEO_WIDGETS_BOARD
+            ? normalizeReplayVideoMode(props.replayMode) ?? getActiveReplayVideoMode()
+            : null
+        const renderProps = replayMode ? {...props, replayMode} : props
+        const pendingRenderKey = this.#getPendingRenderKey(group, key, props.widgetsBoard, replayMode)
         if (pendingRenderKey && this.#pendingRenders.has(pendingRenderKey)) {
             return this.#pendingRenders.get(pendingRenderKey)
         }
 
-        const admission = this.canRenderWidget(group, key, props)
+        const admission = this.canRenderWidget(group, key, renderProps)
         if (!admission.canRender) {
             return null
         }
         const reservationKey = admission.existingInList
             ? null
-            : this.#reserveWidgetInstance(admission.widgetId, props.widgetsBoard)
-        const renderPromise = this.#renderWidget(group, key, props, admission)
+            : this.#reserveWidgetInstance(admission.widgetId, props.widgetsBoard, replayMode)
+        const renderPromise = this.#renderWidget(group, key, renderProps, admission)
 
         if (!pendingRenderKey) {
             try {
@@ -270,6 +293,7 @@ export class WidgetDynamicRenderer {
                     component:    ResolvedComponent,
                     mounted: sameRuntime && cachedEntry?.mounted === true,
                     widgetsBoard,
+                    replayMode: props.replayMode ?? currentEntry.replayMode ?? cachedEntry?.replayMode ?? null,
                     zIndex,
                 })
 
@@ -280,6 +304,7 @@ export class WidgetDynamicRenderer {
                     group,
                     widgetGroup: props.widgetGroup ?? currentEntry.widgetGroup ?? null,
                     widgetsBoard,
+                    replayMode: props.replayMode ?? currentEntry.replayMode ?? cachedEntry?.replayMode ?? null,
                     zIndex,
                 }
                 if (!$widget.list.has(widgetId)
@@ -309,11 +334,18 @@ export class WidgetDynamicRenderer {
         })
     }
 
-    findExistingInList(key, widgetsBoard) {
+    findExistingInList(key, widgetsBoard, replayMode = null) {
         const $list = lgs.stores.ui.widget.list
         return Array.from($list.keys()).find(id => {
             const entry = $list.get(id)
-            return id.startsWith(key) && entry?.widgetsBoard === widgetsBoard
+            const matchesId = key.includes('#') ? id === key : id.split('#')[0] === key
+            if (!matchesId || entry?.widgetsBoard !== widgetsBoard) {
+                return false
+            }
+            if (widgetsBoard !== VIDEO_WIDGETS_BOARD || !replayMode) {
+                return true
+            }
+            return isReplayVideoWidgetOwnedByMode(id, replayMode, entry)
         }) || null
     }
 

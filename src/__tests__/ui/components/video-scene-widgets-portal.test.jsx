@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -111,6 +111,7 @@ describe('VideoSceneWidgetsPortal', () => {
                     widget: {
                         list: proxyMap([
                             ['credits-widget#video', {widgetsBoard: 'video-crop-zone', zIndex: 10000}],
+                            ['profile-widget#basic-replay', {widgetsBoard: 'video-crop-zone', zIndex: 5000, replayMode: 'basic'}],
                             ['text-widget#title', {widgetsBoard: 'video-crop-zone', zIndex: 4000, visible: false}],
                             ['replay-timeline-widget', {widgetsBoard: 'video-crop-zone', zIndex: 3000}],
                             ['video-crop-zone', {widgetsBoard: 'video-crop-zone', zIndex: 1}],
@@ -148,45 +149,25 @@ describe('VideoSceneWidgetsPortal', () => {
         )
         expect(portalHarness.renderWidget).toHaveBeenCalledWith(
             'multi-purpose-widgets',
-            'logo-widget',
+            'logo-widget#expert-replay',
             {
                 forceRefresh: true,
                 widgetsBoard: 'video-crop-zone',
+                replayMode: 'expert',
             },
         )
     })
 
-    it('keeps only Compass, Credits, and Logo during Basic Replay', async () => {
+    it('keeps only Basic-owned required widgets during Basic Replay', async () => {
         globalThis.lgs.stores.replay.basicPreparationActive = true
-
-        render(<VideoSceneWidgetsPortal context={proxy({})}/>)
-
-        await waitFor(() => {
-            expect(Array.from(document.querySelectorAll('[data-testid="dynamic-widget"]'))
-                .map(element => element.dataset.widgetId)
-                .sort((left, right) => left.localeCompare(right)))
-                .toEqual(['credits-widget#video'])
+        globalThis.lgs.stores.ui.widget.list.set('compass-widget#basic-replay', {
+            widgetsBoard: 'video-crop-zone', zIndex: 6000, replayMode: 'basic',
         })
-
-        expect(portalHarness.renderWidget).toHaveBeenCalledWith(
-            'multi-purpose-widgets',
-            'compass-widget',
-            {
-                forceRefresh: true,
-                widgetsBoard: 'video-crop-zone',
-            },
-        )
-    })
-
-    it('shows one Compass in Basic Replay without deleting Expert instances', async () => {
-        globalThis.lgs.stores.replay.basicPreparationActive = true
-        globalThis.lgs.stores.ui.widget.list.set('compass-widget#top', {
-            widgetsBoard: 'video-crop-zone',
-            zIndex: 6000,
+        globalThis.lgs.stores.ui.widget.list.set('credits-widget#basic-replay', {
+            widgetsBoard: 'video-crop-zone', zIndex: 10000, replayMode: 'basic',
         })
-        globalThis.lgs.stores.ui.widget.list.set('compass-widget#bottom', {
-            widgetsBoard: 'video-crop-zone',
-            zIndex: 5000,
+        globalThis.lgs.stores.ui.widget.list.set('logo-widget#basic-replay', {
+            widgetsBoard: 'video-crop-zone', zIndex: 10001, replayMode: 'basic',
         })
 
         render(<VideoSceneWidgetsPortal context={proxy({})}/>)
@@ -195,16 +176,80 @@ describe('VideoSceneWidgetsPortal', () => {
             expect(Array.from(document.querySelectorAll('[data-testid="dynamic-widget"]'))
                 .map(element => element.dataset.widgetId)
                 .sort((left, right) => left.localeCompare(right)))
-                .toEqual(['compass-widget#bottom', 'credits-widget#video'])
+                .toEqual([
+                    'compass-widget#basic-replay',
+                    'credits-widget#basic-replay',
+                    'logo-widget#basic-replay',
+                    'profile-widget#basic-replay',
+                ])
         })
 
-        expect(globalThis.lgs.stores.ui.widget.list.has('compass-widget#top')).toBe(true)
-        expect(globalThis.lgs.stores.ui.widget.list.has('compass-widget#bottom')).toBe(true)
         expect(portalHarness.renderWidget).not.toHaveBeenCalledWith(
             'multi-purpose-widgets',
-            'compass-widget',
+            'compass-widget#basic-replay',
             expect.anything(),
         )
+    })
+
+    it('shows the Basic Compass without rendering or deleting Expert instances', async () => {
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+        globalThis.lgs.stores.ui.widget.list.set('compass-widget#expert-replay#expert', {
+            widgetsBoard: 'video-crop-zone', zIndex: 7000, replayMode: 'expert',
+        })
+        globalThis.lgs.stores.ui.widget.list.set('compass-widget#basic-replay#top', {
+            widgetsBoard: 'video-crop-zone', zIndex: 6000, replayMode: 'basic',
+        })
+        globalThis.lgs.stores.ui.widget.list.set('compass-widget#basic-replay#bottom', {
+            widgetsBoard: 'video-crop-zone', zIndex: 5000, replayMode: 'basic',
+        })
+        globalThis.lgs.stores.ui.widget.list.set('credits-widget#basic-replay', {
+            widgetsBoard: 'video-crop-zone', zIndex: 10000, replayMode: 'basic',
+        })
+        globalThis.lgs.stores.ui.widget.list.set('logo-widget#basic-replay', {
+            widgetsBoard: 'video-crop-zone', zIndex: 10001, replayMode: 'basic',
+        })
+
+        render(<VideoSceneWidgetsPortal context={proxy({})}/>)
+
+        await waitFor(() => {
+            expect(Array.from(document.querySelectorAll('[data-testid="dynamic-widget"]'))
+                .map(element => element.dataset.widgetId)
+                .sort((left, right) => left.localeCompare(right)))
+                .toEqual([
+                    'compass-widget#basic-replay#bottom',
+                    'credits-widget#basic-replay',
+                    'logo-widget#basic-replay',
+                    'profile-widget#basic-replay',
+                ])
+        })
+
+        expect(globalThis.lgs.stores.ui.widget.list.has('compass-widget#expert-replay#expert')).toBe(true)
+        expect(globalThis.lgs.stores.ui.widget.list.has('compass-widget#basic-replay#top')).toBe(true)
+        expect(globalThis.lgs.stores.ui.widget.list.has('compass-widget#basic-replay#bottom')).toBe(true)
+        expect(portalHarness.renderWidget).not.toHaveBeenCalledWith(
+            'multi-purpose-widgets',
+            'compass-widget#expert-replay#expert',
+            expect.anything(),
+        )
+    })
+
+    it('registers the Basic Profile instance when it is missing', async () => {
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+        globalThis.lgs.stores.ui.widget.list.delete('profile-widget#basic-replay')
+
+        render(<VideoSceneWidgetsPortal context={proxy({})}/>)
+
+        await waitFor(() => {
+            expect(portalHarness.renderWidget).toHaveBeenCalledWith(
+                'journey-widgets',
+                'profile-widget#basic-replay',
+                {
+                    forceRefresh: true,
+                    widgetsBoard: 'video-crop-zone',
+                    replayMode: 'basic',
+                },
+            )
+        })
     })
 
     it('hides crop-board widgets while the crop zone is resizing', async () => {
@@ -297,7 +342,7 @@ describe('VideoSceneWidgetsPortal', () => {
 
         await waitFor(() => {
             expect(globalThis.__.ui.widgetManager.rehydrateWidgetsByBoard)
-                .toHaveBeenCalledWith('video-crop-zone')
+                .toHaveBeenCalledWith('video-crop-zone', 'expert')
         })
         expect(document.querySelector('.video-scene-widgets-portal-capture')).not.toBeNull()
         expect(document.querySelector('.video-scene-widgets-portal-input-blocked')).not.toBeNull()
@@ -337,8 +382,11 @@ describe('VideoSceneWidgetsPortal', () => {
         try {
             lgs.settings.ui.replay.userMode = 'basic'
             lgs.theJourney = {replay: {videoTimeline: {widgetManifest: ['profile-widget#saved']}}}
+            lgs.stores.ui.widget.list.set('credits-widget#basic-replay', {
+                widgetsBoard: 'video-crop-zone', zIndex: 11000, replayMode: 'basic',
+            })
             render(<VideoSceneWidgetsPortal context={proxy({resizing: false})}/>)
-            const creditsSelector = '[data-widget-id="credits-widget#video"]'
+            const creditsSelector = '[data-widget-id="credits-widget#basic-replay"]'
             await waitFor(() => expect(document.querySelector(creditsSelector)).not.toBeNull())
             const credits = document.querySelector(creditsSelector)
             expect(document.querySelector('[data-widget-id="text-widget#title"]')).toBeNull()
@@ -348,21 +396,27 @@ describe('VideoSceneWidgetsPortal', () => {
                 lgs.stores.ui.video.replayExpertEditorActive = true
             })
 
-            expect(editor.querySelector(creditsSelector)).toBe(credits)
+            const expertCreditsSelector = '[data-widget-id="credits-widget#video"]'
+            expect(editor.querySelector(expertCreditsSelector)).not.toBeNull()
+            expect(editor.querySelector(expertCreditsSelector)).not.toBe(credits)
+            expect(editor.querySelector(creditsSelector)).toBeNull()
             expect(editor.querySelector('[data-widget-id="text-widget#title"]')).not.toBeNull()
             expect(editor.querySelector('.video-scene-widgets-portal-input-blocked')).toBeNull()
-            expect(credits.parentElement.style.pointerEvents).toBe('auto')
+            expect(editor.querySelector(expertCreditsSelector).parentElement.style.pointerEvents).toBe('auto')
             expect(portalHarness.renderWidget).toHaveBeenCalledWith(
                 'journey-widgets', 'profile-widget#saved',
-                expect.objectContaining({widgetsBoard: 'video-crop-zone'}),
+                expect.objectContaining({widgetsBoard: 'video-crop-zone', replayMode: 'expert'}),
             )
+            expect(lgs.stores.ui.widget.list.has('credits-widget#basic-replay')).toBe(true)
+            expect(lgs.stores.ui.widget.list.has('credits-widget#video')).toBe(true)
 
             await act(async () => {
                 lgs.stores.ui.video.editing = true
                 lgs.stores.ui.video.replayExpertEditorActive = false
             })
-            expect(document.querySelector(creditsSelector)).toBe(credits)
-            expect(editor.querySelector(creditsSelector)).toBeNull()
+            expect(document.querySelector(creditsSelector)).not.toBeNull()
+            expect(editor.querySelector(expertCreditsSelector)).toBeNull()
+            expect(document.querySelector(creditsSelector)).not.toBe(credits)
         }
         finally {
             editor.remove()
@@ -391,10 +445,11 @@ describe('VideoSceneWidgetsPortal', () => {
         await waitFor(() => {
             expect(portalHarness.renderWidget).toHaveBeenCalledWith(
                 'multi-purpose-widgets',
-                'credits-widget',
+                'credits-widget#expert-replay',
                 {
                     forceRefresh: true,
                     widgetsBoard: 'video-crop-zone',
+                    replayMode: 'expert',
                 },
             )
         })

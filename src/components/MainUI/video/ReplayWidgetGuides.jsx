@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-22
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,6 +28,7 @@ import {
     syncJourneyReplayExpertWidgetGuides,
 } from '@Core/ui/replay/ReplayWidgetGuideUtils'
 import {REPLAY_USER_MODE_EXPERT, resolveJourneyReplayUserMode} from '@Core/ui/replay/ReplayUserModeConstants'
+import {isReplayVideoWidgetAllowed} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {getWidgetGridSettings} from '@Core/ui/widget-manager/widgetGridUtils'
 import {WaIcon} from '@awesome.me/webawesome/dist/react'
 import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
@@ -249,13 +250,17 @@ export const ReplayWidgetGuides = () => {
             return []
         }
         const boardWidgets = new Set(Array.from(widgetList.entries())
-            .filter(([, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD)
+            .filter(([id, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD
+                && isReplayVideoWidgetAllowed(id, {basicReplay: false, entry}))
             .map(([id]) => id))
         return Array.from(document.querySelectorAll('.lgs-widget-container[data-widget] .lgs-widget'))
             .flatMap(element => {
                 const widgetId = element.parentElement?.dataset.widget
                 const config = widgetId ? __.ui.widgetManager.getWidgetConfig?.(widgetId) : null
-                if (!boardWidgets.has(widgetId) && config?.widgetsBoard !== VIDEO_WIDGETS_BOARD) {
+                const entry = widgetId ? widgetList.get(widgetId) : null
+                if (!boardWidgets.has(widgetId)
+                    && (config?.widgetsBoard !== VIDEO_WIDGETS_BOARD
+                        || !isReplayVideoWidgetAllowed(widgetId, {basicReplay: false, entry}))) {
                     return []
                 }
                 const widgetRect = element.getBoundingClientRect()
