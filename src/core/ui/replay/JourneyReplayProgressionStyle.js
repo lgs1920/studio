@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-03
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,6 +30,8 @@ import {
     getBasicReplaySettings,
     normalizeBasicReplayEndFocus,
     normalizeReplaySampleCount,
+    normalizeReplaySampleIntervalSeconds,
+    resolveReplaySampleSelection,
 } from './ReplayModeSettings'
 import {normalizeReplayPOIBehavior} from './JourneyReplayPOISettings'
 
@@ -262,6 +264,7 @@ export const defaultJourneyReplayBasicSettings = () => {
             basicDefaults.endFocus ?? DEFAULT_BASIC_REPLAY_END_FOCUS,
         ),
         sampleCount: normalizeReplaySampleCount(basicDefaults.sampleCount ?? DEFAULT_REPLAY_SAMPLE_COUNT),
+        sampleIntervalSeconds: normalizeReplaySampleIntervalSeconds(basicDefaults.sampleIntervalSeconds),
         camera: {
             ...defaultJourneyReplayCameraStyle(),
             ...(replayDefaults.camera ?? {}),
@@ -828,6 +831,7 @@ export const normalizeJourneyReplaySettings = (settings = {}) => {
         hideAllPoisDuringJourneyReplay: settings?.hideAllPoisDuringJourneyReplay === true,
         animateAllPoisDuringJourneyReplay: settings?.animateAllPoisDuringJourneyReplay === true,
         sampleCount: normalizeReplaySampleCount(settings?.sampleCount),
+        sampleIntervalSeconds: normalizeReplaySampleIntervalSeconds(settings?.sampleIntervalSeconds),
         recordingSync: settings?.recordingSync === true,
         includeHiddenTracks: settings?.includeHiddenTracks === true,
         readiness:   normalizeJourneyReplayReadiness(settings?.readiness),
@@ -906,6 +910,7 @@ const resolveReplayBasicSettingsForRuntime = ({journey, user} = {}) => {
         sampleCount: normalizeReplaySampleCount(
             journey?.sampleCount ?? user?.sampleCount ?? product.sampleCount ?? DEFAULT_REPLAY_SAMPLE_COUNT,
         ),
+        ...resolveReplaySampleSelection({journey, user, product}),
         includeHiddenTracks: false,
         readiness: {
             ...product.readiness,
@@ -965,6 +970,7 @@ export const getJourneyReplaySettings = ({journey = currentReplayJourney()} = {}
                 basic,
                 duration: basic.duration,
                 sampleCount: basic.sampleCount,
+                sampleIntervalSeconds: basic.sampleIntervalSeconds,
                 includeHiddenTracks: basic.includeHiddenTracks,
                 readiness: normalizeJourneyReplayReadiness(basic.readiness),
                 camera: {...basic.camera, debug: true},

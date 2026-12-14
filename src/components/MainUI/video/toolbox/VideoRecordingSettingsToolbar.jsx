@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -42,6 +42,7 @@ import {
     getBasicReplaySettings,
     normalizeBasicReplayEndFocus,
     REPLAY_SAMPLE_COUNT_OPTIONS,
+    REPLAY_SAMPLE_OPTIONS,
     writeBasicReplaySettings,
 } from '@Core/ui/replay/ReplayModeSettings'
 import {isJourneyReplayDryRunActive} from '@Core/ui/replay/JourneyReplayRuntime'
@@ -190,7 +191,9 @@ export const VideoRecordingSettingsToolbar = memo(({
     })
     const basicWidgetVisibility = getBasicReplayWidgetVisibility(basicJourney)
     const basicDuration = resolvedBasicSettings.duration
-    const basicSampleCount = dryRunEnabled ? REPLAY_DRY_RUN_PROFILE.sampleCount : resolvedBasicSettings.sampleCount
+    const basicSamplingValue = resolvedBasicSettings.sampleIntervalSeconds === null
+        ? String(resolvedBasicSettings.sampleCount)
+        : `interval-${resolvedBasicSettings.sampleIntervalSeconds}`
     const basicEndFocus = resolvedBasicSettings.endFocus
     const runtimePOISpeedProfile = replay.poiPlaybackProfile
     const hasCurrentRuntimePOISpeedProfile = runtimePOISpeedProfile?.journeySlug === basicJourney?.slug
@@ -211,8 +214,11 @@ export const VideoRecordingSettingsToolbar = memo(({
         })
     const basicTotalDuration = basicPOISpeedProfile.playbackDurationMillis / 1000
                             + (basicEndFocus.enabled ? basicEndFocus.duration : 0)
-    const basicSampleOption = REPLAY_SAMPLE_COUNT_OPTIONS.find(option => option.value === basicSampleCount)
-        ?? REPLAY_SAMPLE_COUNT_OPTIONS[0]
+    const basicSampleOption = dryRunEnabled
+        ? REPLAY_SAMPLE_COUNT_OPTIONS.find(option => option.value === REPLAY_DRY_RUN_PROFILE.sampleCount)
+            ?? REPLAY_SAMPLE_COUNT_OPTIONS[0]
+        : REPLAY_SAMPLE_OPTIONS.find(option => option.value === basicSamplingValue)
+            ?? REPLAY_SAMPLE_OPTIONS[0]
 
     /**
      * Persists the live crop before leaving the video editor or starting capture.

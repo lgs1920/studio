@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-17
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,9 @@
 import {
     getBasicReplaySettings,
     migrateLegacyBasicReplaySettings,
+    REPLAY_SAMPLE_OPTIONS,
+    resolveReplaySampleSelection,
+    resolveReplayTraceSampleCount,
     writeBasicReplaySettings,
 } from '@Core/ui/replay/ReplayModeSettings'
 import {describe, expect, it} from 'vitest'
@@ -57,5 +60,49 @@ describe('Basic Replay settings migration', () => {
             settings: {basic: basicSettings},
             migrated: false,
         })
+    })
+})
+
+describe('Basic Replay trace sampling', () => {
+    it('offers the fixed budgets and two time-based sampling rates', () => {
+        expect(REPLAY_SAMPLE_OPTIONS.map(option => [option.value, option.icon])).toEqual([
+            ['512', 'square-l'],
+            ['1024', 'square-b'],
+            ['2048', 'square-m'],
+            ['4096', 'square-h'],
+            ['interval-60', 'square-1'],
+            ['interval-30', 'square-2'],
+        ])
+    })
+
+    it('resolves one Journey-first sampling selection and derives timed point budgets', () => {
+        expect(resolveReplaySampleSelection({
+            journey: {sampleIntervalSeconds: 30},
+            user: {sampleCount: 4096},
+        })).toEqual({sampleCount: 1024, sampleIntervalSeconds: 30})
+        expect(resolveReplaySampleSelection({
+            journey: {sampleCount: 2048},
+            user: {sampleIntervalSeconds: 60},
+        })).toEqual({sampleCount: 2048, sampleIntervalSeconds: null})
+        expect(resolveReplayTraceSampleCount({
+            durationMillis: 60 * 60 * 1000,
+            sampleCount: 1024,
+            sampleIntervalSeconds: 60,
+        })).toBe(61)
+        expect(resolveReplayTraceSampleCount({
+            durationMillis: 60 * 60 * 1000,
+            sampleCount: 1024,
+            sampleIntervalSeconds: 30,
+        })).toBe(121)
+    })
+
+    it('falls back to the fixed Basic budget when the trace has no usable duration', () => {
+        for (const durationMillis of [null, 0, Number.NaN]) {
+            expect(resolveReplayTraceSampleCount({
+                durationMillis,
+                sampleCount: 1024,
+                sampleIntervalSeconds: 30,
+            })).toBe(1024)
+        }
     })
 })

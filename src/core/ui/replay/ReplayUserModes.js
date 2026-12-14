@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -39,6 +39,8 @@ import {
     getBasicReplaySettings,
     normalizeBasicReplayEndFocus,
     normalizeReplaySampleCount,
+    normalizeReplaySampleIntervalSeconds,
+    resolveReplaySampleSelection,
     writeBasicReplaySettings,
 } from './ReplayModeSettings'
 import {normalizeReplayPOIBehavior} from './JourneyReplayPOISettings'
@@ -484,12 +486,12 @@ export const syncJourneyBasicReplayDuration = duration => {
 }
 
 /**
- * Persist the selected Basic Replay sample budget on the current Journey.
- * @param {number|string} sampleCount - Requested number of route samples.
+ * Persist the selected Basic Replay trace sampling settings on the current Journey.
+ * @param {Object} sampling - Fixed point budget or time-based sampling interval.
  * @param {Object|null} [journeyOverride=null] - Journey receiving the setting.
- * @returns {number|null} Saved sample count, or null without a Journey.
+ * @returns {{sampleCount: number, sampleIntervalSeconds: number|null}|null} Saved settings, or null without a Journey.
  */
-export const syncJourneyBasicReplaySampleCount = (sampleCount, journeyOverride = null) => {
+export const syncJourneyBasicReplaySampling = (sampling = {}, journeyOverride = null) => {
     const journey = journeyOverride ?? currentReplayJourney()
     if (!journey) {
         return null
@@ -497,8 +499,14 @@ export const syncJourneyBasicReplaySampleCount = (sampleCount, journeyOverride =
 
     const replay = journey.replay ?? {}
     const basic = getBasicReplaySettings(replay) ?? {}
-    const nextSampleCount = normalizeReplaySampleCount(sampleCount ?? DEFAULT_REPLAY_SAMPLE_COUNT)
-    journey.replay = writeBasicReplaySettings(replay, Object.assign({}, basic, {sampleCount: nextSampleCount}))
+    const sampleIntervalSeconds = normalizeReplaySampleIntervalSeconds(sampling.sampleIntervalSeconds)
+    const nextSampling = {
+        sampleCount: sampleIntervalSeconds === null
+            ? normalizeReplaySampleCount(sampling.sampleCount ?? DEFAULT_REPLAY_SAMPLE_COUNT)
+            : DEFAULT_REPLAY_SAMPLE_COUNT,
+        sampleIntervalSeconds,
+    }
+    journey.replay = writeBasicReplaySettings(replay, Object.assign({}, basic, nextSampling))
 
     if (typeof journey.persistToDatabase === 'function') {
         clearTimeout(basicSampleCountPersistTimers.get(journey))
@@ -508,7 +516,17 @@ export const syncJourneyBasicReplaySampleCount = (sampleCount, journeyOverride =
         }, EXPERT_CAMERA_PERSIST_DELAY_MS))
     }
 
-    return nextSampleCount
+    return nextSampling
+}
+
+/**
+ * Persist a fixed Basic Replay trace point budget on the current Journey.
+ * @param {number|string} sampleCount - Requested number of route samples.
+ * @param {Object|null} [journeyOverride=null] - Journey receiving the setting.
+ * @returns {number|null} Saved sample count, or null without a Journey.
+ */
+export const syncJourneyBasicReplaySampleCount = (sampleCount, journeyOverride = null) => {
+    return syncJourneyBasicReplaySampling({sampleCount, sampleIntervalSeconds: null}, journeyOverride)?.sampleCount ?? null
 }
 
 /**
@@ -669,6 +687,7 @@ export const normalizeBasicReplaySettings = (settings = {}) => {
         sampleCount: normalizeReplaySampleCount(
             settings?.sampleCount ?? defaults.sampleCount ?? DEFAULT_REPLAY_SAMPLE_COUNT,
         ),
+        sampleIntervalSeconds: normalizeReplaySampleIntervalSeconds(settings?.sampleIntervalSeconds),
         showCompass: settings?.showCompass !== false,
         showProfile: settings?.showProfile !== false,
         dryRun: settings?.dryRun === true,
@@ -695,6 +714,7 @@ export const resolveBasicReplaySettings = ({journey, user, product} = {}) => nor
     ...product,
     ...user,
     ...journey,
+    ...resolveReplaySampleSelection({journey, user, product}),
     // Dry run is an application preference, not a Journey-owned Replay setting.
     dryRun: user?.dryRun === true,
     camera: {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,15 +28,15 @@ vi.mock('@Utils/cesium/TrackUtils', () => ({
     },
 }))
 
-const makeTrack = ({slug, coordinates}) => ({
+const makeTrack = ({slug, coordinates, times = null, geometryType = 'LineString'}) => ({
     slug,
     visible: true,
     metrics: {},
     content: {
         type: 'Feature',
-        properties: {},
+        properties: times ? {coordinateProperties: {times}} : {},
         geometry: {
-            type: 'LineString',
+            type: geometryType,
             coordinates,
         },
     },
@@ -1089,6 +1089,128 @@ describe('JourneyReplayCesiumRenderer', () => {
         expect(positions).toHaveLength(sampleCount)
         expect(Cartesian3.equals(positions[0], Cartesian3.fromDegrees(2, 48, 0))).toBe(true)
         expect(Cartesian3.equals(positions.at(-1), Cartesian3.fromDegrees(2 + (8191 * 0.00001), 48 + (8191 * 0.00001), 0))).toBe(true)
+    })
+
+    it.each([
+        [60, 61],
+        [30, 121],
+    ])('renders time-based Basic Replay sampling every %i seconds with a %i-point hourly budget', (intervalSeconds, expectedCount) => {
+        const dataSources = makeDataSources()
+        const replay = defaultJourneyReplaySettings()
+        replay.basic = {sampleCount: 1024, sampleIntervalSeconds: intervalSeconds}
+        installReplayGlobals({dataSources, replay})
+        const startTime = Date.UTC(2026, 0, 1)
+        const track = makeTrack({
+            slug: 'track#journey#gpx#main',
+            coordinates: Array.from({length: 121}, (_, index) => [2 + (index * 0.00001), 48 + (index * 0.00001), 120]),
+            times: Array.from({length: 121}, (_, index) => new Date(startTime + (index * 30_000)).toISOString()),
+        })
+        const journey = makeJourney([track])
+        journey.replay = {basic: {sampleIntervalSeconds: intervalSeconds}}
+        globalThis.lgs.theJourney = journey
+        const sampler = new JourneyReplayPathSampler({journey})
+        const renderer = new JourneyReplayCesiumRenderer()
+
+        expect(sampler.durationMillis).toBe(60 * 60 * 1000)
+        renderer.show({sampler})
+        renderer.update({sample: sampler.atProgress(1), sampler, forceGeometry: true, showTrace: true})
+
+        const completedFill = replayEntity(dataSources, '#completed#smoothed#fill')
+        const positions = propertyValue(completedFill?.polyline?.positions)
+        expect(positions).toHaveLength(expectedCount)
+        expect(Cartesian3.equals(positions[0], Cartesian3.fromDegrees(2, 48, 0))).toBe(true)
+        expect(Cartesian3.equals(positions.at(-1), Cartesian3.fromDegrees(2 + (120 * 0.00001), 48 + (120 * 0.00001), 0))).toBe(true)
+    })
+
+    it('selects timed trace points from source timestamps when vertex spacing is uneven', () => {
+        const dataSources = makeDataSources()
+        const replay = defaultJourneyReplaySettings()
+        replay.basic = {sampleCount: 1024, sampleIntervalSeconds: 60}
+        installReplayGlobals({dataSources, replay})
+        const startTime = Date.UTC(2026, 0, 1)
+        const elapsedSeconds = Array.from({length: 121}, (_, index) => index <= 60
+            ? index * 10
+            : 600 + ((index - 60) * 50))
+        const coordinates = Array.from({length: 121}, (_, index) => [2 + (index * 0.00001), 48 + (index * 0.00001), 120])
+        const journey = makeJourney([makeTrack({
+            slug: 'track#journey#gpx#main',
+            coordinates,
+            times: elapsedSeconds.map(seconds => new Date(startTime + (seconds * 1000)).toISOString()),
+        })])
+        journey.replay = {basic: {sampleIntervalSeconds: 60}}
+        globalThis.lgs.theJourney = journey
+        const sampler = new JourneyReplayPathSampler({journey})
+        const renderer = new JourneyReplayCesiumRenderer()
+
+        renderer.show({sampler})
+        renderer.update({sample: sampler.atProgress(1), sampler, forceGeometry: true, showTrace: true})
+
+        const completedFill = replayEntity(dataSources, '#completed#smoothed#fill')
+        const positions = propertyValue(completedFill?.polyline?.positions)
+        const expectedIndexes = new Set([0, coordinates.length - 1])
+        for (let targetSeconds = 0; targetSeconds <= 60 * 60; targetSeconds += 60) {
+            const nearestIndex = elapsedSeconds.reduce((nearest, seconds, index) => (
+                Math.abs(seconds - targetSeconds) < Math.abs(elapsedSeconds[nearest] - targetSeconds)
+                    ? index
+                    : nearest
+            ), 0)
+            expectedIndexes.add(nearestIndex)
+        }
+        const expectedPositions = [...expectedIndexes]
+            .sort((left, right) => left - right)
+            .map(index => Cartesian3.fromDegrees(coordinates[index][0], coordinates[index][1], 0))
+
+        expect(sampler.durationMillis).toBe(60 * 60 * 1000)
+        expect(positions).toEqual(expectedPositions)
+    })
+
+    it('falls back to the Basic point budget when an untimed trace has a time-based selection', () => {
+        const dataSources = makeDataSources()
+        const replay = defaultJourneyReplaySettings()
+        replay.basic = {sampleCount: 1024, sampleIntervalSeconds: 60}
+        installReplayGlobals({dataSources, replay})
+        const coordinates = Array.from({length: 2048}, (_, index) => [2 + (index * 0.00001), 48 + (index * 0.00001), 120])
+        const journey = makeJourney([makeTrack({slug: 'track#journey#gpx#main', coordinates})])
+        journey.replay = {basic: {sampleIntervalSeconds: 60}}
+        globalThis.lgs.theJourney = journey
+        const sampler = new JourneyReplayPathSampler({journey})
+        const renderer = new JourneyReplayCesiumRenderer()
+
+        expect(sampler.durationMillis).toBeNull()
+        renderer.show({sampler})
+        renderer.update({sample: sampler.atProgress(1), sampler, forceGeometry: true, showTrace: true})
+        const completedFill = replayEntity(dataSources, '#completed#smoothed#fill')
+        expect(propertyValue(completedFill?.polyline?.positions)).toHaveLength(1024)
+    })
+
+    it('retains represented segment endpoints when downsampling a timed multiline trace', () => {
+        const dataSources = makeDataSources()
+        const replay = defaultJourneyReplaySettings()
+        replay.basic = {sampleCount: 1024, sampleIntervalSeconds: 60}
+        installReplayGlobals({dataSources, replay})
+        const firstCoordinates = Array.from({length: 100}, (_, index) => [2 + (index * 0.00001), 48, 120])
+        const secondCoordinates = Array.from({length: 100}, (_, index) => [3 + (index * 0.00001), 49, 120])
+        const journey = makeJourney([makeTrack({
+            slug: 'track#journey#gpx#main',
+            geometryType: 'MultiLineString',
+            coordinates: [firstCoordinates, secondCoordinates],
+            times: [
+                Array.from({length: 100}, (_, index) => new Date(Date.UTC(2026, 0, 1) + (index * 4_000)).toISOString()),
+                Array.from({length: 100}, (_, index) => new Date(Date.UTC(2026, 0, 1, 0, 7) + (index * 4_000)).toISOString()),
+            ],
+        })])
+        journey.replay = {basic: {sampleIntervalSeconds: 60}}
+        globalThis.lgs.theJourney = journey
+        const sampler = new JourneyReplayPathSampler({journey})
+        const renderer = new JourneyReplayCesiumRenderer()
+
+        renderer.show({sampler})
+        renderer.update({sample: sampler.atProgress(1), sampler, forceGeometry: true, showTrace: true})
+        const completedFill = replayEntity(dataSources, '#completed#smoothed#fill')
+        const positions = propertyValue(completedFill?.polyline?.positions)
+        expect(positions).toHaveLength(17)
+        expect(positions).toContainEqual(Cartesian3.fromDegrees(firstCoordinates.at(-1)[0], firstCoordinates.at(-1)[1], 0))
+        expect(positions).toContainEqual(Cartesian3.fromDegrees(secondCoordinates[0][0], secondCoordinates[0][1], 0))
     })
 
     it('does not resurrect the remaining trace for stop clip frames', () => {

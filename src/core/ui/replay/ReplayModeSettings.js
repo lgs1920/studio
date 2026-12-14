@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-17
- * Last modified: 2026-10-24
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,9 @@
 
 /** Check whether a value can contain Replay settings. */
 const isSettingsObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** Default to the Basic route-rendering sample budget. */
+export const DEFAULT_REPLAY_SAMPLE_COUNT = 1024
 
 /** Named sample budgets and their toolbar glyphs for Basic Replay. */
 export const REPLAY_SAMPLE_COUNT_OPTIONS = Object.freeze([
@@ -25,8 +28,32 @@ export const REPLAY_SAMPLE_COUNT_OPTIONS = Object.freeze([
     {value: 4096, label: 'High', icon: 'square-h'},
 ])
 
-/** Default to the Basic route-rendering sample budget. */
-export const DEFAULT_REPLAY_SAMPLE_COUNT = 1024
+/** Fixed point budgets and time-based rates available in Basic Replay. */
+export const REPLAY_SAMPLE_OPTIONS = Object.freeze([
+    ...REPLAY_SAMPLE_COUNT_OPTIONS.map(option => ({
+        ...option,
+        value: String(option.value),
+        sampleCount: option.value,
+        sampleIntervalSeconds: null,
+        tooltip: `${option.value} pts`,
+    })),
+    {
+        value: 'interval-60',
+        label: '1/min',
+        icon: 'square-1',
+        sampleCount: DEFAULT_REPLAY_SAMPLE_COUNT,
+        sampleIntervalSeconds: 60,
+        tooltip: '1 point / min',
+    },
+    {
+        value: 'interval-30',
+        label: '2/min',
+        icon: 'square-2',
+        sampleCount: DEFAULT_REPLAY_SAMPLE_COUNT,
+        sampleIntervalSeconds: 30,
+        tooltip: '1 point / 30 s',
+    },
+])
 
 /** Default Basic Replay end-focus settings. */
 export const DEFAULT_BASIC_REPLAY_END_FOCUS = Object.freeze({
@@ -60,6 +87,58 @@ export const normalizeReplaySampleCount = value => {
     const numericValue = Number(value)
     const option = REPLAY_SAMPLE_COUNT_OPTIONS.find(item => item.value === numericValue)
     return option?.value ?? DEFAULT_REPLAY_SAMPLE_COUNT
+}
+
+/**
+ * Normalize an optional time-based trace sampling interval.
+ * @param {number|string|null} value - Candidate interval in seconds.
+ * @returns {number|null} Supported interval, or null for point-budget sampling.
+ */
+export const normalizeReplaySampleIntervalSeconds = value => {
+    const numericValue = Number(value)
+    return numericValue === 30 || numericValue === 60 ? numericValue : null
+}
+
+/**
+ * Resolve one sampling preference using Journey, user, then product precedence.
+ *
+ * @param {Object} options - Candidate sampling preferences.
+ * @param {Object|null} [options.journey] - Journey-level Replay settings.
+ * @param {Object|null} [options.user] - Application-level Replay settings.
+ * @param {Object|null} [options.product] - Product Replay defaults.
+ * @returns {{sampleCount: number, sampleIntervalSeconds: number|null}} Effective sampling preference.
+ */
+export const resolveReplaySampleSelection = ({journey, user, product} = {}) => {
+    const source = [journey, user, product].find(settings => settings
+        && (Object.prototype.hasOwnProperty.call(settings, 'sampleIntervalSeconds')
+            || Object.prototype.hasOwnProperty.call(settings, 'sampleCount')))
+    const sampleIntervalSeconds = normalizeReplaySampleIntervalSeconds(source?.sampleIntervalSeconds)
+
+    return {
+        sampleCount: sampleIntervalSeconds === null
+            ? normalizeReplaySampleCount(source?.sampleCount ?? DEFAULT_REPLAY_SAMPLE_COUNT)
+            : DEFAULT_REPLAY_SAMPLE_COUNT,
+        sampleIntervalSeconds,
+    }
+}
+
+/**
+ * Resolve the trace point budget for a time-based setting, falling back when no route duration exists.
+ *
+ * @param {Object} options - Resolved trace sampling inputs.
+ * @param {number|null} options.durationMillis - Source Journey duration.
+ * @param {number} options.sampleCount - Existing fixed point budget.
+ * @param {number|null} options.sampleIntervalSeconds - Requested time interval.
+ * @returns {number} Point budget for the rendered trace.
+ */
+export const resolveReplayTraceSampleCount = ({durationMillis, sampleCount, sampleIntervalSeconds} = {}) => {
+    const intervalSeconds = normalizeReplaySampleIntervalSeconds(sampleIntervalSeconds)
+    const duration = Number(durationMillis)
+    if (intervalSeconds === null || !Number.isFinite(duration) || duration <= 0) {
+        return normalizeReplaySampleCount(sampleCount)
+    }
+
+    return Math.max(2, Math.ceil(duration / (intervalSeconds * 1000)) + 1)
 }
 
 /**

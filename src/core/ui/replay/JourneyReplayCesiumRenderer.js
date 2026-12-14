@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,7 @@
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {createPolylineEndCapImage, getPolylineEndCapRotation} from '@Utils/cesium/TrackEndCapUtils'
 import {TrackUtils} from '@Utils/cesium/TrackUtils'
-import {normalizeReplaySampleCount} from './ReplayModeSettings'
+import {resolveReplayTraceSampleCount} from './ReplayModeSettings'
 import {
     ArcType, CallbackProperty, Cartesian3, Cartographic, Color, CustomDataSource, Event, HeightReference,
     ColorMaterialProperty, HorizontalOrigin, Material, PolylineGlowMaterialProperty, VerticalOrigin,
@@ -177,6 +177,8 @@ export class JourneyReplayCesiumRenderer {
     #maskedTrackSources = new Map()
     #traceGuide = null
     #traceGuideSamples = null
+    #traceBoundaryPositionsCache = null
+    #traceTimeSampleIndexesCache = null
     #smoothedGroundPositionCache = null
     #providedTraceGuide = null
     #providedTraceGuideSource = null
@@ -186,6 +188,8 @@ export class JourneyReplayCesiumRenderer {
     #traceVisible = true
     #renderTarget = null
     #traceSampleCount = null
+    #traceSampleBudget = MAX_RENDER_POINTS
+    #traceSampleIntervalSeconds = null
     #maxRenderPoints = MAX_RENDER_POINTS
     #sideBySideMaterialKey = null
     #sideBySideMaterial = null
@@ -235,12 +239,17 @@ export class JourneyReplayCesiumRenderer {
         this.#providedTraceGuideSource = null
         this.#traceGuide = null
         this.#traceGuideSamples = null
+        this.#traceBoundaryPositionsCache = null
+        this.#traceTimeSampleIndexesCache = null
         this.#smoothedGroundPositionCache = null
         this.#invalidateDynamicTraceFrames()
         this.#journeySlug = this.#sampler?.journey?.slug ?? globalThis.lgs?.theJourney?.slug ?? 'current'
         this.#traceVisible = true
         this.#traceHidden = false
-        this.#maxRenderPoints = this.#style().maxRenderPoints
+        const style = this.#style()
+        this.#traceSampleBudget = style.traceSampleBudget
+        this.#traceSampleIntervalSeconds = style.traceSampleIntervalSeconds
+        this.#maxRenderPoints = style.maxRenderPoints
         this.#ensureSource()
         if (this.#source) {
             this.#source.show = false
@@ -280,6 +289,8 @@ export class JourneyReplayCesiumRenderer {
         if (sampler !== this.#sampler) {
             this.#traceGuide = null
             this.#traceGuideSamples = null
+            this.#traceBoundaryPositionsCache = null
+            this.#traceTimeSampleIndexesCache = null
             this.#smoothedGroundPositionCache = null
         }
         this.#sampler = sampler
@@ -319,6 +330,8 @@ export class JourneyReplayCesiumRenderer {
         }
         const wasTraceHidden = this.#traceHidden
         const style = this.#style()
+        this.#traceSampleBudget = style.traceSampleBudget
+        this.#traceSampleIntervalSeconds = style.traceSampleIntervalSeconds
         this.#maxRenderPoints = style.maxRenderPoints
         const traceStyleKey = this.#traceStyleKey(style)
         const styleChanged = traceStyleKey !== this.#lastTraceStyleKey
@@ -409,6 +422,9 @@ export class JourneyReplayCesiumRenderer {
         this.#lineEntities.clear()
         this.#sampler = null
         this.#traceSampleCount = null
+        this.#traceSampleBudget = MAX_RENDER_POINTS
+        this.#traceSampleIntervalSeconds = null
+        this.#maxRenderPoints = MAX_RENDER_POINTS
         this.#sample = null
         this.#lastPathGeometryUpdate = 0
         this.#lastPathGeometryDistance = null
@@ -417,6 +433,8 @@ export class JourneyReplayCesiumRenderer {
         this.#sourceAddPending = false
         this.#traceGuide = null
         this.#traceGuideSamples = null
+        this.#traceBoundaryPositionsCache = null
+        this.#traceTimeSampleIndexesCache = null
         this.#smoothedGroundPositionCache = null
         this.#providedTraceGuide = null
         this.#providedTraceGuideSource = null
@@ -665,6 +683,8 @@ export class JourneyReplayCesiumRenderer {
             style.effectBorderOpacity,
             style.remainingColor?.toCssColorString?.(),
             style.remainingUseDefinedTrackStyle,
+            style.traceSampleBudget,
+            style.traceSampleIntervalSeconds,
             style.maxRenderPoints,
         ].join('|')
     }
@@ -805,6 +825,9 @@ export class JourneyReplayCesiumRenderer {
                 latitude,
                 position: this.#groundPositionFromCoordinate({longitude, latitude}),
                 progress,
+                journeyElapsedMillis: finiteNumber(sample.journeyElapsedMillis),
+                trackIndex: sample.trackIndex,
+                segmentIndex: sample.segmentIndex,
             }
         })
         .filter(Boolean)
@@ -817,6 +840,8 @@ export class JourneyReplayCesiumRenderer {
 
         // The path sampler owns Replay smoothing; applying Journey smoothing here would smooth the route twice.
         this.#smoothedGroundPositionCache = null
+        this.#traceBoundaryPositionsCache = null
+        this.#traceTimeSampleIndexesCache = null
         this.#traceGuide = this.#rawTraceGuideEntries()
         this.#traceGuideSamples = samples
         return this.#traceGuide
@@ -829,6 +854,8 @@ export class JourneyReplayCesiumRenderer {
             // Camera guides are stable between show calls. Rebuilding Cartesian positions per frame
             // scales with the full route and overwhelms the dry run even without bitmap capture.
             this.#providedTraceGuideSource = guideSource
+            this.#traceBoundaryPositionsCache = null
+            this.#traceTimeSampleIndexesCache = null
             this.#providedTraceGuide = (guideSource ?? [])
                 .map(entry => {
                     const position = this.#groundPositionFromCoordinate(entry)
@@ -836,12 +863,16 @@ export class JourneyReplayCesiumRenderer {
                     if (!position || progress === null) {
                         return null
                     }
+                    const sourceSample = this.#sampler?.atProgress(progress)
 
                     return {
                         longitude: Number(entry.longitude),
                         latitude: Number(entry.latitude),
                         position,
                         progress,
+                        journeyElapsedMillis: finiteNumber(sourceSample?.journeyElapsedMillis),
+                        trackIndex: finiteNumber(entry?.trackIndex) ?? sourceSample?.trackIndex ?? null,
+                        segmentIndex: finiteNumber(entry?.segmentIndex) ?? sourceSample?.segmentIndex ?? null,
                     }
                 })
                 .filter(Boolean)
@@ -912,23 +943,148 @@ export class JourneyReplayCesiumRenderer {
         return this.#groundPositionFromCoordinate({longitude, latitude})
     }
 
-    #limitTracePositions = positions => {
-        const maxPoints = this.#maxRenderPoints
-        if (!Array.isArray(positions) || positions.length <= maxPoints) {
-            return positions ?? []
+    /** Return both rendered positions around every represented track-segment boundary. */
+    #traceSegmentBoundaryPositions = () => {
+        if (this.#traceBoundaryPositionsCache !== null) {
+            return this.#traceBoundaryPositionsCache
         }
 
-        const lastIndex = positions.length - 1
-        const selected = []
-        for (let index = 0; index < maxPoints; index += 1) {
-            const sourceIndex = Math.round((index * lastIndex) / (maxPoints - 1))
-            const position = positions[sourceIndex]
-            if (position && position !== selected[selected.length - 1]) {
-                selected.push(position)
+        const guide = this.#smoothedGuideEntries()
+        const boundaries = []
+        for (let index = 1; index < guide.length; index += 1) {
+            const previous = guide[index - 1]
+            const current = guide[index]
+            if (previous.trackIndex !== current.trackIndex || previous.segmentIndex !== current.segmentIndex) {
+                boundaries.push(previous.position, current.position)
             }
         }
 
-        return selected
+        this.#traceBoundaryPositionsCache = boundaries
+        return boundaries
+    }
+
+    /** Return source-guide indexes sampled on the Journey's elapsed-time grid. */
+    #timeBasedTraceSampleIndexes = intervalSeconds => {
+        const guide = this.#smoothedGuideEntries()
+        const intervalMillis = Number(intervalSeconds) * 1000
+        const durationMillis = finiteNumber(this.#sampler?.durationMillis)
+        if (guide.length < 2 || !Number.isFinite(intervalMillis) || intervalMillis <= 0
+            || durationMillis === null || durationMillis <= 0) {
+            return null
+        }
+
+        if (this.#traceTimeSampleIndexesCache?.guide === guide
+            && this.#traceTimeSampleIndexesCache.intervalSeconds === intervalSeconds
+            && this.#traceTimeSampleIndexesCache.sampleBudget === this.#traceSampleBudget) {
+            return this.#traceTimeSampleIndexesCache.indexes
+        }
+
+        const elapsedMillis = guide.map(entry => finiteNumber(entry.journeyElapsedMillis))
+        if (elapsedMillis.some(value => value === null)
+            || elapsedMillis.some((value, index) => index > 0 && value < elapsedMillis[index - 1])) {
+            this.#traceTimeSampleIndexesCache = {
+                guide,
+                intervalSeconds,
+                sampleBudget: this.#traceSampleBudget,
+                indexes: null,
+            }
+            return null
+        }
+
+        const intervalCount = Math.ceil(durationMillis / intervalMillis) + 1
+        const intervalStride = Math.max(1, Math.ceil(intervalCount / this.#traceSampleBudget))
+        const targetIntervalMillis = intervalMillis * intervalStride
+        const indexes = new Set([0, guide.length - 1])
+        for (let targetMillis = 0; targetMillis <= durationMillis; targetMillis += targetIntervalMillis) {
+            let low = 0
+            let high = elapsedMillis.length - 1
+            while (low < high) {
+                const middle = Math.floor((low + high) / 2)
+                if (elapsedMillis[middle] < targetMillis) {
+                    low = middle + 1
+                }
+                else {
+                    high = middle
+                }
+            }
+
+            const after = low
+            const before = Math.max(0, after - 1)
+            const nearest = targetMillis - elapsedMillis[before] <= elapsedMillis[after] - targetMillis
+                ? before
+                : after
+            indexes.add(nearest)
+        }
+
+        const sortedIndexes = [...indexes].sort((left, right) => left - right)
+        this.#traceTimeSampleIndexesCache = {
+            guide,
+            intervalSeconds,
+            sampleBudget: this.#traceSampleBudget,
+            indexes: sortedIndexes,
+        }
+        return sortedIndexes
+    }
+
+    /** Sample a route range by source time or fixed budget while retaining segment boundaries. */
+    #sampleTracePositionRange = (positions, first, last) => {
+        const count = last - first + 1
+        const timedIndexes = this.#traceSampleIntervalSeconds === null
+            ? null
+            : this.#timeBasedTraceSampleIndexes(this.#traceSampleIntervalSeconds)
+        if (timedIndexes === null && count <= this.#maxRenderPoints) {
+            return positions.slice(first, last + 1)
+        }
+
+        const selectedIndexes = timedIndexes === null ? new Set() : new Set([first, last])
+        const boundaryIndexes = new Set([first, last])
+        this.#traceSegmentBoundaryPositions().forEach(position => {
+            const sourceIndex = positions.indexOf(position)
+            if (sourceIndex >= first && sourceIndex <= last && boundaryIndexes.size < this.#maxRenderPoints) {
+                boundaryIndexes.add(sourceIndex)
+            }
+        })
+
+        if (timedIndexes !== null) {
+            boundaryIndexes.forEach(index => selectedIndexes.add(index))
+            timedIndexes.forEach(index => {
+                if (index >= first && index <= last && selectedIndexes.size < this.#maxRenderPoints) {
+                    selectedIndexes.add(index)
+                }
+            })
+
+            return Array.from(selectedIndexes)
+                .sort((left, right) => left - right)
+                .map(index => positions[index])
+        }
+
+        const extraBoundaryCount = Math.max(0, boundaryIndexes.size - 2)
+        const sampleCount = Math.max(2, Math.min(
+            this.#traceSampleBudget,
+            count,
+            this.#maxRenderPoints - extraBoundaryCount,
+        ))
+        for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
+            const sourceIndex = sampleCount === 1
+                ? first
+                : first + Math.round((sampleIndex * (count - 1)) / (sampleCount - 1))
+            selectedIndexes.add(sourceIndex)
+        }
+
+        boundaryIndexes.forEach(index => selectedIndexes.add(index))
+
+        return Array.from(selectedIndexes)
+            .sort((left, right) => left - right)
+            .map(index => positions[index])
+    }
+
+    /** Limit a route position array without dropping its endpoints or represented segment boundaries. */
+    #limitTracePositions = positions => {
+        if (!Array.isArray(positions) || positions.length <= this.#maxRenderPoints) {
+            return positions ?? []
+        }
+
+        return this.#sampleTracePositionRange(positions, 0, positions.length - 1)
     }
 
     /** Sample a bounded route range directly instead of copying all preceding coordinates. */
@@ -945,16 +1101,7 @@ export class JourneyReplayCesiumRenderer {
             return positions.slice(first, last + 1)
         }
 
-        const selected = []
-        for (let index = 0; index < maxPoints; index += 1) {
-            const sourceIndex = first + Math.round((index * (count - 1)) / (maxPoints - 1))
-            const position = positions[sourceIndex]
-            if (position && position !== selected[selected.length - 1]) {
-                selected.push(position)
-            }
-        }
-
-        return selected
+        return this.#sampleTracePositionRange(positions, first, last)
     }
 
     #completedSmoothedPositions = () => {
@@ -1027,30 +1174,11 @@ export class JourneyReplayCesiumRenderer {
             return this.#smoothedGroundPositions()
         }
 
-        const maxPoints = this.#maxRenderPoints
-        const stride = Math.max(1, Math.ceil(guide.length / Math.max(2, maxPoints - 1)))
-        const remaining = []
+        const positions = this.#smoothedGroundPositions()
+        const remaining = this.#tracePositionRange(positions, rightIndex, positions.length - 1)
         const interpolated = this.#interpolatedSmoothedPosition()
-        if (interpolated) {
-            remaining.push(interpolated)
-        }
-
-        const anchor = guide[rightIndex]?.position
-        const lastInterpolated = remaining[remaining.length - 1]
-        if (anchor && anchor !== lastInterpolated) {
-            remaining.push(anchor)
-        }
-
-        let index = Math.ceil((rightIndex + 1) / stride) * stride
-        while (index < guide.length) {
-            remaining.push(guide[index].position)
-            index += stride
-        }
-
-        const lastGuidePosition = guide[guide.length - 1]?.position
-        const lastRemaining = remaining[remaining.length - 1]
-        if (lastGuidePosition && lastGuidePosition !== lastRemaining) {
-            remaining.push(lastGuidePosition)
+        if (interpolated && interpolated !== remaining[0]) {
+            remaining.unshift(interpolated)
         }
 
         return this.#limitTracePositions(remaining)
@@ -1088,6 +1216,22 @@ export class JourneyReplayCesiumRenderer {
             new Color(),
         ).withAlpha(fill.opacity)
         const colorMode = basicMode ? settings.basic?.presentation?.colorMode : null
+        const traceSampleBudget = Math.min(MAX_RENDER_POINTS, this.#traceSampleCount ?? (basicMode
+            ? resolveReplayTraceSampleCount({
+                durationMillis: this.#sampler?.durationMillis,
+                sampleCount: settings.sampleCount,
+                sampleIntervalSeconds: settings.basic?.sampleIntervalSeconds
+                    ?? settings.sampleIntervalSeconds,
+            })
+            : MAX_RENDER_POINTS))
+        const traceSampleIntervalSeconds = this.#traceSampleCount === null && basicMode
+            && Number.isFinite(this.#sampler?.durationMillis) && this.#sampler.durationMillis > 0
+            ? settings.basic?.sampleIntervalSeconds ?? settings.sampleIntervalSeconds ?? null
+            : null
+        const segmentBoundaryAllowance = traceSampleIntervalSeconds === null
+            ? 0
+            : Math.max(0, (this.#sampler?.segments?.length ?? 0) - 1) * 2
+        const maxRenderPoints = Math.min(MAX_RENDER_POINTS, traceSampleBudget + segmentBoundaryAllowance)
 
         return {
             traceMode: trace.mode,
@@ -1103,9 +1247,9 @@ export class JourneyReplayCesiumRenderer {
             effectFillEdgeColor,
             remainingColor: cssColor(remaining.color, Color.GRAY).withAlpha(remaining.opacity),
             remainingUseDefinedTrackStyle: remaining.useDefinedTrackStyle !== false,
-            maxRenderPoints: this.#traceSampleCount ?? (basicMode
-                ? normalizeReplaySampleCount(settings.sampleCount)
-                : MAX_RENDER_POINTS),
+            traceSampleBudget,
+            traceSampleIntervalSeconds,
+            maxRenderPoints,
             renderPixelScale,
             fillWidth: Math.max(REPLAY_MIN_TRACE_WIDTH, fill.width) * sizeScale * renderPixelScale,
             borderWidth: Math.max(0, border.width) * sizeScale * renderPixelScale,

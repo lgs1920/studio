@@ -69,11 +69,21 @@ shared widget geometry and updates the crop overlay and export rectangle. An
 unconfigured Journey starts from its own centered orientation default. A saved
 crop is fitted to a smaller viewport without rewriting its original dimensions.
 
-Basic Replay's rendered trace uses a configurable point budget: Basic is 1,024
-(the default), Medium is 2,048, and High is 4,096. The global preference is
-`replay.basic.sampleCount`; an explicit `journey.replay.basic.sampleCount`
-overrides it and is persisted with that Journey. This budget caps the rendered
-trace geometry only. It does not alter Replay duration or camera-path timing.
+Basic Replay's Sampling selector offers fixed point budgets and time-based
+rates. Low is 512 points, Basic is 1,024 (the default), Medium is 2,048, and
+High is 4,096. The time-based choices select the nearest available source point
+to each elapsed-time interval: one point per source-trace minute or one point
+per 30 seconds. Their budget is `ceil(source duration / interval) + 1`, so both
+route endpoints are included. Represented track-segment boundaries are also
+retained, within the 4,096-point renderer cap. When the source trace has no
+usable duration, time-based choices fall back to the fixed Basic budget.
+
+Fixed budgets are stored in `replay.basic.sampleCount`; time-based choices are
+stored in `replay.basic.sampleIntervalSeconds` as `60` or `30`. A Journey-level
+choice overrides the global preference and is persisted with that Journey.
+These settings cap the rendered trace geometry only. They do not alter the
+canonical Replay path, marker, camera timing, video frame rate, or Replay
+duration.
 
 Example:
 

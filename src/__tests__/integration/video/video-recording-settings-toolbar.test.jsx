@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -393,6 +393,18 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(select.querySelector('option[value="1024"]')?.textContent).toBe('Basic')
         expect(select.querySelector('option[value="2048"]')?.textContent).toBe('Medium')
         expect(select.querySelector('option[value="4096"]')?.textContent).toBe('High')
+        for (const [value, icon, tooltip] of [
+            ['interval-60', 'square-1', '1 point / min'],
+            ['interval-30', 'square-2', '1 point / 30 s'],
+        ]) {
+            const option = select.querySelector(`option[value="${value}"]`)
+            expect(option?.getAttribute('data-icon')).toBe(icon)
+            expect(option?.getAttribute('data-variant')).toBe('regular')
+            expect(document.querySelector(`[data-tooltip-for="basic-replay-sampling-option-${value}"]`)?.textContent)
+                .toBe(tooltip)
+        }
+        expect(select.querySelector('option[value="interval-60"]')?.textContent).toBe('1/min')
+        expect(select.querySelector('option[value="interval-30"]')?.textContent).toBe('2/min')
 
         await act(async () => fireEvent.change(select, {target: {value: '512'}}))
         expect(globalThis.lgs.settings.ui.replay.basic.sampleCount).toBe(512)
@@ -419,6 +431,35 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(updatedToolbarSamplingTarget?.getAttribute('aria-label')).toBe('Sampling: High')
         expect(updatedToolbarSamplingTarget?.querySelector('[data-icon="square-h"]')).not.toBeNull()
         expect(document.querySelector(`[data-tooltip-for="${updatedToolbarSamplingTarget?.getAttribute('id')}"]`)?.textContent).toBe('High')
+
+        await act(async () => fireEvent.change(select, {target: {value: 'interval-60'}}))
+        expect(globalThis.lgs.settings.ui.replay.basic).toMatchObject({
+            sampleCount: 1024,
+            sampleIntervalSeconds: 60,
+        })
+        expect(globalThis.lgs.theJourney.replay.basic).toMatchObject({
+            sampleCount: 1024,
+            sampleIntervalSeconds: 60,
+        })
+        expect(document.querySelector('.basic-replay-sampling__select > [data-icon]')?.getAttribute('data-icon'))
+            .toBe('square-1')
+        const onePerMinuteTarget = document.querySelector('.basic-replay-settings-summary__sampling-target')
+        expect(onePerMinuteTarget?.getAttribute('aria-label')).toBe('Sampling: 1/min')
+        expect(document.querySelector(`[data-tooltip-for="${onePerMinuteTarget?.getAttribute('id')}"]`)?.textContent)
+            .toBe('1/min')
+
+        await act(async () => fireEvent.change(select, {target: {value: 'interval-30'}}))
+        expect(globalThis.lgs.settings.ui.replay.basic.sampleIntervalSeconds).toBe(30)
+        expect(globalThis.lgs.theJourney.replay.basic.sampleIntervalSeconds).toBe(30)
+        expect(document.querySelector('.basic-replay-sampling__select > [data-icon]')?.getAttribute('data-icon'))
+            .toBe('square-2')
+        const twoPerMinuteTarget = document.querySelector('.basic-replay-settings-summary__sampling-target')
+        expect(twoPerMinuteTarget?.getAttribute('aria-label')).toBe('Sampling: 2/min')
+        expect(twoPerMinuteTarget?.querySelector('[data-icon="square-2"]')).not.toBeNull()
+
+        await act(async () => fireEvent.change(select, {target: {value: '4096'}}))
+        expect(globalThis.lgs.settings.ui.replay.basic.sampleIntervalSeconds).toBeNull()
+        expect(globalThis.lgs.theJourney.replay.basic.sampleIntervalSeconds).toBeNull()
         expect(persistToDatabase).not.toHaveBeenCalled()
         await act(async () => vi.advanceTimersByTime(250))
         expect(persistToDatabase).toHaveBeenCalledOnce()

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,6 +30,7 @@ import {
     syncJourneyBasicReplayCamera,
     syncJourneyBasicReplayEndFocus,
     syncJourneyBasicReplaySampleCount,
+    syncJourneyBasicReplaySampling,
     syncJourneyReplayStartPosition,
     REPLAY_USER_MODE_BASIC,
     REPLAY_USER_MODE_EXPERT,
@@ -231,10 +232,23 @@ describe('Replay user modes', () => {
                 user: {sampleCount: 4096},
                 journey: {sampleCount: 1024},
             }).sampleCount).toBe(1024)
+            expect(resolveBasicReplaySettings({
+                user: {sampleIntervalSeconds: 30},
+                journey: {sampleCount: 2048},
+            })).toMatchObject({sampleCount: 2048, sampleIntervalSeconds: null})
 
             expect(syncJourneyBasicReplaySampleCount(1024, journey)).toBe(1024)
             expect(journey.replay.basic.sampleCount).toBe(1024)
             expect(getJourneyReplaySettings({journey}).sampleCount).toBe(1024)
+            expect(syncJourneyBasicReplaySampling({sampleIntervalSeconds: 60}, journey)).toEqual({
+                sampleCount: 1024,
+                sampleIntervalSeconds: 60,
+            })
+            expect(journey.replay.basic).toMatchObject({sampleCount: 1024, sampleIntervalSeconds: 60})
+            expect(getJourneyReplaySettings({journey})).toMatchObject({
+                sampleCount: 1024,
+                sampleIntervalSeconds: 60,
+            })
             vi.advanceTimersByTime(250)
             await Promise.resolve()
             expect(persistToDatabase).toHaveBeenCalledOnce()
