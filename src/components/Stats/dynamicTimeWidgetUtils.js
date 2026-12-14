@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -118,7 +118,7 @@ export const formatDynamicTime = (timestamp, hourFormat = '24', timeZone = UTC_T
  * @param {Object} options - Journey identity and departure coordinates.
  * @param {string|null} options.journeySlug - Current journey identity.
  * @param {Object|null} options.coordinates - Journey departure coordinates.
- * @returns {string} Resolved IANA time zone, falling back to UTC.
+ * @returns {string} Resolved IANA time zone, falling back to UTC while it loads.
  */
 export const useJourneyTimeZone = ({journeySlug, coordinates}) => {
     const longitude = coordinates?.longitude

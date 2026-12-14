@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -199,6 +199,15 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
 
                 <WaDivider/>
 
+                <RotationElement
+                    localRotation={localRotation}
+                    applyRotation={applyRotation}
+                    min={-180}
+                    max={180}
+                />
+
+                <WaDivider/>
+
                 <WaSelect
                     appearance="filled"
                     size="s"
@@ -255,15 +264,6 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
                     getColor={getColor}
                     updateValue={updateValue}
                     moveableId={entity}
-                />
-
-                <WaDivider/>
-
-                <RotationElement
-                    localRotation={localRotation}
-                    applyRotation={applyRotation}
-                    min={-180}
-                    max={180}
                 />
             </WaCard>
         </LGSScrollbars>
