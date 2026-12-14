@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -549,7 +549,9 @@ const selectedWidgetContext = () => {
     const element = widgetId ? __.ui.widgetManager.getElementById(widgetId) : null
     const config = widgetId ? __.ui.widgetManager.getWidgetConfig(widgetId) : null
 
-    if (!widgetId || !element || !config || (config.canLock !== false && config.locked)) {
+    if (!widgetId || !element || !config
+        || !__.ui.widgetManager.isWidgetManagedInActiveReplayMode(widgetId)
+        || (config.canLock !== false && config.locked)) {
         return null
     }
 

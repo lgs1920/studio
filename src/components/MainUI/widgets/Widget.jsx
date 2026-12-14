@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,7 +38,8 @@ import {
     getWidgetGridSettings,
 }                                 from '@Core/ui/widget-manager/widgetGridUtils'
 import {resolveWidgetResizeLimits} from '@Core/ui/widget-manager/widgetResizeUtils'
-import {readWidgetLayoutRect} from '@Core/ui/widget-manager/widgetLayoutRect'
+import {hasVideoBoardArea, readWidgetLayoutRect} from '@Core/ui/widget-manager/widgetLayoutRect'
+import {WIDGET_COLLAPSE_TOGGLE_EVENT} from '@Core/ui/widget-manager/WidgetCollapseRequest'
 import { useOptionalSnapshot }     from '@Utils/ValtioUtils'
 import { WaIcon, WaTooltip }      from '@awesome.me/webawesome/dist/react'
 import classNames                 from 'classnames'
@@ -283,6 +284,7 @@ const resizeWidgetAroundCenter = (element, config, nextDimensions) => {
     config.position = position
 }
 
+/** Restore the widget's expanded size around its current visual center. */
 const expandWidgetAroundCenter = (element, config) => {
     if (!element || !config) {
         return
@@ -394,6 +396,8 @@ export const Widget = props => {
  * @param {React.ReactNode} [props.overlay]         - Visual layer outside the widget's transform and layout
  * @param {Object} props.config                     - Complete widget configuration object
  * @param {boolean} [props.config.contextMenuEnabled=true] - Whether this widget can open its context menu
+ * @param {string} [props.config.contextMenuType='widget'] - Context menu renderer selected by this widget
+ * @param {'regular'|'solid'|undefined} [props.config.iconVariant='regular'] - Variant for the collapsed icon
  * @param {React.RefObject} [props.childRef]        - Optional forwarded ref to inner content
  * @param {string[]} [props.resizeDirections]       - Optional subset of resize handles to expose
  * @param {number|string|null} [props.expandRequestKey=null] - Changes request host-managed expansion
@@ -1001,7 +1005,8 @@ const WidgetHost = ({
     }, [effectiveLocked, interactionLocked, isVisualWidget, widgetId])
 
     const toggleCollapsed = useCallback(() => {
-        if (!canReduce || interactionLocked || effectiveLocked) {
+        if (!canReduce || interactionLocked || effectiveLocked
+            || __.ui.widgetManager.isWidgetManagedInActiveReplayMode?.(widgetId) === false) {
             return
         }
 
@@ -1038,6 +1043,18 @@ const WidgetHost = ({
             expandedInlineDimensions: widgetConfig.expandedInlineDimensions,
         })
     }, [canReduce, config.type, effectiveCollapsed, effectiveLocked, interactionLocked, persistInteractionState, widgetId])
+
+    useEffect(() => {
+        const widgetElement = _widget.current
+        if (!widgetElement || !canReduce) {
+            return undefined
+        }
+
+        /** Reuse the host's collapse transition when an external menu requests it. */
+        const handleCollapseToggleRequest = () => toggleCollapsed()
+        widgetElement.addEventListener(WIDGET_COLLAPSE_TOGGLE_EVENT, handleCollapseToggleRequest)
+        return () => widgetElement.removeEventListener(WIDGET_COLLAPSE_TOGGLE_EVENT, handleCollapseToggleRequest)
+    }, [canReduce, toggleCollapsed])
 
     useEffect(() => {
         if (expandRequestKey === null || expandRequestKey === undefined || !effectiveCollapsed) {
@@ -1095,7 +1112,8 @@ const WidgetHost = ({
     }, [config.type, effectiveCollapsed, updateWidgetStoreEntry, widgetId])
 
     const toggleLocked = useCallback(() => {
-        if (interactionLocked || !canLock) {
+        if (interactionLocked || !canLock
+            || __.ui.widgetManager.isWidgetManagedInActiveReplayMode?.(widgetId) === false) {
             return
         }
 
@@ -1325,10 +1343,10 @@ const WidgetHost = ({
         const clientX = event.clientX ?? event.touches?.[0]?.clientX ?? 0
         const clientY = event.clientY ?? event.touches?.[0]?.clientY ?? 0
         lgs.stores.ui.contextMenu.visible = true
-        lgs.stores.ui.contextMenu.type = 'widget'
+        lgs.stores.ui.contextMenu.type = config.contextMenuType ?? 'widget'
         lgs.stores.ui.contextMenu.targetId = widgetId
         lgs.stores.ui.contextMenu.position = {x: clientX, y: clientY}
-    }, [config.contextMenuEnabled, config.docked, interactionLocked, isReplayRecordingMonitor, widgetId])
+    }, [config.contextMenuEnabled, config.contextMenuType, config.docked, interactionLocked, isReplayRecordingMonitor, widgetId])
 
     const pointerInteractionsRef = usePointerInteractions({
                                                               onDoubleTap:           handleDoubleClick,
@@ -1720,9 +1738,10 @@ const WidgetHost = ({
                 return
             }
 
-            if (isTargetingBoard) {
+            if (isTargetingBoard || config.isCropper) {
                 const boardRect = actualContainer?.getBoundingClientRect?.()
-                if (!boardRect || boardRect.width <= 0 || boardRect.height <= 0) {
+                if (!boardRect || boardRect.width <= 0 || boardRect.height <= 0
+                    || ((config.isCropper || config.widgetsBoard === VIDEO_WIDGETS_BOARD) && !hasVideoBoardArea(boardRect))) {
                     requestAnimationFrame(init)
                     return
                 }
@@ -2071,7 +2090,7 @@ const WidgetHost = ({
             origin={false}
             ref={_moveable}
             target={_widget}
-            dragTarget={config.handle ? resolveDragTarget : _widget}
+            dragTarget={effectiveCollapsed ? _widget : (config.handle ? resolveDragTarget : _widget)}
             draggable={canDrag}
             edgeDraggable={showMoveableControls && canDrag}
             edge={showMoveableControls && (canResize || canScale) ? resizeDirections ?? ['w', 'e', 's', 'n'] : false}
@@ -2185,7 +2204,7 @@ const WidgetHost = ({
                             <WaIcon
                                 key={renderedCollapsedIcon}
                                 name={renderedCollapsedIcon}
-                                variant="regular"
+                                variant={config.iconVariant ?? 'regular'}
                                 label={showLockedOverlay ? '' : (effectiveLocked ? 'Locked widget' : 'Collapsed widget')}
                                 onWaError={handleCollapsedIconError}
                                 aria-hidden={showLockedOverlay}

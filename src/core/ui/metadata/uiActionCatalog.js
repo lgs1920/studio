@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -291,6 +291,14 @@ export const UI_ACTIONS = Object.freeze({
     reduce: {
         label: 'Reduce',
         icon: UI_ICONS.reduce,
+    },
+    lockWidget: {
+        label: 'Lock',
+        icon: iconProps('thumbtack'),
+    },
+    unlockWidget: {
+        label: 'Unlock',
+        icon: iconProps('thumbtack-slash'),
     },
     showReplayExpertScene: {
         label: 'Scène',

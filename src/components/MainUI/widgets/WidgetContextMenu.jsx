@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-21
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import {
     EDIT_WIDGET_ICON, REPLAY_RECORDING_MONITOR_WIDGET_ID, WIDGETS_CAPABILITIES, WIDGETS_EDITOR_DRAWER,
 } from '@Core/constants'
 import {canDockWidget, dockWidget, undockWidget} from '@Core/ui/widget-manager/WidgetDockManager'
+import {requestWidgetCollapseToggle} from '@Core/ui/widget-manager/WidgetCollapseRequest'
 import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
 import { WaButton, WaIcon, WaTooltip } from '@awesome.me/webawesome/dist/react'
 import { useEffect, useMemo } from 'react'
@@ -36,6 +37,12 @@ const SCALE_ANCHOR_METHODS = {
     'bottom-right': 'toBottomRight',
 }
 
+/**
+ * Render an icon-only widget context action.
+ *
+ * @param {Object} props - Button content and click behavior.
+ * @returns {JSX.Element} Web Awesome context action button.
+ */
 const WidgetContextIconButton = ({id, icon, label, onClick}) => (
     <WaButton
         id={id}
@@ -50,27 +57,28 @@ const WidgetContextIconButton = ({id, icon, label, onClick}) => (
 )
 
 /**
- * Renders the context menu for a specific widget.
+ * Render the widget context menu items shared by widget and drone menus.
  *
  * @param {Object} props
  * @param {string|number} props.targetId - Unique ID of the targeted widget
- * @param {React.RefObject} props.menuRef - Ref for the menu container
  */
-export const WidgetContextMenu = ({targetId, menuRef}) => {
+export const WidgetContextMenuItems = ({targetId}) => {
     // Shared store state
     const drawers = useSnapshot(lgs.stores.ui.drawers)
     const widget = useSnapshot(lgs.stores.ui.widget)
-    const toolbars = useSnapshot(lgs.settings.ui.toolbars)
     const video = useSnapshot(lgs.stores.ui.video)
 
     // Core widget data
     const element = __.ui.widgetManager.getElementById(targetId)
     const config = __.ui.widgetManager.getWidgetConfig(targetId)
+    const managedInActiveReplayMode = __.ui.widgetManager.isWidgetManagedInActiveReplayMode?.(targetId) !== false
     const expertReplay = video.replayExpertEditorActive === true
-    const canRemove = __.ui.widgetManager.canRemoveWidget(targetId, {expertReplay})
+    const canRemove = managedInActiveReplayMode && __.ui.widgetManager.canRemoveWidget(targetId, {expertReplay})
     const isReplayRecordingMonitor = targetId === REPLAY_RECORDING_MONITOR_WIDGET_ID
     const canLock = config?.canLock ?? true
     const isLocked = canLock && Boolean(config?.locked)
+    const canReduce = config?.canReduce === true
+    const isCollapsed = Boolean(widget.list.get(targetId)?.collapsed ?? config?.collapsed)
     const canHide = config?.canHide === true
     const isVisible = widget.list.get(targetId)?.visible !== false
     const isDocked = widget.docked?.id === targetId
@@ -84,7 +92,7 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
     const capabilities = useMemo(() => {
         if (!config?.contextMenu) {
             return {
-                hasAny:      canLock || canRemove,
+                hasAny:      canLock || canReduce || canRemove,
                 canReset:    false,
                 canEdit:     false,
                 canRemove,
@@ -94,7 +102,7 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
             }
         }
         return {
-            hasAny:      canLock || canHide || canDockable || canDetach || canRemove
+            hasAny:      canLock || canReduce || canHide || canDockable || canDetach || canRemove
                 || __.ui.widgetManager.hasCapabilities(config.contextMenu, WIDGETS_CAPABILITIES),
             canReset:    config.contextMenu.canReset,
             canEdit:     config.contextMenu.canEdit,
@@ -104,7 +112,7 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
             canDockable,
             canDetach,
         }
-    }, [canDetach, canDockable, canHide, canLock, canRemove, config, isDocked])
+    }, [canDetach, canDockable, canHide, canLock, canReduce, canRemove, config, isDocked])
 
     useEffect(() => {
         if ((isDocked || isDetached) && lgs.stores.ui.contextMenu?.visible) {
@@ -113,35 +121,64 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
     }, [isDetached, isDocked])
 
     // Early return if widget is invalid
-    if (!element || !config || isDocked || isDetached || !capabilities.hasAny) {
+    if (!element || !config || !managedInActiveReplayMode || isDocked || isDetached || !capabilities.hasAny) {
         return null
     }
 
+    /** Close the shared context menu after a completed action. */
     const closeMenu = () => __.ui.contextMenu.hide()
 
     /**
-     * Triggers widget deletion and cleans up associated UI state
+     * Remove the targeted widget and clean up its managed state.
+     *
+     * @returns {void}
      */
     const removeWidget = () => {
         void __.ui.widgetManager.removeWidget(targetId)
     }
 
     /**
-     * Triggers widget snap
+     * Save a snapshot of the targeted widget.
+     *
+     * @returns {void}
      */
     const snapWidget = () => {
         void __.ui.widgetManager.snapWidget(targetId)
     }
 
     /**
-     * Toggles or opens the editor drawer for the current entity
+     * Toggle the editor drawer for the targeted widget.
+     *
+     * @returns {void}
      */
     const editWidget = () => {
         __.ui.widgetManager.editWidget(targetId, {toggle: true})
         closeMenu()
     }
 
+    /**
+     * Ask the widget host to run its existing collapse or expansion transition.
+     *
+     * @returns {void}
+     */
+    const toggleCollapsed = () => {
+        if (!managedInActiveReplayMode || !canReduce || isLocked) {
+            return
+        }
+
+        requestWidgetCollapseToggle(element)
+        closeMenu()
+    }
+
+    /**
+     * Toggle widget locking and persist the updated interaction state.
+     *
+     * @returns {void}
+     */
     const toggleLocked = () => {
+        if (!managedInActiveReplayMode) {
+            return
+        }
         const widgetConfig = __.ui.widgetManager.getWidgetConfig(targetId)
         if (!widgetConfig || widgetConfig.canLock === false) {
             return
@@ -168,22 +205,37 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
     }
 
     /**
-     * Toggles widget visibility through the shared widget manager action.
+     * Toggle visibility through the shared widget manager.
+     *
+     * @returns {void}
      */
     const toggleVisibility = () => {
         __.ui.widgetManager.toggleWidgetVisibility(targetId)
         closeMenu()
     }
 
+    /**
+     * Toggle docking for the targeted widget.
+     *
+     * @returns {void}
+     */
     const toggleDock = () => {
+        if (!managedInActiveReplayMode) {
+            return
+        }
         const changed = isDocked ? undockWidget(targetId) : dockWidget(targetId)
         if (changed) {
             closeMenu()
         }
     }
 
+    /**
+     * Detach the widget into its own window when that operation is available.
+     *
+     * @returns {void}
+     */
     const detachWidget = () => {
-        if (!canDetachWidget) {
+        if (!managedInActiveReplayMode || !canDetachWidget) {
             return
         }
 
@@ -191,10 +243,15 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
     }
 
     /**
-     * Handles relative scaling operations
-     * @param {number} factor - Scale multiplier or 1 for reset
+     * Apply a relative scale adjustment or reset the widget scale.
+     *
+     * @param {number} factor - Scale multiplier or 1 for reset.
+     * @returns {void}
      */
     const resetSize = (factor) => {
+        if (!managedInActiveReplayMode) {
+            return
+        }
         const widgetConfig = __.ui.widgetManager.getWidgetConfig(targetId)
         if (!widgetConfig) {
             return
@@ -237,16 +294,22 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
         }
     }
 
+    /**
+     * Move the widget to a named position anchor.
+     *
+     * @param {string} methodName - Widget manager position method.
+     * @returns {void}
+     */
     const moveTo = (methodName) => {
+        if (!managedInActiveReplayMode) {
+            return
+        }
         __.ui.widgetManager[methodName](element, lgs.gutter.xs)
         closeMenu()
     }
 
     return (
-        <div className="lgs-context-menu widget-context-menu poi-on-map-menu  lgs-card wa-theme-lgs1920-on-map"
-             ref={menuRef}
-             style={{'--lgs-on-map-ui-opacity': toolbars.opacity}}>
-            <ul>
+        <>
                 {/* Size controls */}
                 {capabilities.canReset && (
                     <li className="widget-grid-one-line widget-no-hover buttons-bar-on-map">
@@ -281,10 +344,21 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
                     </li>
                 )}
 
+                {canReduce && (
+                    <li
+                        className={isLocked ? 'widget-context-menu-action-disabled' : ''}
+                        aria-disabled={isLocked}
+                        onClick={toggleCollapsed}
+                    >
+                        <WaIcon {...(isCollapsed ? UI_ACTIONS.expand.icon : UI_ACTIONS.reduce.icon)}/>
+                        <span>{isCollapsed ? UI_ACTIONS.expand.label : UI_ACTIONS.reduce.label}</span>
+                    </li>
+                )}
+
                 {canLock && (
                     <li onClick={toggleLocked}>
-                        <WaIcon name={isLocked ? 'thumbtack-slash' : 'thumbtack'} variant="regular"/>
-                        <span>{isLocked ? 'Unlock' : 'Lock'}</span>
+                        <WaIcon {...(isLocked ? UI_ACTIONS.unlockWidget.icon : UI_ACTIONS.lockWidget.icon)}/>
+                        <span>{isLocked ? UI_ACTIONS.unlockWidget.label : UI_ACTIONS.lockWidget.label}</span>
                     </li>
                 )}
 
@@ -369,6 +443,29 @@ export const WidgetContextMenu = ({targetId, menuRef}) => {
 
                     </li>
                 )}
+        </>
+    )
+}
+
+/**
+ * Render the context menu for a widget.
+ *
+ * @param {Object} props - Context menu properties.
+ * @param {string|number} props.targetId - Unique ID of the targeted widget.
+ * @param {React.RefObject} props.menuRef - Ref for the menu container.
+ * @returns {JSX.Element} Widget context menu.
+ */
+export const WidgetContextMenu = ({targetId, menuRef}) => {
+    const toolbars = useSnapshot(lgs.settings.ui.toolbars)
+
+    return (
+        <div
+            className="lgs-context-menu widget-context-menu poi-on-map-menu lgs-card wa-theme-lgs1920-on-map"
+            ref={menuRef}
+            style={{'--lgs-on-map-ui-opacity': toolbars.opacity}}
+        >
+            <ul>
+                <WidgetContextMenuItems targetId={targetId}/>
             </ul>
         </div>
     )
