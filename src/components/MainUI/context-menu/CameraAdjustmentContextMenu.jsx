@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import {
     CAMERA_ADJUSTMENT_DRONE_SIZE_EVENT,
     CAMERA_ADJUSTMENT_SIMULATION_EVENT,
 } from '@Components/MainUI/CameraAdjustmentSettings'
+import {WidgetContextMenuItems} from '@Components/MainUI/widgets/WidgetContextMenu'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {WaButton, WaIcon, WaSwitch, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {useEffect, useState} from 'react'
@@ -77,15 +78,36 @@ const CameraYawPresetButton = ({preset, onSelect}) => {
 }
 
 /**
- * Render the shared on-map context menu for changing Replay camera yaw.
+ * Render preset tooltips outside the list's grid layout.
+ *
+ * @param {Object} preset - Angle preset or route preview action.
+ * @returns {JSX.Element} Tooltip associated with a preset button.
+ */
+const renderCameraPresetTooltip = preset => {
+    const label = typeof preset.angle === 'number'
+        ? `${preset.angle > 0 ? '+' : ''}${preset.angle}°`
+        : preset.action.label
+
+    return (
+        <WaTooltip
+            className="wa-theme-lgs1920-on-map"
+            key={`${preset.id}-tooltip`}
+            for={preset.id}
+            placement={preset.tooltipPlacement}
+        >
+            {label}
+        </WaTooltip>
+    )
+}
+
+/**
+ * Render Replay camera controls that can share a widget context menu.
  *
  * @param {Object} props - Context menu properties.
  * @param {string} props.targetId - Preview widget that opened the menu.
- * @param {React.RefObject} props.menuRef - Ref for context menu positioning.
- * @returns {JSX.Element} Compact yaw preset grid.
+ * @returns {JSX.Element} Camera controls as context menu items.
  */
-export const CameraAdjustmentContextMenu = ({menuRef, targetId}) => {
-    const toolbars = useSnapshot(lgs.settings.ui.toolbars)
+export const CameraAdjustmentContextMenuControls = ({targetId}) => {
     const [droneExpanded, setDroneExpanded] = useState(true)
 
     useEffect(() => {
@@ -115,7 +137,11 @@ export const CameraAdjustmentContextMenu = ({menuRef, targetId}) => {
         __.ui.contextMenu.hide()
     }
 
-    /** Start the preview route animation without changing saved Replay settings. */
+    /**
+     * Start the preview route animation without changing saved Replay settings.
+     *
+     * @returns {void}
+     */
     const handleSimulateRoute = () => {
         window.dispatchEvent(new CustomEvent(CAMERA_ADJUSTMENT_SIMULATION_EVENT, {
             detail: {targetId},
@@ -123,7 +149,12 @@ export const CameraAdjustmentContextMenu = ({menuRef, targetId}) => {
         __.ui.contextMenu.hide()
     }
 
-    /** Match the preview drone size to the switch's selected value. */
+    /**
+     * Match the preview drone size to the switch's selected value.
+     *
+     * @param {Event} event - Web Awesome switch change event.
+     * @returns {void}
+     */
     const handleDroneExpandedChange = event => {
         const expanded = event.target.checked
         setDroneExpanded(expanded)
@@ -160,55 +191,49 @@ export const CameraAdjustmentContextMenu = ({menuRef, targetId}) => {
         )
     }
 
-    /**
-     * Render one angle value or the preview label outside the menu container.
-     *
-     * @param {Object} preset - Angle preset or route preview action.
-     * @returns {JSX.Element} Tooltip associated with one menu button.
-     */
-    const renderPresetTooltip = preset => {
-        const label = typeof preset.angle === 'number'
-            ? `${preset.angle > 0 ? '+' : ''}${preset.angle}°`
-            : preset.action.label
-
-        return (
-            <WaTooltip
-                className="wa-theme-lgs1920-on-map"
-                key={`${preset.id}-tooltip`}
-                for={preset.id}
-                placement={preset.tooltipPlacement}
-            >
-                {label}
-            </WaTooltip>
-        )
-    }
-
     return (
         <>
-            <div
-                className="lgs-context-menu lgs-card wa-theme-lgs1920-on-map drone-camera-context-menu"
-                ref={menuRef}
-                style={{'--lgs-on-map-ui-opacity': toolbars.opacity}}
-            >
-                <ul aria-label="Replay camera controls">
-                    <li className="camera-adjustment-yaw-grid">
-                        {CAMERA_CONTEXT_MENU_CELLS.flat().map(renderPresetCell)}
-                    </li>
-                    <li className="camera-adjustment-drone-size-cell">
-                        <WaSwitch
-                            className="camera-adjustment-drone-size-switch"
-                            label-at-start
-                            width-auto
-                            size="xs"
-                            checked={droneExpanded}
-                            onChange={handleDroneExpandedChange}
-                        >
-                            {'Expand'}
-                        </WaSwitch>
-                    </li>
-                </ul>
-            </div>
-            {CAMERA_CONTEXT_MENU_CELLS.flat().map(renderPresetTooltip)}
+            <li className="camera-adjustment-yaw-grid">
+                {CAMERA_CONTEXT_MENU_CELLS.flat().map(renderPresetCell)}
+            </li>
+            <li className="camera-adjustment-drone-size-cell">
+                <WaSwitch
+                    className="camera-adjustment-drone-size-switch"
+                    label-at-start
+                    width-auto
+                    size="xs"
+                    checked={droneExpanded}
+                    onChange={handleDroneExpandedChange}
+                >
+                    {UI_ACTIONS.enlargeDronePreview.label}
+                </WaSwitch>
+            </li>
         </>
+    )
+}
+
+/**
+ * Render the standalone on-map context menu for Replay camera controls.
+ *
+ * @param {Object} props - Context menu properties.
+ * @param {string} props.targetId - Preview widget that opened the menu.
+ * @param {React.RefObject} props.menuRef - Ref for context menu positioning.
+ * @returns {JSX.Element} Compact yaw preset grid.
+ */
+export const CameraAdjustmentContextMenu = ({menuRef, targetId}) => {
+    const toolbars = useSnapshot(lgs.settings.ui.toolbars)
+
+    return (
+        <div
+            className="lgs-context-menu widget-context-menu poi-on-map-menu lgs-card wa-theme-lgs1920-on-map drone-camera-context-menu"
+            ref={menuRef}
+            style={{'--lgs-on-map-ui-opacity': toolbars.opacity}}
+        >
+            <ul aria-label="Replay camera and widget controls">
+                <CameraAdjustmentContextMenuControls targetId={targetId}/>
+                <WidgetContextMenuItems targetId={targetId}/>
+            </ul>
+            {CAMERA_CONTEXT_MENU_CELLS.flat().map(renderCameraPresetTooltip)}
+        </div>
     )
 }

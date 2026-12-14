@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,6 +31,7 @@ import { TerrainUtils } from '@Utils/cesium/TerrainUtils'
 import { Cartesian2, Cartesian3, Cartographic, EllipsoidTerrainProvider, Matrix4, SceneTransforms, Transforms } from 'cesium'
 import { resolveJourneyReplayCameraAngleGuide } from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
 import {notifyReplayPreparationMapStartSettled} from '@Core/ui/replay/ReplayPreparationStartScheduler'
+import {UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {
     replayCameraHeadingLookaheadSeconds,
     replayCameraPositionSmoothingWindowMeters,
@@ -125,19 +126,22 @@ const EMPTY_PROVIDER_LABELS = {map: '', terrain: ''}
 const EMPTY_PLACE_LABELS = {commune: '', locality: '', country: ''}
 const CAMERA_CUBE_CONFIG = {
     attachTo: 'top',
-    canLock: false,
-    canReduce: false,
+    canLock: true,
+    canReduce: true,
     contextMenu: {canRemove: false},
-    contextMenuEnabled: false,
+    contextMenuEnabled: true,
+    contextMenuType: 'camera-adjustment',
     draggable: true,
     dynamic: true,
     handle: '.camera-adjustment-cube-drag-handle',
     group: SCENE_WIDGETS,
-    height: 480,
+    height: CAMERA_CUBE_MIN_HEIGHT,
+    icon: UI_ICONS.drone.name,
+    iconVariant: UI_ICONS.drone.variant,
     id: CAMERA_CUBE_WIDGET,
     left: '50%',
     margin: 0,
-    max: {width: 900, height: 760},
+    max: {width: CAMERA_CUBE_MIN_WIDTH, height: CAMERA_CUBE_MIN_HEIGHT},
     min: {width: CAMERA_CUBE_MIN_WIDTH, height: CAMERA_CUBE_MIN_HEIGHT},
     persist: true,
     preserveGeometryOnBoundsChange: true,
@@ -146,14 +150,14 @@ const CAMERA_CUBE_CONFIG = {
     rotatable: false,
     scalable: false,
     shiftDragEnabled: false,
-    showControlBox: true,
+    showControlBox: false,
     snappable: true,
     stopPropagation: true,
     top: '19%',
     transient: false,
     type: LGS_WIDGET,
     widgetsBoard: SCENE_WIDGETS_BOARD,
-    width: 620,
+    width: CAMERA_CUBE_MIN_WIDTH,
     zIndex: 11951,
 }
 
@@ -1979,6 +1983,8 @@ export const CameraAdjustmentCube = ({
     onInteractionEnd,
 }) => {
     const journey = useProxyValue(globalThis.lgs?.stores?.main, main => main.theJourney, globalThis.lgs?.theJourney)
+    const widget = useOptionalSnapshot(globalThis.lgs?.stores?.ui?.widget, null)
+    const isCollapsed = widget?.list?.get(CAMERA_CUBE_WIDGET)?.collapsed === true
     const layerSettings = useOptionalSnapshot(globalThis.lgs?.settings?.layers, EMPTY_LAYER_SETTINGS)
     const activeBase3dId = useProxyValue(
         globalThis.lgs?.stores?.main,
@@ -3202,7 +3208,7 @@ export const CameraAdjustmentCube = ({
                 <canvas
                     ref={_canvas}
                     className="camera-adjustment-cube-canvas"
-                    style={{visibility: rendererUnavailable ? 'hidden' : 'visible'}}
+                    style={{visibility: rendererUnavailable || isCollapsed ? 'hidden' : 'visible'}}
                     role="img"
                     aria-label={`Drone view. Double-click the drone to toggle between its current enlarged size and real size. Left drag inspects the preview, the wheel zooms the preview except over the drone where it zooms the map, Ctrl+wheel rotates yaw, right drag changes camera height, middle drag or Ctrl+right drag changes pitch, Alt+wheel changes pitch, Cmd+wheel changes camera height, and Shift+drag moves the widget. Height ${formattedHeight}, yaw ${Math.round(finiteNumber(yawDegrees, 0))} degrees relative to the trace, pitch ${Math.round(finiteNumber(pitchDegrees, 0))} degrees, roll ${Math.round(finiteNumber(rollDegrees, 0))} degrees`}
                 />

@@ -39,6 +39,7 @@ export const UI_ICONS = Object.freeze({
     copyCoordinates: iconProps('copy'),
     paste: iconProps('paste'),
     compass: iconProps('compass'),
+    drone: iconProps('drone', 'solid'),
     elevationProfile: iconProps('chart-fft'),
     add: iconProps('plus'),
     orbit: iconProps('arrows-rotate'),
@@ -279,6 +280,10 @@ export const UI_ACTIONS = Object.freeze({
     droneRouteSimulation: {
         label: 'Run preview',
         icon: iconProps('drone', 'solid'),
+    },
+    enlargeDronePreview: {
+        label: 'Enlarge drone preview',
+        icon: iconProps('arrow-up-right-and-arrow-down-left-from-center'),
     },
     showProfileWidget: {
         label: 'Show Profile',

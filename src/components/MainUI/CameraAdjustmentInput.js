@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -197,15 +197,32 @@ const isInsideInteractionBounds = (element, {clientX, clientY}) => {
 
 /** Move the logical widget to the bounded position for the current pointer. */
 const moveWidget = ({manager, config, element, left, top, startX, startY}, event) => {
+    if (config.locked) {
+        return
+    }
+
     const viewport = element.ownerDocument.defaultView
     const width = viewport?.innerWidth ?? 0
     const height = viewport?.innerHeight ?? 0
-    if (!width || !height) {
+    const configuredBounds = (config.boundsContainer ?? config.container)?.getBoundingClientRect?.()
+    if ((!configuredBounds || configuredBounds.width <= 0 || configuredBounds.height <= 0) && (!width || !height)) {
         return
     }
-    const bounds = {left: 0, top: 0, right: width, bottom: height, width, height}
+    const bounds = configuredBounds?.width > 0 && configuredBounds?.height > 0
+        ? configuredBounds
+        : {left: 0, top: 0, right: width, bottom: height, width, height}
+    const visibleRect = element.getBoundingClientRect()
+    if (!visibleRect.width || !visibleRect.height) {
+        return
+    }
+    const scaleX = Math.abs(Number(config.scale?.x)) || 1
+    const scaleY = Math.abs(Number(config.scale?.y)) || 1
     const position = manager.adaptPositionToContainer({
         ...config,
+        dimensions: {
+            width: visibleRect.width / scaleX,
+            height: visibleRect.height / scaleY,
+        },
         position: {left: left + event.clientX - startX, top: top + event.clientY - startY},
     }, bounds)
     if (position.left !== config.position.left || position.top !== config.position.top) {
@@ -236,6 +253,23 @@ export const bindCameraAdjustmentInput = ({
     const consume = event => {
         event.preventDefault()
         event.stopImmediatePropagation()
+    }
+
+    /** Capture the pointer for a claimed gesture so it stays owned outside the preview. */
+    const capturePointer = event => {
+        if (!event.isTrusted) {
+            return null
+        }
+
+        const captureTarget = interactionElement?.setPointerCapture ? interactionElement : canvas
+        try {
+            captureTarget.setPointerCapture(event.pointerId)
+            return captureTarget
+        }
+        catch {
+            // Window-level listeners still track the gesture if another layer owns the pointer.
+            return null
+        }
     }
 
     /** Keep wheel gestures cumulative while React and Replay refresh the preview. */
@@ -271,6 +305,16 @@ export const bindCameraAdjustmentInput = ({
         if (event.shiftKey && event.button === 0) {
             const manager = globalThis.__?.ui?.widgetManager
             const config = manager?.getWidgetConfig(widgetId)
+            if (config?.locked) {
+                pointer = {
+                    id,
+                    blocked: true,
+                    captureTarget: capturePointer(event),
+                }
+                clickPointerId = id
+                consume(event)
+                return
+            }
             if (!config?.runtimeReady || !config.element?.isConnected) {
                 return
             }
@@ -288,19 +332,9 @@ export const bindCameraAdjustmentInput = ({
             button: event.button,
             startSettings: cameraSettingsFromRuntime(runtime),
             move,
-            captureTarget: null,
+            captureTarget: capturePointer(event),
         }
         clickPointerId = id
-        if (event.isTrusted) {
-            const captureTarget = interactionElement?.setPointerCapture ? interactionElement : canvas
-            try {
-                captureTarget.setPointerCapture(id)
-                pointer.captureTarget = captureTarget
-            }
-            catch {
-                // Window-level listeners still track the gesture if another layer owns the pointer.
-            }
-        }
         consume(event)
         onInteractionStart()
     }
@@ -317,6 +351,9 @@ export const bindCameraAdjustmentInput = ({
             contextMenuCandidate = false
         }
         consume(event)
+        if (pointer.blocked) {
+            return
+        }
         if (pointer.move) {
             moveWidget(pointer.move, event)
         }
@@ -349,9 +386,9 @@ export const bindCameraAdjustmentInput = ({
         if (!pointer) {
             return
         }
-        const {id, move, captureTarget} = pointer
+        const {id, move, captureTarget, blocked} = pointer
         pointer = null
-        if (move && (move.config.position.left !== move.left || move.config.position.top !== move.top)) {
+        if (!blocked && move && (move.config.position.left !== move.left || move.config.position.top !== move.top)) {
             move.config.savedRatios = null
             void move.manager.saveWidgetPosition(widgetId, move.config).catch(error => {
                 console.warn('Unable to save the camera adjustment preview position', error)
@@ -360,7 +397,9 @@ export const bindCameraAdjustmentInput = ({
         if (captureTarget?.hasPointerCapture?.(id)) {
             captureTarget.releasePointerCapture(id)
         }
-        onInteractionEnd()
+        if (!blocked) {
+            onInteractionEnd()
+        }
     }
 
     /** Leave transparent-origin pointer sequences entirely with their original owner. */
@@ -462,6 +501,9 @@ export const bindCameraAdjustmentInput = ({
 
     /** Release temporary pointer ownership when the browser window loses focus. */
     const handleWindowBlur = () => {
+        if (pointer?.blocked && clickPointerId === pointer.id) {
+            clickPointerId = null
+        }
         finishGesture()
     }
 

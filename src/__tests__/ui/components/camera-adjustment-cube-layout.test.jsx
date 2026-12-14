@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -623,7 +623,7 @@ it('keeps the full diagram in frame and restores a large enough widget', async (
 })
 
 it('lets the map own a Shift drag that starts on a transparent pixel and crosses the rendered preview', async () => {
-    const {mapElement, savePosition, updatePose} = renderCube()
+    const {element, mapElement, savePosition, updatePose} = renderCube()
     const mapInput = vi.fn()
     const previewStart = vi.fn()
     updatePose({onInteractionStart: previewStart})
@@ -632,17 +632,24 @@ it('lets the map own a Shift drag that starts on a transparent pixel and crosses
     }
 
     await waitFor(() => expect(mocks.renderScene).toHaveBeenCalled())
-    mockPreviewTransparency()
-    dispatchMapPointer(mapElement, 'pointerdown', {clientX: 100, shiftKey: true})
-    dispatchMapPointer(mapElement, 'pointermove', {clientX: 200, shiftKey: true})
-    dispatchMapPointer(mapElement, 'pointerup', {clientX: 200, shiftKey: true})
-    fireEvent.wheel(mapElement, {clientX: 100, clientY: 250, deltaY: 100})
-    fireEvent.click(mapElement, {clientX: 100, clientY: 250})
+    const bounds = element.getBoundingClientRect()
+    const transparentBoundary = Math.floor(bounds.left + bounds.width / 2)
+    const transparentX = Math.floor(bounds.left + bounds.width / 4)
+    const visibleX = Math.floor(bounds.left + bounds.width * 3 / 4)
+    const y = Math.floor(bounds.top + bounds.height / 2)
+    mocks.readPixels.mockImplementation((x, pixelY, width, height, format, type, pixel) => {
+        pixel[3] = x < transparentBoundary ? 0 : 255
+    })
+    dispatchMapPointer(mapElement, 'pointerdown', {clientX: transparentX, clientY: y, shiftKey: true})
+    dispatchMapPointer(mapElement, 'pointermove', {clientX: visibleX, clientY: y, shiftKey: true})
+    dispatchMapPointer(mapElement, 'pointerup', {clientX: visibleX, clientY: y, shiftKey: true})
+    fireEvent.wheel(mapElement, {clientX: transparentX, clientY: y, deltaY: 100})
+    fireEvent.click(mapElement, {clientX: transparentX, clientY: y})
 
     expect(mapInput.mock.calls.map(([event]) => event.type)).toEqual([
         'pointerdown', 'pointermove', 'pointerup', 'wheel', 'click',
     ])
-    expect(mocks.readPixels.mock.calls.map(([x, y]) => [x, y])).toEqual([[100, 549], [100, 549]])
+    expect(mocks.readPixels.mock.calls.map(([x]) => x)).toContain(transparentX)
     expect(previewStart).not.toHaveBeenCalled()
     expect(savePosition).not.toHaveBeenCalled()
 })
@@ -737,7 +744,7 @@ it('routes overlapping widget input through transparent preview pixels only', as
 })
 
 it('rotates on a visible pixel and releases ownership on pointer cancellation', async () => {
-    const {findTopElement, mapElement, updatePose} = renderCube()
+    const {element, findTopElement, mapElement, updatePose} = renderCube()
     const previewStart = vi.fn()
     const previewEnd = vi.fn()
     const mapInput = vi.fn()
@@ -751,10 +758,13 @@ it('rotates on a visible pixel and releases ownership on pointer cancellation', 
     const [scene] = mocks.renderScene.mock.lastCall
     const inspectionGroup = scene.children.find(child => child.isGroup)
     const initialYaw = inspectionGroup.rotation.y
+    const bounds = element.getBoundingClientRect()
+    const visibleX = Math.floor(bounds.left + bounds.width * 3 / 4)
+    const visibleY = Math.floor(bounds.top + bounds.height / 2)
 
-    dispatchMapPointer(mapElement, 'pointerdown', {clientX: 200})
-    dispatchMapPointer(mapElement, 'pointermove', {clientX: 100})
-    dispatchMapPointer(mapElement, 'pointercancel', {clientX: 100})
+    dispatchMapPointer(mapElement, 'pointerdown', {clientX: visibleX, clientY: visibleY})
+    dispatchMapPointer(mapElement, 'pointermove', {clientX: visibleX - 100, clientY: visibleY})
+    dispatchMapPointer(mapElement, 'pointercancel', {clientX: visibleX - 100, clientY: visibleY})
 
     expect(inspectionGroup.rotation.y).not.toBe(initialYaw)
     expect(previewStart).toHaveBeenCalledOnce()
@@ -765,7 +775,7 @@ it('rotates on a visible pixel and releases ownership on pointer cancellation', 
     expect(mapInput).toHaveBeenCalledOnce()
 
     findTopElement.mockReturnValue(mapElement)
-    dispatchMapPointer(mapElement, 'pointerdown', {clientX: 200})
+    dispatchMapPointer(mapElement, 'pointerdown', {clientX: visibleX, clientY: visibleY})
     expect(mapInput).toHaveBeenCalledTimes(2)
     expect(previewStart).toHaveBeenCalledOnce()
 })
@@ -780,37 +790,74 @@ it('moves the preview from a visible pixel with Shift and writes its relative po
     }
 
     await waitFor(() => {
-        expect(element.style.width).toBe('620px')
+        expect(element.style.width).toBe('380px')
+        expect(element.style.height).toBe('360px')
         expect(mocks.renderScene).toHaveBeenCalled()
     })
     mockPreviewTransparency()
+    const bounds = element.getBoundingClientRect()
     const originalLeft = Number.parseFloat(element.style.left)
     const originalTop = Number.parseFloat(element.style.top)
-    dispatchMapPointer(mapElement, 'pointerdown', {clientX: 200, shiftKey: true})
-    dispatchMapPointer(mapElement, 'pointermove', {clientX: 100, clientY: 280})
+    const startX = Math.floor(bounds.left + bounds.width * 3 / 4)
+    const startY = Math.floor(bounds.top + bounds.height / 2)
+    dispatchMapPointer(mapElement, 'pointerdown', {clientX: startX, clientY: startY, shiftKey: true})
+    dispatchMapPointer(mapElement, 'pointermove', {clientX: startX - 100, clientY: startY + 30})
 
     expect(Number.parseFloat(element.style.left)).toBe(originalLeft - 100)
     expect(Number.parseFloat(element.style.top)).toBe(originalTop + 30)
     expect(putWidget).not.toHaveBeenCalled()
 
-    dispatchMapPointer(mapElement, 'pointerup', {clientX: 100, clientY: 280})
-    dispatchMapPointer(mapElement, 'click', {clientX: 100, clientY: 280})
+    dispatchMapPointer(mapElement, 'pointerup', {clientX: startX - 100, clientY: startY + 30})
+    dispatchMapPointer(mapElement, 'click', {clientX: startX - 100, clientY: startY + 30})
 
     await waitFor(() => expect(putWidget).toHaveBeenCalledOnce())
     expect(putWidget.mock.calls[0][0]).toBe(widgetId)
-    expect(putWidget.mock.calls[0][1]).toMatchObject({width: 620, height: 480})
-    expect(putWidget.mock.calls[0][1].leftRatio).toBeCloseTo((originalLeft - 100 + 310) / 12)
-    expect(putWidget.mock.calls[0][1].topRatio).toBeCloseTo((originalTop + 30 + 240) / 8)
+    expect(putWidget.mock.calls[0][1]).toMatchObject({width: 380, height: 360})
+    expect(putWidget.mock.calls[0][1].leftRatio).toBeCloseTo((originalLeft - 100 + 190) / 12)
+    expect(putWidget.mock.calls[0][1].topRatio).toBeCloseTo((originalTop + 30 + 180) / 8)
     expect(mapInput).not.toHaveBeenCalled()
 })
 
-it('fits the saved preview on a smaller window and restores its preferred size and position when space returns', async () => {
+it('consumes Shift gestures while the drone widget is locked', async () => {
+    const {element, mapElement, savePosition, updatePose} = renderCube()
+    const mapInput = vi.fn()
+    const previewStart = vi.fn()
+    const previewEnd = vi.fn()
+    updatePose({onInteractionStart: previewStart, onInteractionEnd: previewEnd})
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click']) {
+        mapElement.addEventListener(type, mapInput)
+    }
+
+    await waitFor(() => expect(mocks.renderScene).toHaveBeenCalled())
+    const bounds = element.getBoundingClientRect()
+    const x = Math.floor(bounds.left + bounds.width / 2)
+    const y = Math.floor(bounds.top + bounds.height / 2)
+    const initialPosition = {left: element.style.left, top: element.style.top}
+    __.ui.widgetManager.getWidgetConfig(widgetId).locked = true
+
+    dispatchMapPointer(mapElement, 'pointerdown', {clientX: x, clientY: y, shiftKey: true})
+    dispatchMapPointer(mapElement, 'pointermove', {clientX: x + 80, clientY: y + 40, shiftKey: true})
+    dispatchMapPointer(mapElement, 'pointerup', {clientX: x + 80, clientY: y + 40, shiftKey: true})
+    dispatchMapPointer(mapElement, 'click', {clientX: x + 80, clientY: y + 40, shiftKey: true})
+
+    expect(mapInput).not.toHaveBeenCalled()
+    expect(element.style.left).toBe(initialPosition.left)
+    expect(element.style.top).toBe(initialPosition.top)
+    expect(savePosition).not.toHaveBeenCalled()
+    expect(previewStart).not.toHaveBeenCalled()
+    expect(previewEnd).not.toHaveBeenCalled()
+})
+
+it('keeps the reduced preview inside smaller windows and restores its position when space returns', async () => {
     const boardSize = {width: 1200, height: 800}
     const {element, putWidget} = renderCube(0, {
         boardSize,
         savedPosition: {width: 620, height: 480, leftRatio: 65, topRatio: 65},
     })
-    await waitFor(() => expect(element.style.width).toBe('620px'))
+    await waitFor(() => {
+        expect(element.style.width).toBe('380px')
+        expect(element.style.height).toBe('360px')
+    })
     const original = element.getBoundingClientRect()
     Object.assign(boardSize, {width: 300, height: 250})
     fireEvent.resize(window)
