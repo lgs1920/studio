@@ -412,11 +412,12 @@ describe('JourneyReplayDrawer', () => {
         expect(view.queryByRole('button', {name: 'Reset Expert Replay from Basic Replay'})).toBeNull()
     })
 
-    it('shows only Expert settings in the embedded Expert side panel', () => {
+    it('shows Expert preparation data and style preview without a tab group', () => {
         const view = render(<JourneyReplayDrawer embedded embeddedPanel="expert"/>)
 
-        expect(view.getByRole('button', {name: 'Preparation'})).not.toBeNull()
-        expect(view.getByRole('button', {name: 'Style'})).not.toBeNull()
+        expect(view.container.querySelector('wa-tab-group')).toBeNull()
+        expect(view.getByRole('region', {name: 'Preparation data'})).not.toBeNull()
+        expect(view.getByRole('region', {name: 'Style preview'})).not.toBeNull()
         expect(view.queryByRole('button', {name: /Clips/})).toBeNull()
         expect(view.queryByRole('button', {name: /POIs/})).toBeNull()
         expect(view.queryByTestId('wa-drawer')).toBeNull()
@@ -440,6 +441,7 @@ describe('JourneyReplayDrawer', () => {
         expect(view.queryByLabelText('Hide other journeys')).toBeNull()
         expect(view.queryByRole('button', {name: 'Advanced camera setup'})).toBeNull()
         expect(view.queryByTestId('wa-drawer')).toBeNull()
+        expect(view.container.querySelector('.replay-drawer-content--widgets')).not.toBeNull()
     })
 
     it('hides the floating Replay drawer while the Expert editor owns the side columns', () => {

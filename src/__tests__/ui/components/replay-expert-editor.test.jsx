@@ -56,19 +56,42 @@ vi.mock('@Components/JourneyReplay/JourneyReplayDrawer', () => ({
 }))
 
 vi.mock('@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown', () => ({
-    ReplayExpertWidgetAddDropdown: () => null,
+    ReplayExpertWidgetAddDropdown: ({
+        triggerAction = {label: 'Widgets', icon: {name: 'box'}},
+        triggerAppearance = 'plain',
+        placement = 'bottom-end',
+    }) => (
+        <button
+            className="replay-expert-widget-add-dropdown"
+            data-appearance={triggerAppearance}
+            data-icon={triggerAction.icon.name}
+            data-placement={placement}
+        >
+            {triggerAction.label}
+        </button>
+    ),
+}))
+
+vi.mock('@Components/MainUI/widgets/ReplayExpertGridControls', () => ({
+    ReplayExpertGridControls: () => null,
+}))
+
+vi.mock('@Components/JourneyReplay/ReplayExpertBasicSections', () => ({
+    ReplayExpertDryRunToggle: () => null,
+}))
+
+vi.mock('@Components/MainUI/video/toolbox/VideoRecordingSettingsToolbar', () => ({
+    VideoRecordingSettingsToolbar: () => null,
 }))
 
 vi.mock('@Components/MainUI/widgets/WidgetContextMenu', () => ({
     WidgetContextMenu: () => null,
 }))
 
-vi.mock('@Components/MainUI/widgets/WidgetsPanelContent', () => ({
-    WidgetsPanelContent: () => null,
-}))
-
 vi.mock('@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent', () => ({
-    WidgetsOrderingPanelContent: () => null,
+    WidgetsOrderingPanelContent: ({timelineTracks}) => (
+        <div data-testid="expert-widget-ordering" data-timeline-track-count={timelineTracks?.length ?? 0}/>
+    ),
 }))
 
 vi.mock('@Components/MainUI/widgets/WidgetGridOverlay', () => ({
@@ -146,6 +169,7 @@ describe('Replay Expert editor preview', () => {
         }
         vi.stubGlobal('lgs', {
             viewer,
+            settings: proxy({ui: {replay: {}, video: {}}}),
             editorSettingsProxy: {menu: proxy({drawer: 'start'})},
             configuration: {
                 videoFormats: [
@@ -244,13 +268,25 @@ describe('Replay Expert editor preview', () => {
         ['end', 'end', 'start'],
     ])('places Replay and the tools drawer on the configured %s side', (placement, expertSlot, toolsSlot) => {
         lgs.editorSettingsProxy.menu.drawer = placement
+        lgs.stores.replay.preparationTimeline = {
+            journeySlug: null,
+            tracks: [{id: 'journey-stats-widget#expert'}],
+        }
         render(<ReplayExpertEditor/>, {container: root})
 
         const expertPanel = screen.getByLabelText('Replay Expert settings')
         const toolsPanel = screen.getByLabelText('Replay tools')
         expect(within(expertPanel).getByTestId('expert-side-panel-expert')).not.toBeNull()
         expect(within(toolsPanel).getByTestId('expert-side-panel-tools')).not.toBeNull()
-        expect(within(toolsPanel).getByRole('heading', {name: 'Video widgets'})).not.toBeNull()
+        expect(screen.getByRole('button', {name: 'Widgets'}).dataset.icon).toBe('box')
+        expect(within(toolsPanel).queryByRole('heading', {name: 'Video widgets'})).toBeNull()
+        const addButton = within(toolsPanel).getByRole('button', {name: 'Add'})
+        expect(addButton.dataset.icon).toBe('circle-plus')
+        expect(addButton.dataset.appearance).toBe('filled')
+        expect(addButton.dataset.placement).toBe('right-start')
+        expect(within(toolsPanel).queryByText('Grid')).toBeNull()
+        expect(within(toolsPanel).queryByText('Guides')).toBeNull()
+        expect(within(toolsPanel).getByTestId('expert-widget-ordering').dataset.timelineTrackCount).toBe('1')
         expect(expertPanel.slot).toBe(expertSlot)
         expect(toolsPanel.slot).toBe(toolsSlot)
         expect(root.querySelector('.replay-expert-editor__expert-split').getAttribute('primary')).toBe(expertSlot)
@@ -258,7 +294,7 @@ describe('Replay Expert editor preview', () => {
         expect(root.querySelector('.replay-expert-editor__preview-area').slot).toBe(expertSlot)
         expect(root.querySelector('.replay-expert-editor__grid-controls')).toBeNull()
         expect(root.querySelector('.replay-guide-dropdown--toolbar')).toBeNull()
-        expect(root.querySelector('.replay-expert-widget-add-dropdown')).toBeNull()
+        expect(root.querySelector('.replay-expert-widget-add-dropdown')).not.toBeNull()
         expect(root.querySelector('wa-drawer')).toBeNull()
     })
 

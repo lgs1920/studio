@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-14
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -50,8 +50,14 @@ const AppearanceSettingRow = ({label, icon, children, valueClassName = ''}) => (
     </div>
 )
 
-/** Render live color swatches and fixed-scale trace/marker choices for Basic Replay. */
-export const BasicReplayAppearanceSettings = () => {
+/**
+ * Render live color swatches and fixed-scale trace/marker choices for Basic Replay.
+ *
+ * @param {Object} [props] - Appearance presentation options.
+ * @param {boolean} [props.applyToActiveReplay=true] - Apply saved Basic appearance to the current runtime.
+ * @returns {JSX.Element} Basic Replay appearance controls.
+ */
+export const BasicReplayAppearanceSettings = ({applyToActiveReplay = true} = {}) => {
     const $settings = lgs.settings.ui.replay
     const settings = useSnapshot($settings)
     const main = useOptionalSnapshot(lgs.stores.main)
@@ -68,7 +74,7 @@ export const BasicReplayAppearanceSettings = () => {
     const sideBySide = colorMode === BASIC_REPLAY_COLOR_MODE_SIDE_BY_SIDE
     const canSwapColors = borderEnabled && !sideBySide
 
-    /** Publish appearance before refreshing Replay so every consumer sees the same settings. */
+    /** Save Basic appearance and optionally apply it to an active Basic Replay. */
     const updatePresentation = updates => {
         const nextPresentation = resolveBasicReplayPresentation({...presentation, ...updates})
         lgs.settings.ui.replay = writeBasicReplaySettings(lgs.settings.ui.replay, {
@@ -76,9 +82,11 @@ export const BasicReplayAppearanceSettings = () => {
             presentation: nextPresentation,
         })
         syncJourneyBasicReplayPresentation(nextPresentation)
-        lgs.stores.replay.progression = nextPresentation.progression
-        __.ui.replay?.refresh?.({camera: false})
-        lgs.scene?.requestRender?.()
+        if (applyToActiveReplay) {
+            lgs.stores.replay.progression = nextPresentation.progression
+            __.ui.replay?.refresh?.({camera: false})
+            lgs.scene?.requestRender?.()
+        }
     }
     const baseFillWidth = Math.max(REPLAY_MIN_TRACE_WIDTH, fill.width)
     const baseBorderWidth = Math.max(0, border.width)

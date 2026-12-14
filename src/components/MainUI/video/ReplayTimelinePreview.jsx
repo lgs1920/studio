@@ -1606,7 +1606,9 @@ export const ReplayTimelinePreview = forwardRef(({
                     )}
                     <span slot="custom-menu"
                           className="replay-timeline-preview__custom-menu lgs-widget-no-drag">
-                        <VideoRecordingSettingsToolbar mainTheme mode="actions" timelineSettings/>
+                        {!video.replayExpertEditorActive && (
+                            <VideoRecordingSettingsToolbar mainTheme mode="actions" timelineSettings/>
+                        )}
                     </span>
                 </lgs1920-timeline>
             )}

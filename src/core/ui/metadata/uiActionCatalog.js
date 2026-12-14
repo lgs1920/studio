@@ -133,6 +133,14 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Widgets',
         icon: iconProps('box'),
     },
+    addReplayExpertWidget: {
+        label: 'Add',
+        icon: iconProps('circle-plus'),
+    },
+    replayDryRun: {
+        label: 'Dry run',
+        icon: iconProps('bolt'),
+    },
     addReplayWidgetGuide: {
         label: 'Guides',
         icon: iconProps('ruler'),

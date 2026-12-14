@@ -41,8 +41,21 @@ import {useSnapshot} from 'valtio'
 const DEFAULT_GROUPS = [MULTI_PURPOSE_WIDGETS, JOURNEY_WIDGETS]
 const EXCLUDED_WIDGETS = new Set([CREDITS_WIDGET, LOGO_WIDGET])
 
-/** Add an available Replay Expert widget from the editor toolbar. */
-export const ReplayExpertWidgetAddDropdown = ({groups = DEFAULT_GROUPS}) => {
+/**
+ * Add an available Replay Expert widget from a contextual toolbar.
+ * @param {Object} props
+ * @param {Iterable<string>} [props.groups=DEFAULT_GROUPS] - Widget catalog groups to include.
+ * @param {Object} [props.triggerAction=UI_ACTIONS.addReplayExpertWidgets] - Trigger label and icon.
+ * @param {'plain'|'filled'} [props.triggerAppearance='plain'] - Trigger button appearance.
+ * @param {'bottom-end'|'right-start'} [props.placement='bottom-end'] - Preferred menu placement.
+ * @returns {JSX.Element}
+ */
+export const ReplayExpertWidgetAddDropdown = ({
+    groups = DEFAULT_GROUPS,
+    triggerAction = UI_ACTIONS.addReplayExpertWidgets,
+    triggerAppearance = 'plain',
+    placement = 'bottom-end',
+}) => {
     const widgetDynamicRenderer = WidgetDynamicRenderer.instance
     const widget = useSnapshot(lgs.stores.ui.widget)
     const main = useSnapshot(lgs.stores.main)
@@ -153,14 +166,13 @@ export const ReplayExpertWidgetAddDropdown = ({groups = DEFAULT_GROUPS}) => {
         <WaDropdown
             className="replay-expert-widget-add-dropdown"
             size="s"
-            placement="bottom-end"
+            placement={placement}
             distance={4}
             onWaSelect={handleWidgetSelection}
         >
-            <WaButton slot="trigger" size="s" appearance="plain" aria-haspopup="menu">
-                <WaIcon slot="start" {...UI_ACTIONS.addReplayExpertWidgets.icon} aria-hidden="true"/>
-                {UI_ACTIONS.addReplayExpertWidgets.label}
-                <WaIcon slot="end" name="chevron-down" variant="regular" aria-hidden="true"/>
+            <WaButton slot="trigger" size="s" appearance={triggerAppearance} aria-haspopup="menu" withCaret>
+                <WaIcon slot="start" {...triggerAction.icon} aria-hidden="true"/>
+                {triggerAction.label}
             </WaButton>
             {options.map(option => (
                 <WaDropdownItem key={option.value} value={option.value} disabled={option.disabled}>

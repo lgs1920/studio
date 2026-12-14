@@ -141,6 +141,7 @@ const formatBasicReplayDuration = seconds => {
  * @param {string} [props.layout='default'] - Presentation layout context.
  * @param {'all'|'actions'|'video-options'} [props.mode='all'] - Controls rendered by the toolbar.
  * @param {boolean} [props.timelineSettings=false] - Render linked Replay timeline actions and its video settings summary.
+ * @param {boolean} [props.recordingActionOnly=false] - Render only the linked Replay recording action for the page header.
  * @component
  */
 export const VideoRecordingSettingsToolbar = memo(({
@@ -148,6 +149,7 @@ export const VideoRecordingSettingsToolbar = memo(({
     layout = 'default',
     mode = 'all',
     timelineSettings = false,
+    recordingActionOnly = false,
 } = {}) => {
     const $video = lgs.stores.ui.video
     const $cropper = $video.cropper
@@ -173,7 +175,8 @@ export const VideoRecordingSettingsToolbar = memo(({
     const basicSettingsDrawerOpen = drawers.open === BASIC_REPLAY_SETTINGS_DRAWER
     const compactReplaySettings = basicPreparation || timelineSettings
     const dryRunEnabled = basicPreparation
-                          && (video.dryRunSelection ?? getBasicReplaySettings(replaySettings)?.dryRun) === true
+        ? (video.dryRunSelection ?? getBasicReplaySettings(replaySettings)?.dryRun) === true
+        : timelineSettings && video.replayExpertEditorActive === true && video.dryRunSelection === true
     const linkedPlaybackActive = timelineSettings && isJourneyReplayDryRunActive(replay, video)
     const showVideoOptions = mode !== 'actions'
     const showActions = mode !== 'video-options'
@@ -491,6 +494,28 @@ export const VideoRecordingSettingsToolbar = memo(({
 
     if (!shouldShowToolbar) {
         return null
+    }
+
+    if (recordingActionOnly) {
+        const recordingLabel = dryRunEnabled ? 'Start Dry Run' : 'Start Record'
+        return (
+            <div className="replay-expert-editor__recording-action">
+                <WaTooltip for="replay-expert-start-recording" placement="bottom">{recordingLabel}</WaTooltip>
+                <WaButton
+                    id="replay-expert-start-recording"
+                    size="s"
+                    variant="brand"
+                    appearance="filled"
+                    className="video-recorder-start-recording"
+                    aria-label={recordingLabel}
+                    disabled={linkedPlaybackActive}
+                    onClick={() => void handleReplayRecording()}
+                >
+                    <WaIcon name={dryRunEnabled ? 'bolt' : 'clapperboard-play'} variant="regular" label=""/>
+                    <span>{recordingLabel}</span>
+                </WaButton>
+            </div>
+        )
     }
 
     const basicReplayPinnedControls = (

@@ -27,9 +27,15 @@ import {useSnapshot} from 'valtio'
  *
  * @param {Object} [props] - Sampling presentation options.
  * @param {boolean} [props.applyToActiveReplay=true] - Refresh the active Replay after saving.
+ * @param {boolean} [props.labelAtStart=false] - Show the select label at the start of the row.
+ * @param {string} [props.label='Replay Sampling'] - Accessible label and optional visible label text.
  * @returns {JSX.Element} Basic Replay sampling control.
  */
-export const BasicReplaySamplingSettings = ({applyToActiveReplay = true} = {}) => {
+export const BasicReplaySamplingSettings = ({
+    applyToActiveReplay = true,
+    labelAtStart = false,
+    label = 'Replay Sampling',
+} = {}) => {
     const settings = useSnapshot(lgs.settings.ui.replay)
     const main = useOptionalSnapshot(lgs.stores.main)
     const journey = main?.theJourney ?? currentReplayJourney()
@@ -78,10 +84,16 @@ export const BasicReplaySamplingSettings = ({applyToActiveReplay = true} = {}) =
 
     return (
         <div className="basic-replay-sampling-control half-width">
-            <WaSelect className="basic-replay-sampling__select"
-                      aria-label="Relay Sampling"
-                      size="s" appearance="filled"
-                      value={selectedOptionValue} onChange={changeSampling}>
+            <WaSelect
+                className={labelAtStart ? 'basic-replay-sampling__select half-width' : 'basic-replay-sampling__select'}
+                aria-label={label}
+                label={labelAtStart ? label : undefined}
+                label-at-start={labelAtStart || undefined}
+                size="s"
+                appearance="filled"
+                value={selectedOptionValue}
+                onChange={changeSampling}
+            >
                 <WaIcon id="basic-replay-sampling-selected-icon"
                         slot="start" name={selectedOption.icon} variant="regular" label=""/>
                 {samplingOptions.map(option => (
