@@ -77,12 +77,12 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaTabPanel: ({children, name, active}) => (
         <div data-name={name} data-active={active ? 'true' : undefined}>{children}</div>
     ),
-    WaOption: ({children, value}) => {
+    WaOption: ({children, value, label}) => {
         const items = Children.toArray(children)
         const icon = items.find(item => item.props?.name)
         return (
             <option value={value} data-icon={icon?.props.name} data-variant={icon?.props.variant}>
-                {items.filter(item => typeof item === 'string').join('')}
+                {label ?? items.filter(item => typeof item === 'string').join('')}
             </option>
         )
     },
@@ -356,7 +356,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(globalThis.__.ui.drawerManager.toggle).toHaveBeenCalledWith('basic-replay-settings-drawer')
         expect(globalThis.lgs.stores.ui.drawers.open).toBe('basic-replay-settings-drawer')
 
-        const select = screen.getByRole('combobox', {name: 'Sampling'})
+        const select = screen.getByRole('combobox', {name: 'Relay Sampling'})
         expect(select.value).toBe('1024')
         const samplingControl = document.querySelector('.basic-replay-sampling__select')
         expect(samplingControl).not.toBeNull()
@@ -380,7 +380,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(document.querySelector('[data-tooltip-for="basic-replay-sampling-selected-icon"]')?.textContent).toBe('1024 pts')
         const toolbarSamplingTarget = document.querySelector('.basic-replay-settings-summary__sampling-target')
         expect(toolbarSamplingTarget?.getAttribute('id')).toBeTruthy()
-        expect(toolbarSamplingTarget?.getAttribute('aria-label')).toBe('Sampling: Basic')
+        expect(toolbarSamplingTarget?.getAttribute('aria-label')).toBe('Relay Sampling: Basic')
         expect(toolbarSamplingTarget?.querySelector('[data-icon="square-b"]')).not.toBeNull()
         expect(document.querySelector(`[data-tooltip-for="${toolbarSamplingTarget?.getAttribute('id')}"]`)?.textContent).toBe('Basic')
         for (const [value, icon] of [['512', 'square-l'], ['1024', 'square-b'], ['2048', 'square-m'], ['4096', 'square-h']]) {
@@ -389,10 +389,10 @@ describe('VideoRecordingSettingsToolbar', () => {
             expect(option?.getAttribute('data-variant')).toBe('regular')
             expect(document.querySelector(`[data-tooltip-for="basic-replay-sampling-option-${value}"]`)?.textContent).toBe(`${value} pts`)
         }
-        expect(select.querySelector('option[value="512"]')?.textContent).toBe('Low')
-        expect(select.querySelector('option[value="1024"]')?.textContent).toBe('Basic')
-        expect(select.querySelector('option[value="2048"]')?.textContent).toBe('Medium')
-        expect(select.querySelector('option[value="4096"]')?.textContent).toBe('High')
+        expect(select.querySelector('option[value="512"]')?.textContent).toBe('Low [512 pts]')
+        expect(select.querySelector('option[value="1024"]')?.textContent).toBe('Basic [1,024 pts]')
+        expect(select.querySelector('option[value="2048"]')?.textContent).toBe('Medium [2,048 pts]')
+        expect(select.querySelector('option[value="4096"]')?.textContent).toBe('High [4,096 pts]')
         for (const [value, icon, tooltip] of [
             ['interval-60', 'square-1', '1 point / min'],
             ['interval-30', 'square-2', '1 point / 30 s'],
@@ -403,20 +403,20 @@ describe('VideoRecordingSettingsToolbar', () => {
             expect(document.querySelector(`[data-tooltip-for="basic-replay-sampling-option-${value}"]`)?.textContent)
                 .toBe(tooltip)
         }
-        expect(select.querySelector('option[value="interval-60"]')?.textContent).toBe('1/min')
-        expect(select.querySelector('option[value="interval-30"]')?.textContent).toBe('2/min')
+        expect(select.querySelector('option[value="interval-60"]')?.textContent).toBe('1/min [1,024 pts]')
+        expect(select.querySelector('option[value="interval-30"]')?.textContent).toBe('2/min [1,024 pts]')
 
         await act(async () => fireEvent.change(select, {target: {value: '512'}}))
         expect(globalThis.lgs.settings.ui.replay.basic.sampleCount).toBe(512)
         expect(globalThis.lgs.theJourney.replay.basic.sampleCount).toBe(512)
         expect(document.querySelector('.basic-replay-sampling__select > [data-icon]')?.getAttribute('data-icon')).toBe('square-l')
         const lowToolbarTarget = document.querySelector('.basic-replay-settings-summary__sampling-target')
-        expect(lowToolbarTarget?.getAttribute('aria-label')).toBe('Sampling: Low')
+        expect(lowToolbarTarget?.getAttribute('aria-label')).toBe('Relay Sampling: Low')
         expect(document.querySelector(`[data-tooltip-for="${lowToolbarTarget?.getAttribute('id')}"]`)?.textContent).toBe('Low')
 
         await act(async () => fireEvent.change(select, {target: {value: '2048'}}))
         const mediumToolbarTarget = document.querySelector('.basic-replay-settings-summary__sampling-target')
-        expect(mediumToolbarTarget?.getAttribute('aria-label')).toBe('Sampling: Medium')
+        expect(mediumToolbarTarget?.getAttribute('aria-label')).toBe('Relay Sampling: Medium')
         expect(mediumToolbarTarget?.querySelector('[data-icon="square-m"]')).not.toBeNull()
         expect(document.querySelector(`[data-tooltip-for="${mediumToolbarTarget?.getAttribute('id')}"]`)?.textContent).toBe('Medium')
 
@@ -428,7 +428,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(document.querySelector('.basic-replay-sampling__select > [data-icon]')?.getAttribute('data-icon')).toBe('square-h')
         expect(document.querySelector('[data-tooltip-for="basic-replay-sampling-selected-icon"]')?.textContent).toBe('4096 pts')
         const updatedToolbarSamplingTarget = document.querySelector('.basic-replay-settings-summary__sampling-target')
-        expect(updatedToolbarSamplingTarget?.getAttribute('aria-label')).toBe('Sampling: High')
+        expect(updatedToolbarSamplingTarget?.getAttribute('aria-label')).toBe('Relay Sampling: High')
         expect(updatedToolbarSamplingTarget?.querySelector('[data-icon="square-h"]')).not.toBeNull()
         expect(document.querySelector(`[data-tooltip-for="${updatedToolbarSamplingTarget?.getAttribute('id')}"]`)?.textContent).toBe('High')
 
@@ -444,7 +444,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(document.querySelector('.basic-replay-sampling__select > [data-icon]')?.getAttribute('data-icon'))
             .toBe('square-1')
         const onePerMinuteTarget = document.querySelector('.basic-replay-settings-summary__sampling-target')
-        expect(onePerMinuteTarget?.getAttribute('aria-label')).toBe('Sampling: 1/min')
+        expect(onePerMinuteTarget?.getAttribute('aria-label')).toBe('Relay Sampling: 1/min')
         expect(document.querySelector(`[data-tooltip-for="${onePerMinuteTarget?.getAttribute('id')}"]`)?.textContent)
             .toBe('1/min')
 
@@ -454,7 +454,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(document.querySelector('.basic-replay-sampling__select > [data-icon]')?.getAttribute('data-icon'))
             .toBe('square-2')
         const twoPerMinuteTarget = document.querySelector('.basic-replay-settings-summary__sampling-target')
-        expect(twoPerMinuteTarget?.getAttribute('aria-label')).toBe('Sampling: 2/min')
+        expect(twoPerMinuteTarget?.getAttribute('aria-label')).toBe('Relay Sampling: 2/min')
         expect(twoPerMinuteTarget?.querySelector('[data-icon="square-2"]')).not.toBeNull()
 
         await act(async () => fireEvent.change(select, {target: {value: '4096'}}))
@@ -466,14 +466,14 @@ describe('VideoRecordingSettingsToolbar', () => {
 
         const dryRunSwitch = document.getElementById('basic-replay-dry-run')
         await act(async () => fireEvent.click(dryRunSwitch))
-        expect(screen.queryByRole('combobox', {name: 'Sampling'})).toBeNull()
+        expect(screen.queryByRole('combobox', {name: 'Relay Sampling'})).toBeNull()
         expect(screen.getByText('Dry run · 15 FPS')).toBeTruthy()
         expect(document.querySelector('.basic-replay-settings-summary__sampling-target')?.getAttribute('aria-label'))
-            .toBe('Sampling: Low')
+            .toBe('Relay Sampling: Low')
         expect(globalThis.lgs.theJourney.replay.basic.sampleCount).toBe(4096)
 
         await act(async () => fireEvent.click(dryRunSwitch))
-        expect(screen.getByRole('combobox', {name: 'Sampling'}).value).toBe('4096')
+        expect(screen.getByRole('combobox', {name: 'Relay Sampling'}).value).toBe('4096')
     })
 
     it('selects 45-second and one-minute durations for Basic playback and recording', async () => {

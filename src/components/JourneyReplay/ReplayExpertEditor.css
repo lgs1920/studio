@@ -278,6 +278,26 @@ body.lgs-replay-expert-editor-active #drawer-root {
         }
     }
 
+    & .replay-expert-basic-section .basic-replay-sampling-control,
+    & .replay-expert-basic-section .basic-replay-sampling__select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    & .replay-expert-basic-section {
+        display: grid;
+        min-width: 0;
+        gap: var(--wa-space-s, 0.75rem);
+
+        & > h4 {
+            margin: 0;
+            color: var(--wa-form-control-label-color);
+            font-size: var(--wa-form-control-label-font-size);
+            font-weight: 600;
+            line-height: 1.2;
+        }
+    }
+
     & .replay-expert-editor__count {
         display: inline-flex;
         align-items: center;

@@ -18,6 +18,7 @@ import DrawerFooter from '@Components/DrawerFooter'
 import { JourneyReplayClipsTab } from '@Components/JourneyReplay/JourneyReplayClipsTab'
 import {JourneyReplayTileReadinessSettings} from '@Components/JourneyReplay/JourneyReplayTileReadinessSettings'
 import {JourneyReplayVideoSettings} from '@Components/JourneyReplay/JourneyReplayVideoSettings'
+import {ReplayExpertSamplingSettings} from '@Components/JourneyReplay/ReplayExpertBasicSections'
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { openPOIEditor }                  from '@Components/MainUI/MapPOI/openPOIEditor'
 import { formatSliderPercent } from '@Components/MainUI/widgets/editor/elements/sliderUtils'
@@ -1686,6 +1687,12 @@ export const JourneyReplayDrawer = memo(({
                                                         </WaSelect>
                                                     </div>
                                                 </section>
+                                                {embeddedPanel === 'expert' && (
+                                                    <>
+                                                        <WaDivider/>
+                                                        <ReplayExpertSamplingSettings/>
+                                                    </>
+                                                )}
                                                 {isExpertMode && replayState.recordingSync === true && (
                                                     <>
                                                         <WaDivider/>

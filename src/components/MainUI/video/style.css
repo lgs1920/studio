@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-10
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-14
  *
  *
  * Copyright © 2026 LGS1920
@@ -1055,6 +1055,20 @@
     display: flex;
     align-items: center;
     min-width: 0;
+}
+
+.basic-replay-sampling__option-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+    white-space: normal;
+
+    & .basic-replay-sampling__option-description {
+        font-size: var(--wa-font-size-smaller);
+        line-height: var(--wa-line-height-condensed);
+        white-space: normal;
+    }
 }
 
 .basic-replay-dry-run-switch {

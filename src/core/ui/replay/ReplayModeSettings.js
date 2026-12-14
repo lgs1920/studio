@@ -36,6 +36,11 @@ export const REPLAY_SAMPLE_OPTIONS = Object.freeze([
         sampleCount: option.value,
         sampleIntervalSeconds: null,
         tooltip: `${option.value} pts`,
+        description: option.value < DEFAULT_REPLAY_SAMPLE_COUNT
+            ? 'Lighter rendering, less route detail.'
+            : option.value === DEFAULT_REPLAY_SAMPLE_COUNT
+                ? 'Balanced detail and rendering cost.'
+                : 'More route detail, more rendering work.',
     })),
     {
         value: 'interval-60',
@@ -44,6 +49,7 @@ export const REPLAY_SAMPLE_OPTIONS = Object.freeze([
         sampleCount: DEFAULT_REPLAY_SAMPLE_COUNT,
         sampleIntervalSeconds: 60,
         tooltip: '1 point / min',
+        description: 'Very long routes may use a wider interval to stay within the renderer limit.',
     },
     {
         value: 'interval-30',
@@ -52,6 +58,7 @@ export const REPLAY_SAMPLE_OPTIONS = Object.freeze([
         sampleCount: DEFAULT_REPLAY_SAMPLE_COUNT,
         sampleIntervalSeconds: 30,
         tooltip: '1 point / 30 s',
+        description: 'Very long routes may use a wider interval to stay within the renderer limit.',
     },
 ])
 

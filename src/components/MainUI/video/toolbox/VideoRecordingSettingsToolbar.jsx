@@ -519,7 +519,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     </WaButton>
                 </div>
             </BasicReplaySettingsRow>
-            <BasicReplaySettingsRow label="Sampling" icon="route">
+            <BasicReplaySettingsRow label="Relay Sampling" icon="route">
                 {dryRunEnabled ? <span>{basicSampleOption.label}</span> : <BasicReplaySamplingSettings/>}
             </BasicReplaySettingsRow>
         </div>
@@ -710,7 +710,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                         <span id={samplingIconTooltipId}
                               className="basic-replay-settings-summary__sampling-target"
                               role="img"
-                              aria-label={`Sampling: ${basicSampleOption.label}`}>
+                              aria-label={`Relay Sampling: ${basicSampleOption.label}`}>
                             <WaIcon name={basicSampleOption.icon} variant="regular" label=""/>
                         </span>
                     </span>
