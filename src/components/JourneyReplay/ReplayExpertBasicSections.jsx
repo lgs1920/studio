@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-14
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -61,8 +61,8 @@ export const ReplayExpertDryRunToggle = () => {
 
 /** Render Basic Replay's sampling preference inside the Expert workspace. */
 export const ReplayExpertSamplingSettings = () => (
-    <section className="replay-expert-basic-section" aria-label="Replay Sampling">
-        <BasicReplaySamplingSettings applyToActiveReplay={false} labelAtStart label="Replay Sampling"/>
+    <section className="replay-expert-basic-section" aria-label="Sampling">
+        <BasicReplaySamplingSettings applyToActiveReplay={false} labelAtStart expandMenu/>
     </section>
 )
 

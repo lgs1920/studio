@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -50,12 +50,8 @@
     align-items: center;
     display: grid;
     gap: var(--lgs-gutter-s);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
-}
-
-.replay-drawer-pinned-row--summary:not(.has-journey-filter) .replay-total-duration-row {
-    grid-column: 1 / -1;
 }
 
 .replay-fieldset--two-column > wa-number-input::part(base) {
@@ -396,25 +392,6 @@
 .replay-camera-sensitivity-slider[label-at-start]::part(track) {
     min-width: 0;
     width: 100%;
-}
-
-.replay-total-duration-row {
-    align-items: center;
-    color: var(--wa-form-control-label-color);
-    display: flex;
-    gap: var(--wa-space-s, 0.75rem);
-    justify-content: space-between;
-    min-width: 0;
-}
-
-.replay-total-duration-label {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.replay-total-duration-value {
-    flex: 0 0 auto;
-    font-variant-numeric: tabular-nums;
 }
 
 
@@ -1063,7 +1040,6 @@ wa-select[label-at-start].half-width::part(base) {
 }
 
 @media (max-width: 640px) {
-    .replay-drawer-pinned-row,
     .replay-fieldset--two-column {
         grid-template-columns: minmax(0, 1fr);
     }

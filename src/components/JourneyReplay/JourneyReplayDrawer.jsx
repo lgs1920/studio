@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -61,10 +61,6 @@ import {
 } from '@Core/ui/replay/JourneyReplayPOISettings'
 import { REPLAY_CAMERA_ANGLE_GUIDE_CHANGE_EVENT } from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
 import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
-import {
-    createReplayPOISpeedProfile,
-    isReplayPOISpeedProfileForRoute,
-} from '@Core/ui/replay/ReplayPOISpeedProfile'
 import {getBasicReplaySettings, writeBasicReplaySettings} from '@Core/ui/replay/ReplayModeSettings'
 import {
     normalizeBasicReplaySettings,
@@ -165,11 +161,6 @@ const isReplayGlobalPOIIncluded = (entry, {includeGlobalPois = true, globalPoiDi
     const poiDistance = finiteNumber(entry?.distanceToJourneyMeters)
     const maximumDistance = finiteNumber(globalPoiDistanceMeters)
     return poiDistance === null || maximumDistance === null || poiDistance <= maximumDistance
-}
-
-const formatSeconds = value => {
-    const seconds = Math.max(0, finiteNumber(value) ?? 0)
-    return `${Math.round(seconds)}`
 }
 
 const getChecked = event => Boolean(event?.target?.checked ?? event?.currentTarget?.checked)
@@ -629,57 +620,6 @@ export const JourneyReplayDrawer = memo(({
     const cameraDraftField = useRef(null)
     const cameraUpdateSourceClearTimer = useRef(null)
     const nearbyPoisRefreshTimer = useRef(null)
-    const totalVideoDurationSeconds = useMemo(() => {
-        const replayDurationSeconds = Math.max(0, finiteNumber(effectiveReplaySettings.duration) ?? 0)
-        const replayDurationMillis = replayDurationSeconds * 1000
-        const qualifiedProfile = replayState.poiPlaybackProfile
-        const useQualifiedProfile = !isExpertMode && isReplayPOISpeedProfileForRoute(qualifiedProfile, {
-            journeySlug,
-            direction: replayState.direction,
-            replayDurationMillis,
-            totalDistance: replayState.totalDistance,
-            basicSettings: effectiveReplaySettings.basic,
-        })
-        const playbackProfile = useQualifiedProfile
-            ? qualifiedProfile
-            : createReplayPOISpeedProfile({
-                entries: (replayState.nearbyPois ?? []).map(entry => ({
-                    ...entry,
-                    inVideoCrop: replayState.poiCropVisibility?.[entry?.poi?.id],
-                    poi: poiList.get(entry?.poi?.id) ?? entry?.poi,
-                })),
-                totalDistance: replayState.totalDistance,
-                replayDurationMillis,
-                direction: replayState.direction,
-                basicSettings: effectiveReplaySettings.basic,
-                enabled: false,
-            })
-        const clipDurationSeconds = isExpertMode
-            ? [...(clips.start ?? []), ...(clips.stop ?? [])]
-                .reduce((total, clip) => total + Math.max(0, finiteNumber(clip?.params?.duration) ?? 0), 0)
-            : effectiveReplaySettings.basic?.endFocus?.enabled === true
-                ? Math.max(0, finiteNumber(effectiveReplaySettings.basic.endFocus.duration) ?? 0)
-                : 0
-
-        return playbackProfile.playbackDurationMillis / 1000 + clipDurationSeconds
-    }, [
-        animatePOIsInBasicMode,
-        clips.start,
-        clips.stop,
-        effectiveReplaySettings.basic?.endFocus?.duration,
-        effectiveReplaySettings.basic?.endFocus?.enabled,
-        effectiveReplaySettings.basic?.poiAnimationDurationSeconds,
-        effectiveReplaySettings.basic?.poiVisibilityMode,
-        effectiveReplaySettings.basic,
-        effectiveReplaySettings.duration,
-        isExpertMode,
-        poiList,
-        replayState.poiCropVisibility,
-        replayState.direction,
-        replayState.nearbyPois,
-        replayState.totalDistance,
-    ])
-
     useEffect(() => {
         if (isEmbeddedToolsPanel || (!embedded && isExpertEditorActive)) {
             return
@@ -1610,31 +1550,23 @@ export const JourneyReplayDrawer = memo(({
                             <p className="replay-empty-state">{replayEmptyMessage}</p>
                         ) : (
                              <>
-                                 {embeddedPanel !== 'tools' && hasJourney && (
+                                 {embeddedPanel !== 'tools' && hasJourney && isExpertMode && (
                                      <section className="replay-drawer-pinned-controls" aria-label="Replay overview">
-                                         <div className={classNames('replay-drawer-pinned-row replay-drawer-pinned-row--summary', {
-                                             'has-journey-filter': isExpertMode,
-                                         })}>
-                                             {isExpertMode && (
-                                                 <WaSwitch
-                                                     label-at-start
-                                                     width-auto
-                                                     size="xs"
-                                                     className="replay-hide-other-journeys-switch"
-                                                     checked={hideOtherJourneys}
-                                                     onChange={updateHideOtherJourneys}
-                                                 >
-                                                     {'Hide other journeys'}
-                                                 </WaSwitch>
-                                             )}
-                                             <div className="replay-total-duration-row" aria-live="polite">
-                                                 <span className="replay-total-duration-label">{'Total duration (s)'}</span>
-                                                 <strong className="replay-total-duration-value">{formatSeconds(totalVideoDurationSeconds)}</strong>
-                                             </div>
+                                         <div className="replay-drawer-pinned-row">
+                                             <WaSwitch
+                                                 label-at-start
+                                                 width-auto
+                                                 size="xs"
+                                                 className="replay-hide-other-journeys-switch"
+                                                 checked={hideOtherJourneys}
+                                                 onChange={updateHideOtherJourneys}
+                                             >
+                                                 {'Hide other journeys'}
+                                             </WaSwitch>
                                          </div>
                                      </section>
                                  )}
-                                 {embeddedPanel !== 'tools' && hasJourney && <WaDivider/>}
+                                 {embeddedPanel !== 'tools' && hasJourney && isExpertMode && <WaDivider/>}
                                  <ReplayDrawerTabContainer
                                      isEmbeddedExpertPanel={isEmbeddedExpertPanel}
                                      active={activeTab}
@@ -1746,10 +1678,7 @@ export const JourneyReplayDrawer = memo(({
                                                     </div>
                                                 </section>
                                                 {embeddedPanel === 'expert' && (
-                                                    <>
-                                                        <WaDivider/>
-                                                        <ReplayExpertSamplingSettings/>
-                                                    </>
+                                                    <ReplayExpertSamplingSettings/>
                                                 )}
                                                 {isExpertMode && replayState.recordingSync === true && (
                                                     <>
