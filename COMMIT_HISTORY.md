@@ -2390,6 +2390,10 @@
 
 - Recorded automatically from Git history.
 
+## 2026-12-15 — [`docs: require visible selected outlines`](https://github.com/lgs1920/studio/commit/0f7df6e64b75df11b42a937bd0f18c08b6b3be5e)
+
+- Recorded automatically from Git history.
+
 ## 2026-12-15 — [`style: retain selected card outline`](https://github.com/lgs1920/studio/commit/00d5f0dacfaf943da0f2f080d0b5f5e6dde3b1f2)
 
 - Recorded automatically from Git history.
