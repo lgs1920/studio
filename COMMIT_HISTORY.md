@@ -2405,3 +2405,7 @@
 ## 2026-12-15 — [`fix: reserve space for selected outlines`](https://github.com/lgs1920/studio/commit/d0748b451521942eb288f70732fe9a623c6fbba7)
 
 - Recorded automatically from Git history.
+
+## 2026-12-15 — [`Merge pull request #572 from lgs1920/codex/fix-selected-outline-visibility-main-sync`](https://github.com/lgs1920/studio/commit/5186fc28b67d32b9a2e99c3db49c56254cfc53cc)
+
+- fix: keep selected card outlines visible
