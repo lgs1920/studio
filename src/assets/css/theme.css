@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -957,6 +957,14 @@ wa-card.lgs--card-hoverable:hover {
 wa-card.lgs--card-selected {
     outline: 2px solid var(--wa-color-brand);
     outline-offset: 2px;
+
+    &:hover {
+        outline-color: var(--wa-color-brand);
+    }
+
+    &:focus-visible {
+        outline-color: var(--wa-color-focus);
+    }
 }
 
 wa-card.lgs--toolbar::part(body) {
