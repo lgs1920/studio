@@ -2393,3 +2393,7 @@
 ## 2026-12-15 — [`docs: require visible selected outlines`](https://github.com/lgs1920/studio/commit/0f7df6e64b75df11b42a937bd0f18c08b6b3be5e)
 
 - Recorded automatically from Git history.
+
+## 2026-12-15 — [`Merge pull request #570 from lgs1920/codex/project-selection-outline-guidance`](https://github.com/lgs1920/studio/commit/38493e4a8c8ad53c89171f58c3dc114d87b530f1)
+
+- docs: require visible selected outlines
