@@ -41,6 +41,7 @@ This is the canonical source for the project's AI-agent and development rules.
 - **Custom behavior:** Prefer native Web Awesome APIs. Use minimal custom handling when necessary to implement the requested behavior and the native API is insufficient.
 - **Cesium pointer ownership:** Selection tools may consume only the active modifier-key gesture they own. Clear pointer state on `pointerup` and `pointercancel`, and keep standard Cesium navigation enabled after selection; selection state alone must not disable camera-controller actions.
 - **CSS:** Use nested syntax with `&` selector. Every CSS custom property must have an English comment explaining its purpose.
+- **Selection outlines:** Keep selected-state outlines outside the element and fully visible at clipping and scroll boundaries. Reserve space for the outline and its offset through padding or margins in the nearest clipping ancestor, or allow overflow where layout permits. Keep keyboard `:focus-visible` indicators visible and distinguishable.
 - **Backend:** Runtime must be **Bun**. Server framework must be **Elysia**.
 - **Vite:** Never run `bun run dev` manually. `vite build` is allowed.
 
