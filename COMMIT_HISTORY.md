@@ -2389,3 +2389,11 @@
 ## 2026-11-22 — [`fix(proxy): allow the Wizzlie production origin`](https://github.com/lgs1920/studio/commit/2e4b548b4fcd70697e2d48fc4c1c6b6e58608280)
 
 - Recorded automatically from Git history.
+
+## 2026-12-15 — [`style: retain selected card outline`](https://github.com/lgs1920/studio/commit/00d5f0dacfaf943da0f2f080d0b5f5e6dde3b1f2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-15 — [`fix: reserve space for selected outlines`](https://github.com/lgs1920/studio/commit/660be54fb0ad46b393de54e387d1de705a515ed0)
+
+- Recorded automatically from Git history.
