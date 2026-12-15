@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-13
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import {
     CREDITS_WIDGET, LOGO_WIDGET, REPLAY_TIMELINE_WIDGET, VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START, WIDGET_LAYER_STEP,
 } from '@Core/constants'
+import {resolveReplayTimelineWidgetVisibility} from '@Core/ui/replay/ReplayOverlayResolver'
 import {isReplayVideoWidgetAllowed} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import { WaCard, WaDivider }                        from '@awesome.me/webawesome/dist/react'
@@ -38,6 +39,7 @@ const CORE_FIXED_WIDGET_TYPES = [CREDITS_WIDGET, LOGO_WIDGET, REPLAY_TIMELINE_WI
  * @param {string} props.widgetsBoard - Board whose widgets are shown.
  * @param {boolean} [props.externalScrollbar=false] - Use the parent panel's scrollbar.
  * @param {Array|null} [props.timelineTracks=null] - Tracks defining the Expert widget order.
+ * @param {Function|null} [props.onActivateDisabledWidget=null] - Restores an Expert timeline row when a disabled widget is clicked.
  * @returns {JSX.Element}
  */
 export const WidgetsOrderingPanelContent = ({
@@ -47,6 +49,7 @@ export const WidgetsOrderingPanelContent = ({
     fillHeight = false,
     externalScrollbar = false,
     timelineTracks = null,
+    onActivateDisabledWidget = null,
 }) => {
     const _scroll = useRef(null)
     const _sortable = useRef(null)
@@ -55,6 +58,7 @@ export const WidgetsOrderingPanelContent = ({
     const $widget = lgs.stores.ui.widget
     const widget = useSnapshot($widget)
     const video = useSnapshot(lgs.stores.ui.video)
+    const replay = useSnapshot(lgs.stores.replay)
     const expertReplay = video.replayExpertEditorActive === true
     const activeBasicReplay = widgetsBoard === VIDEO_WIDGETS_BOARD
         && (typeof basicReplay === 'boolean'
@@ -113,7 +117,7 @@ export const WidgetsOrderingPanelContent = ({
     }, [widget.list, widgetsBoard, excludedWidgetTypeSet, activeBasicReplay, expertReplay])
 
     const timelineOrder = useMemo(() => {
-        if (!Array.isArray(timelineTracks) || timelineTracks.length === 0) {
+        if (!Array.isArray(timelineTracks)) {
             return null
         }
 
@@ -145,12 +149,41 @@ export const WidgetsOrderingPanelContent = ({
 
         return order
     }, [activeWidgets, timelineTracks])
+    const timelineVisibilityReplay = useMemo(() => ({
+        ...replay,
+        preparationTimeline: {
+            ...replay.preparationTimeline,
+            ...(Array.isArray(timelineTracks) ? {tracks: timelineTracks} : {}),
+        },
+    }), [replay, timelineTracks])
     const orderedWidgets = useMemo(() => {
+        const hasExpertTimeline = widgetsBoard === VIDEO_WIDGETS_BOARD
+            && expertReplay
+            && Array.isArray(timelineTracks)
+        const widgets = activeWidgets.map(widget => {
+            const isInTimeline = !hasExpertTimeline || timelineOrder?.has(widget.id) === true
+            const timelineVisibility = hasExpertTimeline
+                ? resolveReplayTimelineWidgetVisibility({widgetId: widget.id, replay: timelineVisibilityReplay})
+                : null
+            const isDisplayedAtCurrentTime = timelineVisibility !== false
+            const hasSceneElement = Boolean(__.ui.widgetManager.getElementById(widget.id))
+            return {
+                ...widget,
+                enabled: isInTimeline && isDisplayedAtCurrentTime && hasSceneElement,
+                canActivateDisabled: hasExpertTimeline && (!isInTimeline || !isDisplayedAtCurrentTime || !hasSceneElement),
+                disabledReason: !isInTimeline
+                    ? 'Widget is not present in the Expert timeline'
+                    : !isDisplayedAtCurrentTime
+                        ? 'Widget is hidden, disabled, or outside its active time range in the Expert timeline'
+                        : 'Widget is not present in the scene',
+            }
+        })
+
         if (!timelineOrder) {
-            return activeWidgets
+            return widgets
         }
 
-        return [...activeWidgets].sort((left, right) => {
+        return widgets.sort((left, right) => {
             const leftOrder = timelineOrder.get(left.id)
             const rightOrder = timelineOrder.get(right.id)
             if (leftOrder === undefined && rightOrder === undefined) {
@@ -164,13 +197,37 @@ export const WidgetsOrderingPanelContent = ({
             }
             return leftOrder - rightOrder || right.zIndex - left.zIndex
         })
-    }, [activeWidgets, timelineOrder])
+    }, [activeWidgets, expertReplay, timelineOrder, timelineTracks, timelineVisibilityReplay, widgetsBoard])
     const widgetRows = useMemo(() => groupWidgetEntries(orderedWidgets), [orderedWidgets])
+    const selectedWidgetId = widget.current?.id
+
+    useEffect(() => {
+        if (!selectedWidgetId || !_list.current) {
+            return
+        }
+
+        const selectedRow = [..._list.current.querySelectorAll('[data-widget-id]')]
+            .find(row => row.getAttribute('data-widget-id') === selectedWidgetId)
+        selectedRow?.scrollIntoView?.({block: 'nearest'})
+    }, [selectedWidgetId, widgetRows])
+
     const widgetList = (
         <div ref={_list} className="widget-sortable-list">
             {widgetRows.map(row => row.isGroup
-                ? <SortableWidgetGroupRow key={row.id} group={row} draggable={canReorder}/>
-                : <SortableWidgetRow key={row.id} widget={row} draggable={canReorder}/>
+                ? <SortableWidgetGroupRow
+                    key={row.id}
+                    group={row}
+                    draggable={canReorder}
+                    selectedWidgetId={selectedWidgetId}
+                    onActivateDisabledWidget={onActivateDisabledWidget}
+                />
+                : <SortableWidgetRow
+                    key={row.id}
+                    widget={row}
+                    draggable={canReorder}
+                    selected={selectedWidgetId === row.id}
+                    onActivateDisabledWidget={onActivateDisabledWidget}
+                />
             )}
         </div>
     )

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -57,11 +57,7 @@ import './ReplayExpertEditor.css'
 
 const WIDGET_GROUPS = [MULTI_PURPOSE_WIDGETS, JOURNEY_WIDGETS]
 
-/**
- * Format a Replay timeline duration for the Expert editor heading.
- * @param {number|string} durationMillis - Timeline duration in milliseconds.
- * @returns {string} Compact duration label.
- */
+/** Format the total Replay timeline duration for the Expert editor header. */
 const formatReplayEditorDuration = durationMillis => {
     const totalSeconds = Math.max(0, Math.round(Number(durationMillis) / 1000))
     const hours = Math.floor(totalSeconds / 3600)
@@ -232,6 +228,7 @@ export const ReplayExpertEditor = () => {
     const toolsPanelSlot = expertPanelSlot === START ? END : START
     const _previewArea = useRef(null)
     const _previewSurface = useRef(null)
+    const _timelinePreview = useRef(null)
     const [splitPositions, setSplitPositions] = useState(readReplayExpertEditorSplitPositions)
     const _splitPositions = useRef(splitPositions)
     const _splitPositionSaveTimer = useRef(null)
@@ -256,6 +253,15 @@ export const ReplayExpertEditor = () => {
     const expertTimelineTracks = activeTimelineMatchesJourney
         ? activePreparationTimeline.tracks
         : journey?.replay?.videoTimeline?.tracks
+    /**
+     * Restore an absent widget row through the mounted Expert timeline adapter.
+     *
+     * @param {string} widgetId - Widget instance to restore.
+     * @returns {boolean} Whether the timeline accepted the row.
+     */
+    const activateDisabledWidget = useCallback(widgetId => (
+        _timelinePreview.current?.activateWidgetTrack?.(widgetId) === true
+    ), [])
     const samplingSettings = resolveBasicReplaySettings({
         user: getBasicReplaySettings(replaySettings),
         journey: getBasicReplaySettings(journey?.replay),
@@ -300,13 +306,13 @@ export const ReplayExpertEditor = () => {
         {
             key: 'sampling',
             icon: samplingOption.icon,
-            label: 'Replay Sampling',
+            label: 'Sampling',
             tooltip: samplingTooltip,
         },
         {
             key: 'duration',
             icon: 'clock',
-            label: 'Duration',
+            label: 'Total duration',
             value: Number.isFinite(timelineDurationMillis) && timelineDurationMillis > 0
                 ? formatReplayEditorDuration(timelineDurationMillis)
                 : '--',
@@ -514,6 +520,7 @@ export const ReplayExpertEditor = () => {
                 widgetsBoard={VIDEO_WIDGETS_BOARD}
                 externalScrollbar
                 timelineTracks={expertTimelineTracks}
+                onActivateDisabledWidget={activateDisabledWidget}
             />
         </>
     )
@@ -635,7 +642,7 @@ export const ReplayExpertEditor = () => {
                             </WaSplitPanel>
                         </div>
                         <div slot="end" className="replay-expert-editor__timeline-host">
-                            <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET}/>
+                            <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET} previewRef={_timelinePreview}/>
                         </div>
                     </WaSplitPanel>
                 )}

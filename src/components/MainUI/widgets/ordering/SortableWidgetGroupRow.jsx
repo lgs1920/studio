@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-02
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,9 +23,16 @@ import {SortableWidgetRow} from './SortableWidgetRow'
  * @param {Object} props - Component properties.
  * @param {Object} props.group - Group entry and its member widgets.
  * @param {boolean} [props.draggable=true] - Whether the group can be reordered.
+ * @param {string|null} [props.selectedWidgetId=null] - Currently selected widget instance.
+ * @param {Function|null} [props.onActivateDisabledWidget=null] - Restores an Expert timeline row when a disabled widget is clicked.
  * @returns {JSX.Element} Group row.
  */
-export const SortableWidgetGroupRow = ({group, draggable = true}) => {
+export const SortableWidgetGroupRow = ({
+    group,
+    draggable = true,
+    selectedWidgetId = null,
+    onActivateDisabledWidget = null,
+}) => {
     return (
         <div className="widget-ordering-group" data-id={group.id}>
             <WaDetails open
@@ -41,7 +48,13 @@ export const SortableWidgetGroupRow = ({group, draggable = true}) => {
                 </div>
                 <div className="widget-ordering-group-members">
                     {group.members.map(widget => (
-                        <SortableWidgetRow key={widget.id} widget={widget} draggable={false}/>
+                        <SortableWidgetRow
+                            key={widget.id}
+                            widget={widget}
+                            draggable={false}
+                            selected={selectedWidgetId === widget.id}
+                            onActivateDisabledWidget={onActivateDisabledWidget}
+                        />
                     ))}
                 </div>
             </WaDetails>

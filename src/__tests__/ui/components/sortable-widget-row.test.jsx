@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-03
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,8 +28,12 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
             return <span data-testid="widget-name-tooltip" data-tooltip-for={targetId} data-placement={placement}>{children}</span>
         }
 
-        if (targetId?.startsWith('sortable-widget-visibility-')) {
+        if (targetId?.startsWith('sortable-widget-action-visibility-')) {
             return <span data-testid="widget-visibility-tooltip" data-tooltip-for={targetId} data-placement={placement}>{children}</span>
+        }
+
+        if (targetId?.startsWith('sortable-widget-action-')) {
+            return <span data-testid="widget-action-tooltip" data-tooltip-for={targetId} data-placement={placement}>{children}</span>
         }
 
         return null
@@ -59,6 +63,8 @@ describe('SortableWidgetRow', () => {
             ui: {
                 widgetManager: {
                     getElementById: vi.fn(() => ({})),
+                    getWidgetConfig: vi.fn(() => ({})),
+                    getMoveable: vi.fn(() => null),
                     toCenter: vi.fn(),
                     removeWidget: vi.fn(),
                     editWidget: vi.fn(),
@@ -70,6 +76,7 @@ describe('SortableWidgetRow', () => {
             ui: proxy({
                 widget: {
                     list: new Map(),
+                    current: {id: null},
                 },
             }),
         }
@@ -77,6 +84,7 @@ describe('SortableWidgetRow', () => {
 
     afterEach(() => {
         cleanup()
+        vi.useRealTimers()
         globalThis.lgs = undefined
         globalThis.__ = undefined
     })
@@ -87,6 +95,53 @@ describe('SortableWidgetRow', () => {
         fireEvent.click(screen.getByLabelText('Edit'))
 
         expect(__.ui.widgetManager.editWidget).toHaveBeenCalledWith('test-widget#1', {stacked: true})
+    })
+
+    it('selects widgets that are present in the scene', () => {
+        vi.useFakeTimers()
+        const {container} = render(<SortableWidgetRow widget={{id: 'test-widget#1', type: 'test-widget'}} />)
+
+        fireEvent.click(container.querySelector('.widget-ordering-row'))
+        vi.runOnlyPendingTimers()
+
+        expect(lgs.stores.ui.widget.current.id).toBe('test-widget#1')
+    })
+
+    it('marks the selected widget row with the shared outline class', () => {
+        const {container} = render(
+            <SortableWidgetRow
+                widget={{id: 'test-widget#1', type: 'test-widget'}}
+                selected
+            />,
+        )
+
+        expect(container.querySelector('.widget-ordering-row').classList.contains('lgs--card-selected')).toBe(true)
+    })
+
+    it('activates a disabled timeline row before selecting its scene widget', () => {
+        vi.useFakeTimers()
+        const activateDisabledWidget = vi.fn(() => true)
+        const {container} = render(
+            <SortableWidgetRow
+                widget={{id: 'test-widget#1', type: 'test-widget', enabled: false}}
+                onActivateDisabledWidget={activateDisabledWidget}
+            />,
+        )
+
+        fireEvent.click(container.querySelector('.widget-row-disabled'))
+        vi.runOnlyPendingTimers()
+
+        expect(activateDisabledWidget).toHaveBeenCalledWith('test-widget#1')
+        expect(lgs.stores.ui.widget.current.id).toBe('test-widget#1')
+    })
+
+    it('checks scene presence again when selecting a row', () => {
+        const {container} = render(<SortableWidgetRow widget={{id: 'test-widget#1', type: 'test-widget'}} />)
+        __.ui.widgetManager.getElementById.mockReturnValue(null)
+
+        fireEvent.click(container.querySelector('.widget-ordering-row'))
+
+        expect(lgs.stores.ui.widget.current.id).toBeNull()
     })
 
     it('shows the full widget name in a tooltip when the row label is shortened', () => {
@@ -113,7 +168,7 @@ describe('SortableWidgetRow', () => {
         const tooltip = screen.getByTestId('widget-visibility-tooltip')
 
         expect(tooltip.textContent).toBe(label)
-        expect(tooltip.dataset.tooltipFor).toBe(action.id)
+        expect(tooltip.dataset.tooltipFor).toBe(action.closest('.widget-ordering-action').id)
         expect(tooltip.dataset.placement).toBe('top')
     })
 
@@ -130,5 +185,40 @@ describe('SortableWidgetRow', () => {
         fireEvent.click(screen.getByLabelText('Hide widget'))
 
         expect(__.ui.widgetManager.toggleWidgetVisibility).toHaveBeenCalledWith('test-widget#1', false)
+    })
+
+    it('disables absent widgets, prevents selection and explains each unavailable action', () => {
+        __.ui.widgetManager.getElementById.mockReturnValue(null)
+        const {container} = render(
+            <SortableWidgetRow widget={{
+                id: 'test-widget#1',
+                type: 'test-widget',
+                canHide: true,
+                canRemove: true,
+                visible: true,
+            }}/>,
+        )
+
+        const row = container.querySelector('.widget-row-disabled')
+        fireEvent.click(row)
+        const actionTooltips = [
+            ...screen.getAllByTestId('widget-action-tooltip'),
+            ...screen.getAllByTestId('widget-visibility-tooltip'),
+        ]
+
+        expect(lgs.stores.ui.widget.current.id).toBeNull()
+        expect(screen.getAllByRole('button').every(button => button.disabled)).toBe(true)
+        expect(actionTooltips).toHaveLength(4)
+        expect(actionTooltips.every(tooltip => (
+            tooltip.textContent.includes('unavailable: Widget is not present in the scene')
+        ))).toBe(true)
+
+        fireEvent.click(screen.getByLabelText('Edit'))
+        fireEvent.click(screen.getByLabelText('Remove'))
+        fireEvent.click(screen.getByLabelText('Hide widget'))
+
+        expect(__.ui.widgetManager.editWidget).not.toHaveBeenCalled()
+        expect(__.ui.widgetManager.removeWidget).not.toHaveBeenCalled()
+        expect(__.ui.widgetManager.toggleWidgetVisibility).not.toHaveBeenCalled()
     })
 })

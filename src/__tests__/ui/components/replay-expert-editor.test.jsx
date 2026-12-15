@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,9 +21,21 @@ import {Camera, Cartesian2, Cartesian3, ControllerHost, Ellipsoid, GeographicPro
 import {proxy} from 'valtio'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-vi.mock('@Components/MainUI/widgets/list/ReplayTimelineContent', () => ({
-    ReplayTimelineContent: () => null,
+const replayTimelineHarness = vi.hoisted(() => ({
+    activateWidgetTrack: vi.fn(() => true),
 }))
+
+vi.mock('@Components/MainUI/widgets/list/ReplayTimelineContent', async () => {
+    const React = await import('react')
+    return {
+        ReplayTimelineContent: ({previewRef}) => {
+            React.useImperativeHandle(previewRef, () => ({
+                activateWidgetTrack: replayTimelineHarness.activateWidgetTrack,
+            }))
+            return null
+        },
+    }
+})
 
 vi.mock('@Components/ToolsUI/cropper/Cropper', () => ({
     Cropper: ({forceInteractiveCrop, boundsContainer, overlay, blockOutsideCrop, hideWidgetPanel, renderRatioWidget, options}) => (
@@ -89,8 +101,13 @@ vi.mock('@Components/MainUI/widgets/WidgetContextMenu', () => ({
 }))
 
 vi.mock('@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent', () => ({
-    WidgetsOrderingPanelContent: ({timelineTracks}) => (
-        <div data-testid="expert-widget-ordering" data-timeline-track-count={timelineTracks?.length ?? 0}/>
+    WidgetsOrderingPanelContent: ({timelineTracks, onActivateDisabledWidget}) => (
+        <>
+            <div data-testid="expert-widget-ordering" data-timeline-track-count={timelineTracks?.length ?? 0}/>
+            <button onClick={() => onActivateDisabledWidget?.('journey-stats-widget#expert')}>
+                {'Activate disabled widget'}
+            </button>
+        </>
     ),
 }))
 
@@ -123,6 +140,7 @@ describe('Replay Expert editor preview', () => {
     let cropConfig
 
     beforeEach(() => {
+        replayTimelineHarness.activateWidgetTrack.mockClear()
         root = document.createElement('div')
         root.id = 'lgs1920-container'
         container = document.createElement('div')
@@ -261,6 +279,14 @@ describe('Replay Expert editor preview', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Reduce'}))
         expect(camBall.dataset.compactPreview).toBe('true')
         unmount()
+    })
+
+    it('connects disabled widget activation to the mounted Expert timeline', () => {
+        render(<ReplayExpertEditor/>, {container: root})
+
+        fireEvent.click(screen.getByRole('button', {name: 'Activate disabled widget'}))
+
+        expect(replayTimelineHarness.activateWidgetTrack).toHaveBeenCalledWith('journey-stats-widget#expert')
     })
 
     it.each([

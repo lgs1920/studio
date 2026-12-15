@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-18
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -297,6 +297,31 @@ describe('Widget snap behavior', () => {
         })
 
         expect(lgs.stores.ui.widget.current.id).toBe('snap-widget#test')
+    })
+
+    it('shows scene controls when a widget is selected from the widget list', async () => {
+        installGlobals()
+        const directions = ['n', 's', 'e', 'w']
+        __.ui.widgetManager.manageControlBox = vi.fn((_moveable, setControlBox, _timer, show) => {
+            if (show) {
+                setControlBox({renderDirections: directions, zoom: 1, opacity: 1})
+            }
+        })
+
+        renderWidget({type: LGS_VISUAL_WIDGET, resizable: true})
+
+        await act(async () => {
+            lgs.stores.ui.widget.current = {id: 'snap-widget#test', rotate: 0}
+        })
+
+        await waitFor(() => expect(latestMoveableProps().renderDirections).toEqual(directions))
+        expect(__.ui.widgetManager.manageControlBox).toHaveBeenCalledWith(
+            expect.objectContaining({current: expect.objectContaining({target: expect.any(HTMLElement)})}),
+            expect.any(Function),
+            expect.any(Object),
+            true,
+            true,
+        )
     })
 
     it('selects a neutral widget area before a child stops pointer propagation', () => {

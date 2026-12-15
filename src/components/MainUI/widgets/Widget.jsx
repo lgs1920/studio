@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -1560,7 +1560,16 @@ const WidgetHost = ({
 
     useEffect(() => {
         if (isSelected) {
-            return
+            const frameId = requestAnimationFrame(() => {
+                if (!_moveable.current?.target) {
+                    return
+                }
+
+                _moveable.current.updateRect()
+                __.ui.widgetManager.manageControlBox(_moveable, setControlBox, _controlBoxTimer, true, true)
+            })
+
+            return () => cancelAnimationFrame(frameId)
         }
 
         if (_controlBoxTimer.current) {
@@ -1573,7 +1582,7 @@ const WidgetHost = ({
         })
 
         return () => cancelAnimationFrame(frameId)
-    }, [isSelected])
+    }, [initializationRevision, isSelected])
 
     useEffect(() => {
         const element = _widget.current
