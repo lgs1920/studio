@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-10-31
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,12 +19,20 @@
  */
 
 import {ReplayFrameTimeline} from './ReplayFrameTimeline'
+import {POI_CATEGORY_ICONS, POI_STANDARD_TYPE} from '@Core/constants'
 import {
     buildReplayVideoTimeline,
     resolveReplayVideoFramePhase,
 } from './ReplayVideoTimeline'
 import {resolveReplayVideoStatsWidgetVisibility} from './ReplayOverlayResolver'
 import {REPLAY_CLIP_SLOT_POST_REPLAY, REPLAY_CLIP_SLOT_PRE_REPLAY} from './JourneyReplayClips'
+import {
+    normalizeJourneyReplayPOISettings,
+    normalizeReplayPOIBehavior,
+    shouldAnimateReplayPOI,
+} from './JourneyReplayPOISettings'
+import {isJourneyReplayBasicMode} from './ReplayUserModeConstants'
+import {replayPlaybackTimeAtRouteTime} from './ReplayPOISpeedProfile'
 import {groupWidgetEntries} from '../widget-manager/WidgetGroupUtils'
 
 export const REPLAY_PREPARATION_TIMELINE_VERSION = 1
@@ -46,6 +54,149 @@ const WEB_AWESOME_PALETTE_COLORS = new Set([
 ])
 const DEFAULT_TIMELINE_COLOR = 'blue'
 const REPLAY_COLOR_CLASSES = Object.freeze(['wa-neutral', 'wa-neutral-blue'])
+
+/** Convert a finite numeric value or return null for invalid input. */
+const finiteNumber = value => {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+}
+
+/** Clamp a numeric value to the normalized Replay progress range. */
+const clampProgress = value => Math.max(0, Math.min(1, value))
+
+/** Resolve whether the configured Replay POI policy can display a POI. */
+const isReplayPreparationPOIVisible = (poi, {replaySettings = {}, replay = {}} = {}) => {
+    if (!poi?.id || (poi.tooClose === true && poi.type !== 'start')) {
+        return false
+    }
+
+    const basicMode = isJourneyReplayBasicMode({settings: replaySettings, replay})
+    const basicBehavior = normalizeReplayPOIBehavior(replaySettings.basic)
+    const poiSettings = normalizeJourneyReplayPOISettings(poi.replay)
+    const visibilityMode = basicMode
+        ? basicBehavior.poiVisibilityMode
+        : replaySettings.hideAllPoisDuringJourneyReplay === true
+            || replay.hideAllPoisDuringJourneyReplay === true
+            ? 'no'
+            : 'user'
+    const animationEnabled = shouldAnimateReplayPOI({
+        basicMode,
+        animatePoisDuringJourneyReplay: basicBehavior.animatePoisDuringJourneyReplay,
+        animateAllPoisDuringJourneyReplay: replaySettings.animateAllPoisDuringJourneyReplay === true
+            || replay.animateAllPoisDuringJourneyReplay === true,
+    }, poiSettings)
+    const isEndpoint = ['start', 'stop', 'starter'].includes(poi.type)
+
+    if (isEndpoint) {
+        return poiSettings.visible && (poi.visible !== false || animationEnabled)
+    }
+    if (basicMode && visibilityMode === 'yes') {
+        return true
+    }
+    if (visibilityMode === 'no') {
+        return animationEnabled
+    }
+
+    return poiSettings.visible && (poi.visible !== false || animationEnabled)
+}
+
+/**
+ * Project visible Replay POI passages onto the canonical preparation clock.
+ *
+ * @param {Object} options - Marker projection inputs.
+ * @param {Array} options.entries - Selected POIs and their route projections.
+ * @param {number} options.routeDistanceMeters - Total logical Replay route distance.
+ * @param {string} options.defaultPOIBackgroundColor - Shared map POI background fallback.
+ * @param {string} options.defaultPOITextColor - Shared map POI text color fallback.
+ * @param {Object} options.timeline - Canonical start, Replay, and stop timeline.
+ * @param {Object} options.replaySettings - Replay POI settings.
+ * @param {Object} options.replay - Replay runtime state.
+ * @returns {Array} Read-only timeline marker definitions.
+ */
+const buildReplayPOIMarkers = ({
+    entries = [],
+    routeDistanceMeters = 0,
+    defaultPOIBackgroundColor,
+    defaultPOITextColor,
+    timeline,
+    replaySettings = {},
+    replay = {},
+} = {}) => {
+    const replayPhase = timeline?.replayPhase
+    const routeDistance = finiteNumber(routeDistanceMeters)
+        ?? finiteNumber(timeline?.replayProgressProfile?.routeDistanceMeters)
+        ?? 0
+    const routeDurationMillis = finiteNumber(replayPhase?.routeDurationMillis)
+        ?? finiteNumber(timeline?.replayDurationMillis)
+        ?? 0
+    if (!Array.isArray(entries) || !replayPhase || routeDistance <= 0 || routeDurationMillis <= 0) {
+        return []
+    }
+
+    const speedProfile = timeline.replayProgressProfile
+    const profileMatchesTimeline = speedProfile
+        && Math.abs((finiteNumber(speedProfile.playbackDurationMillis) ?? -1) - routeDurationMillis) <= 0.5
+    const profileRouteDurationMillis = profileMatchesTimeline
+        ? finiteNumber(speedProfile.routeDurationMillis) ?? routeDurationMillis
+        : routeDurationMillis
+    const uniqueEntries = new Map()
+    entries.forEach(entry => {
+        const poi = entry?.poi ?? entry
+        if (isReplayPreparationPOIVisible(poi, {replaySettings, replay}) && !uniqueEntries.has(poi.id)) {
+            uniqueEntries.set(poi.id, entry)
+        }
+    })
+
+    const markers = []
+    uniqueEntries.forEach((entry, poiId) => {
+        const poi = entry?.poi ?? entry
+        const passageDistances = Array.isArray(entry?.projectedPassages) && entry.projectedPassages.length > 0
+            ? entry.projectedPassages.map(passage => finiteNumber(passage?.projectedAbscissa))
+            : [finiteNumber(entry?.projectedAbscissa)]
+        const seenDistances = new Set()
+        passageDistances.forEach((distance, passageIndex) => {
+            if (distance === null || distance < -0.5 || distance > routeDistance + 0.5) {
+                return
+            }
+
+            const routeProgress = clampProgress(distance / routeDistance)
+            const traversalProgress = timeline.direction < 0 ? 1 - routeProgress : routeProgress
+            const routeMillis = traversalProgress * profileRouteDurationMillis
+            const playbackMillis = profileMatchesTimeline
+                ? replayPlaybackTimeAtRouteTime(speedProfile, routeMillis)
+                : routeMillis
+            const departurePauseMillis = finiteNumber(replayPhase.startPOIPauseMillis) ?? 0
+            const relativeMillis = routeMillis <= 0.5 ? 0 : departurePauseMillis + playbackMillis
+            const timeMillis = Math.round(Math.max(
+                replayPhase.startMillis,
+                Math.min(replayPhase.endMillis, replayPhase.startMillis + relativeMillis),
+            ))
+            const normalizedDistance = Math.round(distance * 100) / 100
+            if (seenDistances.has(normalizedDistance)) {
+                return
+            }
+            seenDistances.add(normalizedDistance)
+
+            const label = String(poi.title ?? poi.name ?? poi.id)
+            markers.push({
+                id: `replay-poi-${encodeURIComponent(String(poiId))}-${passageIndex + 1}`,
+                poiId: String(poiId),
+                timeMillis,
+                label,
+                title: label,
+                icon: POI_CATEGORY_ICONS.get(poi.category ?? POI_STANDARD_TYPE),
+                color: poi.background === false ? 'transparent' : poi.bgColor ?? defaultPOIBackgroundColor,
+                iconColor: poi.color ?? defaultPOITextColor,
+                editable: false,
+                movable: false,
+                removable: false,
+                expanded: false,
+            })
+        })
+    })
+
+    return markers.sort((left, right) => left.timeMillis - right.timeMillis || left.id.localeCompare(right.id))
+}
 
 const WIDGET_MODES = Object.freeze([
     {
@@ -563,6 +714,12 @@ const timelineSignature = ({timeline, tracks}) => JSON.stringify({
  * @param {Object|null} options.clips - Replay clip configuration when no timeline is supplied.
  * @param {string} [options.journeyTitle] - Current journey title for the Replay clip label.
  * @param {Array} [options.widgetOrder] - Video widget instances ordered bottom to top.
+ * @param {Array} [options.poiEntries] - Selected POIs and their route projections.
+ * @param {number} [options.poiRouteDistanceMeters] - Total logical Replay route distance.
+ * @param {string} [options.defaultPOIBackgroundColor] - Shared map POI background fallback.
+ * @param {string} [options.defaultPOITextColor] - Shared map POI text color fallback.
+ * @param {Object} [options.replaySettings] - Replay POI display settings.
+ * @param {Object} [options.replay] - Replay runtime POI state.
  * @returns {Object} Normalized preparation timeline projection.
  */
 export const buildReplayPreparationTimeline = (options = {}) => {
@@ -641,6 +798,15 @@ export const buildReplayPreparationTimeline = (options = {}) => {
             frameCount: frameTimeline.frameCount,
             frameIntervalMs: frameTimeline.frameIntervalMs,
         },
+        markers: buildReplayPOIMarkers({
+            entries: options.poiEntries,
+            routeDistanceMeters: options.poiRouteDistanceMeters,
+            defaultPOIBackgroundColor: options.defaultPOIBackgroundColor,
+            defaultPOITextColor: options.defaultPOITextColor,
+            timeline,
+            replaySettings: options.replaySettings,
+            replay: options.replay,
+        }),
         tracks,
         editorData,
     }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-02
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -622,6 +622,35 @@ describe('replay stats widget visibility', () => {
 
         replay.timeline.currentTimeMillis = 2000
         expect(resolveVideoOverlayVisibility({widgetId: 'text-widget#manual', replay})).toBe(false)
+    })
+
+    it.each([
+        ['a disabled track', {enabled: false}, {}],
+        ['a disabled clip', {}, {enabled: false}],
+    ])('hides a widget when %s even while its clip covers the playhead', (_, trackOverrides, clipOverrides) => {
+        const widgetId = 'text-widget#disabled'
+        const replay = {
+            recordingSync: true,
+            timeline: {currentTimeMillis: 1_000},
+            preparationTimeline: {
+                timeline: {durationMillis: 5_000},
+                tracks: [{
+                    id: widgetId,
+                    widgetId,
+                    visible: true,
+                    ...trackOverrides,
+                    clips: [{
+                        start: 0,
+                        end: 5,
+                        visible: true,
+                        ...clipOverrides,
+                        metadata: {widgetId},
+                    }],
+                }],
+            },
+        }
+
+        expect(resolveReplayTimelineWidgetVisibility({widgetId, replay})).toBe(false)
     })
 
     it('uses the prepared playhead for timeline visibility before Replay starts', () => {

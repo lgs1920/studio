@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -58,6 +58,70 @@ const cloneReplayClips = clips => {
 const uniqueStrings = values => [...new Set((values ?? [])
     .filter(value => typeof value === 'string' && value.trim() !== '')
     .map(value => value.trim()))]
+
+/**
+ * Normalize the instance assigned to each timeline clip after a widget split.
+ *
+ * @param {Object} value - Clip ID to widget instance ID mapping.
+ * @returns {Object} Detached mapping with non-empty string keys and values.
+ */
+const normalizeWidgetClipBindings = value => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return {}
+    }
+
+    return Object.fromEntries(Object.entries(value)
+        .filter(([clipId, widgetId]) => typeof clipId === 'string'
+            && clipId.trim() !== ''
+            && typeof widgetId === 'string'
+            && widgetId.trim() !== ''))
+}
+
+/**
+ * Apply persisted widget instance assignments to public timeline clip data.
+ *
+ * @param {Array} tracks - Public timeline tracks.
+ * @param {Object} bindings - Clip ID to widget instance ID mapping.
+ * @returns {Array} Tracks with bound clips detached from their input values.
+ */
+export const applyReplayTimelineWidgetClipBindings = (tracks, bindings = {}) => {
+    const clipBindings = normalizeWidgetClipBindings(bindings)
+    return (Array.isArray(tracks) ? tracks : []).map(track => {
+        if (track?.id === REPLAY_TRACK_ID || track?.kind === REPLAY_TRACK_ID) {
+            return track
+        }
+
+        let changed = false
+        const clips = (track?.clips ?? []).map(clip => {
+            const widgetId = clipBindings[String(clip?.id ?? '')]
+            if (!widgetId) {
+                return clip
+            }
+
+            changed = true
+            return {
+                ...clip,
+                widgetId,
+                metadata: {
+                    ...(clip.metadata ?? {}),
+                    widgetId,
+                },
+            }
+        })
+        if (!changed) {
+            return track
+        }
+
+        return {
+            ...track,
+            widgetIds: uniqueStrings([
+                ...(track.widgetIds ?? []),
+                ...clips.map(clip => clip?.widgetId),
+            ]),
+            clips,
+        }
+    })
+}
 
 /**
  * Collect widget instance IDs referenced by serialized timeline tracks.
@@ -242,6 +306,8 @@ export const removeReplayTimelineWidget = (value, widgetId, {
         fps: timeline.fps,
         timeline: timeline.timeline,
         widgetManifest: timeline.widgetManifest.filter(id => id !== widgetId),
+        widgetClipBindings: Object.fromEntries(Object.entries(timeline.widgetClipBindings)
+            .filter(([, boundWidgetId]) => boundWidgetId !== widgetId)),
         tracks,
     }
 }
@@ -334,9 +400,13 @@ export const normalizeJourneyReplayVideoTimeline = value => {
     const source = value.source && typeof value.source === 'object' ? value.source : {}
     const timeline = value.timeline && typeof value.timeline === 'object' ? value.timeline : {}
     const widgetManifest = uniqueStrings(value.widgetManifest)
+    const widgetClipBindings = normalizeWidgetClipBindings(value.widgetClipBindings)
     const resolvedManifest = widgetManifest.length > 0
-        ? widgetManifest
-        : resolveReplayTimelineWidgetIds(tracks)
+        ? uniqueStrings([...widgetManifest, ...Object.values(widgetClipBindings)])
+        : uniqueStrings([
+            ...resolveReplayTimelineWidgetIds(tracks),
+            ...Object.values(widgetClipBindings),
+        ])
 
     return {
         version: REPLAY_VIDEO_TIMELINE_VERSION,
@@ -357,6 +427,7 @@ export const normalizeJourneyReplayVideoTimeline = value => {
             currentTimeMillis: finiteNumber(timeline.currentTimeMillis),
         },
         widgetManifest: resolvedManifest,
+        widgetClipBindings,
         tracks,
     }
 }
@@ -406,13 +477,13 @@ const findSavedTrack = (track, savedTracks) => {
 }
 
 /**
- * Carry row and clip visibility onto a freshly projected source row.
+ * Carry saved track and clip state onto a freshly projected source row.
  *
  * @param {Object} baseTrack - Current source row.
  * @param {Object|null} savedTrack - Saved row with user visibility state.
- * @returns {Object} Current row with saved visibility.
+ * @returns {Object} Current row with saved visibility and enablement.
  */
-const preserveTimelineWidgetVisibility = (baseTrack, savedTrack) => {
+const preserveTimelineWidgetState = (baseTrack, savedTrack) => {
     if (!savedTrack) {
         return baseTrack
     }
@@ -420,9 +491,14 @@ const preserveTimelineWidgetVisibility = (baseTrack, savedTrack) => {
     const clipsById = new Map((savedTrack.clips ?? []).map(clip => [String(clip.id), clip]))
     return Object.assign({}, baseTrack, {
         visible: savedTrack.visible,
+        ...(savedTrack.enabled !== undefined ? {enabled: savedTrack.enabled} : {}),
         clips: (baseTrack.clips ?? []).map(clip => {
             const savedClip = clipsById.get(String(clip.id))
-            return savedClip ? {...clip, visible: savedClip.visible} : clip
+            return savedClip ? {
+                ...clip,
+                visible: savedClip.visible,
+                ...(savedClip.enabled !== undefined ? {enabled: savedClip.enabled} : {}),
+            } : clip
         }),
     })
 }
@@ -463,7 +539,7 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
     if (!sameSource) {
         const restoredWidgetTracks = savedWidgetTracks.map(savedTrack => {
             const currentTrack = findSavedTrack(savedTrack, baseWidgetTracks)
-            return currentTrack ? preserveTimelineWidgetVisibility(currentTrack, savedTrack) : savedTrack
+            return currentTrack ? preserveTimelineWidgetState(currentTrack, savedTrack) : savedTrack
         })
         const restoredWidgetIds = new Set(resolveReplayTimelineWidgetIds(restoredWidgetTracks))
         const newlyRegisteredTracks = baseWidgetTracks.filter(track => {

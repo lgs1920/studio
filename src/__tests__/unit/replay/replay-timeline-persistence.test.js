@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,7 @@
 
 import {Journey} from '@Core/Journey'
 import {
+    applyReplayTimelineWidgetClipBindings,
     normalizeJourneyReplayVideoTimeline,
     removeReplayTimelineWidget,
     resolveReplayTimelineClips,
@@ -91,6 +92,62 @@ describe('Replay timeline persistence', () => {
         ])).toEqual([])
     })
 
+    it('restores independent widget IDs for split clips and retains them in the manifest', () => {
+        const bindings = {'right-clip': 'text-widget#right'}
+        const tracks = [
+            {
+                id: 'text-widget#left',
+                kind: 'text-widget',
+                widgetIds: ['text-widget#left'],
+                clips: [
+                    {id: 'left-clip', widgetId: 'text-widget#left', start: 0, end: 2},
+                    {id: 'right-clip', widgetId: 'text-widget#left', start: 2, end: 4},
+                ],
+            },
+            {id: 'replay', kind: 'replay', clips: []},
+        ]
+
+        const boundTracks = applyReplayTimelineWidgetClipBindings(tracks, bindings)
+        const normalized = normalizeJourneyReplayVideoTimeline({
+            ...savedTimeline,
+            tracks: boundTracks,
+            widgetClipBindings: bindings,
+        })
+
+        expect(boundTracks[0].clips.map(clip => clip.widgetId)).toEqual([
+            'text-widget#left',
+            'text-widget#right',
+        ])
+        expect(boundTracks[0].widgetIds).toEqual(['text-widget#left', 'text-widget#right'])
+        expect(normalized.widgetClipBindings).toEqual(bindings)
+        expect(normalized.widgetManifest).toContain('text-widget#right')
+    })
+
+    it('removes a split clip binding when its widget instance is deleted', () => {
+        const timeline = {
+            ...savedTimeline,
+            widgetManifest: ['text-widget#title', 'text-widget#right'],
+            widgetClipBindings: {'right-clip': 'text-widget#right'},
+            tracks: [
+                {
+                    id: 'text-widget#title',
+                    kind: 'text-widget',
+                    clips: [
+                        {id: 'title-clip', widgetId: 'text-widget#title', start: 0, end: 2},
+                        {id: 'right-clip', widgetId: 'text-widget#right', start: 2, end: 4},
+                    ],
+                },
+                savedTimeline.tracks[1],
+            ],
+        }
+
+        const updated = removeReplayTimelineWidget(timeline, 'text-widget#right')
+
+        expect(updated.widgetClipBindings).toEqual({})
+        expect(updated.widgetManifest).not.toContain('text-widget#right')
+        expect(resolveReplayTimelineWidgetIds(updated.tracks)).not.toContain('text-widget#right')
+    })
+
     it('collects every widget referenced by a shared track', () => {
         expect(resolveReplayTimelineWidgetIds([{
             id: 'track-1',
@@ -143,6 +200,46 @@ describe('Replay timeline persistence', () => {
             'replay',
         ])
         expect(restored[0].visible).toBe(false)
+    })
+
+    it('preserves disabled track and clip state when the Replay source changes', () => {
+        const saved = {
+            ...savedTimeline,
+            tracks: [
+                {
+                    ...savedTimeline.tracks[0],
+                    visible: true,
+                    enabled: false,
+                    clips: [{id: 'title-clip', start: 0, end: 4, visible: true, enabled: false}],
+                },
+                savedTimeline.tracks[1],
+            ],
+        }
+        const baseTracks = [
+            {
+                id: 'text-widget#title',
+                kind: 'text-widget',
+                widgetId: 'text-widget#title',
+                visible: true,
+                enabled: true,
+                clips: [{id: 'title-clip', start: 0, end: 5, visible: true, enabled: true}],
+            },
+            {id: 'replay', kind: 'replay', clips: []},
+        ]
+        const changedProjection = {
+            ...projection,
+            signature: 'source-after-duration-change',
+            source: {...projection.source, replayDurationMillis: 5000},
+        }
+
+        const restored = restoreReplayTimelineTracks({
+            baseTracks,
+            savedTimeline: saved,
+            projection: changedProjection,
+        })
+
+        expect(restored[0].enabled).toBe(false)
+        expect(restored[0].clips[0].enabled).toBe(false)
     })
 
     it('builds a unique manifest from grouped timeline rows and earlier widget IDs', () => {
@@ -210,6 +307,37 @@ describe('Replay timeline persistence', () => {
 
         expect(updated.tracks.map(track => track.id)).toEqual(['replay'])
         expect(updated.widgetManifest).toEqual([])
+    })
+
+    it('keeps the surviving widget when its ID is also the legacy group ID', () => {
+        const groupId = 'profile-widget#one'
+        const groupedTimeline = {
+            ...savedTimeline,
+            widgetManifest: [groupId, 'stats-widget#one'],
+            tracks: [
+                {
+                    id: groupId,
+                    kind: 'widget-group',
+                    widgetGroup: groupId,
+                    widgetIds: [groupId, 'stats-widget#one'],
+                    clips: [],
+                },
+                savedTimeline.tracks[1],
+            ],
+        }
+
+        const updated = removeReplayTimelineWidget(groupedTimeline, 'stats-widget#one', {
+            widgetGroup: groupId,
+            widgetGroupWidgetIds: [groupId],
+        })
+
+        expect(updated.tracks[0]).toMatchObject({
+            id: groupId,
+            kind: 'profile-widget',
+            widgetGroup: null,
+            widgetId: groupId,
+            widgetIds: [groupId],
+        })
     })
 
     it('removes a deleted clip from a serialized widget-group row and keeps its remaining widget', () => {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -310,13 +310,13 @@ export const resolveReplayTimelineWidgetVisibility = ({
     const isFinalTimelineFrame = dynamicFrameState?.phase?.isFinalSceneFrame === true
                                   || (timelineDurationMillis !== null && frameTimeMs >= timelineDurationMillis)
     return matchingTracks.some(track => {
-        if (track.visible === false) {
+        if (track.visible === false || track.enabled === false) {
             return false
         }
 
         const memberIds = getReplayTimelineTrackWidgetIds(track)
         return (track.clips ?? []).some(clip => {
-            if (clip.visible === false) {
+            if (clip.visible === false || clip.enabled === false) {
                 return false
             }
 

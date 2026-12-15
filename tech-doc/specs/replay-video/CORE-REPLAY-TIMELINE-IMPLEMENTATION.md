@@ -91,7 +91,8 @@ builds a versioned projection with:
 - `source` metadata containing the clip signature, Replay duration, frame
   count, and frame interval;
 - `tracks` in canonical bottom-to-top order;
-- package-facing `editorData` generated from those tracks.
+- package-facing `editorData` generated from those tracks;
+- transient POI markers mapped onto the canonical absolute timeline.
 
 The builder reuses an existing `videoTimeline` when its clip signature is
 still valid. Otherwise it rebuilds the source through
@@ -154,9 +155,30 @@ widget on a grouped track, the group membership is cleared and the remaining
 widget is projected as a standalone track.
 
 The projection and its action-boundary logic live in
-[`ReplayPreparationTimeline.js`](../../../src/core/ui/replay/ReplayPreparationTimeline.js#L1-L570).
+[`ReplayPreparationTimeline.js`](../../../src/core/ui/replay/ReplayPreparationTimeline.js).
 Replay-driven visibility delegates to
 [`ReplayOverlayResolver.js`](../../../src/core/ui/replay/ReplayOverlayResolver.js#L185-L205).
+
+### POI markers
+
+The Replay adapter queries the active Journey's selected nearby POIs through
+`POIManager.getJourneyReplayPOIsForJourney` and passes those entries into the
+canonical preparation projection. The projection creates a read-only Timeline
+marker for each eligible POI passage. It maps the route distance to the Replay
+phase using the current direction and, when available, the canonical Replay
+speed profile. Marker positions account for preceding start clips and the
+Replay departure hold when that hold is present, so they align with the
+absolute preparation clock.
+
+POI markers use the image currently drawn by the POI's Cesium billboard, scaled
+down in the marker rail. This retains the complete map artwork, including its
+silhouette, border, and category glyph. If a billboard image is not available,
+the adapter creates a Web Awesome icon from the POI category and colors it with
+the POI text color against its background color. Markers are derived from
+Replay and POI data, are not saved in `journey.replay.videoTimeline`, and do
+not affect the persisted track signature or widget row edits. The adapter
+rejects attempts to add local markers so the derived POI schedule stays
+authoritative.
 
 The sibling `@lgs1920/timeline` package is pinned to version `1.4.1`. It
 provides generic track and clip editing, including movement, trimming,

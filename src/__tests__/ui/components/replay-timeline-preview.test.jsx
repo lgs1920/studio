@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-15
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,7 +24,44 @@ import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePers
 
 const widgetRendererHarness = vi.hoisted(() => ({
     renderWidget: vi.fn(async () => null),
+    canRenderWidget: vi.fn(),
 }))
+
+/** Install the timeline's cancelable before-hook API on native test elements. */
+function installTimelineLifecycleMock() {
+    const prototype = HTMLElement.prototype
+    const originalDescriptor = Object.getOwnPropertyDescriptor(prototype, 'on')
+
+    Object.defineProperty(prototype, 'on', {
+        configurable: true,
+        writable: true,
+        value(name, descriptor = {}) {
+            const eventName = String(name).startsWith('lgs1920-timeline-')
+                ? String(name)
+                : `lgs1920-timeline-${name}`
+            const before = typeof descriptor === 'function' ? null : descriptor?.before
+            if (typeof before !== 'function') return () => {}
+
+            const listener = event => {
+                before(event)
+                if (event.defaultPrevented) event.stopImmediatePropagation()
+            }
+            this.addEventListener(eventName, listener, true)
+            return () => this.removeEventListener(eventName, listener, true)
+        },
+    })
+
+    function restoreTimelineLifecycleMock() {
+        if (originalDescriptor) {
+            Object.defineProperty(prototype, 'on', originalDescriptor)
+        }
+        else {
+            delete prototype.on
+        }
+    }
+
+    return restoreTimelineLifecycleMock
+}
 
 vi.mock('@lgs1920/timeline', () => ({}))
 
@@ -48,6 +85,8 @@ vi.mock('@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender', () => ({
 import {ReplayTimelinePreview} from '@Components/MainUI/video/ReplayTimelinePreview'
 
 describe('ReplayTimelinePreview', () => {
+    let restoreTimelineLifecycleMock
+
     const setCurrentJourney = (replay = {}) => {
         const journey = proxy({
             slug: 'journey-1',
@@ -62,7 +101,12 @@ describe('ReplayTimelinePreview', () => {
     }
 
     beforeEach(() => {
-        widgetRendererHarness.renderWidget.mockClear()
+        restoreTimelineLifecycleMock = installTimelineLifecycleMock()
+        widgetRendererHarness.renderWidget.mockReset().mockResolvedValue(null)
+        widgetRendererHarness.canRenderWidget.mockReset().mockImplementation((_group, widgetType) => ({
+            canRender: true,
+            widgetId: `${widgetType}#cut-clone`,
+        }))
         globalThis.__ = {
             widgets: new Map([
                 ['multi-purpose-widgets', {widgets: new Map([
@@ -92,6 +136,10 @@ describe('ReplayTimelinePreview', () => {
             },
         }
         globalThis.lgs = {
+            colors: {
+                poiDefaultBackground: 'var(--wa-color-neutral-0)',
+                poiDefault: 'var(--wa-color-neutral-0)',
+            },
             theJourney: null,
             settings: {
                 widgets: {
@@ -148,6 +196,7 @@ describe('ReplayTimelinePreview', () => {
 
     afterEach(() => {
         cleanup()
+        restoreTimelineLifecycleMock()
         globalThis.__ = undefined
         globalThis.lgs = undefined
     })
@@ -258,6 +307,9 @@ describe('ReplayTimelinePreview', () => {
 
             render(<ReplayTimelinePreview/>)
             await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.widgetManifest).toContain(widgetId))
+            const remainingTrackIds = lgs.stores.replay.preparationTimeline.tracks
+                .filter(track => !resolveReplayTimelineWidgetIds([track]).includes(widgetId))
+                .map(track => track.id)
             journey.persistToDatabase.mockClear()
 
             await act(async () => {
@@ -273,7 +325,7 @@ describe('ReplayTimelinePreview', () => {
 
             await waitFor(() => expect(journey.replay.videoTimeline.widgetManifest).not.toContain(widgetId))
             expect(resolveReplayTimelineWidgetIds(journey.replay.videoTimeline.tracks)).not.toContain(widgetId)
-            expect(journey.replay.videoTimeline.tracks.map(track => track.id)).toEqual(['replay'])
+            expect(journey.replay.videoTimeline.tracks.map(track => track.id)).toEqual(remainingTrackIds)
             expect(lgs.stores.replay.preparationTimeline.widgetManifest).not.toContain(widgetId)
             expect(journey.persistToDatabase).toHaveBeenCalled()
         })
@@ -704,6 +756,111 @@ describe('ReplayTimelinePreview', () => {
         })
     })
 
+    it('assigns a new widget instance to the right side of a cut and restores it on redo', async () => {
+        const journey = setCurrentJourney()
+        const sourceWidgetId = 'text-widget#timeline'
+        const clonedWidgetId = 'text-widget#cut-clone'
+        const rightClipId = 'text-widget#timeline-0-cut-1'
+        lgs.settings.widgets['text-widget'] = {
+            name: 'Text',
+            icon: 'font',
+            configuration: {
+                elements: {
+                    [sourceWidgetId]: {text: {content: 'Opening title'}},
+                },
+            },
+        }
+        lgs.stores.ui.widget.list.set(sourceWidgetId, {
+            group: 'journey-widgets',
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode: 'expert',
+            visible: true,
+            zIndex: 4200,
+        })
+        widgetRendererHarness.renderWidget.mockImplementation(async (group, widgetId, props) => {
+            if (widgetId !== clonedWidgetId) return null
+            lgs.stores.ui.widget.list.set(widgetId, {...props, group})
+            return widgetId
+        })
+
+        const {container, unmount} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.tracks
+            .some(track => track.id === sourceWidgetId)).toBe(true))
+
+        const originalTracks = JSON.parse(JSON.stringify(timelineElement.tracks))
+        const splitTracks = JSON.parse(JSON.stringify(originalTracks))
+        const widgetTrack = splitTracks.find(track => track.id === sourceWidgetId)
+        const originalClip = widgetTrack.clips[0]
+        const leftClip = {...originalClip, end: 2}
+        const rightClip = {...originalClip, id: rightClipId, start: 2, end: 4}
+        widgetTrack.clips = [leftClip, rightClip]
+        const detail = {
+            type: 'cut',
+            operation: 'cut',
+            clipId: originalClip.id,
+            rightClipId,
+            trackId: sourceWidgetId,
+            newClip: rightClip,
+            rightClip,
+            clips: [leftClip, rightClip],
+            tracks: splitTracks,
+            data: {timeline: timelineElement.timeline, tracks: splitTracks},
+        }
+        timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-change', {
+            bubbles: true,
+            detail,
+        }))
+
+        await waitFor(() => {
+            const track = lgs.stores.replay.preparationTimeline.tracks.find(row => row.id === sourceWidgetId)
+            expect(track?.clips.map(clip => clip.widgetId)).toEqual([sourceWidgetId, clonedWidgetId])
+            expect(journey.replay.videoTimeline.widgetClipBindings[rightClipId]).toBe(clonedWidgetId)
+        })
+        expect(lgs.settings.widgets['text-widget'].configuration.elements[clonedWidgetId])
+            .toEqual({text: {content: 'Opening title'}})
+        expect(widgetRendererHarness.renderWidget).toHaveBeenCalledWith('journey-widgets', clonedWidgetId, {
+            visible: true,
+            zIndex: 4200,
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode: 'expert',
+            forceRefresh: true,
+        })
+
+        timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-undo', {
+            bubbles: true,
+            detail: {
+                type: 'undo',
+                operation: 'undo',
+                tracks: originalTracks,
+                data: {timeline: timelineElement.timeline, tracks: originalTracks},
+            },
+        }))
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline.tracks
+            .find(track => track.id === sourceWidgetId).clips).toHaveLength(1))
+
+        timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-redo', {
+            bubbles: true,
+            detail: {
+                type: 'redo',
+                operation: 'redo',
+                tracks: splitTracks,
+                data: {timeline: timelineElement.timeline, tracks: splitTracks},
+            },
+        }))
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline.tracks
+            .find(track => track.id === sourceWidgetId).clips.map(clip => clip.widgetId))
+            .toEqual([sourceWidgetId, clonedWidgetId]))
+
+        unmount()
+        lgs.stores.replay.preparationTimeline = null
+        const restoredRender = render(<ReplayTimelinePreview/>)
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.tracks
+            .find(track => track.id === sourceWidgetId)?.clips.map(clip => clip.widgetId))
+            .toEqual([sourceWidgetId, clonedWidgetId]))
+        restoredRender.unmount()
+    })
+
     it('persists and restores edited widget rows on their Journey', async () => {
         const journey = setCurrentJourney()
         const firstRender = render(<ReplayTimelinePreview/>)
@@ -728,6 +885,71 @@ describe('ReplayTimelinePreview', () => {
 
         await waitFor(() => expect(restoredTimeline.tracks
             .find(track => track.id === 'dynamic-stats-widget').visible).toBe(false))
+    })
+
+    it('restores a missing widget row at its projected stack position and selects its clip', async () => {
+        const journey = setCurrentJourney()
+        lgs.stores.ui.video.replayExpertEditorActive = true
+        const previewRef = createRef()
+        const {container} = render(<ReplayTimelinePreview ref={previewRef}/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.tracks
+            .some(track => track.id === 'dynamic-stats-widget')).toBe(true))
+
+        const tracksWithoutDynamicWidget = timelineElement.tracks
+            .filter(track => track.id !== 'dynamic-stats-widget')
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-remove-track', {
+                detail: {tracks: tracksWithoutDynamicWidget},
+            }))
+        })
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.tracks
+            .some(track => track.id === 'dynamic-stats-widget')).toBe(false))
+
+        act(() => {
+            expect(previewRef.current.activateWidgetTrack('dynamic-stats-widget')).toBe(true)
+        })
+
+        const restoredTrackIds = lgs.stores.replay.preparationTimeline.tracks.map(track => track.id)
+        expect(restoredTrackIds).toEqual(['dynamic-stats-widget', 'journey-stats-widget', 'replay'])
+        expect(timelineElement.tracks.map(track => track.id)).toEqual(restoredTrackIds)
+        expect(timelineElement.selectedClipId).toBe(
+            timelineElement.tracks.find(track => track.id === 'dynamic-stats-widget').clips[0].id,
+        )
+        expect(journey.replay.videoTimeline.tracks.map(track => track.id)).toEqual(restoredTrackIds)
+        expect(journey.persistToDatabase).toHaveBeenCalled()
+    })
+
+    it('seeks to the nearest visible clip time when an inactive widget row is clicked', async () => {
+        setCurrentJourney()
+        lgs.stores.ui.video.replayExpertEditorActive = true
+        const previewRef = createRef()
+        const {container} = render(<ReplayTimelinePreview ref={previewRef}/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.tracks
+            .some(track => track.id === 'dynamic-stats-widget')).toBe(true))
+
+        const tracks = JSON.parse(JSON.stringify(lgs.stores.replay.preparationTimeline.tracks))
+        const widgetTrack = tracks.find(track => track.id === 'dynamic-stats-widget')
+        widgetTrack.clips[0].start = 2
+        widgetTrack.clips[0].end = 3
+        await act(async () => {
+            lgs.stores.replay.preparationTimeline.tracks = tracks
+            lgs.stores.replay.timeline = {currentTimeMillis: 1_000}
+            timelineElement.currentTimeMillis = 1_000
+            timelineElement.tracks = tracks
+        })
+
+        act(() => {
+            expect(previewRef.current.activateWidgetTrack('dynamic-stats-widget')).toBe(true)
+        })
+
+        expect(lgs.stores.replay.timeline.currentTimeMillis).toBe(2_000)
+        expect(timelineElement.currentTimeMillis).toBe(2_000)
+        expect(globalThis.__.ui.replay.seek).toHaveBeenCalled()
+        expect(timelineElement.selectedClipId).toBe(widgetTrack.clips[0].id)
     })
 
     it('starts a new Journey at its timeline start instead of another Journey’s global playhead', async () => {
