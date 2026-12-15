@@ -2409,3 +2409,7 @@
 ## 2026-12-15 — [`Merge pull request #572 from lgs1920/codex/fix-selected-outline-visibility-main-sync`](https://github.com/lgs1920/studio/commit/5186fc28b67d32b9a2e99c3db49c56254cfc53cc)
 
 - fix: keep selected card outlines visible
+
+## 2026-12-15 — [`docs: add site v1.1.2 release changelog`](https://github.com/lgs1920/studio/commit/f99033abed3a1d6f6583294daf4dc8aaebe49bd1)
+
+- Recorded automatically from Git history.
