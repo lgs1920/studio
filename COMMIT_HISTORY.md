@@ -2413,3 +2413,7 @@
 ## 2026-12-15 — [`docs: add site v1.1.2 release changelog`](https://github.com/lgs1920/studio/commit/f99033abed3a1d6f6583294daf4dc8aaebe49bd1)
 
 - Recorded automatically from Git history.
+
+## 2026-12-16 — [`docs(release): prepare Site v1.1.3 changelog`](https://github.com/lgs1920/studio/commit/460c3a840d67cc670133c2a1ebfb73cd7e549293)
+
+- Recorded automatically from Git history.
