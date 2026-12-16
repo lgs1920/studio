@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-16
  *
  *
  * Copyright © 2026 LGS1920
@@ -444,11 +444,14 @@ export const LGS1920 = () => {
 
                 // Mark UI as initialized
                 setInitializationStep('scene')
+                try {
+                    await __.ui.widgetCache.init()
+                }
+                catch (error) {
+                    console.warn('[LGS1920] Widget cache hydration failed:', error)
+                }
                 __.app.uiInit = true
                 setInitStatus(true)
-                void __.ui.widgetCache.init().catch(error => {
-                    console.warn('[LGS1920] Widget cache hydration failed:', error)
-                })
 
                 // log starting information
                 console.log(`LGS1920 ${lgs.versions.studio} has been loaded and is ready on ${lgs.platform} platform !`)

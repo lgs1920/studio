@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-16
  *
  *
  * Copyright © 2026 LGS1920
@@ -1373,13 +1373,15 @@ const WidgetHost = ({
         __.ui.widgetManager.onScaleStart(event)
     }, [canScale])
 
-    const handleScaleEnd = useCallback((event) => {
+    const handleScaleEnd = useCallback(async (event) => {
         if (!canScale) {
             return
         }
         _children.current?.onScaleEnd?.(event)
-        __.ui.widgetManager.onScaleEnd(event)
-        _moveable.current?.updateRect()
+        await __.ui.widgetManager.onScaleEnd(event)
+        if (_widget.current === event.target) {
+            _moveable.current?.updateRect()
+        }
     }, [canScale])
 
     const handleResize = useCallback((event) => {
@@ -1398,13 +1400,15 @@ const WidgetHost = ({
         __.ui.widgetManager.onResizeStart(event)
     }, [canResize])
 
-    const handleResizeEnd = useCallback((event) => {
+    const handleResizeEnd = useCallback(async (event) => {
         if (!canResize) {
             return
         }
         _children.current?.onResizeEnd?.(event)
-        __.ui.widgetManager.onResizeEnd(event)
-        _moveable.current?.updateRect()
+        await __.ui.widgetManager.onResizeEnd(event)
+        if (_widget.current === event.target) {
+            _moveable.current?.updateRect()
+        }
     }, [canResize])
 
     const handleRotateStart = useCallback((event) => {
@@ -1558,56 +1562,43 @@ const WidgetHost = ({
         }
     }, [config.isCropper, selectWidget, selectionRequestKey, showCropperControlBox])
 
-    useEffect(() => {
-        if (isSelected) {
-            const frameId = requestAnimationFrame(() => {
-                if (!_moveable.current?.target) {
-                    return
-                }
-
-                _moveable.current.updateRect()
-                __.ui.widgetManager.manageControlBox(_moveable, setControlBox, _controlBoxTimer, true, true)
-            })
-
-            return () => cancelAnimationFrame(frameId)
-        }
-
-        if (_controlBoxTimer.current) {
+    // Refresh after layout and preview transforms, including widgets mounted after their board.
+    useLayoutEffect(() => {
+        const element = _widget.current
+        if (!element || !showMoveableControls) {
             clearTimeout(_controlBoxTimer.current)
             _controlBoxTimer.current = null
-        }
-
-        const frameId = requestAnimationFrame(() => {
-            setControlBox({renderDirections: [], zoom: 0, opacity: 0})
-        })
-
-        return () => cancelAnimationFrame(frameId)
-    }, [initializationRevision, isSelected])
-
-    useEffect(() => {
-        const element = _widget.current
-        if (!element || typeof ResizeObserver === 'undefined') {
             return undefined
         }
 
-        const updateRect = () => {
-            _moveable.current?.updateRect()
+        let frameId = null
+        /** Measure the final transformed target once per frame. */
+        const refreshControls = () => {
+            if (frameId !== null) {
+                return
+            }
+            frameId = requestAnimationFrame(() => {
+                frameId = null
+                if (_moveable.current?.target !== element || !element.isConnected) {
+                    return
+                }
+                _moveable.current.updateRect()
+                if (!config.isCropper) {
+                    __.ui.widgetManager.manageControlBox(_moveable, setControlBox, _controlBoxTimer, true, true)
+                }
+            })
         }
 
-        updateRect()
-        const frameId = requestAnimationFrame(updateRect)
-        const observer = new ResizeObserver(() => {
-            updateRect()
-            requestAnimationFrame(updateRect)
-        })
-
-        observer.observe(element)
-
+        refreshControls()
+        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refreshControls)
+        observer?.observe(element)
         return () => {
-            cancelAnimationFrame(frameId)
-            observer.disconnect()
+            if (frameId !== null) {
+                cancelAnimationFrame(frameId)
+            }
+            observer?.disconnect()
         }
-    }, [widgetId])
+    }, [actualContainer, config.isCropper, initializationRevision, isVisible, replayExpertPreviewScale, showMoveableControls, widgetId])
 
     useEffect(() => {
         const resizeToContent = config?.constrainResizeToContent === false

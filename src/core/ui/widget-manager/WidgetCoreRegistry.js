@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-16
  *
  *
  * Copyright © 2026 LGS1920
@@ -366,7 +366,7 @@ export class WidgetCoreRegistry {
      * @param {string} id - The widget ID
      * @returns {HTMLElement|null} The DOM element or null if not found
      */
-    getElementById = id => document.querySelector(`[${this.#idKey}="${id}"]`)
+    getElementById = id => document.querySelector(`.${LGS_WIDGET}[${this.#idKey}="${id}"]`)
 
     /**
      * Retrieves the widget ID from an element.

@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-11
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-16
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START } from '@Core/constants'
+import { LGS_VISUAL_WIDGET, REPLAY_TIMELINE_WIDGET, SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START } from '@Core/constants'
 import { isWidgetAvailable } from '@Core/ui/widget-manager/widgetAvailability'
 import { WidgetRegistry }     from '@Core/ui/widget-manager/registry/WidgetRegistry'
 import {
@@ -271,6 +271,29 @@ export class WidgetDynamicRenderer {
 
         const theWidget = theGroups.widgets.get(key.split('#')[0])
         let ResolvedComponent = null
+
+        // Register selectable widgets before lazy loading so slow components cannot lose their identity on refresh.
+        const widgetManager = __.ui.widgetManager
+        if (!admission.existingInList && theWidget?.component
+            && theWidget.type === LGS_VISUAL_WIDGET && !theWidget.mandatory
+            && this.#getBaseKey(widgetId) !== REPLAY_TIMELINE_WIDGET
+            && [SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD].includes(props.widgetsBoard)
+            && typeof widgetManager?.registerWidgetInstance === 'function') {
+            try {
+                await widgetManager.registerWidgetInstance({
+                    id: widgetId,
+                    group,
+                    widgetsBoard: props.widgetsBoard,
+                    replayMode: admission.replayMode,
+                    widgetGroup: props.widgetGroup ?? null,
+                    visible: props.visible !== false,
+                    zIndex: this.#resolveZIndex(props.zIndex),
+                })
+            }
+            catch (error) {
+                console.warn('[WidgetDynamicRenderer] Could not persist a new widget before loading:', error)
+            }
+        }
 
         if (theWidget?.component) {
             // CRITICAL: We wait for the component to be fully loaded into memory

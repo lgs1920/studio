@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-15
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-16
  *
  *
  * Copyright © 2026 LGS1920
@@ -621,6 +621,20 @@ export class WidgetManager {
         await this.#cropper.syncCropDimensionsFromElement(cropzoneId, persist, phase)
 
     /**
+     * Persist a newly admitted widget without replacing saved or cloned geometry.
+     * @param {Object} entry - Serializable widget identity and presentation fields.
+     * @returns {Promise<void>}
+     */
+    registerWidgetInstance = async entry => {
+        if (!entry?.id || !entry?.group || await this.getWidgetPosition(entry.id)) {
+            return false
+        }
+
+        await this.#widgetDB.saveWidgetPosition(entry.id, entry)
+        return true
+    }
+
+    /**
      * Saves widget position and dimensions to the widgets DB.
      *
      * @param {string} widgetId - The widget ID
@@ -638,6 +652,9 @@ export class WidgetManager {
                              : config
         if (!positionData) {
             return
+        }
+        if (preparation && positionData.widgetsBoard === VIDEO_WIDGETS_BOARD) {
+            positionData.replayMode = lgs.stores.ui.widget.list.get(widgetId)?.replayMode ?? getActiveReplayVideoMode()
         }
         await this.#widgetDB.saveWidgetPosition(widgetId, positionData)
 
@@ -940,7 +957,7 @@ export class WidgetManager {
         const theWidget = __.widgets.get(cached.group).widgets.get(widgetId.split('#')[0])
 
         const _name = `${lgs.theJourney.title} - ${theWidget.name}`
-        Export.toPNG(document.querySelector(`[data-widget-id="${widgetId}"]`), _name, 2).then(() => {
+        Export.toPNG(this.getElementById(widgetId), _name, 2).then(() => {
             UIToast.success({caption: 'Export success', text: `Exported to ${_name}.png`})
         })
         return true
@@ -1217,7 +1234,10 @@ export class WidgetManager {
             const config = this.getWidgetConfig(widgetId)
             const element = this.getElementById(widgetId)
             const saved = await this.getWidgetPosition(widgetId)
+            const hasSavedRatios = Number.isFinite(saved?.leftRatio) && Number.isFinite(saved?.topRatio)
+            const hasSavedPixels = Number.isFinite(saved?.left) && Number.isFinite(saved?.top)
             if (!config || !element || !saved
+                || (!hasSavedRatios && !hasSavedPixels)
                 || (widgetsBoard === VIDEO_WIDGETS_BOARD && hasCollapsedVideoGeometry(saved))) {
                 continue
             }
@@ -1232,11 +1252,10 @@ export class WidgetManager {
                 continue
             }
 
-            const hasRatios = Number.isFinite(saved.leftRatio) && Number.isFinite(saved.topRatio)
-            const left = hasRatios
+            const left = hasSavedRatios
                          ? referenceRect.left + ((saved.leftRatio / 100) * referenceRect.width) - (width / 2)
                          : referenceRect.left + (Number.isFinite(saved.left) ? saved.left : 0)
-            const top = hasRatios
+            const top = hasSavedRatios
                         ? referenceRect.top + ((saved.topRatio / 100) * referenceRect.height) - (height / 2)
                         : referenceRect.top + (Number.isFinite(saved.top) ? saved.top : 0)
 
@@ -1247,7 +1266,7 @@ export class WidgetManager {
             config.fromDB = true
             config.fromRuntime = false
             config.runtimeReady = true
-            config.savedRatios = hasRatios
+            config.savedRatios = hasSavedRatios
                                  ? {leftRatio: saved.leftRatio, topRatio: saved.topRatio}
                                  : config.savedRatios
             config.position = {left, top}

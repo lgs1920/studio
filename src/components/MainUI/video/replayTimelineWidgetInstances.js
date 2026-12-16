@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-15
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-16
  *
  *
  * Copyright © 2026 LGS1920
@@ -112,18 +112,27 @@ export const cloneReplayTimelineWidgetInstance = async ({
     }
 
     const sourceConfig = widgetManager?.getWidgetConfig?.(request.sourceWidgetId)
-    let positionPromise = Promise.resolve()
+    // The clone has no DOM target yet. Copy the source's serialized geometry before mounting.
     if (sourceConfig && typeof widgetManager?.saveWidgetPosition === 'function') {
-        try {
-            positionPromise = Promise.resolve(widgetManager.saveWidgetPosition(request.widgetId, sourceConfig))
-                .catch(() => null)
+        if (typeof widgetManager.getWidgetPosition === 'function') {
+            await widgetManager.saveWidgetPosition(request.sourceWidgetId, sourceConfig)
+            const position = await widgetManager.getWidgetPosition(request.sourceWidgetId)
+            if (position) {
+                await widgetManager.saveWidgetPosition(request.widgetId, {
+                    ...position,
+                    id: request.widgetId,
+                    group: request.group,
+                    widgetsBoard: VIDEO_WIDGETS_BOARD,
+                    replayMode: request.replayMode,
+                }, false)
+            }
         }
-        catch {
-            positionPromise = Promise.resolve()
+        else {
+            await widgetManager.saveWidgetPosition(request.widgetId, sourceConfig)
         }
     }
 
-    const renderProps = request.sourceEntry
+    const renderProps = {...request.sourceEntry}
     delete renderProps.id
     delete renderProps.group
     delete renderProps.widgetsBoard
@@ -131,13 +140,12 @@ export const cloneReplayTimelineWidgetInstance = async ({
     delete renderProps.forceRefresh
     delete renderProps.mounted
 
-    const renderPromise = renderer.renderWidget(request.group, request.widgetId, {
+    const result = await renderer.renderWidget(request.group, request.widgetId, {
         ...renderProps,
         widgetsBoard: VIDEO_WIDGETS_BOARD,
         replayMode: request.replayMode,
         forceRefresh: true,
     })
-    const [result] = await Promise.all([renderPromise, positionPromise])
 
     return result !== null && result !== undefined
 }

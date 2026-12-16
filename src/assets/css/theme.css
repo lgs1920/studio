@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-16
  *
  *
  * Copyright © 2026 LGS1920
@@ -943,7 +943,6 @@ wa-card::part(body) {
     transform 0.2s ease;
     outline: 4px solid transparent;
     outline-offset: 4px;
-    backface-visibility: hidden;
 }
 
 wa-card.lgs--card-hoverable:hover {
@@ -1151,6 +1150,12 @@ wa-card.wa-theme-lgs1920-on-map::part(body) {
     /* Crucial: prevents ghost native bars on some browsers */
     padding-right: 0;
     padding-bottom: var(--lgs-gutter-s);
+
+    &:has(.lgs--card-hoverable, .lgs--card-selected) {
+        box-sizing: border-box !important;
+        padding: max(4px, var(--lgs-gutter-s));
+        scroll-padding: max(4px, var(--lgs-gutter-s));
+    }
 }
 
 /* Common track styles */
