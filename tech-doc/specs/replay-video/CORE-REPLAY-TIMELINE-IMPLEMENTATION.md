@@ -170,13 +170,13 @@ speed profile. Marker positions account for preceding start clips and the
 Replay departure hold when that hold is present, so they align with the
 absolute preparation clock.
 
-POI markers use the image currently drawn by the POI's Cesium billboard, scaled
-down in the marker rail. This retains the complete map artwork, including its
-silhouette, border, and category glyph. If a billboard image is not available,
-the adapter creates a Web Awesome icon from the POI category and colors it with
-the POI text color against its background color. Markers are derived from
-Replay and POI data, are not saved in `journey.replay.videoTimeline`, and do
-not affect the persisted track signature or widget row edits. The adapter
+POI markers are rebuilt from projected POI data as the compact map pin shape,
+using the same shared SVG silhouette, category glyph, text color, background,
+and border. The adapter creates fresh SVG and Web Awesome nodes rather than
+reading the Cesium billboard or copying its DOM or canvas image, so marker
+construction does not depend on map graphics being ready. Markers are derived
+from Replay and POI data, are not saved in `journey.replay.videoTimeline`, and
+do not affect the persisted track signature or widget row edits. The adapter
 rejects attempts to add local markers so the derived POI schedule stays
 authoritative.
 

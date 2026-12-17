@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-03-01
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,7 @@
 import { icon, library } from '@fortawesome/fontawesome-svg-core'
 import { faLocationDot } from '@fortawesome/pro-regular-svg-icons'
 import { faLocationPin } from '@fortawesome/pro-solid-svg-icons'
-import { GLOBAL_PARENT } from '@Core/constants'
+import { GLOBAL_PARENT, POI_REDUCED_PIN_SHAPE_PATH } from '@Core/constants'
 import {
     isReplayPOIPresentationActive,
     resolveReplayPOIPresentation,
@@ -259,7 +259,7 @@ export class POIUtils {
         const placeholderWidth = 32
         const placeholderHeight = 38.4
         const pinTipOffset = placeholderHeight * (1 - 111 / 120)
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${placeholderWidth}" height="${placeholderHeight}" viewBox="0 0 100 120"><path d="M 50 4 A 46 46 0 0 0 29 90.927 L 43 101 Q 50 107 57 101 L 71 90.927 A 46 46 0 0 0 50 4 Z" fill="${fill}" stroke="${stroke}" stroke-width="8" stroke-linejoin="round"/>${glyph}</svg>`
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${placeholderWidth}" height="${placeholderHeight}" viewBox="0 0 100 120"><path d="${POI_REDUCED_PIN_SHAPE_PATH}" fill="${fill}" stroke="${stroke}" stroke-width="8" stroke-linejoin="round"/>${glyph}</svg>`
         return POIUtils.draw({
             ...poi,
             image: {

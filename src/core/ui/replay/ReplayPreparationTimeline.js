@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -187,6 +187,7 @@ const buildReplayPOIMarkers = ({
                 icon: POI_CATEGORY_ICONS.get(poi.category ?? POI_STANDARD_TYPE),
                 color: poi.background === false ? 'transparent' : poi.bgColor ?? defaultPOIBackgroundColor,
                 iconColor: poi.color ?? defaultPOITextColor,
+                borderColor: poi.borderColor ?? poi.color ?? defaultPOITextColor,
                 editable: false,
                 movable: false,
                 removable: false,

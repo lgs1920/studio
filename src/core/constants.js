@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-18
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -380,6 +380,9 @@ export const POI_CATEGORY_ICONS = new Map([
                                               ['shop', 'basket-shopping'],
                                               ['bivouac', 'tent'],
                                           ])
+
+/** SVG path used by the compact POI pin rendered on the map. */
+export const POI_REDUCED_PIN_SHAPE_PATH = 'M 50 4 A 46 46 0 0 0 29 90.927 L 43 101 Q 50 107 57 101 L 71 90.927 A 46 46 0 0 0 50 4 Z'
 
 export const ROTATION_ICON = 'arrows-rotate',
              FOCUS_ICON    = 'crosshairs-simple',

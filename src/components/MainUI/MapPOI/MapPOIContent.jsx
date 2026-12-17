@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-16
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,7 +26,11 @@ import {
     isPOIHoverPreviewTransitionActive,
 } from '@Components/MainUI/MapPOI/poiHoverPreviewStore'
 import {poiCaptureSurfaceStore, usePOICaptureSurface} from '@Components/MainUI/MapPOI/poiCaptureSurfaceStore'
-import { ICONS_PATH, WIDGET_SYSTEM_FONT_STACK }     from '@Core/constants'
+import {
+    ICONS_PATH,
+    POI_REDUCED_PIN_SHAPE_PATH,
+    WIDGET_SYSTEM_FONT_STACK,
+} from '@Core/constants'
 import { MapPOI }                                  from '@Core/MapPOI'
 import { UI_ICONS }                                from '@Core/ui/metadata/uiActionCatalog'
 import {syncCapturedReplayPOIToTarget} from '@Core/ui/replay/ReplayPOICaptureBridge'
@@ -1091,7 +1095,7 @@ export const MapPOIContent = memo(({poi, useInMenu = false, domPreview = false, 
                              preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
                             {/* Leave room below the pointed stroke so SnapDOM cannot clip its antialiased edge. */}
                             <path
-                                d="M 50 4 A 46 46 0 0 0 29 90.927 L 43 101 Q 50 107 57 101 L 71 90.927 A 46 46 0 0 0 50 4 Z"
+                                d={POI_REDUCED_PIN_SHAPE_PATH}
                                 fill="var(--lgs-poi-background-color)"
                                 stroke="var(--lgs-poi-border-color)"
                                 strokeWidth="8"

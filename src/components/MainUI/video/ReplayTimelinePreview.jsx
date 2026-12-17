@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,6 +29,7 @@ import {
     CREDITS_WIDGET,
     ICONS_PATH,
     LOGO_WIDGET,
+    POI_REDUCED_PIN_SHAPE_PATH,
     REPLAY_RECORDING_MONITOR_WIDGET_ID,
     REPLAY_TIMELINE_WIDGET,
     VIDEO_WIDGETS_BOARD,
@@ -69,7 +70,6 @@ import {
 import {createReplayScrubScheduler} from '@Core/ui/replay/ReplayScrubScheduler'
 import {scheduleReplayPreparationEntry} from '@Core/ui/replay/ReplayPreparationStartScheduler'
 import {publishReplayTimelineTime} from '@Core/ui/replay/ReplayFramePublisher'
-import {POIUtils} from '@Utils/cesium/POIUtils'
 import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
 import '@lgs1920/timeline'
 import './replay-timeline-preview.css'
@@ -96,73 +96,6 @@ const REPLAY_TIMELINE_EDIT_EVENTS = [
 
 const useTimelineMountEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-/** Resolve the image currently used by the POI's Cesium billboard. */
-const resolveMapPOIImageSource = poi => {
-    const entity = poi?.id ? POIUtils.getEntityContainer(poi)?.getById?.(poi.id) : null
-    const imageProperty = entity?.billboard?.image
-    let billboardImage
-    try {
-        billboardImage = typeof imageProperty?.getValue === 'function'
-            ? imageProperty.getValue()
-            : imageProperty
-    }
-    catch {
-        billboardImage = null
-    }
-    const source = billboardImage ?? poi?.image?.src
-
-    if (typeof source === 'string') {
-        return source || null
-    }
-    if (typeof source?.toDataURL === 'function') {
-        try {
-            return source.toDataURL('image/png')
-        }
-        catch {
-            return null
-        }
-    }
-    if (typeof source?.src === 'string') {
-        return source.src || null
-    }
-
-    const width = Number(source?.width)
-    const height = Number(source?.height)
-    if (!source || !Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
-        return null
-    }
-
-    try {
-        const canvas = document.createElement('canvas')
-        canvas.width = width
-        canvas.height = height
-        const context = canvas.getContext('2d')
-        if (!context) {
-            return null
-        }
-        context.drawImage(source, 0, 0)
-        return canvas.toDataURL('image/png')
-    }
-    catch {
-        return null
-    }
-}
-
-/** Build a small image node from the exact POI billboard artwork. */
-const createMapPOITimelineMarkerIcon = (source, label) => {
-    if (typeof document === 'undefined') {
-        return {type: 'image', src: source, alt: label}
-    }
-
-    const icon = document.createElement('img')
-    icon.src = source
-    icon.alt = label
-    icon.style.width = '1.7rem'
-    icon.style.height = '2rem'
-    icon.style.objectFit = 'contain'
-    return icon
-}
-
 const getReplayTimelineDebugStage = () => {
     if (typeof window !== 'undefined') {
         const parameters = new URLSearchParams(window.location.search)
@@ -173,11 +106,54 @@ const getReplayTimelineDebugStage = () => {
     return 'full'
 }
 
-/** Build the POI's category icon independently from its current map visibility state. */
+/**
+ * Build the compact map POI pin and its category glyph from projected data.
+ *
+ * @param {Object} marker - Projected POI marker styling and category data.
+ * @returns {Node|string} Fresh marker DOM node, or the category icon name without a document.
+ */
 const createReplayPOITimelineMarkerIcon = marker => {
     if (typeof document === 'undefined') {
         return marker.icon
     }
+
+    const markerIcon = document.createElement('span')
+    markerIcon.setAttribute('aria-hidden', 'true')
+    markerIcon.style.display = 'block'
+    markerIcon.style.position = 'relative'
+    markerIcon.style.flex = '0 0 auto'
+    markerIcon.style.width = '1.5rem'
+    markerIcon.style.height = '1.8rem'
+    markerIcon.style.pointerEvents = 'none'
+
+    const pinShape = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    pinShape.setAttribute('viewBox', '0 0 100 120')
+    pinShape.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+    pinShape.setAttribute('aria-hidden', 'true')
+    pinShape.style.position = 'absolute'
+    pinShape.style.inset = '0'
+    pinShape.style.display = 'block'
+    pinShape.style.width = '100%'
+    pinShape.style.height = '100%'
+    pinShape.style.overflow = 'visible'
+
+    const pinBody = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    pinBody.setAttribute('d', POI_REDUCED_PIN_SHAPE_PATH)
+    pinBody.setAttribute('fill', marker.color ?? 'transparent')
+    pinBody.setAttribute('stroke', marker.borderColor ?? marker.iconColor ?? '')
+    pinBody.setAttribute('stroke-width', '8')
+    pinBody.setAttribute('stroke-linejoin', 'round')
+    pinShape.append(pinBody)
+
+    const pinHead = document.createElement('span')
+    pinHead.style.position = 'absolute'
+    pinHead.style.top = '0'
+    pinHead.style.left = '0'
+    pinHead.style.display = 'flex'
+    pinHead.style.alignItems = 'center'
+    pinHead.style.justifyContent = 'center'
+    pinHead.style.width = '100%'
+    pinHead.style.height = '83.333333%'
 
     const isSvgIcon = typeof marker.icon === 'string' && marker.icon.endsWith('.svg')
     const icon = document.createElement('wa-icon')
@@ -185,13 +161,13 @@ const createReplayPOITimelineMarkerIcon = marker => {
     icon.setAttribute('src', isSvgIcon ? `${ICONS_PATH}${marker.icon}` : '')
     icon.setAttribute('variant', 'regular')
     icon.setAttribute('family', 'duotone')
-    icon.classList.add('poi-as-flag', 'poi-duotone-icon')
+    icon.classList.add('replay-timeline-poi-marker__glyph')
 
     icon.setAttribute('aria-hidden', 'true')
     icon.style.color = marker.iconColor ?? ''
-    icon.style.fontSize = '1.3rem'
-    icon.style.width = '1.3rem'
-    icon.style.height = '1.3rem'
+    icon.style.fontSize = '0.675rem'
+    icon.style.width = '0.675rem'
+    icon.style.height = '0.675rem'
     icon.style.setProperty('--lgs-poi-color', marker.iconColor ?? '')
     icon.style.setProperty('--lgs-poi-background-color', marker.color ?? '')
     icon.style.setProperty('--fa-primary-color', marker.iconColor ?? '')
@@ -203,7 +179,9 @@ const createReplayPOITimelineMarkerIcon = marker => {
     icon.style.setProperty('--primary-opacity', '1')
     icon.style.setProperty('--secondary-opacity', '1')
 
-    return icon
+    pinHead.append(icon)
+    markerIcon.append(pinShape, pinHead)
+    return markerIcon
 }
 
 /**
@@ -994,32 +972,19 @@ export const ReplayTimelinePreview = forwardRef(({
         return nextProjection
     }, [projectionJourney, projectionReplay, projectionReplaySettings, preparationPOIEntries, video.fps, widgetOrder, lgs.colors.poiDefaultBackground, lgs.colors.poiDefault])
     const timelineMarkers = useMemo(() => {
-        const poisById = new Map(preparationPOIEntries.map(entry => {
-            const poi = entry?.poi ?? entry
-            return [String(poi?.id ?? ''), poi]
-        }))
-        const imageSourcesByPOI = new Map()
-
         return projection.markers.map(marker => {
-            const poiId = String(marker.poiId)
-            const poi = poisById.get(poiId)
-            if (!imageSourcesByPOI.has(poiId)) {
-                imageSourcesByPOI.set(poiId, resolveMapPOIImageSource(poi))
-            }
-            const imageSource = imageSourcesByPOI.get(poiId)
             const timelineMarker = {...marker}
             delete timelineMarker.poiId
             delete timelineMarker.iconColor
+            delete timelineMarker.borderColor
 
             return {
                 ...timelineMarker,
-                color: imageSource ? 'transparent' : marker.color,
-                icon: imageSource
-                    ? createMapPOITimelineMarkerIcon(imageSource, marker.title)
-                    : createReplayPOITimelineMarkerIcon(marker),
+                color: 'transparent',
+                icon: createReplayPOITimelineMarkerIcon(marker),
             }
         })
-    }, [preparationPOIEntries, projection.markers])
+    }, [projection.markers])
     const preparationTimeline = replay.preparationTimeline
     const journeyTimeline = useMemo(
         () => filterExpertReplayTimeline(projectionJourney.replay.videoTimeline),

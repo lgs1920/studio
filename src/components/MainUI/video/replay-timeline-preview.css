@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-09-18
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -58,6 +58,11 @@
         --lgs-timeline-shadow: var(--wa-shadow-l);
         /* Keep the timeline container edge visible around its internal margin. */
         --lgs-timeline-border-color: var(--wa-color-border-normal);
+
+        &::part(marker) {
+            /* The POI pin supplies its own silhouette and should not inherit the generic badge shadow. */
+            --wa-shadow-s: none;
+        }
         /* Keep custom scrollbar rails visible when the card border is transparent. */
         --lgs-timeline-scrollbar-track-color: color-mix(in oklab, var(--wa-color-text-quiet) 24%, transparent);
         /* Keep custom scrollbar thumbs visible in the embedded preview. */
