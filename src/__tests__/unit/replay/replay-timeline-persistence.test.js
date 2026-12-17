@@ -203,7 +203,7 @@ describe('Replay timeline persistence', () => {
         expect(restored[0].visible).toBe(false)
     })
 
-    it('migrates the old split stats ranges while preserving saved visibility and custom ranges', () => {
+    it('preserves saved split stats ranges while attaching Replay parent bounds', () => {
         const statsProjection = buildReplayPreparationTimeline({
             replayDurationMillis: 4000,
             fps: 10,
@@ -298,8 +298,8 @@ describe('Replay timeline persistence', () => {
         const journeyTrack = migrated.find(track => track.id === 'journey-stats-widget')
 
         expect(dynamicTrack.visible).toBe(false)
-        expect(dynamicTrack.clips[0]).toMatchObject({start: 2, end: 6, visible: false})
-        expect(journeyTrack.clips[0]).toMatchObject({start: 2, end: 6})
+        expect(dynamicTrack.clips[0]).toMatchObject({start: 2, end: 5.8, visible: false})
+        expect(journeyTrack.clips[0]).toMatchObject({start: 4.8, end: 6})
 
         const manuallyTrimmedTimeline = {
             ...savedTimeline,
@@ -315,7 +315,7 @@ describe('Replay timeline persistence', () => {
         expect(restoredManualEdit.find(track => track.id === 'dynamic-stats-widget').clips[0])
             .toMatchObject({start: 2, end: 5.5})
         expect(restoredManualEdit.find(track => track.id === 'journey-stats-widget').clips[0])
-            .toMatchObject({start: 2, end: 6})
+            .toMatchObject({start: 4.8, end: 6})
     })
 
     it('preserves disabled track and clip state when the Replay source changes', () => {
