@@ -76,6 +76,7 @@ import {
     resolveReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetManifest,
     restoreReplayTimelineTracks,
+    synchronizeReplayFixedWidgetTracks,
 } from '@Core/ui/replay/ReplayTimelinePersistence'
 import {
     cloneReplayTimelineWidgetInstance,
@@ -232,8 +233,9 @@ const createReplayPOITimelineMarkerIcon = marker => {
 /**
  * Resolve the clip configuration used by the Replay runtime before playback.
  *
- * Journey-specific clip instances take precedence over the transient store,
- * while the settings catalogue remains the source of clip definitions.
+ * Reactive runtime clip instances take precedence when tagged for this Journey;
+ * persisted Journey clips remain the source when that tag does not match.
+ * The settings catalogue remains the source of clip definitions.
  *
  * @param {Object} replay - Replay store snapshot.
  * @param {Object|null} journey - Current journey snapshot.
@@ -245,10 +247,16 @@ const resolvePreparationClips = (replay, journey, settingsClips = {}) => {
     const catalog = Object.keys(replayClips.catalog ?? {}).length > 0
         ? replayClips.catalog
         : settingsClips.catalog ?? {}
-    const start = Array.isArray(journey?.replay?.start)
+    const replayClipsBelongToJourney = typeof journey?.slug === 'string'
+        && replay?.clipsJourneySlug === journey.slug
+    const start = replayClipsBelongToJourney && Array.isArray(replayClips.start)
+        ? replayClips.start
+        : Array.isArray(journey?.replay?.start)
         ? journey.replay.start
         : (replayClips.start ?? settingsClips.start ?? [])
-    const stop = Array.isArray(journey?.replay?.stop)
+    const stop = replayClipsBelongToJourney && Array.isArray(replayClips.stop)
+        ? replayClips.stop
+        : Array.isArray(journey?.replay?.stop)
         ? journey.replay.stop
         : (replayClips.stop ?? settingsClips.stop ?? [])
 
@@ -853,7 +861,8 @@ const rebaseReplayTimelineClipEdits = ({
         journeyTitle,
         widgetOrder,
     })
-    const nextReplayTrack = toDisplayTracks(nextProjection.tracks).find(track => track.id === 'replay')
+    const projectedTracks = toDisplayTracks(nextProjection.tracks)
+    const nextReplayTrack = projectedTracks.find(track => track.id === 'replay')
     const tracks = timelineState.tracks.map(track => (
         track.id === 'replay' || track.kind === 'replay' ? nextReplayTrack : track
     )).filter(Boolean)
@@ -888,7 +897,11 @@ const rebaseReplayTimelineClipEdits = ({
                 currentTimeMillis: Math.max(rangeStartMillis, Math.min(rangeEndMillis,
                     Number(timelineState.timeline?.currentTimeMillis) || 0)),
             },
-            tracks,
+            tracks: synchronizeReplayFixedWidgetTracks({
+                tracks,
+                baseTracks: projectedTracks,
+                durationMillis: nextDuration,
+            }),
         },
     }
 }
@@ -919,6 +932,7 @@ export const ReplayTimelinePreview = forwardRef(({
     const replaySettings = useOptionalSnapshot(lgs.settings?.ui?.replay, {})
     const poiRecords = useOptionalSnapshot(lgs.stores.main?.components?.pois)
     const _timeline = useRef(null)
+    const _pendingResizeClick = useRef(null)
     const _pendingWidgetCutClones = useRef(new Map())
     const journeyProjectionSignature = useProxyValue(lgs.stores.main, main => {
         const currentJourney = main?.theJourney
@@ -963,6 +977,7 @@ export const ReplayTimelinePreview = forwardRef(({
         captureFps: replay.captureFps,
         direction: replay.direction,
         clips: replay.clips,
+        clipsJourneySlug: replay.clipsJourneySlug,
         nearbyPois: replay.nearbyPois,
         totalDistance: replay.totalDistance,
         poiPlaybackProfile: replay.poiPlaybackProfile,
@@ -970,7 +985,7 @@ export const ReplayTimelinePreview = forwardRef(({
         basicPreparationActive: replay.basicPreparationActive,
         hideAllPoisDuringJourneyReplay: replay.hideAllPoisDuringJourneyReplay,
         animateAllPoisDuringJourneyReplay: replay.animateAllPoisDuringJourneyReplay,
-    }), [replay.deferredExportPlan, replay.duration, replay.captureFps, replay.direction, replay.clips, replay.nearbyPois, replay.totalDistance, replay.poiPlaybackProfile, replay.userMode, replay.basicPreparationActive, replay.hideAllPoisDuringJourneyReplay, replay.animateAllPoisDuringJourneyReplay])
+    }), [replay.deferredExportPlan, replay.duration, replay.captureFps, replay.direction, replay.clips, replay.clipsJourneySlug, replay.nearbyPois, replay.totalDistance, replay.poiPlaybackProfile, replay.userMode, replay.basicPreparationActive, replay.hideAllPoisDuringJourneyReplay, replay.animateAllPoisDuringJourneyReplay])
     const projectionReplaySettings = useMemo(() => ({
         clips: replaySettings.clips,
         duration: replaySettings.duration,
@@ -1204,6 +1219,7 @@ export const ReplayTimelinePreview = forwardRef(({
             ]),
         }
         lgs.stores.replay.clips = rebased.clips
+        lgs.stores.replay.clipsJourneySlug = projectionJourney.slug ?? null
         if (journey && projectionJourney.slug) {
             journey.replay = {
                 ...(journey.replay ?? {}),
@@ -1688,7 +1704,7 @@ export const ReplayTimelinePreview = forwardRef(({
     }, [updateTimelineTime])
 
     /**
-     * Open the selected intro or outro animation and seek to its start.
+     * Select a clicked clip and its widget, seek to its start, and open intro or outro details.
      *
      * @param {CustomEvent} event - Timeline clip click event.
      * @returns {void}
@@ -1696,25 +1712,67 @@ export const ReplayTimelinePreview = forwardRef(({
     const handleTimelineClipClick = useCallback(event => {
         const detail = event?.detail ?? {}
         const clip = detail.clip ?? {}
-        const sourceClip = clip.metadata?.clip ?? clip.clip ?? null
-        const clipId = sourceClip?.id
+        const clipId = detail.clipId ?? clip.id
+        if (_timeline.current && clipId !== null && clipId !== undefined && clip.selectable !== false) {
+            _timeline.current.selectedClipId = clipId
+        }
 
-        if (detail.trackId !== 'replay'
-            || ![REPLAY_CLIP_SLOT_PRE_REPLAY, REPLAY_CLIP_SLOT_POST_REPLAY].includes(clip.kind)
-            || clipId === null
-            || clipId === undefined
-            || String(clipId).trim() === '') {
-            return
+        const isResizeReleaseClick = clipId !== null
+            && clipId !== undefined
+            && _pendingResizeClick.current === String(clipId)
+        if (isResizeReleaseClick) {
+            _pendingResizeClick.current = null
         }
 
         const startSeconds = Number(clip.start)
-        if (Number.isFinite(startSeconds)) {
+        if (!isResizeReleaseClick
+            && clip.start !== null
+            && clip.start !== undefined
+            && Number.isFinite(startSeconds)) {
             updateTimelineTime(startSeconds * 1000, true)
+        }
+
+        if (String(detail.trackId) !== 'replay') {
+            const track = _timeline.current?.tracks?.find(row => String(row.id) === String(detail.trackId))
+            const clipWidgetId = clip.metadata?.widgetId ?? clip.widgetId
+            const trackWidgetIds = resolveReplayTimelineWidgetIds(track ? [track] : [])
+            const widgetId = typeof clipWidgetId === 'string'
+                ? clipWidgetId
+                : trackWidgetIds.length === 1 ? trackWidgetIds[0] : null
+            const widgetEntry = widgetId ? lgs.stores.ui.widget.list.get(widgetId) : null
+
+            if (widgetEntry?.widgetsBoard === VIDEO_WIDGETS_BOARD) {
+                const widgetStore = lgs.stores.ui.widget
+                const currentWidget = widgetStore.current ?? {}
+                const currentRotation = currentWidget.id === widgetId
+                    ? Number(currentWidget.rotate)
+                    : Number.NaN
+                const widgetConfig = globalThis.__?.ui?.widgetManager?.getWidgetConfig?.(widgetId)
+                const configRotation = Number(widgetConfig?.rotate)
+                widgetStore.current = {
+                    ...currentWidget,
+                    id: widgetId,
+                    rotate: Number.isFinite(currentRotation)
+                        ? currentRotation
+                        : Number.isFinite(configRotation) ? configRotation : 0,
+                }
+            }
+        }
+
+        const sourceClip = clip.metadata?.clip ?? clip.clip ?? null
+        const sourceClipId = sourceClip?.id
+
+        if (detail.trackId !== 'replay'
+            || ![REPLAY_CLIP_SLOT_PRE_REPLAY, REPLAY_CLIP_SLOT_POST_REPLAY].includes(clip.kind)
+            || sourceClipId === null
+            || sourceClipId === undefined
+            || String(sourceClipId).trim() === '') {
+            return
         }
 
         openReplayDrawerTarget(
             REPLAY_DRAWER_TAB_CLIPS,
-            `${REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX}${clipId}`,
+            `${REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX}${sourceClipId}`,
         )
     }, [updateTimelineTime])
 
@@ -1725,16 +1783,23 @@ export const ReplayTimelinePreview = forwardRef(({
      * @returns {void}
      */
     const handleTimelineMarkerClick = useCallback(event => {
-        const poiId = event?.detail?.marker?.metadata?.poiId
+        const detail = event?.detail ?? {}
+        const marker = detail.marker ?? {}
+        const poiId = marker.metadata?.poiId ?? marker.poiId
         if (poiId === null || poiId === undefined || String(poiId).trim() === '') {
             return
+        }
+
+        const timeMillis = Number(detail.timeMillis)
+        if (detail.timeMillis !== null && detail.timeMillis !== undefined && Number.isFinite(timeMillis)) {
+            updateTimelineTime(timeMillis, true)
         }
 
         openReplayDrawerTarget(
             REPLAY_DRAWER_TAB_POIS,
             `${REPLAY_DRAWER_POI_DETAILS_ID_PREFIX}${encodeURIComponent(String(poiId))}`,
         )
-    }, [])
+    }, [updateTimelineTime])
 
     /**
      * Start or resume interactive Replay from the timeline's requested time.
@@ -1982,6 +2047,13 @@ export const ReplayTimelinePreview = forwardRef(({
                 _preservedPlayheadTimeMillis.current = localTimeMillis
             }
             const detail = event?.detail ?? {}
+            if (detail.type === 'resize'
+                && detail.event?.type === 'pointerup'
+                && detail.clipId !== null
+                && detail.clipId !== undefined) {
+                _pendingResizeClick.current = String(detail.clipId)
+            }
+
             const currentTimelineState = lgs.stores.replay.preparationTimeline
             const currentStateBelongsToJourney = projectionJourney.slug
                 ? currentTimelineState?.journeySlug === projectionJourney.slug
@@ -2016,7 +2088,11 @@ export const ReplayTimelinePreview = forwardRef(({
                 }
             }
 
-            const nextTracks = applyReplayTimelineWidgetClipBindings(editState.tracks, widgetClipBindings)
+            const nextTracks = synchronizeReplayFixedWidgetTracks({
+                tracks: applyReplayTimelineWidgetClipBindings(editState.tracks, widgetClipBindings),
+                baseTracks: toDisplayTracks(projection.tracks),
+                durationMillis: editState.timeline.durationMillis,
+            })
             const cloneWidgetOrder = cloneRequest
                 ? [...widgetOrder, {id: cloneRequest.widgetId, widgetId: cloneRequest.widgetId}]
                 : widgetOrder
@@ -2045,6 +2121,7 @@ export const ReplayTimelinePreview = forwardRef(({
                 })
             }
         }
+
         const eventNames = REPLAY_TIMELINE_EDIT_EVENTS.map(name => `lgs1920-timeline-${name}`)
         eventNames.forEach(name => element.addEventListener(name, persistTimelineEdit))
         const removeWidgetCutGuard = element.on('clip-change', {before: guardWidgetCut})
@@ -2060,6 +2137,27 @@ export const ReplayTimelinePreview = forwardRef(({
             _pendingWidgetCutClones.current.clear()
         }
     }, [applyReplayTimelineClipEdits, journey, linkedPreparation, projection, projectionJourney.slug, widgetManifest, widgetOrder])
+
+    useEffect(() => {
+        if (!linkedPreparation) {
+            _pendingResizeClick.current = null
+            return undefined
+        }
+
+        const element = _timeline.current
+        if (!element || getReplayTimelineDebugStage() !== 'full') {
+            _pendingResizeClick.current = null
+            return undefined
+        }
+
+        /** Clear a pending resize click guard when a new pointer interaction begins. */
+        const clearPendingResizeClick = () => {
+            _pendingResizeClick.current = null
+        }
+
+        element.addEventListener('pointerdown', clearPendingResizeClick, true)
+        return () => element.removeEventListener('pointerdown', clearPendingResizeClick, true)
+    }, [linkedPreparation])
 
     useEffect(() => {
         const element = _timeline.current

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -470,7 +470,7 @@ afterEach(() => {
             },
         })
 
-        expect(exportController.seek).toHaveBeenCalledWith(0.75, undefined)
+        expect(exportController.seek).toHaveBeenCalledWith(0.75, undefined, {publish: false})
         expect(renderer.update).toHaveBeenCalledWith(expect.objectContaining({
             sample: exportSample,
             forceGeometry: true,

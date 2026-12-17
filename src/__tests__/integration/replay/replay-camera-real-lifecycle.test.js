@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-10
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -118,6 +118,129 @@ afterEach(() => {
 })
 
 describe('Replay with the real Cesium camera', () => {
+    it.each(['zoom-in', 'take-off', 'launch'])('drives %s from the controller clock and matches fixed frames', async clipId => {
+        const {mode, controller, settings, journey, advance, camera} = installScene()
+        settings.recordingSync = true
+        settings.clips.catalog[clipId] = {slots: ['start']}
+        journey.replay.start = [{id: 'intro', clipId, params: {duration: 2, altitude: 5000}}]
+        journey.replay.stop = []
+        const poses = []
+        try {
+            await mode.enterReplayPreparation({journey})
+            mode.start({journey})
+            await Promise.resolve()
+            expect(controller.videoTimeline.phases[0].clip.clipId).toBe(clipId)
+            for (const time of [0, 500, 1000, 1500]) {
+                if (time) advance(time)
+                expect(lgs.stores.replay.timeline.currentTimeMillis).toBe(time)
+                poses.push(readPose(camera))
+            }
+            expect(Cartesian3.distance(poses[0].position, poses[3].position)).toBeGreaterThan(100)
+            mode.pause()
+            advance(4000)
+            expectPose(camera, poses[3])
+            mode.resume()
+            advance(4250)
+            expect(lgs.stores.replay.timeline.currentTimeMillis).toBe(1750)
+            mode.stop({emit: false})
+            await mode.waitForSceneRestore()
+            await mode.enterReplayPreparation({journey})
+            mode.beginReplayCameraExport()
+            await mode.preparePlaybackSceneForExport({journey, progress: 0})
+            for (const [index, pose] of poses.entries()) {
+                const frameTimeMs = index * 500
+                const phase = controller.videoFramePhaseAtTime(frameTimeMs)
+                await mode.renderReplayExportFrame({phase, frame: {frameTimeMs, frameIntervalMs: 500}})
+                expectPose(camera, pose)
+            }
+        }
+        finally {
+            mode.endReplayCameraExport()
+            mode.dispose()
+            await mode.waitForSceneRestore()
+        }
+    })
+
+    it.each([['basic', 'focus'], ['expert', 'focus'], ['expert', 'zoom-out'], ['expert', 'landing']])(
+        'keeps %s %s on the route clock after the last route frame', async (userMode, clipId) => {
+            const {mode, controller, settings, journey, advance, camera} = installScene({userMode})
+            settings.recordingSync = true
+            lgs.stores.replay.recordingSync = true
+            if (userMode === 'basic') {
+                journey.replay.basic.endFocus = {enabled: true, duration: 5}
+            }
+            else {
+                settings.clips.catalog[clipId] = {slots: ['stop']}
+                journey.replay.stop = [{id: 'outro', clipId, params: {duration: 5, altitude: 5000, rpm: 12}}]
+            }
+            try {
+                await mode.enterReplayPreparation({journey})
+                const started = Promise.withResolvers()
+                const play = controller.playClipPhase
+                vi.spyOn(controller, 'playClipPhase').mockImplementation(options => {
+                    const result = play(options)
+                    started.resolve()
+                    return result
+                })
+                mode.start({journey, duration: 1})
+                const end = controller.videoTimeline.replayPhase.endMillis
+                expect(controller.videoFramePhaseAtTime(end).clip?.clipId).toBe(clipId)
+                advance(end + 50)
+                await started.promise
+                expect(lgs.stores.replay.timeline.currentTimeMillis).toBe(end + 50)
+                const first = readPose(camera)
+                advance(end + 2000)
+                expect(lgs.stores.replay.dynamicFrameState.frameTimeMs).toBe(end + 2000)
+                expect(Cartesian3.distance(first.position, camera.positionWC)).toBeGreaterThan(10)
+                mode.stop({emit: false})
+                await mode.waitForSceneRestore()
+                const restored = readPose(camera)
+                advance(end + 5000)
+                expectPose(camera, restored)
+            }
+            finally {
+                mode.dispose()
+                await mode.waitForSceneRestore()
+            }
+        },
+    )
+
+    it('reconstructs preceding clip endpoints without displaying them when Record starts inside a clip', async () => {
+        const {mode, controller, settings, journey, camera} = installScene()
+        settings.clips.catalog = {focus: {slots: ['stop']}, landing: {slots: ['stop']}}
+        journey.replay.stop = [
+            {id: 'orbit', clipId: 'focus', params: {duration: 2, altitude: 5000, rpm: 12}},
+            {id: 'descent', clipId: 'landing', params: {duration: 2}},
+        ]
+        try {
+            await mode.enterReplayPreparation({journey})
+            mode.beginReplayCameraExport()
+            await mode.preparePlaybackSceneForExport({journey})
+            const end = controller.videoTimeline.replayPhase.endMillis
+            const render = offset => {
+                const frameTimeMs = end + offset
+                return mode.renderReplayExportFrame({
+                    phase: controller.videoFramePhaseAtTime(frameTimeMs),
+                    frame: {frameTimeMs, frameIntervalMs: 100},
+                })
+            }
+            await render(1900)
+            await render(2500)
+            expect(mode.lastReplayLogicalFrame.cameraPose.height).toBeGreaterThan(3000)
+            const full = readPose(camera)
+            await mode.preparePlaybackSceneForExport({journey, progress: 0})
+            const writes = vi.spyOn(camera, 'setView')
+            await render(2500)
+            expect(writes).toHaveBeenCalledOnce()
+            expectPose(camera, full)
+        }
+        finally {
+            mode.endReplayCameraExport()
+            mode.dispose()
+            await mode.waitForSceneRestore()
+        }
+    })
+
     it.each(['basic', 'expert'])('applies CamBall height and pitch during %s preparation and restores the original view', async userMode => {
         const {camera, mode, journey} = installScene({userMode, cameraAngle: 65})
         const normal = readPose(camera)

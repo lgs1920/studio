@@ -14,11 +14,33 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {
+    ARROW_WIDGET,
+    COMPASS_WIDGET,
+    CREDITS_WIDGET,
+    DYNAMIC_TIME_WIDGET,
+    JOURNEY_STATS_WIDGET,
+    LOGO_WIDGET,
+    PROFILE_WIDGET,
+    TEXT_WIDGET,
+} from '@Core/constants'
+
 const REPLAY_VIDEO_TIMELINE_VERSION = 1
 const REPLAY_TRACK_ID = 'replay'
 const REPLAY_CLIP_SLOT_PRE_REPLAY = 'pre-replay'
 const REPLAY_CLIP_SLOT_POST_REPLAY = 'post-replay'
-const REPLAY_STATS_WIDGET_TYPES = new Set(['dynamic-stats-widget', 'journey-stats-widget'])
+const REPLAY_PARENT_BOUND_WIDGET_TYPES = new Set([
+    'dynamic-stats-widget',
+    DYNAMIC_TIME_WIDGET,
+    PROFILE_WIDGET,
+])
+const FIXED_FULL_DURATION_WIDGET_TYPES = new Set([CREDITS_WIDGET, LOGO_WIDGET])
+const REPLAY_INDEPENDENT_WIDGET_TYPES = new Set([
+    ARROW_WIDGET,
+    COMPASS_WIDGET,
+    JOURNEY_STATS_WIDGET,
+    TEXT_WIDGET,
+])
 const GENERATED_TIMELINE_TRACK_ID = /^track-\d+(?:-\d+)?$/
 
 /**
@@ -69,6 +91,85 @@ const uniqueStrings = values => [...new Set((values ?? [])
  */
 export const normalizeReplayTimelineWidgetIds = values => uniqueStrings(values)
     .filter(widgetId => !GENERATED_TIMELINE_TRACK_ID.test(widgetId))
+
+/**
+ * Resolve the Logo or Credits widget type represented by a track.
+ *
+ * @param {Object} track - Public timeline track.
+ * @returns {string|null} Fixed widget type or null for other tracks.
+ */
+const resolveFixedFullDurationWidgetType = track => [track?.kind, track?.id, track?.widgetId]
+    .map(value => String(value ?? '').split('#')[0])
+    .find(widgetType => FIXED_FULL_DURATION_WIDGET_TYPES.has(widgetType)) ?? null
+
+/**
+ * Keep fixed widget clips aligned with the full preparation duration.
+ *
+ * @param {Object} options - Timeline tracks, source tracks, and total duration.
+ * @param {Array} options.tracks - Current or saved timeline tracks.
+ * @param {Array} options.baseTracks - Fresh tracks from the canonical projection.
+ * @param {number} [options.durationMillis] - Current total timeline duration.
+ * @returns {Array} Tracks with full-duration Logo and Credits clips.
+ */
+export const synchronizeReplayFixedWidgetTracks = ({tracks, baseTracks, durationMillis} = {}) => {
+    const currentTracks = Array.isArray(tracks) ? tracks : []
+    const projectedTracks = Array.isArray(baseTracks) ? baseTracks : []
+    const requestedDurationMillis = finiteNumber(durationMillis)
+
+    return currentTracks.map(track => {
+        const fixedWidgetType = resolveFixedFullDurationWidgetType(track)
+        if (!fixedWidgetType) {
+            return track
+        }
+
+        const projectedTrack = projectedTracks.find(candidate => String(candidate.id) === String(track.id))
+            ?? projectedTracks.find(candidate => resolveFixedFullDurationWidgetType(candidate) === fixedWidgetType)
+        const projectedClips = Array.isArray(projectedTrack?.clips) ? projectedTrack.clips : []
+        const savedClips = Array.isArray(track.clips) ? track.clips : []
+        if (projectedTrack && projectedClips.length === 0) {
+            return {...projectedTrack, ...track, editable: false, clips: []}
+        }
+
+        const clipTemplates = projectedClips.length > 0 ? projectedClips : savedClips
+        if (clipTemplates.length === 0) {
+            return {...track, editable: false}
+        }
+
+        const projectedEndSeconds = finiteNumber(projectedClips[0]?.end)
+        const currentEndSeconds = finiteNumber(clipTemplates[0]?.end)
+        const endMillis = requestedDurationMillis
+            ?? (projectedEndSeconds === null ? null : projectedEndSeconds * 1000)
+            ?? (currentEndSeconds === null ? null : currentEndSeconds * 1000)
+            ?? 0
+        const endSeconds = Math.max(0, endMillis) / 1000
+        const savedClipsById = new Map(savedClips.map(clip => [String(clip.id), clip]))
+        const clips = clipTemplates.slice(0, 1).map((clip, index) => {
+            const savedClip = savedClipsById.get(String(clip.id)) ?? savedClips[index] ?? {}
+            const hasMillisecondRange = Object.hasOwn(clip, 'startMillis')
+                || Object.hasOwn(clip, 'endMillis')
+                || Object.hasOwn(savedClip, 'startMillis')
+                || Object.hasOwn(savedClip, 'endMillis')
+
+            return {
+                ...clip,
+                ...savedClip,
+                id: clip.id ?? savedClip.id,
+                start: 0,
+                end: endSeconds,
+                duration: endSeconds,
+                editable: false,
+                resizable: false,
+                ...(hasMillisecondRange ? {
+                    startMillis: 0,
+                    endMillis: Math.max(0, endMillis),
+                    durationMillis: Math.max(0, endMillis),
+                } : {}),
+            }
+        })
+
+        return {...projectedTrack, ...track, editable: false, clips}
+    })
+}
 
 /**
  * Normalize the instance assigned to each timeline clip after a widget split.
@@ -524,6 +625,22 @@ const clampSavedTimelineClipRange = (clip, bounds) => {
 }
 
 /**
+ * Determine whether a saved clip belongs to a widget with independent video timing.
+ *
+ * @param {Object} options - Saved and projected widget rows and clips.
+ * @returns {boolean} Whether the clip uses the full video timeline bounds.
+ */
+const isReplayIndependentWidgetClip = ({savedTrack, baseTrack, savedClip, baseClip} = {}) => (
+    [savedClip, baseClip, savedTrack, baseTrack].some(item => [
+        item?.widgetId,
+        item?.metadata?.widgetId,
+        item?.kind,
+        item?.type,
+        item?.id,
+    ].some(value => REPLAY_INDEPENDENT_WIDGET_TYPES.has(String(value ?? '').split('#')[0])))
+)
+
+/**
  * Preserve one saved clip while refreshing its projection metadata and bounds.
  *
  * @param {Object} options - Saved and projected clip data.
@@ -532,14 +649,22 @@ const clampSavedTimelineClipRange = (clip, bounds) => {
  * @param {number|null} options.durationMillis - Current full timeline duration.
  * @param {Object|null} options.replayClip - Current Replay parent clip.
  * @param {boolean} options.replayBound - Whether the projected row is Replay-bound.
+ * @param {boolean} options.independent - Whether the clip uses full video bounds.
  * @returns {Object} Saved clip with current bounds and parent reference.
  */
-const preserveTimelineWidgetClip = ({savedClip, baseClip, durationMillis, replayClip, replayBound}) => {
+const preserveTimelineWidgetClip = ({
+    savedClip,
+    baseClip,
+    durationMillis,
+    replayClip,
+    replayBound,
+    independent,
+}) => {
     const clip = Object.assign({}, baseClip ?? {}, savedClip)
-    const isReplayBound = replayBound === true || Boolean(baseClip?.relativeTo
+    const isReplayBound = independent !== true && (replayBound === true || Boolean(baseClip?.relativeTo
         || baseClip?.bounds === 'parent'
         || savedClip.relativeTo
-        || savedClip.bounds === 'parent')
+        || savedClip.bounds === 'parent'))
     const replayBounds = resolveTimelineClipRange(replayClip)
     const timelineEndMillis = finiteNumber(durationMillis)
     const timelineBounds = timelineEndMillis === null
@@ -559,7 +684,11 @@ const preserveTimelineWidgetClip = ({savedClip, baseClip, durationMillis, replay
         }
     }
 
-    if (isReplayBound) {
+    if (independent) {
+        delete clip.relativeTo
+        delete clip.bounds
+    }
+    else if (isReplayBound) {
         if (replayClip?.id !== null && replayClip?.id !== undefined) {
             clip.relativeTo = replayClip.id
             clip.bounds = 'parent'
@@ -595,22 +724,32 @@ const preserveTimelineWidgetState = (baseTrack, savedTrack, {durationMillis, rep
     return Object.assign({}, baseTrack, {
         visible: savedTrack.visible,
         ...(savedTrack.enabled !== undefined ? {enabled: savedTrack.enabled} : {}),
-        clips: savedClips.map(savedClip => preserveTimelineWidgetClip({
-            savedClip,
-            baseClip: baseClipsById.get(String(savedClip.id)) ?? null,
-            durationMillis,
-            replayClip,
-            replayBound,
-        })),
+        clips: savedClips.map(savedClip => {
+            const baseClip = baseClipsById.get(String(savedClip.id)) ?? null
+            const independent = isReplayIndependentWidgetClip({
+                savedTrack,
+                baseTrack,
+                savedClip,
+                baseClip,
+            })
+            return preserveTimelineWidgetClip({
+                savedClip,
+                baseClip,
+                durationMillis,
+                replayClip,
+                replayBound: independent ? false : replayBound,
+                independent,
+            })
+        }),
     })
 }
 
 /**
- * Attach Replay parent bounds without replacing saved stats clip ranges.
+ * Attach Replay parent bounds without replacing saved Replay-bound clip ranges.
  * @param {Object} options - Saved track, fresh track, and current bounds.
  * @returns {Object} Saved or migrated widget track.
  */
-const migrateLegacyReplayStatsTrack = ({savedTrack, baseTrack, durationMillis, replayClip}) => {
+const migrateLegacyReplayBoundWidgetTrack = ({savedTrack, baseTrack, durationMillis, replayClip}) => {
     const savedClips = savedTrack?.clips ?? []
     const baseClips = baseTrack?.clips ?? []
     if (savedClips.length === 0 || baseClips.length === 0) {
@@ -618,10 +757,10 @@ const migrateLegacyReplayStatsTrack = ({savedTrack, baseTrack, durationMillis, r
     }
 
     const baseClipsById = new Map(baseClips.map(clip => [String(clip.id), clip]))
-    const fallbackStatsParent = baseClips.find(clip => {
+    const fallbackReplayParent = baseClips.find(clip => {
         const widgetType = String(clip.kind ?? clip.type ?? clip.metadata?.widgetId ?? clip.widgetId ?? '')
             .split('#')[0]
-        return REPLAY_STATS_WIDGET_TYPES.has(widgetType) && clip.relativeTo
+        return REPLAY_PARENT_BOUND_WIDGET_TYPES.has(widgetType) && clip.relativeTo
     })
     let changed = false
     const clips = savedClips.map(savedClip => {
@@ -630,20 +769,20 @@ const migrateLegacyReplayStatsTrack = ({savedTrack, baseTrack, durationMillis, r
             ?? savedClip.metadata?.widgetId
             ?? savedClip.widgetId
             ?? '').split('#')[0]
-        if (!REPLAY_STATS_WIDGET_TYPES.has(widgetType)) {
+        if (!REPLAY_PARENT_BOUND_WIDGET_TYPES.has(widgetType)) {
             return savedClip
         }
 
         const baseClip = baseClipsById.get(String(savedClip.id))
-        const statsParent = baseClip?.relativeTo ? baseClip : fallbackStatsParent
-        if (!statsParent?.relativeTo) {
+        const replayParent = baseClip?.relativeTo ? baseClip : fallbackReplayParent
+        if (!replayParent?.relativeTo) {
             return savedClip
         }
 
         changed = true
         return preserveTimelineWidgetClip({
             savedClip,
-            baseClip: baseClip ?? statsParent,
+            baseClip: baseClip ?? replayParent,
             durationMillis,
             replayClip,
             replayBound: true,
@@ -654,6 +793,46 @@ const migrateLegacyReplayStatsTrack = ({savedTrack, baseTrack, durationMillis, r
     }
 
     return {...savedTrack, clips}
+}
+
+/**
+ * Remove stale Replay parent bounds from independent widget clips on saved timelines.
+ *
+ * @param {Object} options - Saved rows and current projection bounds.
+ * @param {Array} options.savedTracks - Persisted timeline rows.
+ * @param {Array} options.baseTracks - Current projected timeline rows.
+ * @param {number|null} options.durationMillis - Current full video duration.
+ * @returns {Array} Rows with independent widget clips restored against video bounds.
+ */
+const restoreIndependentWidgetClipBounds = ({savedTracks, baseTracks, durationMillis} = {}) => {
+    const baseWidgetTracks = (baseTracks ?? []).filter(track => track?.id !== REPLAY_TRACK_ID
+        && track?.kind !== REPLAY_TRACK_ID)
+    return (savedTracks ?? []).map(savedTrack => {
+        if (!Array.isArray(savedTrack?.clips)) {
+            return savedTrack
+        }
+
+        const baseTrack = findSavedTrack(savedTrack, baseWidgetTracks)
+        const baseClipsById = new Map((baseTrack?.clips ?? []).map(clip => [String(clip.id), clip]))
+        let changed = false
+        const clips = savedTrack.clips.map(savedClip => {
+            const baseClip = baseClipsById.get(String(savedClip.id)) ?? null
+            if (!isReplayIndependentWidgetClip({savedTrack, baseTrack, savedClip, baseClip})) {
+                return savedClip
+            }
+
+            changed = true
+            return preserveTimelineWidgetClip({
+                savedClip,
+                baseClip,
+                durationMillis,
+                replayClip: null,
+                replayBound: false,
+                independent: true,
+            })
+        })
+        return changed ? {...savedTrack, clips} : savedTrack
+    })
 }
 
 /**
@@ -675,8 +854,19 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
     if (!saved) {
         return currentBaseTracks
     }
+    const durationMillis = finiteNumber(projection?.durationMillis)
+        ?? finiteNumber(projection?.timeline?.durationMillis)
     if (saved.sourceSignature === projection?.signature) {
-        return saved.tracks
+        const restoredTracks = restoreIndependentWidgetClipBounds({
+            savedTracks: saved.tracks,
+            baseTracks: currentBaseTracks,
+            durationMillis,
+        })
+        return synchronizeReplayFixedWidgetTracks({
+            tracks: restoredTracks,
+            baseTracks: currentBaseTracks,
+            durationMillis,
+        })
     }
 
     const sameSource = isReplayTimelineSourceUnchanged(saved, projection)
@@ -692,9 +882,6 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
         || clip?.id === REPLAY_TRACK_ID
         || String(clip?.id ?? '').startsWith(`${REPLAY_TRACK_ID}-`)
     )) ?? null
-    const durationMillis = finiteNumber(projection?.durationMillis)
-        ?? finiteNumber(projection?.timeline?.durationMillis)
-
     if (!sameSource) {
         const restoredWidgetTracks = savedWidgetTracks.map(savedTrack => {
             const currentTrack = findSavedTrack(savedTrack, baseWidgetTracks)
@@ -708,21 +895,31 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
             const ids = timelineWidgetIds(track)
             return ids.some(id => !manifest.has(id) && !restoredWidgetIds.has(id))
         })
-        return baseReplayTrack
+        const restoredTracks = baseReplayTrack
             ? [...restoredWidgetTracks, ...newlyRegisteredTracks, baseReplayTrack]
             : [...restoredWidgetTracks, ...newlyRegisteredTracks]
+        return synchronizeReplayFixedWidgetTracks({
+            tracks: restoredTracks,
+            baseTracks: currentBaseTracks,
+            durationMillis,
+        })
     }
 
-    const restoredWidgetTracks = savedWidgetTracks.map(savedTrack => {
+    const migratedWidgetTracks = savedWidgetTracks.map(savedTrack => {
         const currentTrack = findSavedTrack(savedTrack, baseWidgetTracks)
         return currentTrack
-            ? migrateLegacyReplayStatsTrack({
+            ? migrateLegacyReplayBoundWidgetTrack({
                 savedTrack,
                 baseTrack: currentTrack,
                 durationMillis,
                 replayClip,
             })
             : savedTrack
+    })
+    const restoredWidgetTracks = restoreIndependentWidgetClipBounds({
+        savedTracks: migratedWidgetTracks,
+        baseTracks: baseWidgetTracks,
+        durationMillis,
     })
     const knownSavedIds = new Set(resolveReplayTimelineWidgetIds(restoredWidgetTracks))
     const newlyRegisteredTracks = baseWidgetTracks.filter(track => {
@@ -732,9 +929,14 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
     const savedReplayTrack = saved.tracks.find(track => track?.id === REPLAY_TRACK_ID
         || track?.kind === REPLAY_TRACK_ID)
 
-    return [
+    const restoredTracks = [
         ...restoredWidgetTracks,
         ...newlyRegisteredTracks,
         savedReplayTrack ?? baseReplayTrack,
     ].filter(Boolean)
+    return synchronizeReplayFixedWidgetTracks({
+        tracks: restoredTracks,
+        baseTracks: currentBaseTracks,
+        durationMillis,
+    })
 }

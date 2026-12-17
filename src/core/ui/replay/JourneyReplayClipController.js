@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -40,6 +40,7 @@ import {replayVideoTraceDebug} from './ReplayVideoTraceDebug'
 import {JOURNEY_REPLAY_INTERNAL_CALL, JOURNEY_REPLAY_INTERNAL_STATE} from './JourneyReplayInternal'
 import {resolveJourneyReplayLogicalCameraPose} from './JourneyReplayLogicalCameraPose'
 import {createReplayCameraCommand} from './ReplayCameraCommand'
+import {buildCameraTransferPath, cameraTransferFrameAt, normalizeCameraTransferMode} from './JourneyReplayCameraPath'
 import {constrainReplayCameraFrameToCrop} from './JourneyReplayCameraCropConstraint'
 import {
     createBasicReplayTraceFocusClips,
@@ -48,18 +49,6 @@ import {
 
 const SAFE_TOP_DOWN_PITCH = -(Math.PI / 2 - 0.0001)
 const LANDING_CAMERA_GROUND_OFFSET_METERS = 20
-
-/**
- * Return whether replay clips should use the deterministic logical camera.
- *
- * @param {Object} state - Replay session state.
- * @param {Object} call - Replay session call bridge.
- * @returns {boolean} Whether the shared logical clip trajectory is active.
- */
-const usesLogicalReplayClipTrajectory = (state, call) => Boolean(
-    state.logicalCameraTrajectory === true
-    || (state.videoReplayClipLogicalTrajectory === true && call.isReplayVideoLinked?.() === true),
-)
 
 export const interpolateReplayExportSample = (mode, start = null, end = null, ratio = 0) => {
         const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
@@ -159,30 +148,17 @@ export const focusTargetSampleForReplayExport = async (mode, sample, targetMode 
 
 export const replayExportBaseView = (mode, {sample, progress = 0, cameraSettings = null} = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
-    const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
 
         const settings = getJourneyReplaySettings()
         const markerSettings = normalizeJourneyReplayMarker(globalThis.lgs?.stores?.replay?.marker ?? settings.marker)
         const resolvedCameraSettings = cameraSettings ?? currentJourneyReplayCameraSettings()
-        if (usesLogicalReplayClipTrajectory(state, call)) {
-            return resolveJourneyReplayLogicalCameraPose({
-                sample,
-                sampler: state.sampler,
-                progress,
-                source: 'drawer',
-                cameraSettings: resolvedCameraSettings,
-                markerSettings,
-            })
-        }
-
-        return call.cameraViewForSample({
+        return resolveJourneyReplayLogicalCameraPose({
             sample,
+            sampler: state.sampler,
             progress,
             source: 'drawer',
             cameraSettings: resolvedCameraSettings,
             markerSettings,
-            previousHeading: null,
-            previousPitch:   null,
         })
     }
 
@@ -641,156 +617,94 @@ const replayClipEndView = (mode, plan) => {
     })
 }
 
-const requestLogicalCameraFrame = callback => {
-    if (typeof globalThis.requestAnimationFrame === 'function') {
-        return globalThis.requestAnimationFrame(callback)
-    }
-    if (typeof globalThis.window?.requestAnimationFrame === 'function') {
-        return globalThis.window.requestAnimationFrame(callback)
-    }
-
-    return globalThis.setTimeout(() => {
-        callback(globalThis.performance?.now?.() ?? Date.now())
-    }, 16)
-}
-
-const cancelLogicalCameraFrame = handle => {
-    globalThis.cancelAnimationFrame?.(handle)
-    globalThis.clearTimeout?.(handle)
-}
-
 /**
- * Play a clip from its deterministic camera path.
- *
- * Cesium receives each resolved pose as an output operation. It does not
- * provide the clock, interpolation, flight callback, or completion signal.
+ * Compile each contiguous clip sequence from its entry pose. A trimmed export
+ * can start inside a later clip without rendering or seeking through earlier views.
+ * The route owns the entry pose of the outro, including Basic's peak altitude.
  */
-const playJourneyReplayClipPath = (mode, plan, {token, state, call, onFrame = null} = {}) => {
-    const durationMillis = Math.max(0, (finiteNumber(plan?.duration) ?? 0) * 1000)
-    const startedAt = globalThis.performance?.now?.() ?? Date.now()
-    // Endpoint interpolation erases a complete turn when focus starts and ends
-    // at the same heading, so apply each rotating focus pose directly.
-    const requiresContinuousFocusRotation = plan?.kind === 'focus'
-        && Math.abs(finiteNumber(plan.rpm) ?? 0) > 0
-        && durationMillis > 0
-    const deterministicPathAvailable = !requiresContinuousFocusRotation
-                                      && typeof call.startDeterministicCameraTransition === 'function'
-                                      && typeof call.applyDeterministicCameraTransition === 'function'
-                                      && typeof call.cameraRecenterFrame === 'function'
-    let deterministicPathStarted = false
-
-    const finalView = sampleJourneyReplayClipCameraPlan(mode, plan, {
-        localProgress: 1,
-        localMillis:  durationMillis,
-    })
-    const endFrame = deterministicPathAvailable
-        ? call.cameraRecenterFrame({
-            sample:         plan.endView?.sample,
-            heading:        finalView?.heading,
-            pitch:          finalView?.pitch,
-            cameraSettings: finalView?.cameraSettings,
-            cameraHeight:   finalView?.height,
+const resolveClipPath = (mode, {phase, clip, slot, sample, startCamera, nextClip, nextElement}) => {
+    const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
+    const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
+    const phases = state.controller?.videoTimeline?.phases ?? []
+    const sequence = phases.filter(item => item.kind === slot)
+    const index = sequence.findIndex(item => item.startMillis === phase?.startMillis
+        && item.endMillis === phase?.endMillis && item.clip?.id === clip.id)
+    const entry = () => startCamera ?? state.clipCameraContinuity
+        ?? call.currentReplayClipCameraState({initial: slot === REPLAY_CLIP_SLOT_START, sample})
+    if (index < 0) {
+        return call.resolveJourneyReplayClipCameraPlan({
+            phase, clip, slot, sample, startCamera: entry(), nextClip, nextElement,
         })
-        : null
-    const startFrame = deterministicPathAvailable
-        ? call.cameraRecenterFrame({
-            sample:         plan.startView?.sample,
-            heading:        plan.startView?.heading,
-            pitch:          plan.startView?.pitch,
-            cameraSettings: plan.startView?.cameraSettings,
-            cameraHeight:   plan.startView?.height,
+    }
+
+    let path = state.replayExportClipFrameState
+    if (!path || path.slot !== slot || path.phases !== phases) {
+        path = {slot, phases, plans: [], entry: cloneReplayClipCameraView(entry())}
+        state.replayExportClipFrameState = path
+    }
+    const compile = position => {
+        if (position >= sequence.length || state.replayExportClipFrameState !== path) return null
+        const current = sequence[position]
+        const following = sequence[position + 1]?.clip
+        const plan = call.resolveJourneyReplayClipCameraPlan({
+            phase: current,
+            clip: current.clip,
+            slot,
+            sample,
+            startCamera: path.entry,
+            nextClip: following,
+            nextElement: following ? {type: 'clip', clip: following, clipId: following.clipId}
+                : slot === REPLAY_CLIP_SLOT_START ? {type: 'replay'} : null,
         })
-        : null
-
-    return new Promise(resolve => {
-        let frameHandle = null
-        let settled = false
-        const finish = result => {
-            if (settled) {
-                return
-            }
-            settled = true
-            if (frameHandle !== null) {
-                cancelLogicalCameraFrame(frameHandle)
-            }
-            resolve(result)
+        const append = resolved => {
+            if (state.replayExportClipFrameState !== path) return null
+            path.plans.push(resolved)
+            if (resolved) path.entry = replayClipEndView(mode, resolved)
+            return position < index ? compile(position + 1) : resolved
         }
-        const tick = timestamp => {
-            if (token !== state.clipSequenceToken) {
-                finish(false)
-                return
-            }
-
-            const now = finiteNumber(timestamp) ?? (globalThis.performance?.now?.() ?? Date.now())
-            const localMillis = Math.max(0, Math.min(durationMillis, now - startedAt))
-            const localProgress = durationMillis > 0 ? localMillis / durationMillis : 1
-            const frameView = sampleJourneyReplayClipCameraPlan(mode, plan, {
-                localProgress,
-                localMillis,
-            })
-
-            if (frameView?.sample) {
-                if (startFrame && endFrame && !deterministicPathStarted) {
-                    try {
-                        const started = call.startDeterministicCameraTransition({
-                            sample:         plan.endView.sample,
-                            heading:        finalView.heading,
-                            pitch:          finalView.pitch,
-                            startFrame,
-                            endFrame,
-                            pathMode:      plan.pathMode,
-                            preserveCameraPath: plan.clipId === 'take-off' || plan.clipId === 'launch',
-                            duration:       plan.instant === true ? 0 : durationMillis / 1000,
-                            logicalNow:     plan.instant === true ? 0 : localMillis,
-                            cameraSettings: finalView.cameraSettings,
-                            viewport:       call.viewportRectForCesiumSurface?.() ?? null,
-                        })
-                        deterministicPathStarted = started !== false
-                    }
-                    catch {
-                        deterministicPathStarted = false
-                    }
-                }
-
-                if (deterministicPathStarted) {
-                    call.applyDeterministicCameraTransition(localMillis)
-                }
-                else {
-                    call.recenterCameraToSample({
-                                                 sample:         frameView.sample,
-                                                 heading:        frameView.heading,
-                                                 pitch:          frameView.pitch,
-                                                 cameraSettings: frameView.cameraSettings,
-                                                 cameraHeight:   frameView.height,
-                                                 instant:        true,
-                                                 duration:       0,
-                                                 deterministic:  true,
-                                                 logicalNow:     localMillis,
-                                                 force:          true,
-                                             })
-                }
-                const renderScene = call.cesiumScene?.() ?? globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
-                renderScene?.requestRender?.()
-            }
-            onFrame?.({
-                localProgress,
-                localMillis,
-                sample: frameView?.sample ?? null,
-            })
-
-            if (localMillis >= durationMillis) {
-                finish(true)
-                return
-            }
-
-            frameHandle = requestLogicalCameraFrame(tick)
-        }
-
-        tick(startedAt)
-    })
+        return plan?.then ? plan.then(append) : append(plan)
+    }
+    return index < path.plans.length ? path.plans[index] : compile(path.plans.length)
 }
 
-export const applyJourneyReplayClipCameraPlan = async (mode, plan = null, {token = null, onFrame = null} = {}) => {
+/** Sample the same clip geometry at an absolute timeline timestamp for Play and Record. */
+const applyClipFrame = (mode, plan, {localProgress, localMillis, frameTimeMs}) => {
+    const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
+    const view = sampleJourneyReplayClipCameraPlan(mode, plan, {localProgress, localMillis})
+    if (!view?.sample) return null
+
+    // Heights in a plan are already absolute, including ground-offset endpoints.
+    const pose = {
+        sample: view.sample,
+        heading: view.heading,
+        pitch: view.pitch,
+        roll: view.roll,
+        cameraSettings: groundCameraSettings(view.cameraSettings),
+        cameraHeight: view.height,
+    }
+    const pathMode = normalizeCameraTransferMode(plan.pathMode)
+    if (pathMode && !(plan.kind === 'focus' && plan.rpm)) {
+        const endpoint = point => call.cameraRecenterFrame({
+            ...point,
+            cameraHeight: point.height,
+            cameraSettings: groundCameraSettings(point.cameraSettings),
+        })?.destination
+        plan.path ??= buildCameraTransferPath({
+            start: endpoint(plan.startView),
+            end: endpoint(plan.endView),
+            mode: pathMode,
+        })
+        const target = call.markerRenderCartesianForSample(view.sample)
+        const frame = cameraTransferFrameAt(plan.path, target, smoothClipProgress(localProgress))
+        if (frame && call.applyReplayCameraTransitionFrame(frame, target)) return view
+    }
+    call.recenterCameraToSample({
+        ...pose, instant: true, duration: 0, deterministic: true, logicalNow: frameTimeMs, force: true,
+    })
+    return view
+}
+
+export const applyJourneyReplayClipCameraPlan = async (mode, plan = null, {token = null, onFrame = null, phase = null} = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
     const activeToken = token ?? state.clipSequenceToken
@@ -813,12 +727,26 @@ export const applyJourneyReplayClipCameraPlan = async (mode, plan = null, {token
         await stopRotate()
     }
 
-    await playJourneyReplayClipPath(mode, plan, {
-        token: activeToken,
-        state,
-        call,
-        onFrame,
-    })
+    if (activeToken !== state.clipSequenceToken) return
+    const render = timing => {
+        if (activeToken !== state.clipSequenceToken) return false
+        const view = applyClipFrame(mode, plan, timing)
+        call.cesiumScene?.()?.requestRender?.()
+        onFrame?.({...timing, sample: view?.sample, cameraPose: view})
+        return true
+    }
+    const durationMillis = phase?.durationMillis ?? plan.duration * 1000
+    if (durationMillis > 0) {
+        const completed = await state.controller.playClipPhase({
+            phase: phase ?? {startMillis: 0, durationMillis},
+            continueTimeline: phase?.startMillis > 0,
+            render,
+        })
+        if (!completed) return
+    }
+    else {
+        render({localMillis: 0, localProgress: 1, frameTimeMs: phase?.startMillis ?? 0})
+    }
     return {endView: replayClipEndView(mode, plan)}
 }
 
@@ -855,56 +783,13 @@ export const renderReplayExportClipFrame = async (mode, {
             return null
         }
 
-        const phaseKey = call.replayExportClipPhaseKey({phase, slot, clip})
-        if (!state.replayExportClipFrameState || state.replayExportClipFrameState.key !== phaseKey) {
-            const continuityCamera = state.clipCameraContinuity
-                                   ?? call.currentReplayClipCameraState({
-                                       initial: slot === REPLAY_CLIP_SLOT_START,
-                                       sample,
-                                   })
-            state.replayExportClipFrameState = {
-                key:     phaseKey,
-                ...cloneReplayClipCameraView(continuityCamera),
-            }
-        }
-        const phases = state.controller?.videoTimeline?.phases ?? []
-        const phaseIndex = phases.findIndex(item => item === phase
-            || (item?.startMillis === phase?.startMillis
-                && item?.endMillis === phase?.endMillis
-                && item?.kind === phase?.kind))
-        const followingPhase = phaseIndex >= 0 ? phases[phaseIndex + 1] : null
-        const resolvedNextClip = nextClip
-            ?? (followingPhase?.kind === slot ? followingPhase.clip : null)
-        const resolvedNextElement = nextElement
-            ?? (followingPhase?.kind === 'replay'
-                ? {type: 'replay'}
-                : resolvedNextClip
-                    ? {type: 'clip', clip: resolvedNextClip, clipId: resolvedNextClip.clipId}
-                    : null)
-        const plan = await call.resolveJourneyReplayClipCameraPlan({
-            phase,
-            clip,
-            slot,
-            sample,
-            startCamera: state.replayExportClipFrameState,
-            nextClip: resolvedNextClip,
-            nextElement: resolvedNextElement,
+        const plan = await resolveClipPath(mode, {phase, clip, slot, sample, nextClip, nextElement})
+        if (!plan) return null
+        const frameView = applyClipFrame(mode, plan, {
+            localProgress, localMillis, frameTimeMs: logicalFrame?.frameTimeMs ?? phase?.frameTimeMs
+                ?? (phase?.startMillis ?? 0) + localMillis,
         })
-        const frameView = call.sampleJourneyReplayClipCameraPlan(plan, {localProgress, localMillis})
-        if (!frameView) {
-            return null
-        }
-        call.recenterCameraToSample({
-            sample:         frameView.sample,
-            heading:        frameView.heading,
-            pitch:          frameView.pitch,
-            cameraSettings: frameView.cameraSettings,
-            cameraHeight:   frameView.height,
-            instant:        true,
-            duration:       0,
-            deterministic:  true,
-            logicalNow:     finiteNumber(localMillis) ?? 0,
-        })
+        if (!frameView) return null
 
         if (logicalFrame) {
             logicalFrame.cameraPose = frameView
@@ -912,7 +797,8 @@ export const renderReplayExportClipFrame = async (mode, {
             logicalFrame.cameraFrame = call.currentCameraFrame?.(null) ?? null
         }
 
-        if (localProgress >= 1) {
+        // The boundary timestamp already belongs to the following phase.
+        if (localProgress >= 1 || phase?.isLastPhaseFrame === true) {
             state.clipCameraContinuity = {
                 ...replayClipEndView(mode, plan),
             }
@@ -940,7 +826,7 @@ export const clipListForSlot = (mode, slot) => {
     }
 
     const clips = call.clipSettings()
-    return slot === REPLAY_CLIP_SLOT_STOP ? clips.stop : clips.start
+    return (slot === REPLAY_CLIP_SLOT_STOP ? clips.stop : clips.start).filter(clip => clip.enabled !== false)
 }
 
 export const placeCameraAtPlaybackStart = (mode, sample, progress = 0, {
@@ -1155,6 +1041,7 @@ export const cameraClipFlight = async (mode, {
     clip,
     token,
     slot = null,
+    phase = null,
     startCamera = null,
     nextClip = null,
     nextElement = null,
@@ -1166,19 +1053,8 @@ export const cameraClipFlight = async (mode, {
             return
         }
 
-        const plan = await call.resolveJourneyReplayClipCameraPlan({
-            clip,
-            slot,
-            sample,
-            startCamera: startCamera
-                         ?? call.currentReplayClipCameraState({
-                             initial: slot === REPLAY_CLIP_SLOT_START,
-                             sample,
-                         }),
-            nextClip,
-            nextElement,
-        })
-        return call.applyJourneyReplayClipCameraPlan(plan, {token, onFrame})
+        const plan = await resolveClipPath(mode, {phase, clip, slot, sample, startCamera, nextClip, nextElement})
+        return call.applyJourneyReplayClipCameraPlan(plan, {token, onFrame, phase})
     }
 
 export const runJourneyReplayClip = async (mode, clip, {
@@ -1229,10 +1105,12 @@ export const playJourneyReplayClips = async (mode, slot, {
         }),
     )
 
-        const clips = call.clipListForSlot(slot)
         const timelinePhases = state.controller?.videoTimeline?.phases
             ?.filter(phase => phase.kind === slot)
             ?? []
+        const clips = timelinePhases.length
+            ? timelinePhases.map(phase => phase.clip)
+            : call.clipListForSlot(slot)
         for (const [clipIndex, clip] of clips.entries()) {
             if (activeToken !== state.clipSequenceToken) {
                 return false
@@ -1258,6 +1136,7 @@ export const playJourneyReplayClips = async (mode, slot, {
                           })
                           : null,
             })
+            if (activeToken !== state.clipSequenceToken) return false
             previousCamera = cloneReplayClipCameraView(result?.endView ?? previousCamera)
             state.clipCameraContinuity = previousCamera
         }

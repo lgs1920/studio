@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -1296,15 +1296,7 @@ describe('replay visibility and clips', () => {
 
         try {
             const mode = new JourneyReplayMode({
-                                                controller: new JourneyReplayPlaybackController({
-                                                                                                 requestFrame: callback => {
-                                                                                                     frames.push(callback)
-                                                                                                     return frames.length
-                                                                                                 },
-                                                                                                 cancelFrame:  () => {
-                                                                                                 },
-                                                                                                 now:          () => now,
-                                                                                             }),
+                                                controller: new JourneyReplayPlaybackController(),
                                                 renderer:   {
                                                     clear:  () => {
                                                     },
@@ -1452,12 +1444,7 @@ describe('replay visibility and clips', () => {
 
         try {
             const mode = new JourneyReplayMode({
-                                                controller: new JourneyReplayPlaybackController({
-                                                                                                 requestFrame: () => 1,
-                                                                                                 cancelFrame:  () => {
-                                                                                                 },
-                                                                                                 now:          () => 0,
-                                                                                             }),
+                                                controller: new JourneyReplayPlaybackController(),
                                                 renderer:   {
                                                     clear:  () => {
                                                     },
@@ -1658,12 +1645,7 @@ describe('replay visibility and clips', () => {
 
         try {
             const mode = new JourneyReplayMode({
-                                                controller: new JourneyReplayPlaybackController({
-                                                                                                 requestFrame: () => 1,
-                                                                                                 cancelFrame:  () => {
-                                                                                                 },
-                                                                                                 now:          () => 0,
-                                                                                             }),
+                                                controller: new JourneyReplayPlaybackController(),
                                                 renderer:   {
                                                     clear:  () => {
                                                     },
@@ -1676,7 +1658,8 @@ describe('replay visibility and clips', () => {
 
             mode.start({duration: 1})
             await Promise.resolve()
-            await vi.advanceTimersByTimeAsync(3000)
+            // Inspect the clip boundary before route playback restores the map.
+            await vi.advanceTimersByTimeAsync(1008)
             await Promise.resolve()
 
             const target = {

@@ -71,6 +71,68 @@ const savedTimeline = {
     ],
 }
 
+/**
+ * Build a Replay projection with fixed Logo and Credits widget rows.
+ *
+ * @param {Object} options - Replay source settings.
+ * @returns {Object} Canonical preparation projection.
+ */
+const buildFixedWidgetProjection = ({replayDurationMillis, clips = null} = {}) => buildReplayPreparationTimeline({
+    replayDurationMillis,
+    fps: 30,
+    clips,
+    widgetOrder: [
+        {id: 'logo-widget', label: 'Logo', editable: false},
+        {id: 'credits-widget', label: 'Credits', editable: false},
+    ],
+})
+
+/**
+ * Convert canonical projection tracks to the public Timeline track shape.
+ *
+ * @param {Object} timelineProjection - Canonical preparation projection.
+ * @returns {Array} Public timeline tracks.
+ */
+const toPublicTracks = timelineProjection => timelineProjection.tracks.map(track => ({
+    id: track.id,
+    kind: track.kind,
+    widgetId: track.kind === 'replay' ? null : track.id,
+    editable: track.editable,
+    clips: track.actions.map(action => ({
+        id: action.id,
+        kind: action.kind,
+        widgetId: action.widgetId,
+        start: action.start,
+        end: action.end,
+        editable: action.editable,
+        resizable: action.resizable,
+    })),
+}))
+
+/**
+ * Build a saved preparation snapshot for a canonical Replay projection.
+ *
+ * @param {Object} timelineProjection - Canonical preparation projection.
+ * @param {Array} tracks - Timeline track snapshot.
+ * @returns {Object} Journey-owned timeline snapshot.
+ */
+const createTimelineSnapshot = (timelineProjection, tracks) => ({
+    version: 1,
+    journeySlug: 'journey-a',
+    sourceSignature: timelineProjection.signature,
+    source: {...timelineProjection.source},
+    direction: timelineProjection.direction,
+    fps: timelineProjection.fps,
+    timeline: {
+        durationMillis: timelineProjection.durationMillis,
+        rangeStartMillis: 0,
+        rangeEndMillis: timelineProjection.durationMillis,
+        currentTimeMillis: 0,
+    },
+    widgetManifest: ['logo-widget', 'credits-widget'],
+    tracks,
+})
+
 describe('Replay timeline persistence', () => {
     it('normalizes a detached Journey timeline snapshot and retains its widget manifest', () => {
         const normalized = normalizeJourneyReplayVideoTimeline(savedTimeline)
@@ -203,7 +265,69 @@ describe('Replay timeline persistence', () => {
         expect(restored[0].visible).toBe(false)
     })
 
-    it('preserves saved split stats ranges while attaching Replay parent bounds', () => {
+    it('restores Logo and Credits to the full duration when saved clips have stale ranges', () => {
+        const timelineProjection = buildFixedWidgetProjection({replayDurationMillis: 5000})
+        const baseTracks = toPublicTracks(timelineProjection)
+        const savedTracks = baseTracks.map(track => ['logo-widget', 'credits-widget'].includes(track.id)
+            ? {
+                ...track,
+                editable: true,
+                clips: track.clips.map(clip => ({...clip, start: 0.5, end: 2, resizable: true})),
+            }
+            : track)
+
+        const restored = restoreReplayTimelineTracks({
+            baseTracks,
+            savedTimeline: createTimelineSnapshot(timelineProjection, savedTracks),
+            projection: timelineProjection,
+        })
+
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            const track = restored.find(item => item.id === widgetId)
+            expect(track).toMatchObject({editable: false})
+            expect(track.clips).toHaveLength(1)
+            expect(track.clips[0]).toMatchObject({
+                start: 0,
+                end: 5,
+                editable: false,
+                resizable: false,
+            })
+        }
+    })
+
+    it('updates Logo and Credits when inserted Replay clips grow or shrink the source timeline', () => {
+        const originalProjection = buildFixedWidgetProjection({replayDurationMillis: 4000})
+        const originalTracks = toPublicTracks(originalProjection)
+        const savedTimeline = createTimelineSnapshot(originalProjection, originalTracks)
+        const insertedProjection = buildFixedWidgetProjection({
+            replayDurationMillis: 4000,
+            clips: {
+                catalog: {intro: {id: 'intro', slots: ['pre-replay'], defaults: {duration: 1}}},
+                start: [
+                    {id: 'intro-one', clipId: 'intro', slot: 'pre-replay', enabled: true, params: {duration: 1}},
+                    {id: 'intro-two', clipId: 'intro', slot: 'pre-replay', enabled: true, params: {duration: 1}},
+                ],
+                stop: [],
+            },
+        })
+        const shortenedProjection = buildFixedWidgetProjection({replayDurationMillis: 2500})
+
+        for (const timelineProjection of [insertedProjection, shortenedProjection]) {
+            const restored = restoreReplayTimelineTracks({
+                baseTracks: toPublicTracks(timelineProjection),
+                savedTimeline,
+                projection: timelineProjection,
+            })
+            const expectedEnd = timelineProjection.durationMillis / 1000
+
+            for (const widgetId of ['logo-widget', 'credits-widget']) {
+                expect(restored.find(track => track.id === widgetId).clips[0])
+                    .toMatchObject({start: 0, end: expectedEnd})
+            }
+        }
+    })
+
+    it('keeps Dynamic Stats and Dynamic Time Replay bound while detaching Journey Stats clips on source refresh', () => {
         const statsProjection = buildReplayPreparationTimeline({
             replayDurationMillis: 4000,
             fps: 10,
@@ -218,6 +342,7 @@ describe('Replay timeline persistence', () => {
             widgetOrder: [
                 {id: 'dynamic-stats-widget', label: 'Dynamic Stats'},
                 {id: 'journey-stats-widget', label: 'Journey Stats'},
+                {id: 'dynamic-time-widget', label: 'Dynamic Time'},
             ],
         })
         const baseTracks = statsProjection.tracks.map(track => ({
@@ -245,7 +370,7 @@ describe('Replay timeline persistence', () => {
             direction: statsProjection.direction,
             fps: statsProjection.fps,
             timeline: {durationMillis: statsProjection.durationMillis},
-            widgetManifest: ['dynamic-stats-widget', 'journey-stats-widget'],
+            widgetManifest: ['dynamic-stats-widget', 'journey-stats-widget', 'dynamic-time-widget'],
             tracks: [
                 {
                     id: 'dynamic-stats-widget',
@@ -273,8 +398,25 @@ describe('Replay timeline persistence', () => {
                         widgetId: 'journey-stats-widget',
                         start: 5.8,
                         end: 7,
+                        relativeTo: 'replay-1',
+                        bounds: 'parent',
                         visible: true,
                         metadata: {widgetId: 'journey-stats-widget'},
+                    }],
+                },
+                {
+                    id: 'dynamic-time-widget',
+                    kind: 'dynamic-time-widget',
+                    widgetId: 'dynamic-time-widget',
+                    widgetIds: ['dynamic-time-widget'],
+                    visible: true,
+                    clips: [{
+                        id: 'dynamic-time-widget-0',
+                        widgetId: 'dynamic-time-widget',
+                        start: 0,
+                        end: 7,
+                        visible: true,
+                        metadata: {widgetId: 'dynamic-time-widget'},
                     }],
                 },
                 {id: 'replay', kind: 'replay', clips: []},
@@ -296,10 +438,19 @@ describe('Replay timeline persistence', () => {
         })
         const dynamicTrack = migrated.find(track => track.id === 'dynamic-stats-widget')
         const journeyTrack = migrated.find(track => track.id === 'journey-stats-widget')
+        const dynamicTimeTrack = migrated.find(track => track.id === 'dynamic-time-widget')
 
         expect(dynamicTrack.visible).toBe(false)
         expect(dynamicTrack.clips[0]).toMatchObject({start: 2, end: 5.8, visible: false})
-        expect(journeyTrack.clips[0]).toMatchObject({start: 4.8, end: 6})
+        expect(journeyTrack.clips[0]).toMatchObject({start: 5.8, end: 7})
+        expect(journeyTrack.clips[0]).not.toHaveProperty('relativeTo')
+        expect(journeyTrack.clips[0]).not.toHaveProperty('bounds')
+        expect(dynamicTimeTrack.clips[0]).toMatchObject({
+            start: 2,
+            end: 6,
+            relativeTo: 'replay-1',
+            bounds: 'parent',
+        })
 
         const manuallyTrimmedTimeline = {
             ...savedTimeline,
@@ -315,7 +466,116 @@ describe('Replay timeline persistence', () => {
         expect(restoredManualEdit.find(track => track.id === 'dynamic-stats-widget').clips[0])
             .toMatchObject({start: 2, end: 5.5})
         expect(restoredManualEdit.find(track => track.id === 'journey-stats-widget').clips[0])
-            .toMatchObject({start: 4.8, end: 6})
+            .toMatchObject({start: 5.8, end: 7})
+    })
+
+    it('removes stale Replay bounds from independent widget clips during timeline restoration', () => {
+        const independentIds = [
+            'compass-widget#video',
+            'journey-stats-widget',
+            'text-widget#title',
+            'arrow-widget#route',
+        ]
+        const makeClip = (id, widgetId, kind) => ({
+            id,
+            widgetId,
+            kind,
+            start: 0.5,
+            end: 6.5,
+            relativeTo: 'replay-1',
+            bounds: 'parent',
+            metadata: {widgetId},
+        })
+        const baseTracks = [
+            {id: 'replay', kind: 'replay', clips: [{id: 'replay-1', start: 2, end: 6}]},
+            {
+                id: 'video-widgets',
+                kind: 'widget-group',
+                widgetIds: ['compass-widget#video', 'profile-widget#video'],
+                clips: [
+                    makeClip('compass-clip', 'compass-widget#video', 'compass-widget'),
+                    makeClip('profile-clip', 'profile-widget#video', 'profile-widget'),
+                ],
+            },
+            ...independentIds.slice(1).map(widgetId => ({
+                id: widgetId,
+                kind: widgetId.split('#')[0],
+                widgetId,
+                widgetIds: [widgetId],
+                clips: [makeClip(`${widgetId}-clip`, widgetId, widgetId.split('#')[0])],
+            })),
+            {
+                id: 'dynamic-stats-widget',
+                kind: 'dynamic-stats-widget',
+                widgetId: 'dynamic-stats-widget',
+                widgetIds: ['dynamic-stats-widget'],
+                clips: [makeClip('dynamic-stats-clip', 'dynamic-stats-widget', 'dynamic-stats-widget')],
+            },
+        ]
+        const exactProjection = {
+            signature: 'exact-projection',
+            durationMillis: 7000,
+            source: {
+                clipSignature: 'exact-clips',
+                replayDurationMillis: 4000,
+                frameCount: 211,
+                frameIntervalMs: 1000 / 30,
+            },
+            direction: 1,
+            fps: 30,
+        }
+        const savedTimeline = {
+            version: 1,
+            sourceSignature: exactProjection.signature,
+            source: exactProjection.source,
+            direction: exactProjection.direction,
+            fps: exactProjection.fps,
+            timeline: {durationMillis: exactProjection.durationMillis},
+            widgetManifest: [...independentIds, 'profile-widget#video', 'dynamic-stats-widget'],
+            tracks: baseTracks,
+        }
+        const restored = restoreReplayTimelineTracks({baseTracks, projection: exactProjection, savedTimeline})
+        const changedProjection = {
+            ...exactProjection,
+            signature: 'changed-projection',
+            durationMillis: 8000,
+            source: {
+                ...exactProjection.source,
+                clipSignature: 'changed-clips',
+                replayDurationMillis: 5000,
+            },
+        }
+        const restoredAfterSourceChange = restoreReplayTimelineTracks({
+            baseTracks,
+            projection: changedProjection,
+            savedTimeline,
+        })
+        const independentClipIds = new Set([
+            'compass-clip',
+            'journey-stats-widget-clip',
+            'text-widget#title-clip',
+            'arrow-widget#route-clip',
+        ])
+
+        for (const tracks of [restored, restoredAfterSourceChange]) {
+            for (const track of tracks) {
+                for (const clip of track.clips ?? []) {
+                    if (!independentClipIds.has(clip.id)) {
+                        continue
+                    }
+
+                    expect(clip).toMatchObject({start: 0.5, end: 6.5})
+                    expect(clip).not.toHaveProperty('relativeTo')
+                    expect(clip).not.toHaveProperty('bounds')
+                }
+            }
+
+            const groupedWidgetTrack = tracks.find(track => track.id === 'video-widgets')
+            expect(groupedWidgetTrack.clips.find(clip => clip.id === 'profile-clip'))
+                .toMatchObject({relativeTo: 'replay-1', bounds: 'parent'})
+            expect(tracks.find(track => track.id === 'dynamic-stats-widget').clips[0])
+                .toMatchObject({relativeTo: 'replay-1', bounds: 'parent'})
+        }
     })
 
     it('preserves disabled track and clip state when the Replay source changes', () => {

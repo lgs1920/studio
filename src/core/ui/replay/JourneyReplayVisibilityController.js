@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-08
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,23 +37,6 @@ import {currentReplayJourney} from './ReplayUserModeConstants'
 import {createReplayPOIEntityLookup} from './ReplayPOIEntityLookup'
 import {replayRenderTargetFor} from './ReplayRenderTarget'
 import {subscribe} from 'valtio'
-
-const requestStopClipPOIMaskFrame = callback => {
-    if (typeof globalThis.__?.requestAnimationFrame === 'function') {
-        return globalThis.__.requestAnimationFrame(callback)
-    }
-
-    return globalThis.requestAnimationFrame?.(callback) ?? null
-}
-
-const cancelStopClipPOIMaskFrame = frame => {
-    if (typeof globalThis.__?.cancelAnimationFrame === 'function') {
-        globalThis.__.cancelAnimationFrame(frame)
-        return
-    }
-
-    globalThis.cancelAnimationFrame?.(frame)
-}
 
 const observeStopClipPOIListChanges = state => {
     const poiLists = new Set([
@@ -616,27 +599,11 @@ export const startStopClipPOIMaskLoop = (mode) => {
         state.stopClipPOIMaskActive = true
         observeStopClipPOIListChanges(state)
         call.applyJourneyReplayPOIVisibility()
-        const tick = () => {
-            state.stopClipPOIMaskFrame = null
-            if (state.stopClipPOIMaskActive !== true) {
-                return
-            }
-
-            call.enforceStopClipPOIVisibility()
-            state.stopClipPOIMaskFrame = requestStopClipPOIMaskFrame(tick)
-        }
-
-        state.stopClipPOIMaskFrame = requestStopClipPOIMaskFrame(tick)
+        call.enforceStopClipPOIVisibility()
     }
 
-export const stopStopClipPOIMaskLoop = (mode) => {
+export const stopStopClipPOIMaskLoop = mode => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
-    const frame = state.stopClipPOIMaskFrame
-    if (frame !== null && frame !== undefined) {
-        cancelStopClipPOIMaskFrame(frame)
-    }
-
-    state.stopClipPOIMaskFrame = null
     state.stopClipPOIMaskActive = false
     state.stopClipPOINearbyPois = null
     state.stopClipPOIVisibilityCandidates = null

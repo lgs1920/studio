@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,7 +32,6 @@ import {
     createReplayPOISpeedProfile,
     isReplayPOICrawlAtPlaybackTime,
     replayPlaybackTimeAtRouteTime,
-    replayRouteTimeAtPlaybackTime,
 } from './ReplayPOISpeedProfile'
 
 export const REPLAY_EVENT_START = 'replay/start'
@@ -75,6 +74,7 @@ export class JourneyReplayPlaybackController {
     #startedAt = 0
     #pausedAt = 0
     #pauseDuration = 0
+    #clip = null
     #frame = null
     #listeners = new Map()
     #requestFrame
@@ -415,7 +415,49 @@ export class JourneyReplayPlaybackController {
         this.#listeners.get(event)?.delete(callback)
     }
 
-    start = ({progress = this.#direction > 0 ? 0 : 1} = {}) => {
+    /** Drive a clip on the same timeline origin and scheduler as the route. */
+    playClipPhase = ({phase, render, continueTimeline = false}) => {
+        this.cancelClipPhase()
+        this.#cancelCurrentFrame()
+        if (!continueTimeline) {
+            this.#startedAt = this.#now() - phase.startMillis
+            this.#pauseDuration = 0
+        }
+        this.#running = true
+        this.#paused = false
+        return new Promise((resolve, reject) => {
+            this.#clip = {phase, render, resolve, reject}
+            this.#tick()
+        })
+    }
+
+    /** Release the pending phase before a stop, replacement or fixed-frame export. */
+    cancelClipPhase = () => {
+        if (!this.#clip) return
+        this.#cancelCurrentFrame()
+        this.#clip.resolve(false)
+        this.#clip = null
+        this.#running = false
+        this.#paused = false
+        this.#syncClipTransport()
+    }
+
+    /** Publish transport changes without seeking the route during a clip. */
+    #syncClipTransport = () => {
+        const store = globalThis.lgs?.stores?.replay
+        if (!store) return
+        store.playing = this.playing
+        store.paused = this.paused
+        for (const frame of [store.dynamicFrameState, store.resolvedFrameState]) {
+            if (frame?.source === 'clip') {
+                frame.playing = this.playing
+                frame.paused = this.paused
+            }
+        }
+    }
+
+    start = ({progress = this.#direction > 0 ? 0 : 1, continueTimeline = false} = {}) => {
+        this.cancelClipPhase()
         if (!this.#sampler?.hasSamples) {
             return null
         }
@@ -424,12 +466,17 @@ export class JourneyReplayPlaybackController {
         this.#progress = clamp(Number(progress) || 0, 0, 1)
         this.#running = true
         this.#paused = false
-        this.#pauseDuration = 0
+        if (!continueTimeline) this.#pauseDuration = 0
         this.#pausedAt = 0
         this.#lastGlobalUpdate = 0
         const startsAtJourneyEndpoint = this.#direction > 0 ? this.#progress === 0 : this.#progress === 1
         const initialElapsed = startsAtJourneyEndpoint ? 0 : this.#elapsedFromProgress(this.#progress)
-        this.#startedAt = this.#now() - initialElapsed
+        if (!continueTimeline) {
+            this.#startedAt = this.#now() - (this.#videoTimeline?.replayPhase?.startMillis ?? 0) - initialElapsed
+        }
+        else {
+            this.#startedAt -= initialElapsed
+        }
 
         const sample = this.currentSample()
         this.#syncStore(sample, {force: true})
@@ -448,6 +495,10 @@ export class JourneyReplayPlaybackController {
         this.#pausedAt = this.#now()
         this.#cancelCurrentFrame()
         const sample = this.currentSample()
+        if (this.#clip) {
+            this.#syncClipTransport()
+            return sample
+        }
         this.#syncStore(sample, {force: true})
         this.#emit(REPLAY_EVENT_PAUSE, sample)
         return sample
@@ -465,6 +516,11 @@ export class JourneyReplayPlaybackController {
         this.#pausedAt = 0
         this.#paused = false
         const sample = this.currentSample()
+        if (this.#clip) {
+            this.#syncClipTransport()
+            this.#schedule()
+            return sample
+        }
         this.#syncStore(sample, {force: true})
         this.#emit(REPLAY_EVENT_RESUME, sample)
         this.#schedule()
@@ -476,6 +532,7 @@ export class JourneyReplayPlaybackController {
             return this.currentSample()
         }
 
+        this.cancelClipPhase()
         this.#cancelCurrentFrame()
         this.#running = false
         this.#paused = false
@@ -491,12 +548,14 @@ export class JourneyReplayPlaybackController {
         return sample
     }
 
-    seek = (progress, resolvedSample = undefined) => {
+    seek = (progress, resolvedSample = undefined, {publish = true} = {}) => {
         this.#progress = clamp(Number(progress) || 0, 0, 1)
         if (this.#running && !this.#paused) {
-            this.#startedAt = this.#now() - this.#elapsedFromProgress(this.#progress) - this.#pauseDuration
+            this.#startedAt = this.#now() - (this.#videoTimeline?.replayPhase?.startMillis ?? 0)
+                - this.#elapsedFromProgress(this.#progress) - this.#pauseDuration
         }
         const sample = resolvedSample === undefined ? this.currentSample() : resolvedSample
+        if (!publish) return sample
         this.#syncStore(sample, {force: true})
         this.#emit(REPLAY_EVENT_UPDATE, sample, 'scrub')
         return sample
@@ -511,21 +570,13 @@ export class JourneyReplayPlaybackController {
         )
     }
 
-    #progressFromElapsed = elapsed => {
-        const startPOIPauseMillis = Number(this.#videoTimeline?.endpointPOIPauseMillis?.start) || 0
-        const routeDurationMillis = this.#playbackProfile?.playbackDurationMillis ?? this.#duration * MILLIS
-        const routeElapsed = clamp(elapsed - startPOIPauseMillis, 0, routeDurationMillis)
-        const playbackProgress = replayRouteTimeAtPlaybackTime(this.#playbackProfile, routeElapsed) / (this.#duration * MILLIS)
-        return this.#direction > 0 ? playbackProgress : 1 - playbackProgress
-    }
+    /** Absolute video time, including the intro and excluding user pauses. */
+    #timelineTime = () => Math.max(0, (this.#paused ? this.#pausedAt : this.#now())
+        - this.#startedAt - this.#pauseDuration)
 
-    /** Resolve elapsed wall time while keeping pauses frozen in the active clock. */
-    #activePlaybackElapsedMillis = () => {
-        const clockNow = this.#paused ? this.#pausedAt : this.#now()
-        return this.#running
-            ? Math.max(0, clockNow - this.#startedAt - this.#pauseDuration)
-            : this.#elapsedFromProgress(this.#progress)
-    }
+    #activePlaybackElapsedMillis = () => this.#running
+        ? Math.max(0, this.#timelineTime() - (this.#videoTimeline?.replayPhase?.startMillis ?? 0))
+        : this.#elapsedFromProgress(this.#progress)
 
     #schedule = () => {
         if (!this.#running || this.#paused) {
@@ -548,6 +599,35 @@ export class JourneyReplayPlaybackController {
             return
         }
 
+        if (this.#clip) {
+            const clip = this.#clip
+            const {startMillis, durationMillis} = clip.phase
+            const time = this.#timelineTime()
+            const localMillis = clamp(time - startMillis, 0, durationMillis)
+            try {
+                const active = clip.render({
+                    frameTimeMs: startMillis + localMillis,
+                    localMillis,
+                    localProgress: durationMillis ? localMillis / durationMillis : 1,
+                })
+                if (this.#clip !== clip) return
+                if (active !== false && localMillis < durationMillis) {
+                    this.#syncClipTransport()
+                    this.#schedule()
+                    return
+                }
+                clip.resolve(active !== false)
+            }
+            catch (error) {
+                clip.reject(error)
+            }
+            this.#clip = null
+            this.#running = false
+            this.#frame = null
+            this.#syncClipTransport()
+            return
+        }
+
         try {
             const elapsed = this.#activePlaybackElapsedMillis()
             const startPOIPauseMillis = Number(this.#videoTimeline?.endpointPOIPauseMillis?.start) || 0
@@ -555,15 +635,16 @@ export class JourneyReplayPlaybackController {
             const routeDurationMillis = this.#playbackProfile?.playbackDurationMillis ?? this.#duration * MILLIS
             const reachedEnd = elapsed >= startPOIPauseMillis + routeDurationMillis + endPOIPauseMillis
 
-            this.#progress = this.#progressFromElapsed(elapsed)
+            const routeStart = this.#videoTimeline?.replayPhase?.startMillis ?? 0
+            this.#progress = this.videoFramePhaseAtTime(routeStart + elapsed).progress
             const sample = this.currentSample()
-            this.#syncStore(sample)
+            this.#syncStore(sample, {playbackElapsedMillis: elapsed})
             this.#emit(REPLAY_EVENT_UPDATE, sample)
             globalThis.lgs?.scene?.requestRender?.()
 
             if (reachedEnd) {
                 if (this.#loop) {
-                    this.#startedAt = this.#now()
+                    this.#startedAt = this.#now() - (this.#videoTimeline?.replayPhase?.startMillis ?? 0)
                     this.#pauseDuration = 0
                     this.#progress = this.#direction > 0 ? 0 : 1
                     this.#schedule()
@@ -683,7 +764,7 @@ export class JourneyReplayPlaybackController {
             ? activePlaybackElapsedMillis
             : (Number(this.#videoTimeline?.endpointPOIPauseMillis?.start) || 0) + replayElapsedMillis
         const frameTimeMs = Math.min(
-            this.#videoTimeline?.durationMillis ?? this.#duration * MILLIS,
+            replayPhase?.endMillis ?? this.#duration * MILLIS,
             (replayPhase?.startMillis ?? 0) + phaseElapsedMillis,
         )
         const resolvedPhase = this.videoFramePhaseAtTime(frameTimeMs)
@@ -726,7 +807,7 @@ export class JourneyReplayPlaybackController {
         }) ?? null
         // Shared interactive tick for replay-driven widgets.
         store.liveSample = sample
-        store.dynamicStatsTick = frameNow
+        store.dynamicStatsTick = logicalElapsedMillis
         store.replayFramePhase = phase
         if (store.deferredExportPlan?.runtime?.status !== 'exporting') {
             publishReplayTimelineTime({

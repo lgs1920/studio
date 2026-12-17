@@ -245,6 +245,62 @@ describe('ReplayPreparationTimeline', () => {
         ])
     })
 
+    it('keeps Journey Stats independent from Replay bounds while replay driven widgets remain linked', () => {
+        const projection = buildReplayPreparationTimeline({
+            replayDurationMillis: 4000,
+            fps: 10,
+            clips,
+            widgetOrder: [
+                {id: REPLAY_PREPARATION_ACTION_JOURNEY_STATS},
+                {id: REPLAY_PREPARATION_ACTION_DYNAMIC_STATS},
+                {id: 'dynamic-time-widget#clock'},
+                {id: 'profile-widget#video'},
+            ],
+        })
+        const journeyStatsAction = projection.tracks.find(track => (
+            track.id === REPLAY_PREPARATION_ACTION_JOURNEY_STATS
+        )).actions[0]
+        const dynamicStatsAction = projection.tracks.find(track => (
+            track.id === REPLAY_PREPARATION_ACTION_DYNAMIC_STATS
+        )).actions[0]
+        const dynamicTimeAction = projection.tracks.find(track => (
+            track.id === 'dynamic-time-widget#clock'
+        )).actions[0]
+        const profileAction = projection.tracks.find(track => track.id === 'profile-widget#video').actions[0]
+
+        expect(journeyStatsAction).toMatchObject({startMillis: 2000, endMillis: 6000})
+        expect(journeyStatsAction).not.toHaveProperty('relativeTo')
+        expect(journeyStatsAction).not.toHaveProperty('bounds')
+        expect(dynamicStatsAction).toMatchObject({relativeTo: 'replay-1', bounds: 'parent'})
+        expect(dynamicTimeAction).toMatchObject({
+            startMillis: 2000,
+            endMillis: 6000,
+            relativeTo: 'replay-1',
+            bounds: 'parent',
+        })
+        expect(profileAction).toMatchObject({relativeTo: 'replay-1', bounds: 'parent'})
+    })
+
+    it('projects Compass, Text, and Arrow clips across the full video timeline', () => {
+        const projection = buildReplayPreparationTimeline({
+            replayDurationMillis: 4000,
+            fps: 10,
+            clips,
+            widgetOrder: [
+                {id: 'compass-widget#video'},
+                {id: 'text-widget#title'},
+                {id: 'arrow-widget#route'},
+            ],
+        })
+
+        for (const widgetId of ['compass-widget#video', 'text-widget#title', 'arrow-widget#route']) {
+            const action = projection.tracks.find(track => track.id === widgetId).actions[0]
+            expect(action).toMatchObject({startMillis: 0, endMillis: 7000})
+            expect(action).not.toHaveProperty('relativeTo')
+            expect(action).not.toHaveProperty('bounds')
+        }
+    })
+
     it('keeps widget clips visible by default while the track carries widget visibility', () => {
         const projection = buildReplayPreparationTimeline({
             replayDurationMillis: 4000,

@@ -67,13 +67,15 @@ const syncClips = (nextClips) => {
     const normalized = normalizeJourneyReplayClips(nextClips)
     const journey = globalThis.lgs?.theJourney ?? globalThis.lgs?.stores?.main?.theJourney
     const runtime = globalThis.lgs?.stores?.replay
+    const journeySlug = typeof journey?.slug === 'string' ? journey.slug : null
 
-    const applyRuntime = target => {
+    const applyRuntime = (target, slug) => {
         if (!target) {
             return
         }
 
         target.clips = normalized
+        target.clipsJourneySlug = slug
     }
 
     if (journey) {
@@ -86,7 +88,7 @@ const syncClips = (nextClips) => {
         void journey.persistToDatabase?.()
     }
 
-    applyRuntime(runtime)
+    applyRuntime(runtime, journeySlug)
 
     return normalized
 }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-28
- * Last modified: 2026-10-24
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -35,6 +35,7 @@ import {
     targetSampleForClip,
 } from '@Core/ui/replay/JourneyReplayClipController'
 import {REPLAY_CLIP_SLOT_START, REPLAY_CLIP_SLOT_STOP} from '@Core/ui/replay/JourneyReplayClips'
+import {JourneyReplayPlaybackController} from '@Core/ui/replay/JourneyReplayPlaybackController'
 import {createReplayCameraCommand} from '@Core/ui/replay/ReplayCameraCommand'
 import {
     JOURNEY_REPLAY_INTERNAL_CALL,
@@ -499,7 +500,7 @@ describe('logical replay clip camera path', () => {
 
     it('uses the shared path for a live focus clip', async () => {
         const focus = vi.fn()
-        const cameraRecenterFrame = vi.fn(() => ({destination: {}, direction: {}, correctedUp: {}}))
+        const recenterCameraToSample = vi.fn()
         const startDeterministicCameraTransition = vi.fn(() => true)
         const applyDeterministicCameraTransition = vi.fn()
         const endSample = {longitude: 2.3, latitude: 48.3, altitude: 130}
@@ -513,7 +514,7 @@ describe('logical replay clip camera path', () => {
                 isReplayVideoLinked: vi.fn(() => false),
                 applyJourneyReplayPOIVisibility: vi.fn(),
                 interpolateReplayExportSample: vi.fn((start, end, ratio) => ratio < 1 ? start : end),
-                cameraRecenterFrame,
+                recenterCameraToSample,
                 startDeterministicCameraTransition,
                 applyDeterministicCameraTransition,
             },
@@ -543,17 +544,19 @@ describe('logical replay clip camera path', () => {
         }, {token: 1})
 
         expect(focus).not.toHaveBeenCalled()
-        expect(startDeterministicCameraTransition).toHaveBeenCalledWith(expect.objectContaining({
+        expect(startDeterministicCameraTransition).not.toHaveBeenCalled()
+        expect(recenterCameraToSample).toHaveBeenCalledWith(expect.objectContaining({
             sample:        endSample,
             duration:     0,
             logicalNow:    0,
         }))
-        expect(applyDeterministicCameraTransition).toHaveBeenCalledWith(0)
+        expect(applyDeterministicCameraTransition).not.toHaveBeenCalled()
         expect(result.endView.sample).toEqual(endSample)
         expect(result.endView.cameraSettings).toEqual({altitude: 5000})
     })
 
     it('preserves a full-turn focus rotation over five seconds', async () => {
+        let now = 0
         let queuedFrame = null
         vi.stubGlobal('requestAnimationFrame', callback => {
             queuedFrame = callback
@@ -568,6 +571,7 @@ describe('logical replay clip camera path', () => {
         const focusTarget = {longitude: 2.05, latitude: 48.05, altitude: 140}
         const mode = {
             [JOURNEY_REPLAY_INTERNAL_STATE]: {
+                controller: new JourneyReplayPlaybackController({now: () => now}),
                 logicalCameraTrajectory: false,
                 clipSequenceToken:      1,
             },
@@ -588,7 +592,6 @@ describe('logical replay clip camera path', () => {
         }
         vi.stubGlobal('lgs', {scene: {requestRender: vi.fn()}})
 
-        const startedAt = globalThis.performance.now()
         const resultPromise = applyJourneyReplayClipCameraPlan(mode, {
             kind:     'focus',
             duration: 5,
@@ -608,9 +611,11 @@ describe('logical replay clip camera path', () => {
         }, {token: 1})
 
         const middleFrame = queuedFrame
-        middleFrame(startedAt + 2500)
+        now = 2500
+        middleFrame()
         const finalFrame = queuedFrame
-        finalFrame(startedAt + 6000)
+        now = 6000
+        finalFrame()
         await resultPromise
 
         expect(startDeterministicCameraTransition).not.toHaveBeenCalled()

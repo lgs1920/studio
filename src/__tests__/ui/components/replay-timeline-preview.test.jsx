@@ -20,7 +20,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {proxyMap} from 'valtio/utils'
 import {JourneyReplayClipsTab} from '@Components/JourneyReplay/JourneyReplayClipsTab'
-import {VIDEO_WIDGETS_BOARD, WIDGET_REMOVED_EVENT} from '@Core/constants'
+import {
+    REPLAY_DRAWER,
+    REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX,
+    REPLAY_DRAWER_POI_DETAILS_ID_PREFIX,
+    REPLAY_DRAWER_TAB_CLIPS,
+    REPLAY_DRAWER_TAB_POIS,
+    VIDEO_WIDGETS_BOARD,
+    WIDGET_REMOVED_EVENT,
+} from '@Core/constants'
 import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePersistence'
 import {REPLAY_USER_MODE_EXPERT} from '@Core/ui/replay/ReplayUserModeConstants'
 
@@ -175,6 +183,12 @@ describe('ReplayTimelinePreview', () => {
                 ])}],
             ]),
             ui: {
+                drawerManager: {
+                    drawers: {navigation: null},
+                    isCurrent: vi.fn(() => false),
+                    open: vi.fn(),
+                    toggleNavigation: vi.fn(),
+                },
                 replay: {
                     enterReplayPreparation: vi.fn(async () => true),
                     start: vi.fn(),
@@ -221,6 +235,7 @@ describe('ReplayTimelinePreview', () => {
                 main: proxy({theJourney: null}),
                 ui: {
                     widget: {
+                        current: {id: null},
                         list: proxyMap([
                             ['dynamic-stats-widget', {widgetsBoard: 'video-crop-zone', zIndex: 4001}],
                             ['journey-stats-widget', {widgetsBoard: 'video-crop-zone', zIndex: 4000}],
@@ -326,6 +341,130 @@ describe('ReplayTimelinePreview', () => {
         ))).toBe(true)
         await waitFor(() => expect(globalThis.__.ui.replay.enterReplayPreparation).toHaveBeenCalledTimes(1))
         expect(globalThis.__.ui.replay.enterReplayPreparation).toHaveBeenCalledTimes(1)
+    })
+
+    it('selects a clicked widget on the scene and in the list, and seeks to its start', async () => {
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+        const track = timelineElement.tracks.find(row => row.id === 'dynamic-stats-widget')
+        const clip = track.clips[0]
+
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-click', {
+                detail: {clip, clipId: clip.id, trackId: track.id},
+            }))
+            await Promise.resolve()
+        })
+
+        expect(timelineElement.selectedClipId).toBe(clip.id)
+        expect(timelineElement.currentTimeMillis).toBe(Math.round(clip.start * 1000))
+        expect(lgs.stores.ui.widget.current).toMatchObject({
+            id: clip.widgetId,
+            rotate: 0,
+        })
+        expect(globalThis.__.ui.drawerManager.toggleNavigation).not.toHaveBeenCalled()
+    })
+
+    it('keeps the playhead in place when a resize release emits a clip click', async () => {
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+        const track = timelineElement.tracks.find(row => row.id === 'dynamic-stats-widget')
+        const clip = track.clips[0]
+
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-change', {
+                detail: {
+                    type: 'resize',
+                    clipId: clip.id,
+                    event: {type: 'pointerup'},
+                    tracks: timelineElement.tracks,
+                },
+            }))
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-click', {
+                detail: {clip, clipId: clip.id, trackId: track.id},
+            }))
+            await Promise.resolve()
+        })
+
+        expect(timelineElement.currentTimeMillis).toBe(1_000)
+        expect(timelineElement.selectedClipId).toBe(clip.id)
+        expect(lgs.stores.ui.widget.current.id).toBe(clip.widgetId)
+
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-change', {
+                detail: {
+                    type: 'resize',
+                    clipId: clip.id,
+                    event: {type: 'pointerup'},
+                    tracks: timelineElement.tracks,
+                },
+            }))
+            fireEvent.pointerDown(timelineElement)
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-click', {
+                detail: {clip, clipId: clip.id, trackId: track.id},
+            }))
+            await Promise.resolve()
+        })
+
+        expect(timelineElement.currentTimeMillis).toBe(Math.round(clip.start * 1000))
+    })
+
+    it('seeks to a clicked POI marker and opens its Replay detail', async () => {
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-marker-click', {
+                detail: {
+                    marker: {metadata: {poiId: 'poi/one'}},
+                    timeMillis: 2_250,
+                },
+            }))
+            await Promise.resolve()
+        })
+
+        expect(timelineElement.currentTimeMillis).toBe(2_250)
+        expect(globalThis.__.ui.drawerManager.toggleNavigation).toHaveBeenCalledWith(REPLAY_DRAWER, {
+            navigation: {
+                tab: REPLAY_DRAWER_TAB_POIS,
+                target: {
+                    type: 'details',
+                    id: `${REPLAY_DRAWER_POI_DETAILS_ID_PREFIX}${encodeURIComponent('poi/one')}`,
+                },
+            },
+        })
+    })
+
+    it('opens the clicked intro or outro animation details', async () => {
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-click', {
+                detail: {
+                    clip: {
+                        id: 'pre-replay-intro',
+                        kind: 'pre-replay',
+                        start: 0.5,
+                        metadata: {clip: {id: 'intro-instance'}},
+                    },
+                    clipId: 'pre-replay-intro',
+                    trackId: 'replay',
+                },
+            }))
+            await Promise.resolve()
+        })
+
+        expect(timelineElement.currentTimeMillis).toBe(500)
+        expect(globalThis.__.ui.drawerManager.toggleNavigation).toHaveBeenCalledWith(REPLAY_DRAWER, {
+            navigation: {
+                tab: REPLAY_DRAWER_TAB_CLIPS,
+                target: {
+                    type: 'details',
+                    id: `${REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX}intro-instance`,
+                },
+            },
+        })
     })
 
     it('registers Credits for the video board before building the preparation tracks', async () => {
@@ -810,6 +949,81 @@ describe('ReplayTimelinePreview', () => {
             expect(timelineElement.tracks.find(track => track.id === 'replay').clips
                 .find(clip => clip.kind === 'pre-replay').end).toBe(3.5)
         })
+    })
+
+    it('keeps Logo and Credits across the full duration after a Replay clip resize', async () => {
+        const clips = {
+            catalog: {
+                intro: {id: 'intro', slots: ['pre-replay'], defaults: {duration: 2}},
+                outro: {id: 'outro', slots: ['post-replay'], defaults: {duration: 1}},
+            },
+            start: [{id: 'intro-instance', clipId: 'intro', slot: 'pre-replay', enabled: true, params: {duration: 2}}],
+            stop: [{id: 'outro-instance', clipId: 'outro', slot: 'post-replay', enabled: true, params: {duration: 1}}],
+        }
+        const journey = setCurrentJourney({start: clips.start, stop: clips.stop})
+        lgs.stores.replay.clips = clips
+        lgs.settings.widgets['logo-widget'] = {name: 'Logo', icon: 'image'}
+        lgs.settings.widgets['credits-widget'] = {name: 'Credits', icon: 'user'}
+        lgs.stores.ui.widget.list.set('logo-widget', {
+            widgetsBoard: 'video-crop-zone',
+            zIndex: 10001,
+        })
+        lgs.stores.ui.widget.list.set('credits-widget', {
+            widgetsBoard: 'video-crop-zone',
+            zIndex: 10000,
+        })
+
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+        await waitFor(() => expect(timelineElement.tracks.map(track => track.id)).toContain('logo-widget'))
+
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            expect(timelineElement.tracks.find(track => track.id === widgetId).clips[0])
+                .toMatchObject({start: 0, end: 7, resizable: false})
+        }
+
+        const tracks = JSON.parse(JSON.stringify(timelineElement.tracks))
+        tracks.find(track => track.id === 'replay').clips
+            .find(clip => clip.kind === 'pre-replay').end = 3.5
+        timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-change', {
+            bubbles: true,
+            detail: {tracks},
+        }))
+
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline.timeline.durationMillis).toBe(8_500))
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            expect(lgs.stores.replay.preparationTimeline.tracks.find(track => track.id === widgetId).clips[0])
+                .toMatchObject({start: 0, end: 8.5, resizable: false})
+        }
+        await waitFor(() => {
+            for (const widgetId of ['logo-widget', 'credits-widget']) {
+                expect(timelineElement.tracks.find(track => track.id === widgetId).clips[0])
+                    .toMatchObject({start: 0, end: 8.5, resizable: false})
+            }
+        })
+        expect(journey.replay.videoTimeline.timeline.durationMillis).toBe(8_500)
+
+        const shortenedTracks = JSON.parse(JSON.stringify(timelineElement.tracks))
+        shortenedTracks.find(track => track.id === 'replay').clips
+            .find(clip => clip.kind === 'pre-replay').end = 1.5
+        timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-clip-change', {
+            bubbles: true,
+            detail: {tracks: shortenedTracks},
+        }))
+
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline.timeline.durationMillis).toBe(6_500))
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            expect(lgs.stores.replay.preparationTimeline.tracks.find(track => track.id === widgetId).clips[0])
+                .toMatchObject({start: 0, end: 6.5, resizable: false})
+        }
+        await waitFor(() => {
+            expect(timelineElement.timeline.durationMillis).toBe(6_500)
+            for (const widgetId of ['logo-widget', 'credits-widget']) {
+                expect(timelineElement.tracks.find(track => track.id === widgetId).clips[0])
+                    .toMatchObject({start: 0, end: 6.5, resizable: false})
+            }
+        })
+        expect(journey.replay.videoTimeline.timeline.durationMillis).toBe(6_500)
     })
 
     it('assigns a new widget instance to the right side of a cut and restores it on redo', async () => {

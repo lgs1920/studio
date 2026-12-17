@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -537,6 +537,7 @@ export const publishReplayClipFrameState = ({
                                    ?? optionalFiniteNumber(phase.durationMillis)
     const now = globalThis.performance?.now?.() ?? Date.now()
     store.clipSequenceActive = true
+    store.dynamicStatsTick = resolvedFrameTimeMs
     store.replayFramePhase = phase
     publishReplayFrameState({
         replay: store,

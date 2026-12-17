@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -298,8 +298,6 @@ import {
     DEFAULT_DURATION,
     PROFILE_HOVER_RENDER_INTERVAL,
     METRIC_OVERLAY_TTL,
-    REPLAY_HEADING_TRANSITION_DURATION_SECONDS,
-    SAFE_TOP_DOWN_PITCH,
     CAMERA_GUIDE_MIN_STEPS,
     CAMERA_GUIDE_MAX_STEPS,
     CAMERA_GUIDE_TARGET_SPACING_METERS,
@@ -445,6 +443,7 @@ export const configure = (mode, options = {}) => {
             store.camera = normalizeJourneyReplayCamera(camera)
             store.readiness = readiness
             store.clips = clips
+            store.clipsJourneySlug = journey.slug
         }
 
         if (basicReplay) {
@@ -803,7 +802,6 @@ export const start = (mode, options = {}) => {
                                         || (options.hideOtherJourneys ?? getJourneyReplayHideOtherJourneys())
         const videoReplayLinked = call.isReplayVideoLinked()
         state.logicalCameraTrajectory = false
-        state.videoReplayClipLogicalTrajectory = videoReplayLinked
         const startProgress = clamp(finiteNumber(options.progress) ?? 0, 0, 1)
         const startSample = sampler.atProgress?.(startProgress)
         call.captureCameraState({sample: startSample})
@@ -847,24 +845,6 @@ export const start = (mode, options = {}) => {
             ? []
             : call.clipListForSlot(REPLAY_CLIP_SLOT_START)
         state.deferStartCameraRecenter = startList.length > 0
-        const introLeadSeconds = 1
-        const introStartAt = call.now() + Math.max(
-            0,
-            (startList.reduce((total, clip) => total + Math.max(0, Number(clip?.params?.duration ?? call.cameraSettingsForClip(clip)?.duration ?? 0)), 0) - introLeadSeconds) * 1000,
-        )
-        const camera = globalThis.lgs?.viewer?.camera
-        state.introHeadingTransition = startList.length > 0
-                                       ? {
-                startAt:       introStartAt,
-                endAt:         introStartAt + (REPLAY_HEADING_TRANSITION_DURATION_SECONDS * 1000),
-                height:        finiteNumber(camera?.positionCartographic?.height)
-                                   ?? finiteNumber(startSample?.altitude ?? startSample?.height)
-                                   ?? 0,
-                fromPitch:     finiteNumber(camera?.pitch) ?? state.lastCameraPitch ?? SAFE_TOP_DOWN_PITCH,
-                targetHeading: call.introHeadingForProgress(startProgress),
-                applied:       false,
-            }
-                                       : null
         const token = ++state.clipSequenceToken
         let startResult = startSample
         state.clipCameraContinuity = call.currentReplayClipCameraState({
@@ -912,10 +892,9 @@ export const start = (mode, options = {}) => {
                             sample: startSample,
                             token,
                             startCamera: state.clipCameraContinuity,
-                            onFrame: ({phase, localMillis, sample: clipSample}) => {
+                            onFrame: ({phase, frameTimeMs, cameraPose, sample: clipSample}) => {
                                 const videoTimeline = state.controller.videoTimeline
-                                const phaseTime = (phase?.startMillis ?? 0) + (Number(localMillis) || 0)
-                                const resolvedPhase = state.controller.videoFramePhaseAtTime?.(phaseTime) ?? phase
+                                const resolvedPhase = state.controller.videoFramePhaseAtTime?.(frameTimeMs) ?? phase
                                 publishReplayClipFrameState({
                                     store: runtimeStore,
                                     slot: REPLAY_CLIP_SLOT_START,
@@ -927,9 +906,7 @@ export const start = (mode, options = {}) => {
                                     frameTimeMs: resolvedPhase?.frameTimeMs,
                                     frameIntervalMs: videoTimeline?.frameIntervalMs,
                                     durationMillis: videoTimeline?.durationMillis,
-                                    cameraPose: call.currentReplayClipCameraState({
-                                        sample: clipSample ?? startSample,
-                                    }),
+                                    cameraPose,
                                     intentResolved: true,
                                 })
                                 call.refreshReplayDiagnosticsOverlay?.()
@@ -946,6 +923,7 @@ export const start = (mode, options = {}) => {
                     // That bulk compilation freezes Interactive and Replay export startup.
                     traceStartStep('controller.start.begin', {phase: 'start-clips'})
                     startResult = state.controller.start({
+                        continueTimeline: true,
                         progress: startProgress,
                     })
                     traceStartStep('controller.start.end', {phase: 'start-clips'})
@@ -1435,6 +1413,8 @@ export const beginReplayCameraExport = (mode, ) => {
             cameraPointerActive: state.cameraPointerActive === true,
             cameraManualInteractionTimer: state.cameraManualInteractionTimer !== null,
         })
+        state.clipSequenceToken++
+        state.controller?.cancelClipPhase?.()
         state.replayExportCameraActive = true
         state.logicalCameraTrajectory = true
         state.exportPathCompilationBypassTraced = false
@@ -1491,7 +1471,7 @@ export const renderReplayExportFrame = async (mode, {
             state.renderingReplayExportFrame = true
             let sample = null
             try {
-                sample = activeController?.seek?.(progress, resolvedSample)
+                sample = activeController?.seek?.(progress, resolvedSample, {publish: false})
                          ?? state.sampler?.atProgress?.(progress)
                          ?? activeController?.currentSample?.()
                          ?? null
@@ -1560,7 +1540,7 @@ export const renderReplayExportFrame = async (mode, {
         state.renderingReplayExportFrame = true
         let sample = null
         try {
-            sample = activeController?.seek?.(anchorProgress, resolvedSample)
+            sample = activeController?.seek?.(anchorProgress, resolvedSample, {publish: false})
                      ?? state.sampler?.atProgress?.(anchorProgress)
                      ?? activeController?.currentSample?.()
                      ?? null

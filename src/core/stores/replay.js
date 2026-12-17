@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-06
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,6 +27,8 @@ export const replay = {
     // Active animation IDs are transient scene state, never persisted POI preferences.
     animatedPOIIds: [],
     journeySlug:    null,
+    // Journey whose animation lists are mirrored in the reactive clips field.
+    clipsJourneySlug: null,
     trackSlug:      null,
     progress:       0,
     elapsedMillis:  null,

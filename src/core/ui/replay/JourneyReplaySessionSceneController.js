@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -910,7 +910,6 @@ export const abortPlaybackAfterListenerError = (mode, error) => {
         state.replayExportCameraActive = false
         state.renderingReplayExportFrame = false
         state.logicalCameraTrajectory = false
-        state.videoReplayClipLogicalTrajectory = false
         return call.restorePlaybackScene()
     }
 
@@ -1072,7 +1071,7 @@ export const bindRenderer = (mode, ) => {
                             forceToleranceRecenter:     !preserveStartCameraComposition,
                             immediateToleranceRecenter: !preserveStartCameraComposition,
                             preserveCurrentFrame:       preserveStartCameraComposition,
-                            logicalCamera:             isJourneyReplayVideoCaptureActive(),
+                            logicalCamera:             true,
                         })
                         state.preserveStartCameraComposition = false
                         call.recordReplayCameraAltitude()
@@ -1148,7 +1147,7 @@ export const bindRenderer = (mode, ) => {
                             logicalFrame: detail?.logicalFrame,
                         })
                         traceUpdateStep('sync-nearby-pois.begin', {reason: 'unchanged-camera-progress'})
-                        void call.syncNearbyPOIsForSample(detail.sample ?? null)
+                        void call.syncNearbyPOIsForSample(detail.sample ?? null, {phase: detail.logicalFrame?.phase})
                         traceUpdateStep('sync-nearby-pois.end')
                         traceUpdateStep('update-camera.skip', {
                             reason: 'duplicate-progress-key',
@@ -1164,7 +1163,7 @@ export const bindRenderer = (mode, ) => {
                     call.updateCamera({
                         ...detail,
                         source:        detail.source === 'scrub' ? 'scrub' : 'playback',
-                        logicalCamera: videoCaptureActive,
+                        logicalCamera: detail.source !== 'scrub' || videoCaptureActive,
                     })
                     call.recordReplayCameraAltitude()
                     updateReplayFrameRenderContract({
@@ -1172,7 +1171,7 @@ export const bindRenderer = (mode, ) => {
                     })
                     traceUpdateStep('update-camera.end')
                     traceUpdateStep('sync-nearby-pois.begin')
-                    void call.syncNearbyPOIsForSample(detail.sample ?? null)
+                    void call.syncNearbyPOIsForSample(detail.sample ?? null, {phase: detail.logicalFrame?.phase})
                     traceUpdateStep('sync-nearby-pois.end')
                 }
                 catch (error) {
@@ -1217,7 +1216,7 @@ export const bindRenderer = (mode, ) => {
                     })
                     call.updateCamera({
                         ...detail,
-                        logicalCamera: isJourneyReplayVideoCaptureActive(),
+                        logicalCamera: true,
                     })
                     call.recordReplayCameraAltitude()
                     updateReplayFrameRenderContract({
@@ -1246,7 +1245,6 @@ export const bindRenderer = (mode, ) => {
                 call.restoreJourneyToolbarVisibility()
                 call.restoreJourneyReplayDrawerAfterPlayback()
                 call.restoreMainUI()
-                state.videoReplayClipLogicalTrajectory = false
                 void call.restoreNearbyPOIsAfterPlayback().finally(() => {
                     call.restoreCurrentJourneyVisibility()
                     call.reapplyHideAllPOIVisibilityAfterAnimations()
@@ -1385,10 +1383,10 @@ export const bindRenderer = (mode, ) => {
                                 sample,
                                 token,
                                 startCamera: state.clipCameraContinuity,
-                                onFrame: ({phase, localMillis, sample: clipSample}) => {
+                                onFrame: ({phase, frameTimeMs, cameraPose, sample: clipSample}) => {
+                                    call.enforceStopClipPOIVisibility()
                                     const videoTimeline = state.controller.videoTimeline
-                                    const phaseTime = (phase?.startMillis ?? 0) + (Number(localMillis) || 0)
-                                    const resolvedPhase = state.controller.videoFramePhaseAtTime?.(phaseTime) ?? phase
+                                    const resolvedPhase = state.controller.videoFramePhaseAtTime?.(frameTimeMs) ?? phase
                                     publishReplayClipFrameState({
                                         store: replayStore(),
                                         slot: REPLAY_CLIP_SLOT_STOP,
@@ -1400,14 +1398,13 @@ export const bindRenderer = (mode, ) => {
                                         frameTimeMs: resolvedPhase?.frameTimeMs,
                                         frameIntervalMs: videoTimeline?.frameIntervalMs,
                                         durationMillis: videoTimeline?.durationMillis,
-                                        cameraPose: call.currentReplayClipCameraState({
-                                            sample: clipSample ?? sample,
-                                        }),
+                                        cameraPose,
                                         intentResolved: true,
                                     })
                                     call.refreshReplayDiagnosticsOverlay?.()
                                 },
                             })
+                            if (token !== state.clipSequenceToken) return
                             const videoTimeline = state.controller.videoTimeline
                             const finalStopPhase = state.controller.videoFramePhaseAtTime?.(
                                 videoTimeline?.durationMillis ?? 0,

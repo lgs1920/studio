@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-10-18
+Date: 2026-12-17
 
 ## Scope
 
@@ -145,14 +145,24 @@ The current modes are:
 - `dynamic-stats-widget` / `Dynamic Stats`;
 - `journey-stats-widget` / `Journey Stats`.
 
-Static video widgets receive a full-duration action. Logo and Credits retain
-their canonical projection metadata. Hidden widget rows retain their action
-ranges and receive the hidden visual state. Timeline visibility events update
-the Journey snapshot and the shared Replay visibility resolver. Widgets in the
-Journey manifest are registered for Replay even when their first visible time
-occurs later in the timeline. When clip deletion leaves only one distinct
-widget on a grouped track, the group membership is cleared and the remaining
-widget is projected as a standalone track.
+The `dynamic-time-widget` / `Dynamic Time` and `profile-widget` /
+`Elevation Profile` tracks are also limited to the Replay phase. Their clips
+are attached to the Replay action and bounded by it. Other static video widgets
+retain a full-duration action.
+
+Dynamic Stats clips remain attached to Replay. Journey Stats keeps its
+Replay-derived default visibility interval but uses the full video timeline as
+its bounds, so its clip can extend into the intro and outro. Compass, Text, and
+Arrow actions span the full video duration, and restoration removes stale Replay
+parent bounds from their saved clips.
+
+Logo and Credits retain their canonical projection metadata. Hidden widget
+rows retain their action ranges and receive the hidden visual state. Timeline
+visibility events update the Journey snapshot and the shared Replay visibility
+resolver. Widgets in the Journey manifest are registered for Replay even when
+their first visible time occurs later in the timeline. When clip deletion
+leaves only one distinct widget on a grouped track, the group membership is
+cleared and the remaining widget is projected as a standalone track.
 
 The projection and its action-boundary logic live in
 [`ReplayPreparationTimeline.js`](../../../src/core/ui/replay/ReplayPreparationTimeline.js).

@@ -19,12 +19,22 @@
  */
 
 import {ReplayFrameTimeline} from './ReplayFrameTimeline'
-import {POI_CATEGORY_ICONS, POI_STANDARD_TYPE} from '@Core/constants'
+import {
+    CREDITS_WIDGET,
+    DYNAMIC_TIME_WIDGET,
+    LOGO_WIDGET,
+    POI_CATEGORY_ICONS,
+    POI_STANDARD_TYPE,
+    PROFILE_WIDGET,
+} from '@Core/constants'
 import {
     buildReplayVideoTimeline,
     resolveReplayVideoFramePhase,
 } from './ReplayVideoTimeline'
-import {resolveReplayVideoStatsWidgetVisibility} from './ReplayOverlayResolver'
+import {
+    resolveReplayVideoProfileWidgetVisibility,
+    resolveReplayVideoStatsWidgetVisibility,
+} from './ReplayOverlayResolver'
 import {REPLAY_CLIP_SLOT_POST_REPLAY, REPLAY_CLIP_SLOT_PRE_REPLAY} from './JourneyReplayClips'
 import {
     normalizeJourneyReplayPOISettings,
@@ -35,7 +45,7 @@ import {isJourneyReplayBasicMode} from './ReplayUserModeConstants'
 import {replayPlaybackTimeAtRouteTime} from './ReplayPOISpeedProfile'
 import {groupWidgetEntries} from '../widget-manager/WidgetGroupUtils'
 
-export const REPLAY_PREPARATION_TIMELINE_VERSION = 4
+export const REPLAY_PREPARATION_TIMELINE_VERSION = 6
 export const REPLAY_PREPARATION_TRACK_REPLAY = 'replay'
 export const REPLAY_PREPARATION_ACTION_DYNAMIC_STATS = 'dynamic-stats-widget'
 export const REPLAY_PREPARATION_ACTION_JOURNEY_STATS = 'journey-stats-widget'
@@ -211,7 +221,7 @@ const buildReplayPOIMarkers = ({
     return markers.sort((left, right) => left.timeMillis - right.timeMillis || left.id.localeCompare(right.id))
 }
 
-const WIDGET_MODES = Object.freeze([
+const DEFAULT_WIDGET_MODES = Object.freeze([
     {
         id: REPLAY_PREPARATION_ACTION_DYNAMIC_STATS,
         mode: 'dynamic',
@@ -225,6 +235,24 @@ const WIDGET_MODES = Object.freeze([
         label: 'Journey Stats',
         icon: 'route',
         timelineColor: 'green',
+    },
+])
+
+const WIDGET_MODES = Object.freeze([
+    ...DEFAULT_WIDGET_MODES,
+    {
+        id: DYNAMIC_TIME_WIDGET,
+        mode: 'replay',
+        label: 'Dynamic Time',
+        icon: 'clock',
+        timelineColor: 'cyan',
+    },
+    {
+        id: PROFILE_WIDGET,
+        mode: 'profile',
+        label: 'Elevation Profile',
+        icon: 'chart-fft',
+        timelineColor: 'indigo',
     },
 ])
 
@@ -264,7 +292,7 @@ const timelineColorClasses = color => {
  */
 const resolveWidgetTrackDefinitions = widgetOrder => {
     if (!Array.isArray(widgetOrder)) {
-        return WIDGET_MODES.map(mode => ({
+        return DEFAULT_WIDGET_MODES.map(mode => ({
             id: mode.id,
             type: mode.id,
             mode: mode.mode,
@@ -284,6 +312,7 @@ const resolveWidgetTrackDefinitions = widgetOrder => {
         const id = typeof widget === 'string' ? widget : widget?.id
         const type = normalizeWidgetType(id)
         const mode = modeByType.get(type)
+        const fixedFullDuration = type === CREDITS_WIDGET || type === LOGO_WIDGET
         if (!id || type === REPLAY_PREPARATION_TRACK_REPLAY) {
             return null
         }
@@ -308,8 +337,8 @@ const resolveWidgetTrackDefinitions = widgetOrder => {
             visible: !(typeof widget === 'object' && widget?.visible === false),
             widgetGroup: typeof widget === 'object' ? widget?.widgetGroup ?? null : null,
             widgetGroupLabel: typeof widget === 'object' ? widget?.widgetGroupLabel ?? null : null,
-            editable: typeof widget === 'object' ? widget?.editable !== false : true,
-            resizable: typeof widget === 'object' ? widget?.resizable !== false : true,
+            editable: fixedFullDuration ? false : typeof widget === 'object' ? widget?.editable !== false : true,
+            resizable: fixedFullDuration ? false : typeof widget === 'object' ? widget?.resizable !== false : true,
         }
     }).filter(Boolean)
 
@@ -556,9 +585,18 @@ const resolveWidgetVisibility = ({timeline, frameTimeline, timeMillis, mode}) =>
         isFinalSceneFrame: frame.isLast,
     })
 
+    if (mode === 'replay') {
+        return phase.kind === REPLAY_PREPARATION_TRACK_REPLAY
+    }
+
+    const replayState = createFrameState({timeline, phase, frame})
+    if (mode === 'profile') {
+        return resolveReplayVideoProfileWidgetVisibility({replay: replayState, linked: true})
+    }
+
     return resolveReplayVideoStatsWidgetVisibility({
         mode,
-        replay: createFrameState({timeline, phase, frame}),
+        replay: replayState,
         includeEditorPhase: false,
         linked: true,
     })
@@ -628,8 +666,13 @@ const buildWidgetActions = (timeline, frameTimeline, modeDefinition) => {
             endMillis,
             icon: modeDefinition.icon,
             resizable: modeDefinition.resizable !== false,
-            relativeTo: replayPhaseActionId,
-            bounds: replayPhaseActionId ? 'parent' : null,
+            relativeTo: modeDefinition.id === REPLAY_PREPARATION_ACTION_JOURNEY_STATS
+                ? null
+                : replayPhaseActionId,
+            bounds: replayPhaseActionId
+                && modeDefinition.id !== REPLAY_PREPARATION_ACTION_JOURNEY_STATS
+                ? 'parent'
+                : null,
             timelineColor: modeDefinition.timelineColor,
             visible: true,
         }))
@@ -661,6 +704,7 @@ const buildStaticWidgetActions = (timeline, widgetDefinition) => {
         startMillis: 0,
         endMillis: timeline.durationMillis,
         icon: widgetDefinition.icon,
+        editable: widgetDefinition.editable !== false,
         timelineColor: widgetDefinition.timelineColor,
         resizable: widgetDefinition.resizable !== false,
         visible: true,
