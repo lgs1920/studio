@@ -396,7 +396,8 @@ export const ROTATION_ICON = 'arrows-rotate',
              FOCUS_ICON    = 'crosshairs-simple',
              CLOSE_ICON        = 'xmark',
              EDIT_JOURNEY_ICON = 'paintbrush-pencil',
-             EDIT_WIDGET_ICON  = 'pen-ruler'
+             EDIT_WIDGET_ICON  = 'pen-ruler',
+             ARROW_WIDGET_ICON = 'arrow-right'
 
 
 /**
@@ -522,6 +523,7 @@ export const COMPASS_WIDGET       = 'compass-widget',
              FIX_PATH_EDITOR_WIDGET = 'fix-path-editor-widget',
              PROFILE_WIDGET       = 'profile-widget',
              TEXT_WIDGET          = 'text-widget',
+             ARROW_WIDGET         = 'arrow-widget',
              JOURNEY_STATS_WIDGET = 'journey-stats-widget',
              DYNAMIC_TIME_WIDGET = 'dynamic-time-widget',
              REPLAY_TIMELINE_WIDGET = 'replay-timeline-widget'

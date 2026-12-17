@@ -274,6 +274,42 @@ widgets:
       user:
       elements:
 
+  arrow-widget:
+    id: "arrow-widget"
+    name: "Arrow"
+    description: "Editable SVG arrow for scenes and video compositions"
+    icon: "arrow-right"
+    timelineColor: "cyan"
+    mandatory: false
+    canHide: true
+    max: 50
+    component: "ArrowWidget"
+    type: "lgs-visual-widget"
+    path: "@Components/Arrow"
+    groups:
+      - "journey-widgets"
+      - "scene-widgets"
+    availability:
+      boards:
+        - "scene"
+        - "video"
+    configuration:
+      default:
+        strokeColor: "#ffffff"
+        headFillColor: "#ffffff"
+        headGradientEnd: "#55d6ff"
+        opacity: 1
+        strokeWidth: 6
+        headLength: 30
+        headWidth: 32
+        startCap: "none"
+        endCap: "arrow"
+        headFillStyle: "solid"
+        lineCap: "round"
+        tipRoundness: 0
+      user:
+      elements:
+
   journey-stats-widget:
     id: "journey-stats-widget"
     name: "Journey Stats"

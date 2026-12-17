@@ -1,0 +1,87 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: style.css
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-17
+ * Last modified: 2026-12-17
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+.arrow-widget-content {
+    display: block;
+    width: 280px;
+    height: 64px;
+    user-select: none;
+
+    & svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+    }
+}
+
+.arrow-widget-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lgs-gutter-s);
+
+    & .arrow-widget-editor-section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--lgs-gutter-s);
+    }
+
+    & h3 {
+        margin: 0;
+        color: var(--wa-color-text-normal);
+        font-size: var(--lgs-font-size-s);
+        font-weight: 600;
+    }
+
+    & .arrow-widget-editor-selects,
+    & .arrow-widget-editor-colors {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: end;
+        gap: var(--lgs-gutter-s);
+    }
+
+    & .arrow-widget-editor-color-field {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-width: 0;
+        gap: var(--lgs-gutter-s);
+    }
+
+    & .arrow-widget-editor-selects wa-select:last-child {
+        grid-column: 1 / -1;
+    }
+
+    & wa-slider {
+        width: 100%;
+    }
+}
+
+.arrow-widget-preview-area {
+    display: grid;
+    width: 100%;
+    min-height: 120px;
+    place-items: center;
+    overflow: visible;
+
+    & svg {
+        display: block;
+        width: min(100%, 280px);
+        height: auto;
+        overflow: visible;
+    }
+}
