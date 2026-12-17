@@ -999,6 +999,8 @@ export const ReplayTimelinePreview = forwardRef(({
         && !hasExpertReplayWidgetLeak(preparationTimeline)
     const journeyTimelineBelongsToJourney = journeyTimeline != null
         && (!projectionJourney.slug || journeyTimeline.journeySlug === projectionJourney.slug)
+    const canPreserveJourneyTimelineWidgets = journeyTimelineBelongsToJourney
+        && typeof journeyTimeline.source?.clipSignature === 'string'
     const canRestoreJourneyTimeline = journeyTimelineBelongsToJourney
         && (journeyTimeline.sourceSignature === projection.signature
             || isReplayTimelineSourceUnchanged(journeyTimeline, projection))
@@ -1067,13 +1069,11 @@ export const ReplayTimelinePreview = forwardRef(({
         hostNoDragClass: 'lgs-widget-no-drag',
     }), [horizontalZoomPercent, hasPersistedZoom, keyboardZoomActive, linkedPreparation, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
     const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
-    const baseTracks = useMemo(() => canRestoreJourneyTimeline
-        ? restoreReplayTimelineTracks({
-            baseTracks: projectedBaseTracks,
-            savedTimeline: journeyTimeline,
-            projection,
-        })
-        : projectedBaseTracks, [canRestoreJourneyTimeline, journeyTimeline, projectedBaseTracks, projection])
+    const baseTracks = useMemo(() => restoreReplayTimelineTracks({
+        baseTracks: projectedBaseTracks,
+        savedTimeline: canPreserveJourneyTimelineWidgets ? journeyTimeline : null,
+        projection,
+    }), [canPreserveJourneyTimelineWidgets, journeyTimeline, projectedBaseTracks, projection])
     const widgetManifest = useMemo(() => resolveReplayTimelineWidgetManifest(
         widgetOrder,
         [

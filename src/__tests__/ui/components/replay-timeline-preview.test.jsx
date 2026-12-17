@@ -8,17 +8,18 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {act, cleanup, render, waitFor} from '@testing-library/react'
+import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react'
 import {createRef, Profiler} from 'react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {proxyMap} from 'valtio/utils'
+import {JourneyReplayClipsTab} from '@Components/JourneyReplay/JourneyReplayClipsTab'
 import {VIDEO_WIDGETS_BOARD, WIDGET_REMOVED_EVENT} from '@Core/constants'
 import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePersistence'
 
@@ -67,8 +68,61 @@ vi.mock('@lgs1920/timeline', () => ({}))
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, ...props}) => <button {...props}>{children}</button>,
+    WaCard: ({children, ...props}) => <div {...props}>{children}</div>,
+    WaDetails: ({children, open, id, className, 'data-id': dataId}) => (
+        <div id={id} className={className} data-id={dataId} data-open={open}>{children}</div>
+    ),
     WaIcon: props => <span {...props}/>,
-    WaTooltip: ({children, ...props}) => <span data-tooltip {...props}>{children}</span>,
+    WaNumberInput: ({label, value, onInput, onFocus, onBlur, min, max, step, className}) => (
+        <label>
+            {label}
+            <input
+                aria-label={label}
+                className={className}
+                min={min}
+                max={max}
+                step={step}
+                value={value}
+                onInput={onInput}
+                onFocus={onFocus}
+                onBlur={onBlur}
+            />
+        </label>
+    ),
+    WaOption: ({children, value}) => <option value={value}>{children}</option>,
+    WaSelect: ({children, label, onChange, value, className}) => (
+        <label>
+            {label}
+            <select aria-label={label} className={className} value={value} onChange={onChange}>{children}</select>
+        </label>
+    ),
+    WaTooltip: ({children}) => <span data-tooltip>{children}</span>,
+}))
+
+vi.mock('@Components/PopupAnchor', () => ({
+    PopupAnchor: ({id}) => <span data-testid={id}/>,
+}))
+
+vi.mock('@Components/PopupDrawer', () => ({
+    PopupDrawer: ({active, header, headerActions, footer, children}) => active ? (
+        <div data-testid="popup-drawer">
+            <div data-testid="popup-header-actions">{headerActions}</div>
+            <div data-testid="popup-header">{header}</div>
+            <div data-testid="popup-body">{children}</div>
+            <div data-testid="popup-footer">{footer}</div>
+        </div>
+    ) : null,
+}))
+
+vi.mock('sortablejs', () => ({
+    default: class SortableMock {
+        constructor() {
+            /** Keep teardown available to the component's effect cleanup. */
+            this.destroy = () => {}
+            /** No order changes are needed in this interaction test. */
+            this.toArray = () => []
+        }
+    },
 }))
 
 vi.mock('@Components/MainUI/video/toolbox/VideoRecordingSettingsToolbar', () => ({
@@ -142,6 +196,7 @@ describe('ReplayTimelinePreview', () => {
             },
             theJourney: null,
             settings: {
+                unitSystem: proxy({current: 0}),
                 widgets: {
                     'dynamic-stats-widget': {
                         name: 'Dynamic Stats',
@@ -1387,6 +1442,99 @@ describe('ReplayTimelinePreview', () => {
             expect(timelineElement.tracks.find(track => track.id === 'replay').clips.map(clip => clip.label))
                 .toEqual(['Intro', 'Replay'])
         })
+    })
+
+    it('projects Intro animation creation, edits, and removal from the clip editor', async () => {
+        const journey = setCurrentJourney()
+        const replaySettings = lgs.settings.ui.replay
+        replaySettings.clips.catalog = {
+            'take-off': {
+                id: 'take-off',
+                label: 'Take off',
+                slots: ['start'],
+                defaults: {duration: 2, pitch: -35},
+                fields: [
+                    {key: 'duration', label: 'Duration', type: 'number', unit: 's', min: 1, max: 60, step: 1},
+                    {key: 'pitch', label: 'Pitch', type: 'number', min: -90, max: 0, step: 1},
+                ],
+            },
+        }
+
+        const {container, getAllByRole, getByLabelText, getByText, getByRole} = render(
+            <div>
+                <JourneyReplayClipsTab settings={replaySettings}/>
+                <ReplayTimelinePreview/>
+            </div>,
+        )
+        const timelineElement = container.querySelector('lgs1920-timeline')
+        /** Read the currently projected Replay row after controlled updates. */
+        const readReplayTrack = () => timelineElement.tracks.find(track => track.id === 'replay')
+
+        await waitFor(() => expect(journey.replay.videoTimeline?.tracks).toHaveLength(3))
+        expect(timelineElement.timeline.durationMillis).toBe(4_000)
+
+        const initialTimeline = JSON.parse(JSON.stringify(journey.replay.videoTimeline))
+        initialTimeline.tracks = initialTimeline.tracks.map(track => track.id === 'dynamic-stats-widget'
+            ? {...track, visible: false}
+            : track)
+        act(() => {
+            journey.replay.videoTimeline = initialTimeline
+            lgs.stores.replay.preparationTimeline = initialTimeline
+        })
+        await waitFor(() => {
+            expect(timelineElement.tracks.find(track => track.id === 'dynamic-stats-widget').visible).toBe(false)
+        })
+        const widgetTrackIds = timelineElement.tracks.filter(track => track.id !== 'replay').map(track => track.id)
+        timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-seek', {
+            detail: {timeMillis: 1_500, settled: false},
+        }))
+        await waitFor(() => expect(timelineElement.currentTimeMillis).toBe(1_500))
+
+        fireEvent.click(getAllByRole('button', {name: 'Add animation'})[0])
+        fireEvent.click(getByText('Take off'))
+
+        await waitFor(() => {
+            expect(journey.replay.start).toHaveLength(1)
+            expect(lgs.stores.replay.clips.start).toHaveLength(1)
+        })
+        await waitFor(() => {
+            expect(lgs.stores.replay.clips.start).toHaveLength(1)
+            expect(readReplayTrack().clips.map(clip => clip.label)).toEqual(['Take off', 'Journey'])
+            expect(timelineElement.timeline.durationMillis).toBe(6_000)
+            expect(timelineElement.tracks.filter(track => track.id !== 'replay').map(track => track.id)).toEqual(widgetTrackIds)
+            expect(timelineElement.tracks.find(track => track.id === 'dynamic-stats-widget').visible).toBe(false)
+        })
+        expect(timelineElement.currentTimeMillis).toBe(1_500)
+
+        const durationInput = getByLabelText('Duration (s)')
+        fireEvent.focus(durationInput)
+        fireEvent.input(durationInput, {target: {value: '4'}})
+        fireEvent.blur(durationInput)
+
+        await waitFor(() => {
+            expect(readReplayTrack().clips[0].end).toBe(4)
+            expect(timelineElement.timeline.durationMillis).toBe(8_000)
+            expect(lgs.stores.replay.clips.start[0].params.duration).toBe(4)
+            expect(timelineElement.currentTimeMillis).toBe(1_500)
+        })
+
+        const pitchInput = getByLabelText('Pitch')
+        fireEvent.focus(pitchInput)
+        fireEvent.input(pitchInput, {target: {value: '-20'}})
+        fireEvent.blur(pitchInput)
+
+        await waitFor(() => expect(readReplayTrack().clips[0].metadata.clip.params.pitch).toBe(-20))
+
+        fireEvent.click(getByRole('button', {name: 'Remove animation'}))
+
+        await waitFor(() => {
+            expect(readReplayTrack().clips.map(clip => clip.label)).toEqual(['Journey'])
+            expect(timelineElement.timeline.durationMillis).toBe(4_000)
+            expect(journey.replay.start).toHaveLength(0)
+            expect(timelineElement.tracks.filter(track => track.id !== 'replay').map(track => track.id)).toEqual(widgetTrackIds)
+            expect(timelineElement.tracks.find(track => track.id === 'dynamic-stats-widget').visible).toBe(false)
+        })
+        expect(timelineElement.currentTimeMillis).toBe(1_500)
     })
 
     it('keeps Logo and Credits fixed above movable widget tracks', () => {
