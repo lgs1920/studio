@@ -277,9 +277,13 @@ readable progression of 250 ms, 500 ms, 1 s, 2 s, 5 s, 10 s, 30 s, 1 min, 2 min,
 5 min, 10 min, 30 min, 1 h, and 2 h until that spacing is reached. For example,
 a 10 h timeline in a 500-pixel view uses 30-minute major units at its minimum
 zoom. The 50 ms interval is the finest rendered graduation. The Replay preview
-persists horizontal zoom and vertical scroll in Replay settings. The Journey
-snapshot stores that Journey's playhead; it takes precedence over the shared
-Replay playhead setting when the Journey is reopened. Ruler labels use `SS.XX`
+persists Expert horizontal zoom on the active Journey in
+`journey.replay.expert.timeline.zoomPercent`. A missing value opens at 90% and
+is saved to that Journey; the former shared zoom is ignored while Expert
+Journey editing is active. Other Replay modes continue to use the shared zoom
+setting. Vertical scroll remains in Replay settings. The Journey snapshot
+stores that Journey's playhead; it takes precedence over the shared Replay playhead setting when the
+Journey is reopened. Ruler labels use `SS.XX`
 below one minute, omitting trailing zeroes in the fractional part, `MmSS` from
 one minute
 through 59 minutes, and `HhMM` from one hour onward. When the major interval
