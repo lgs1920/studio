@@ -5542,3 +5542,119 @@
 ## 2026-12-11 — [`feat: warn when terrain hides the Replay marker`](https://github.com/lgs1920/studio/commit/5adfa0aa968755b77350afcb1e4cbf5f63c67591)
 
 - Recorded automatically from Git history.
+
+## 2026-12-12 — [`chore: update locked dependencies`](https://github.com/lgs1920/studio/commit/0c4c4715383f971db59bc6b62bb13b8fbad6a783)
+
+- Recorded automatically from Git history.
+
+## 2026-12-12 — [`feat: improve Replay guide dragging`](https://github.com/lgs1920/studio/commit/3d2d0a88eaaf2100ea2414f58b131ce042741c9b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`feat: promote Replay Expert editor and toolbar`](https://github.com/lgs1920/studio/commit/49a299818bacb02887dbb3f19265ef3474e6d314)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`chore: update Font Awesome kit to 1.0.100`](https://github.com/lgs1920/studio/commit/944756790c0c5078d5feda3af99ba513e451ac64)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`feat: configure GPU rendering quality and orbit optimization`](https://github.com/lgs1920/studio/commit/5453ed32de07a678313ea6a4ee8158d780ad8d75)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`feat: add dynamic time widget for Replay`](https://github.com/lgs1920/studio/commit/c650c074bedad7bc8aaa56c5f00f66bcb0e0c16d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`fix: remove forced activation of Replay POI tab`](https://github.com/lgs1920/studio/commit/e6f162a2306e51670a42a571e7f00b5e9a456ead)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`test: cover Replay Expert editor and camera interactions`](https://github.com/lgs1920/studio/commit/55607f27065c4b9a585639f7750b5a45b5503362)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`feat: clarify Replay Expert view modes`](https://github.com/lgs1920/studio/commit/8869471ef576af4294d07d26f6ce20e9ea829b56)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`fix: keep Dynamic Time handles aligned`](https://github.com/lgs1920/studio/commit/9c1f01125ff904b28ec9ecaa036c407a6e42155c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`fix: remove Replay Expert widget menu`](https://github.com/lgs1920/studio/commit/269ea33bab061d168e85d8a5195754d1a6686ba5)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`fix: allow permanent removal of Expert video widgets`](https://github.com/lgs1920/studio/commit/a7a6f465557f0f49da2ca4cef32fbba46cba52cf)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`fix: keep Replay Expert widget handles usable`](https://github.com/lgs1920/studio/commit/8c63310e3b493cbd3ee5904ee6a386c022deb8f6)
+
+- Recorded automatically from Git history.
+
+## 2026-12-13 — [`fix: show CamBall and backdrop in reduced preview`](https://github.com/lgs1920/studio/commit/2bd8db0248816a53eab36cb1aaa9c4fa58bfdc81)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`feat: add time-based Basic Replay sampling`](https://github.com/lgs1920/studio/commit/47fe2cd5033748d2f5eae6e5aed36c101a4cc2f1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`fix: isolate Replay widgets by mode`](https://github.com/lgs1920/studio/commit/39c765571f1ec6e471b023ea08896a53cffd1689)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`feat: add side panels to Replay Expert editor`](https://github.com/lgs1920/studio/commit/41d8a4074377a3fe29bc0253ccb5a87394bece9e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor' into feat/replay-expert-editor`](https://github.com/lgs1920/studio/commit/682414017845114a70ea10d0f18a726b873abb1c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`feat: clarify Replay sampling choices`](https://github.com/lgs1920/studio/commit/b6520635e8af50b324f3dbd7dbb6634ed3313b3b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`fix: ignore empty replay timeline tracks as widgets`](https://github.com/lgs1920/studio/commit/5a6e4f95b01a9141e6f285bf33fb1da8adb62cc4)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`feat: manage widget locking and collapse from Replay-aware context menus`](https://github.com/lgs1920/studio/commit/bb1790287db2a630a66bb0fe56a111da66920d57)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`fix: respect drone widget locks and keep its preview within bounds`](https://github.com/lgs1920/studio/commit/5cdf9bf136a8128d99e759736d1918dc932516b0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`fix: remove empty Replay widget groups while preserving remaining members`](https://github.com/lgs1920/studio/commit/a2809fe7f6ba49fd4a3de3797fb3371ab50818b2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`fix: distinguish TCP listener IDs from port inspection diagnostics`](https://github.com/lgs1920/studio/commit/d030e73368ee798c3eba96f54739e3317065d4f9)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`style: move rotation controls above the Dynamic Time format selector`](https://github.com/lgs1920/studio/commit/a3ef60be75cee61487d4b715603babed25d99bbb)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`feat: follow Replay timeline order in the widget list and simplify Expert previews`](https://github.com/lgs1920/studio/commit/6a932020e21cefa65cbc7599b24ff555791d787a)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`test: verify remaining group members in Replay widget removal events`](https://github.com/lgs1920/studio/commit/2d1b9f4e10f6d4b290eff5d1d7e3bbac4782200c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`feat: reorganize Replay Expert settings and recording controls around the preview`](https://github.com/lgs1920/studio/commit/53ee128046473d9ba98ba073b26ed3e655bc6262)
+
+- Recorded automatically from Git history.
+
+## 2026-12-14 — [`test: cover grouped widget identities and track removal in Replay previews`](https://github.com/lgs1920/studio/commit/ff8c714ff502aa708cb77e466efa3c1078212b70)
+
+- Recorded automatically from Git history.
