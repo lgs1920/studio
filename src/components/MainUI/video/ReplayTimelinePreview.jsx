@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -766,6 +766,14 @@ export const ReplayTimelinePreview = forwardRef(({
     const canRestoreJourneyTimeline = journeyTimelineBelongsToJourney
         && (journeyTimeline.sourceSignature === projection.signature
             || isReplayTimelineSourceUnchanged(journeyTimeline, projection))
+    const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
+    const baseTracks = useMemo(() => canRestoreJourneyTimeline
+        ? restoreReplayTimelineTracks({
+            baseTracks: projectedBaseTracks,
+            savedTimeline: journeyTimeline,
+            projection,
+        })
+        : projectedBaseTracks, [canRestoreJourneyTimeline, journeyTimeline, projectedBaseTracks, projection])
     const restoredTimelineState = useMemo(() => canRestoreJourneyTimeline ? {
         version: journeyTimeline.version,
         journeySlug: projectionJourney.slug ?? journeyTimeline.journeySlug,
@@ -775,8 +783,8 @@ export const ReplayTimelinePreview = forwardRef(({
         fps: projection.fps,
         widgetManifest: journeyTimeline.widgetManifest,
         timeline: journeyTimeline.timeline,
-        tracks: journeyTimeline.tracks,
-    } : null, [canRestoreJourneyTimeline, journeyTimeline, projection, projectionJourney.slug])
+        tracks: baseTracks,
+    } : null, [baseTracks, canRestoreJourneyTimeline, journeyTimeline, projection, projectionJourney.slug])
     const effectivePreparationTimeline = hasCurrentPreparationTimeline
         ? preparationTimeline
         : restoredTimelineState
@@ -829,14 +837,6 @@ export const ReplayTimelinePreview = forwardRef(({
         hostInteraction: 'selectable',
         hostNoDragClass: 'lgs-widget-no-drag',
     }), [horizontalZoomPercent, hasPersistedZoom, keyboardZoomActive, linkedPreparation, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
-    const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
-    const baseTracks = useMemo(() => canRestoreJourneyTimeline
-        ? restoreReplayTimelineTracks({
-            baseTracks: projectedBaseTracks,
-            savedTimeline: journeyTimeline,
-            projection,
-        })
-        : projectedBaseTracks, [canRestoreJourneyTimeline, journeyTimeline, projectedBaseTracks, projection])
     const widgetManifest = useMemo(() => resolveReplayTimelineWidgetManifest(
         widgetOrder,
         [

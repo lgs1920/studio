@@ -5658,3 +5658,7 @@
 ## 2026-12-14 — [`test: cover grouped widget identities and track removal in Replay previews`](https://github.com/lgs1920/studio/commit/ff8c714ff502aa708cb77e466efa3c1078212b70)
 
 - Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: constrain Elevation Profile to Replay timeline`](https://github.com/lgs1920/studio/commit/9693daa10e98585850c45d09f2d0ba16b33aea3f)
+
+- Recorded automatically from Git history.

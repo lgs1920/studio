@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-10-31
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,18 +19,34 @@
  */
 
 import {ReplayFrameTimeline} from './ReplayFrameTimeline'
+import {PROFILE_WIDGET} from '@Core/constants'
 import {
     buildReplayVideoTimeline,
     resolveReplayVideoFramePhase,
 } from './ReplayVideoTimeline'
-import {resolveReplayVideoStatsWidgetVisibility} from './ReplayOverlayResolver'
+import {
+    resolveReplayVideoProfileWidgetVisibility,
+    resolveReplayVideoStatsWidgetVisibility,
+} from './ReplayOverlayResolver'
 import {REPLAY_CLIP_SLOT_POST_REPLAY, REPLAY_CLIP_SLOT_PRE_REPLAY} from './JourneyReplayClips'
 import {groupWidgetEntries} from '../widget-manager/WidgetGroupUtils'
 
-export const REPLAY_PREPARATION_TIMELINE_VERSION = 1
+export const REPLAY_PREPARATION_TIMELINE_VERSION = 2
 export const REPLAY_PREPARATION_TRACK_REPLAY = 'replay'
 export const REPLAY_PREPARATION_ACTION_DYNAMIC_STATS = 'dynamic-stats-widget'
 export const REPLAY_PREPARATION_ACTION_JOURNEY_STATS = 'journey-stats-widget'
+
+/** Build the stable Timeline ID for one projected Replay phase action. */
+const replayPhaseActionId = actionIndex => `${REPLAY_PREPARATION_TRACK_REPLAY}-${actionIndex}`
+
+/** Resolve the generated clip ID for the main Replay phase. */
+const resolveReplayPhaseActionId = timeline => {
+    const visiblePhases = timeline?.phases?.filter(phase => (
+        phase.endMillis > phase.startMillis || phase.kind === REPLAY_PREPARATION_TRACK_REPLAY
+    )) ?? []
+    const actionIndex = visiblePhases.findIndex(phase => phase.kind === REPLAY_PREPARATION_TRACK_REPLAY)
+    return actionIndex < 0 ? null : replayPhaseActionId(actionIndex)
+}
 
 const WEB_AWESOME_PALETTE_COLORS = new Set([
     'red',
@@ -47,7 +63,7 @@ const WEB_AWESOME_PALETTE_COLORS = new Set([
 const DEFAULT_TIMELINE_COLOR = 'blue'
 const REPLAY_COLOR_CLASSES = Object.freeze(['wa-neutral', 'wa-neutral-blue'])
 
-const WIDGET_MODES = Object.freeze([
+const DEFAULT_WIDGET_MODES = Object.freeze([
     {
         id: REPLAY_PREPARATION_ACTION_DYNAMIC_STATS,
         mode: 'dynamic',
@@ -61,6 +77,17 @@ const WIDGET_MODES = Object.freeze([
         label: 'Journey Stats',
         icon: 'route',
         timelineColor: 'green',
+    },
+])
+
+const WIDGET_MODES = Object.freeze([
+    ...DEFAULT_WIDGET_MODES,
+    {
+        id: PROFILE_WIDGET,
+        mode: 'profile',
+        label: 'Elevation Profile',
+        icon: 'chart-fft',
+        timelineColor: 'indigo',
     },
 ])
 
@@ -100,7 +127,7 @@ const timelineColorClasses = color => {
  */
 const resolveWidgetTrackDefinitions = widgetOrder => {
     if (!Array.isArray(widgetOrder)) {
-        return WIDGET_MODES.map(mode => ({
+        return DEFAULT_WIDGET_MODES.map(mode => ({
             id: mode.id,
             type: mode.id,
             mode: mode.mode,
@@ -247,6 +274,8 @@ const actionFromRange = ({
     editable = true,
     selectable = true,
     resizable = true,
+    relativeTo = null,
+    bounds = null,
     timelineColor = DEFAULT_TIMELINE_COLOR,
     visible = true,
 }) => ({
@@ -269,6 +298,8 @@ const actionFromRange = ({
     colorClasses: timelineColorClasses(timelineColor),
     visible,
     resizable,
+    ...(relativeTo ? {relativeTo} : {}),
+    ...(bounds ? {bounds} : {}),
     flexible: false,
 })
 
@@ -295,7 +326,9 @@ const phaseLabel = (phase, journeyTitle = '') => phase.kind === REPLAY_CLIP_SLOT
 const buildReplayActions = (timeline, journeyTitle = '') => timeline.phases
     .filter(phase => phase.endMillis > phase.startMillis || phase.kind === 'replay')
     .map((phase, index) => actionFromRange({
-        id: `${phase.kind}-${phase.clip?.clipId ?? phase.clip?.id ?? index}`,
+        id: phase.kind === REPLAY_PREPARATION_TRACK_REPLAY
+            ? replayPhaseActionId(index)
+            : `${phase.kind}-${phase.clip?.clipId ?? phase.clip?.id ?? index}`,
         kind: phase.kind,
         label: timeline.clips?.catalog?.[phase.clip?.clipId]?.label
             ?? phase.clip?.label
@@ -386,9 +419,14 @@ const resolveWidgetVisibility = ({timeline, frameTimeline, timeMillis, mode}) =>
         isFinalSceneFrame: frame.isLast,
     })
 
+    const replayState = createFrameState({timeline, phase, frame})
+    if (mode === 'profile') {
+        return resolveReplayVideoProfileWidgetVisibility({replay: replayState, linked: true})
+    }
+
     return resolveReplayVideoStatsWidgetVisibility({
         mode,
-        replay: createFrameState({timeline, phase, frame}),
+        replay: replayState,
         includeEditorPhase: false,
         linked: true,
     })
@@ -424,6 +462,12 @@ const mergeWidgetRanges = ranges => ranges.reduce((merged, range) => {
  */
 const buildWidgetActions = (timeline, frameTimeline, modeDefinition) => {
     const terminalStartMillis = resolveTerminalReplayStartMillis(timeline, frameTimeline)
+    const parentActionId = resolveReplayPhaseActionId(timeline)
+    const replayStartMillis = finiteNumber(timeline.replayPhase?.startMillis)
+    const replayEndMillis = finiteNumber(timeline.replayPhase?.endMillis)
+    if (parentActionId === null || replayStartMillis === null || replayEndMillis === null) {
+        return []
+    }
     const boundaries = new Set([0, timeline.durationMillis])
 
     timeline.phases.forEach(phase => {
@@ -439,10 +483,12 @@ const buildWidgetActions = (timeline, frameTimeline, modeDefinition) => {
     for (let index = 0; index < sortedBoundaries.length - 1; index += 1) {
         const startMillis = sortedBoundaries[index]
         const endMillis = sortedBoundaries[index + 1]
-        if (endMillis <= startMillis || !resolveWidgetVisibility({
+        const boundedStartMillis = Math.max(startMillis, replayStartMillis)
+        const boundedEndMillis = Math.min(endMillis, replayEndMillis)
+        if (boundedEndMillis <= boundedStartMillis || !resolveWidgetVisibility({
             timeline,
             frameTimeline,
-            timeMillis: startMillis,
+            timeMillis: boundedStartMillis,
             mode: modeDefinition.mode,
         })) {
             continue
@@ -453,10 +499,12 @@ const buildWidgetActions = (timeline, frameTimeline, modeDefinition) => {
             kind: modeDefinition.id,
             widgetId: modeDefinition.widgetId,
             label: modeDefinition.label,
-            startMillis,
-            endMillis,
+            startMillis: boundedStartMillis,
+            endMillis: boundedEndMillis,
             icon: modeDefinition.icon,
             resizable: modeDefinition.resizable !== false,
+            relativeTo: parentActionId,
+            bounds: parentActionId ? 'parent' : null,
             timelineColor: modeDefinition.timelineColor,
             visible: true,
         }))
@@ -547,6 +595,8 @@ const timelineSignature = ({timeline, tracks}) => JSON.stringify({
             action.editable,
             action.selectable,
             action.resizable,
+            action.relativeTo ?? null,
+            action.bounds ?? null,
             action.visible !== false,
         ]),
     })),

@@ -8,16 +8,24 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {PROFILE_WIDGET} from '@Core/constants'
+import {resolveReplayVideoFramePhase} from '@Core/ui/replay/ReplayVideoTimeline'
+
 const REPLAY_VIDEO_TIMELINE_VERSION = 1
 const REPLAY_TRACK_ID = 'replay'
 const REPLAY_CLIP_SLOT_PRE_REPLAY = 'pre-replay'
 const REPLAY_CLIP_SLOT_POST_REPLAY = 'post-replay'
+const REPLAY_BOUNDED_WIDGET_TYPES = new Set([
+    'dynamic-stats-widget',
+    'journey-stats-widget',
+    PROFILE_WIDGET,
+])
 
 /**
  * Read a finite number without treating null and empty values as zero.
@@ -428,6 +436,171 @@ const preserveTimelineWidgetVisibility = (baseTrack, savedTrack) => {
 }
 
 /**
+ * Resolve the generated clip ranges used before Replay parent bounds existed.
+ * @param {Object|null} projection - Fresh canonical Replay projection.
+ * @returns {Object|null} Legacy ranges by widget type.
+ */
+const resolveLegacyReplayBoundedWidgetRanges = projection => {
+    const timeline = projection?.timeline
+    const replayPhase = timeline?.replayPhase
+    const frameIntervalMillis = finiteNumber(timeline?.frameIntervalMs)
+    const replayStartMillis = finiteNumber(replayPhase?.startMillis)
+    const replayEndMillis = finiteNumber(replayPhase?.endMillis)
+    const timelineEndMillis = finiteNumber(timeline?.durationMillis)
+    if (!timeline || !replayPhase || frameIntervalMillis === null || frameIntervalMillis <= 0
+        || replayStartMillis === null || replayEndMillis === null || timelineEndMillis === null) {
+        return null
+    }
+
+    const replayStartFrame = resolveReplayVideoFramePhase({
+        timeline,
+        frameTimeMs: replayStartMillis,
+    })
+    const replayFrameCount = finiteNumber(replayStartFrame?.replayFrameCount)
+    if (replayFrameCount === null) {
+        return null
+    }
+
+    const terminalFrameIndex = Math.max(0, replayFrameCount - 2)
+    const terminalStartMillis = Math.max(
+        replayStartMillis,
+        Math.min(
+            replayEndMillis,
+            replayStartMillis
+                + Math.max(0, finiteNumber(replayPhase.startPOIPauseMillis) ?? 0)
+                + (terminalFrameIndex * frameIntervalMillis),
+        ),
+    )
+
+    return {
+        'dynamic-stats-widget': [{
+            startMillis: replayStartMillis,
+            endMillis: terminalStartMillis,
+        }, {
+            startMillis: replayStartMillis,
+            endMillis: replayEndMillis,
+        }],
+        'journey-stats-widget': [{
+            startMillis: terminalStartMillis,
+            endMillis: timelineEndMillis,
+        }, {
+            startMillis: replayStartMillis,
+            endMillis: timelineEndMillis,
+        }, {
+            startMillis: replayStartMillis,
+            endMillis: replayEndMillis,
+        }],
+        [PROFILE_WIDGET]: [{
+            startMillis: 0,
+            endMillis: timelineEndMillis,
+        }],
+    }
+}
+
+/**
+ * Resolve a persisted Timeline clip's absolute range in milliseconds.
+ * @param {Object} clip - Persisted Timeline clip.
+ * @returns {{startMillis: number, endMillis: number}|null} Clip range or null.
+ */
+const resolveTimelineClipRange = clip => {
+    const startMillis = finiteNumber(clip?.startMillis)
+        ?? (finiteNumber(clip?.start) === null ? null : Number(clip.start) * 1000)
+    const endMillis = finiteNumber(clip?.endMillis)
+        ?? (finiteNumber(clip?.end) === null ? null : Number(clip.end) * 1000)
+    return startMillis === null || endMillis === null
+        ? null
+        : {startMillis, endMillis}
+}
+
+/**
+ * Attach Replay parent bounds to a saved Replay-driven widget row.
+ * @param {Object} options - Saved track, fresh track, and legacy ranges.
+ * @returns {Object} Saved or migrated widget track.
+ */
+const migrateLegacyReplayBoundedWidgetTrack = ({savedTrack, baseTrack, legacyRanges, replayRange}) => {
+    const savedClips = savedTrack?.clips ?? []
+    const baseClips = baseTrack?.clips ?? []
+    if (savedClips.length === 0 || baseClips.length === 0) {
+        return savedTrack
+    }
+
+    const baseClipsById = new Map(baseClips.map(clip => [String(clip.id), clip]))
+    const fallbackParent = baseClips.find(clip => clip.relativeTo)
+    let changed = false
+    const clips = savedClips.map(savedClip => {
+        const widgetType = String(savedClip.kind
+            ?? savedClip.type
+            ?? savedClip.metadata?.widgetId
+            ?? savedClip.widgetId
+            ?? '').split('#')[0]
+        if (!REPLAY_BOUNDED_WIDGET_TYPES.has(widgetType)) {
+            return savedClip
+        }
+
+        const baseClip = baseClipsById.get(String(savedClip.id))
+        const boundedBaseClip = baseClip?.relativeTo ? baseClip : fallbackParent
+        if (!boundedBaseClip?.relativeTo) {
+            return savedClip
+        }
+
+        const savedRange = resolveTimelineClipRange(savedClip)
+        const matchesLegacyRange = (legacyRanges?.[widgetType] ?? []).some(legacyRange => (
+            savedRange
+            && Math.abs(savedRange.startMillis - legacyRange.startMillis) <= 1
+            && Math.abs(savedRange.endMillis - legacyRange.endMillis) <= 1
+        ))
+        changed = true
+        if (matchesLegacyRange && baseClip) {
+            return {
+                ...baseClip,
+                ...(savedClip.visible !== undefined ? {visible: savedClip.visible} : {}),
+                ...(savedClip.enabled !== undefined ? {enabled: savedClip.enabled} : {}),
+            }
+        }
+
+        if (!savedRange || !baseClip) {
+            return {
+                ...savedClip,
+                relativeTo: boundedBaseClip.relativeTo,
+                bounds: boundedBaseClip.bounds ?? 'parent',
+            }
+        }
+
+        const startMillis = replayRange?.startMillis === null || replayRange?.startMillis === undefined
+            ? savedRange.startMillis
+            : Math.max(savedRange.startMillis, replayRange.startMillis)
+        const endMillis = replayRange?.endMillis === null || replayRange?.endMillis === undefined
+            ? savedRange.endMillis
+            : Math.min(savedRange.endMillis, replayRange.endMillis)
+        if (endMillis <= startMillis) {
+            return {
+                ...baseClip,
+                ...(savedClip.visible !== undefined ? {visible: savedClip.visible} : {}),
+                ...(savedClip.enabled !== undefined ? {enabled: savedClip.enabled} : {}),
+            }
+        }
+
+        const durationMillis = endMillis - startMillis
+        return {
+            ...savedClip,
+            start: startMillis / 1000,
+            end: endMillis / 1000,
+            duration: durationMillis / 1000,
+            startMillis,
+            endMillis,
+            durationMillis,
+            relativeTo: boundedBaseClip.relativeTo,
+            bounds: boundedBaseClip.bounds ?? 'parent',
+        }
+    })
+    if (!changed) {
+        return savedTrack
+    }
+
+    return {...savedTrack, clips}
+}
+
+/**
  * Restore saved widget rows against the current source projection.
  *
  * Exact projections restore their complete editor state. A changed widget
@@ -475,7 +648,18 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
             : [...restoredWidgetTracks, ...newlyRegisteredTracks]
     }
 
-    const restoredWidgetTracks = savedWidgetTracks
+    const legacyRanges = resolveLegacyReplayBoundedWidgetRanges(projection)
+    const replayPhase = projection?.timeline?.replayPhase
+    const replayRange = {
+        startMillis: finiteNumber(replayPhase?.startMillis),
+        endMillis: finiteNumber(replayPhase?.endMillis),
+    }
+    const restoredWidgetTracks = savedWidgetTracks.map(savedTrack => {
+        const currentTrack = findSavedTrack(savedTrack, baseWidgetTracks)
+        return currentTrack
+            ? migrateLegacyReplayBoundedWidgetTrack({savedTrack, baseTrack: currentTrack, legacyRanges, replayRange})
+            : savedTrack
+    })
     const knownSavedIds = new Set(resolveReplayTimelineWidgetIds(restoredWidgetTracks))
     const newlyRegisteredTracks = baseWidgetTracks.filter(track => {
         const ids = timelineWidgetIds(track)
