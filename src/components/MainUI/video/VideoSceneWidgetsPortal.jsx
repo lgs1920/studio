@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-28
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,7 +31,10 @@ import {
     getReplayVideoWidgetTypes,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
-import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePersistence'
+import {
+    normalizeReplayTimelineWidgetIds,
+    resolveReplayTimelineWidgetIds,
+} from '@Core/ui/replay/ReplayTimelinePersistence'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -101,10 +104,10 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const timeline = expertPreview && preparedTimeline?.journeySlug !== main?.theJourney?.slug
         ? savedTimeline
         : preparedTimeline ?? savedTimeline
-    const timelineWidgetIds = filterReplayVideoWidgetKeys([
+    const timelineWidgetIds = filterReplayVideoWidgetKeys(normalizeReplayTimelineWidgetIds([
         ...(timeline?.widgetManifest ?? []),
         ...resolveReplayTimelineWidgetIds(timeline?.tracks),
-    ], {
+    ]), {
         basicReplay,
         widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
         widgetEntries: widgetEntryById,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -608,18 +608,19 @@ describe('Replay widget frame capture', () => {
         unregister.push(registerReplayWidgetFrameRenderer('dynamic-stats-widget#video', dynamicRender))
         unregister.push(registerReplayWidgetFrameRenderer('journey-stats-widget#video', journeyRender))
         const composer = {beginUpdate: vi.fn(), addOverlay: vi.fn(), endUpdate: vi.fn()}
-        for (const replayFrameIndex of [4, 8, 4]) {
+        for (const [frameNumber, replayFrameIndex] of [4, 8, 4].entries()) {
             lgs.stores.replay.framePhase = {kind: 'replay', replayFrameIndex, replayFrameCount: 10}
             const keys = await flushReplayVideoOverlayCanvases({widgetKeys: [...elements.keys()], strict: true})
-            const expected = replayFrameIndex === 8 ? 'journey-stats-widget#video' : 'dynamic-stats-widget#video'
-            expect(keys).toEqual([expected])
-            expect(flush).toHaveBeenLastCalledWith(expected, {onlyIfDirty: true})
+            const expected = [...elements.keys()]
+            expect(keys).toEqual(expected)
+            expect(flush).toHaveBeenNthCalledWith(frameNumber * 2 + 1, expected[0], {onlyIfDirty: true})
+            expect(flush).toHaveBeenNthCalledWith(frameNumber * 2 + 2, expected[1], {onlyIfDirty: true})
             buildReplayVideoComposerOverlays({composer, widgetKeys: keys})
-            expect(composer.addOverlay).toHaveBeenLastCalledWith(elements.get(expected).firstChild, expect.any(Object))
+            expect(composer.addOverlay).toHaveBeenCalledTimes((frameNumber + 1) * 2)
         }
-        expect(flush).toHaveBeenCalledTimes(3)
-        expect(dynamicRender).toHaveBeenCalledTimes(2)
-        expect(journeyRender).toHaveBeenCalledTimes(1)
+        expect(flush).toHaveBeenCalledTimes(6)
+        expect(dynamicRender).toHaveBeenCalledTimes(3)
+        expect(journeyRender).toHaveBeenCalledTimes(3)
     })
 
     it('keeps a higher initialized raster density when flushing for a smaller output DPR', async () => {

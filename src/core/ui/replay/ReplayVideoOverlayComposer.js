@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -546,13 +546,17 @@ export const buildReplayVideoComposerOverlays = ({
 }
 
 /**
- * Require a mounted widget and a capture surface only when it is currently visible.
- * Hidden timeline widgets create their first bitmap when capture reaches their clip.
+ * Require a mounted DOM widget only when it is currently visible.
+ * Hidden timeline widgets mount and create their capture surface when their clip activates.
  * @param {string} widgetId - Concrete video widget identifier.
  * @returns {boolean} Whether the widget can participate in the current frame.
  */
 export const isReplayVideoWidgetReady = widgetId => {
     const element = globalThis.__?.ui?.widgetManager?.getElementById?.(widgetId)
+    if (!resolveVideoOverlayVisibility({widgetId, widgetEl: element})) {
+        return true
+    }
+
     const isMounted = typeof globalThis.__?.ui?.widgetCache?.isMounted === 'function'
                       ? globalThis.__.ui.widgetCache.isMounted(widgetId)
                       : Boolean(element)
@@ -560,9 +564,5 @@ export const isReplayVideoWidgetReady = widgetId => {
         return false
     }
 
-    if (!resolveVideoOverlayVisibility({widgetId, widgetEl: element})) {
-        return true
-    }
-
-    return Boolean(resolveWidgetCaptureSource(widgetId, element))
+    return true
 }

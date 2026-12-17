@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-03
- * Last modified: 2026-10-23
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -403,7 +403,7 @@ describe('JourneyStats', () => {
         })
     })
 
-    it('hides the journey stats widget on the video board while recording is active and the replay is not near the end', async () => {
+    it('shows journey stats throughout the replay route while recording is active', async () => {
         globalThis.lgs.stores.ui.video.exporting = true
         globalThis.lgs.stores.replay.playing = true
         globalThis.lgs.stores.replay.progress = 0.1
@@ -430,8 +430,8 @@ describe('JourneyStats', () => {
 
         const widget = container.querySelector('.journey-stats-widget')
         expect(widget).not.toBeNull()
-        expect(widget.style.visibility).toBe('hidden')
-        expect(widget.dataset.videoOverlayVisible).toBe('false')
+        expect(widget.style.visibility).toBe('')
+        expect(widget.dataset.videoOverlayVisible).toBe('true')
     })
 
     it('commits export text and layout without waiting for animation frames', async () => {
@@ -471,7 +471,7 @@ describe('JourneyStats', () => {
                         phase: {kind: 'replay', replayFrameIndex: 9, replayFrameCount: 10},
                     }
                 })
-                expect(container.querySelector('.journey-stats-widget').dataset.videoOverlayVisible).toBe('false')
+                expect(container.querySelector('.journey-stats-widget').dataset.videoOverlayVisible).toBe('true')
                 commitReplayWidgetFrame(() => {
                     lgs.stores.replay.deferredExportPlan.runtime.frameState = {
                         ...frameState,

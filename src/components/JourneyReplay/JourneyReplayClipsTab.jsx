@@ -16,6 +16,7 @@
 
 import { PopupAnchor }                                             from '@Components/PopupAnchor'
 import { PopupDrawer }                                             from '@Components/PopupDrawer'
+import { REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX } from '@Core/constants'
 import {
     createJourneyReplayClipInstance,
     REPLAY_CLIP_SLOT_PRE_REPLAY,
@@ -370,7 +371,7 @@ const ClipDetails = ({
 
     return (
         <WaDetails
-            id={`replay-clip-${clip.id}`}
+            id={`${REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX}${clip.id}`}
             data-id={clip.id}
             className="lgs--details-hoverable replay-clip-details"
             open={isOpen}

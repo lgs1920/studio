@@ -29,7 +29,15 @@ import PanelActions from '@Components/PanelsActions'
 import { PopupAnchor } from '@Components/PopupAnchor'
 import { PopupDrawer } from '@Components/PopupDrawer'
 import WaDrawer     from '@Components/WaDrawerNonModal'
-import { ADD_POI_EVENT, REPLAY_DRAWER, REPLAY_TERRAIN_CORRECTION_CONTROL_ID } from '@Core/constants'
+import {
+    ADD_POI_EVENT,
+    REPLAY_DRAWER,
+    REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX,
+    REPLAY_DRAWER_POI_DETAILS_ID_PREFIX,
+    REPLAY_DRAWER_TAB_CLIPS,
+    REPLAY_DRAWER_TAB_POIS,
+    REPLAY_TERRAIN_CORRECTION_CONTROL_ID,
+} from '@Core/constants'
 import { UI_ACTIONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import classNames from 'classnames'
 import {
@@ -422,8 +430,8 @@ const REPLAY_POI_HIDDEN_FIELDS = [
 const REPLAY_TAB_PREPARATION = 'runner'
 const REPLAY_TAB_STYLE = 'style'
 const REPLAY_TAB_WIDGETS = 'widgets'
-const REPLAY_TAB_CLIPS = 'clips'
-const REPLAY_TAB_POIS = 'pois'
+const REPLAY_TAB_CLIPS = REPLAY_DRAWER_TAB_CLIPS
+const REPLAY_TAB_POIS = REPLAY_DRAWER_TAB_POIS
 const REPLAY_ADVANCED_CAMERA_POPUP_ANCHOR_ID = 'replay-advanced-camera-popup-anchor'
 const REPLAY_ADVANCED_CAMERA_SETUP_BUTTON_ID = 'replay-advanced-camera-setup-button'
 
@@ -2203,6 +2211,7 @@ export const JourneyReplayDrawer = memo(({
 
                                                               return (
                                                                   <WaDetails key={poi.id}
+                                                                             id={`${REPLAY_DRAWER_POI_DETAILS_ID_PREFIX}${encodeURIComponent(String(poi.id))}`}
                                                                              className="replay-poi-details lgs--details-hoverable">
                                                                       <span slot="summary"
                                                                             className="replay-poi-summary">

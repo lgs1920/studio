@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { VIDEO_WIDGETS_BOARD } from '@Core/constants'
+import { VIDEO_WIDGETS_BOARD, WIDGET_MOUNT_TIMEOUT } from '@Core/constants'
 import {WidgetDynamicRenderer} from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
 import {resolveWidgetCatalogGroup} from '@Core/ui/widget-manager/resolveWidgetCatalogGroup'
 import {
@@ -22,7 +22,10 @@ import {
     REPLAY_VIDEO_MODE_BASIC,
     REPLAY_VIDEO_MODE_EXPERT,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
-import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePersistence'
+import {
+    normalizeReplayTimelineWidgetIds,
+    resolveReplayTimelineWidgetIds,
+} from '@Core/ui/replay/ReplayTimelinePersistence'
 import {
     normalizeJourneyReplayClips, REPLAY_CLIP_SLOT_START, REPLAY_CLIP_SLOT_STOP,
 }                              from '@Core/ui/replay/JourneyReplayClips'
@@ -1164,14 +1167,14 @@ const resolveReplayExportVideoOutput = async ({width, height, browser = globalTh
  *
  * @param {object} options - Readiness wait options.
  * @param {string[]} [options.widgetKeys=[]] - Widget identifiers to wait for.
- * @param {number} [options.maxMillis=2000] - Maximum wall-clock wait budget.
+ * @param {number} [options.maxMillis=WIDGET_MOUNT_TIMEOUT] - Maximum wall-clock wait budget.
  * @param {number} [options.pollIntervalMs=50] - Poll interval between checks.
  * @param {Function} [options.isWidgetReady=isReplayVideoWidgetReady] - Readiness predicate.
  * @returns {Promise<boolean>} True when every widget became ready in time.
  */
 export const waitForReplayWidgetsReady = async ({
                                                     widgetKeys = [],
-                                                    maxMillis = 2000,
+                                                    maxMillis = WIDGET_MOUNT_TIMEOUT,
                                                     pollIntervalMs = 50,
                                                     isWidgetReady = isReplayVideoWidgetReady,
                                                 } = {}) => {
@@ -1255,17 +1258,24 @@ export const prepareReplayTimelineWidgets = async ({replay = null, basicReplay} 
     const resolvedBasicReplay = basicReplay ?? isJourneyReplayBasicMode({replay})
     const replayMode = resolvedBasicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT
     const timeline = replay?.preparationTimeline
-    const manifest = [...new Set([
+    const manifest = normalizeReplayTimelineWidgetIds([
         ...(timeline?.widgetManifest ?? []),
         ...resolveReplayTimelineWidgetIds(timeline?.tracks),
-    ])]
+    ])
     const widgetKeys = getReplayVideoWidgetKeys({
         widgetKeys: manifest,
         widgetsBoard: VIDEO_WIDGETS_BOARD,
         basicReplay: resolvedBasicReplay,
     })
     const widgetList = globalThis.lgs?.stores?.ui?.widget?.list
-    const registeredKeys = getReplayVideoWidgetKeys({widgetsBoard: VIDEO_WIDGETS_BOARD, basicReplay: resolvedBasicReplay})
+    const registeredWidgetIds = Array.from(widgetList?.entries?.() ?? [])
+        .filter(([, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD)
+        .map(([widgetId]) => widgetId)
+    const registeredKeys = getReplayVideoWidgetKeys({
+        widgetKeys: registeredWidgetIds,
+        widgetsBoard: VIDEO_WIDGETS_BOARD,
+        basicReplay: resolvedBasicReplay,
+    })
     const registeredTypes = new Set(registeredKeys.map(widgetId => widgetId.split('#')[0]))
     const renderer = WidgetDynamicRenderer.instance
 
@@ -1287,7 +1297,33 @@ export const prepareReplayTimelineWidgets = async ({replay = null, basicReplay} 
         })
     }))
 
-    return [...new Set([...registeredKeys, ...widgetKeys])]
+    const preparedWidgetIds = Array.from(widgetList?.entries?.() ?? [])
+        .filter(([, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD)
+        .map(([widgetId]) => widgetId)
+    const preparedKeys = getReplayVideoWidgetKeys({
+        widgetKeys: preparedWidgetIds,
+        widgetsBoard: VIDEO_WIDGETS_BOARD,
+        basicReplay: resolvedBasicReplay,
+    })
+    const readinessKeys = new Set(preparedKeys)
+    for (const widgetId of widgetKeys) {
+        if (preparedWidgetIds.includes(widgetId)) {
+            readinessKeys.add(widgetId)
+            continue
+        }
+
+        const matchingInstances = widgetId.includes('#')
+            ? []
+            : preparedKeys.filter(preparedId => preparedId.split('#')[0] === widgetId)
+        if (matchingInstances.length > 0) {
+            matchingInstances.forEach(instanceId => readinessKeys.add(instanceId))
+            continue
+        }
+
+        readinessKeys.add(widgetId)
+    }
+
+    return [...readinessKeys]
 }
 
 /**
@@ -3157,7 +3193,11 @@ export const runReplayDeferredMp4Export = async ({
             })
             const widgetsReady = await waitForReplayWidgetsReady({widgetKeys})
             if (!widgetsReady) {
-                throw new Error('Replay timeline widgets did not become ready before capture.')
+                const missingWidgetKeys = widgetKeys.filter(widgetId => !isReplayVideoWidgetReady(widgetId))
+                const missingWidgetDetails = missingWidgetKeys.length > 0
+                    ? `: ${missingWidgetKeys.join(', ')}`
+                    : ''
+                throw new Error(`Replay timeline widgets did not become ready before capture${missingWidgetDetails}.`)
             }
         }
         replaySceneTilePrewarmer = await createReplaySceneTilePrewarmer({

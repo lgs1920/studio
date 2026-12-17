@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {Journey} from '@Core/Journey'
+import {buildReplayPreparationTimeline} from '@Core/ui/replay/ReplayPreparationTimeline'
 import {
     applyReplayTimelineWidgetClipBindings,
     normalizeJourneyReplayVideoTimeline,
@@ -200,6 +201,121 @@ describe('Replay timeline persistence', () => {
             'replay',
         ])
         expect(restored[0].visible).toBe(false)
+    })
+
+    it('migrates the old split stats ranges while preserving saved visibility and custom ranges', () => {
+        const statsProjection = buildReplayPreparationTimeline({
+            replayDurationMillis: 4000,
+            fps: 10,
+            clips: {
+                catalog: {
+                    intro: {id: 'intro', slots: ['start'], defaults: {duration: 2}},
+                    outro: {id: 'outro', slots: ['stop'], defaults: {duration: 1}},
+                },
+                start: [{clipId: 'intro'}],
+                stop: [{clipId: 'outro'}],
+            },
+            widgetOrder: [
+                {id: 'dynamic-stats-widget', label: 'Dynamic Stats'},
+                {id: 'journey-stats-widget', label: 'Journey Stats'},
+            ],
+        })
+        const baseTracks = statsProjection.tracks.map(track => ({
+            id: track.id,
+            kind: track.kind,
+            widgetId: track.kind === 'replay' ? null : track.id,
+            widgetIds: track.kind === 'replay' ? [] : [track.id],
+            visible: true,
+            clips: track.actions.map(action => ({
+                id: action.id,
+                widgetId: action.widgetId ?? track.id,
+                start: action.start,
+                end: action.end,
+                ...(action.relativeTo ? {relativeTo: action.relativeTo} : {}),
+                ...(action.bounds ? {bounds: action.bounds} : {}),
+                visible: true,
+                metadata: {widgetId: action.widgetId ?? track.id},
+            })),
+        }))
+        const savedTimeline = {
+            ...projection,
+            signature: undefined,
+            sourceSignature: 'legacy-stats-split',
+            source: {...statsProjection.source},
+            direction: statsProjection.direction,
+            fps: statsProjection.fps,
+            timeline: {durationMillis: statsProjection.durationMillis},
+            widgetManifest: ['dynamic-stats-widget', 'journey-stats-widget'],
+            tracks: [
+                {
+                    id: 'dynamic-stats-widget',
+                    kind: 'dynamic-stats-widget',
+                    widgetId: 'dynamic-stats-widget',
+                    widgetIds: ['dynamic-stats-widget'],
+                    visible: false,
+                    clips: [{
+                        id: 'dynamic-stats-widget-0',
+                        widgetId: 'dynamic-stats-widget',
+                        start: 2,
+                        end: 5.8,
+                        visible: false,
+                        metadata: {widgetId: 'dynamic-stats-widget'},
+                    }],
+                },
+                {
+                    id: 'journey-stats-widget',
+                    kind: 'journey-stats-widget',
+                    widgetId: 'journey-stats-widget',
+                    widgetIds: ['journey-stats-widget'],
+                    visible: true,
+                    clips: [{
+                        id: 'journey-stats-widget-0',
+                        widgetId: 'journey-stats-widget',
+                        start: 5.8,
+                        end: 7,
+                        visible: true,
+                        metadata: {widgetId: 'journey-stats-widget'},
+                    }],
+                },
+                {id: 'replay', kind: 'replay', clips: []},
+            ],
+        }
+        const changedProjection = {
+            signature: 'full-journey-stats',
+            durationMillis: statsProjection.durationMillis,
+            direction: statsProjection.direction,
+            fps: statsProjection.fps,
+            source: statsProjection.source,
+            timeline: statsProjection.timeline,
+        }
+
+        const migrated = restoreReplayTimelineTracks({
+            baseTracks,
+            savedTimeline,
+            projection: changedProjection,
+        })
+        const dynamicTrack = migrated.find(track => track.id === 'dynamic-stats-widget')
+        const journeyTrack = migrated.find(track => track.id === 'journey-stats-widget')
+
+        expect(dynamicTrack.visible).toBe(false)
+        expect(dynamicTrack.clips[0]).toMatchObject({start: 2, end: 6, visible: false})
+        expect(journeyTrack.clips[0]).toMatchObject({start: 2, end: 6})
+
+        const manuallyTrimmedTimeline = {
+            ...savedTimeline,
+            tracks: savedTimeline.tracks.map(track => track.id === 'dynamic-stats-widget'
+                ? {...track, clips: [{...track.clips[0], end: 5.5}]} : track),
+        }
+        const restoredManualEdit = restoreReplayTimelineTracks({
+            baseTracks,
+            savedTimeline: manuallyTrimmedTimeline,
+            projection: changedProjection,
+        })
+
+        expect(restoredManualEdit.find(track => track.id === 'dynamic-stats-widget').clips[0])
+            .toMatchObject({start: 2, end: 5.5})
+        expect(restoredManualEdit.find(track => track.id === 'journey-stats-widget').clips[0])
+            .toMatchObject({start: 2, end: 6})
     })
 
     it('preserves disabled track and clip state when the Replay source changes', () => {

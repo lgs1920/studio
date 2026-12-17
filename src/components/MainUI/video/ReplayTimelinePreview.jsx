@@ -30,6 +30,11 @@ import {
     ICONS_PATH,
     LOGO_WIDGET,
     POI_REDUCED_PIN_SHAPE_PATH,
+    REPLAY_DRAWER,
+    REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX,
+    REPLAY_DRAWER_POI_DETAILS_ID_PREFIX,
+    REPLAY_DRAWER_TAB_CLIPS,
+    REPLAY_DRAWER_TAB_POIS,
     REPLAY_RECORDING_MONITOR_WIDGET_ID,
     REPLAY_TIMELINE_WIDGET,
     VIDEO_WIDGETS_BOARD,
@@ -41,7 +46,10 @@ import {
     buildReplayPreparationTimeline,
 } from '@Core/ui/replay/ReplayPreparationTimeline'
 import {replayClipSignature, resolveReplayVideoFramePhase} from '@Core/ui/replay/ReplayVideoTimeline'
-import {REPLAY_CLIP_SLOT_PRE_REPLAY} from '@Core/ui/replay/JourneyReplayClips'
+import {
+    REPLAY_CLIP_SLOT_POST_REPLAY,
+    REPLAY_CLIP_SLOT_PRE_REPLAY,
+} from '@Core/ui/replay/JourneyReplayClips'
 import {resolveReplayTimelineWidgetVisibility} from '@Core/ui/replay/ReplayOverlayResolver'
 import {
     isReplayExpertEditorOpen,
@@ -102,6 +110,36 @@ const REPLAY_TIMELINE_EDIT_EVENTS = [
 ]
 
 const useTimelineMountEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+/**
+ * Navigate to a specific Replay drawer tab and its detail row.
+ *
+ * @param {string} tab - Replay drawer tab identifier.
+ * @param {string} id - ID of the detail row to open.
+ * @returns {void}
+ */
+const openReplayDrawerTarget = (tab, id) => {
+    const drawerManager = globalThis.__?.ui?.drawerManager
+    const options = {
+        navigation: {
+            tab,
+            target: {type: 'details', id},
+        },
+    }
+    const currentNavigation = drawerManager?.drawers?.navigation
+    const targetAlreadyActive = drawerManager?.isCurrent?.(REPLAY_DRAWER) === true
+        && currentNavigation?.tab === tab
+        && currentNavigation?.target?.type === 'details'
+        && currentNavigation?.target?.id === id
+
+    if (targetAlreadyActive) {
+        // Reapply an active target so repeated selection does not toggle the drawer closed.
+        drawerManager.open?.(REPLAY_DRAWER, options)
+        return
+    }
+
+    drawerManager?.toggleNavigation?.(REPLAY_DRAWER, options)
+}
 
 const getReplayTimelineDebugStage = () => {
     if (typeof window !== 'undefined') {
@@ -771,6 +809,8 @@ const toDisplayTracks = rows => [...(rows ?? [])].reverse().map(row => {
             start: action.start,
             end: action.end,
             resizable: action.resizable !== false,
+            ...(action.relativeTo ? {relativeTo: action.relativeTo} : {}),
+            ...(action.bounds ? {bounds: action.bounds} : {}),
             metadata: {
                 clip: action.clip,
                 widgetId: action.widgetId,
@@ -990,6 +1030,7 @@ export const ReplayTimelinePreview = forwardRef(({
 
             return {
                 ...timelineMarker,
+                metadata: {poiId: marker.poiId},
                 color: 'transparent',
                 icon: createReplayPOITimelineMarkerIcon(marker),
             }
@@ -1647,6 +1688,55 @@ export const ReplayTimelinePreview = forwardRef(({
     }, [updateTimelineTime])
 
     /**
+     * Open the selected intro or outro animation and seek to its start.
+     *
+     * @param {CustomEvent} event - Timeline clip click event.
+     * @returns {void}
+     */
+    const handleTimelineClipClick = useCallback(event => {
+        const detail = event?.detail ?? {}
+        const clip = detail.clip ?? {}
+        const sourceClip = clip.metadata?.clip ?? clip.clip ?? null
+        const clipId = sourceClip?.id
+
+        if (detail.trackId !== 'replay'
+            || ![REPLAY_CLIP_SLOT_PRE_REPLAY, REPLAY_CLIP_SLOT_POST_REPLAY].includes(clip.kind)
+            || clipId === null
+            || clipId === undefined
+            || String(clipId).trim() === '') {
+            return
+        }
+
+        const startSeconds = Number(clip.start)
+        if (Number.isFinite(startSeconds)) {
+            updateTimelineTime(startSeconds * 1000, true)
+        }
+
+        openReplayDrawerTarget(
+            REPLAY_DRAWER_TAB_CLIPS,
+            `${REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX}${clipId}`,
+        )
+    }, [updateTimelineTime])
+
+    /**
+     * Open a clicked POI marker in the Replay POI list.
+     *
+     * @param {CustomEvent} event - Timeline marker click event.
+     * @returns {void}
+     */
+    const handleTimelineMarkerClick = useCallback(event => {
+        const poiId = event?.detail?.marker?.metadata?.poiId
+        if (poiId === null || poiId === undefined || String(poiId).trim() === '') {
+            return
+        }
+
+        openReplayDrawerTarget(
+            REPLAY_DRAWER_TAB_POIS,
+            `${REPLAY_DRAWER_POI_DETAILS_ID_PREFIX}${encodeURIComponent(String(poiId))}`,
+        )
+    }, [])
+
+    /**
      * Start or resume interactive Replay from the timeline's requested time.
      *
      * @param {CustomEvent} event - Timeline playback request.
@@ -1990,6 +2080,18 @@ export const ReplayTimelinePreview = forwardRef(({
         element.addEventListener('lgs1920-timeline-seek', handleTimelineSeek)
         return () => element.removeEventListener('lgs1920-timeline-seek', handleTimelineSeek)
     }, [handleTimelineSeek, linkedPreparation])
+
+    useEffect(() => {
+        const element = _timeline.current
+        if (!linkedPreparation || !element || getReplayTimelineDebugStage() !== 'full') return undefined
+
+        element.addEventListener('lgs1920-timeline-clip-click', handleTimelineClipClick)
+        element.addEventListener('lgs1920-timeline-marker-click', handleTimelineMarkerClick)
+        return () => {
+            element.removeEventListener('lgs1920-timeline-clip-click', handleTimelineClipClick)
+            element.removeEventListener('lgs1920-timeline-marker-click', handleTimelineMarkerClick)
+        }
+    }, [handleTimelineClipClick, handleTimelineMarkerClick, linkedPreparation])
 
     useEffect(() => {
         const element = _timeline.current

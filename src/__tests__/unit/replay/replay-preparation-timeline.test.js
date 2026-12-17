@@ -149,7 +149,7 @@ describe('ReplayPreparationTimeline', () => {
         ])
     })
 
-    it('projects terminal widget visibility from the canonical frame phase', () => {
+    it('projects both stats widgets across the full journey replay phase', () => {
         const projection = buildReplayPreparationTimeline({
             replayDurationMillis: 4000,
             fps: 10,
@@ -161,9 +161,9 @@ describe('ReplayPreparationTimeline', () => {
         expect(dynamicActions.map(action => action.kind)).toEqual([REPLAY_PREPARATION_ACTION_DYNAMIC_STATS])
         expect(journeyActions.map(action => action.kind)).toEqual([REPLAY_PREPARATION_ACTION_JOURNEY_STATS])
         expect(dynamicActions[0].startMillis).toBe(2000)
-        expect(dynamicActions[0].endMillis).toBe(5800)
-        expect(journeyActions[0].startMillis).toBe(5800)
-        expect(journeyActions[0].endMillis).toBe(7000)
+        expect(dynamicActions[0].endMillis).toBe(6000)
+        expect(journeyActions[0].startMillis).toBe(2000)
+        expect(journeyActions[0].endMillis).toBe(6000)
     })
 
     it('rebuilds a stable projection when replay duration changes', () => {

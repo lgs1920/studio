@@ -268,6 +268,14 @@ export const POIS_EDITOR_DRAWER = 'pois-editor-drawer'
 export const WIDGETS_EDITOR_DRAWER = 'widgets-editor-drawer'
 export const WIDGET_MANAGEMENT_DRAWER = 'widget-management-drawer'
 export const REPLAY_DRAWER = 'replay-drawer'
+/** Replay drawer tab used to edit intro and outro clips. */
+export const REPLAY_DRAWER_TAB_CLIPS = 'clips'
+/** Replay drawer tab that lists nearby replay POIs. */
+export const REPLAY_DRAWER_TAB_POIS = 'pois'
+/** Prefix for the Replay drawer's clip detail navigation target. */
+export const REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX = 'replay-clip-'
+/** Prefix for the Replay drawer's POI detail navigation target. */
+export const REPLAY_DRAWER_POI_DETAILS_ID_PREFIX = 'replay-poi-'
 /** Drawer navigation target for the Expert Replay terrain correction control. */
 export const REPLAY_TERRAIN_CORRECTION_CONTROL_ID = 'replay-terrain-correction'
 export const BASIC_REPLAY_SETTINGS_DRAWER = 'basic-replay-settings-drawer'

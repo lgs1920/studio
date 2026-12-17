@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-02
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -114,7 +114,7 @@ describe('replay stats widget visibility', () => {
         })).toBe(false)
     })
 
-    it('hides the dynamic stats widget on the last two replay frames', () => {
+    it('shows both stats widgets through the final replay frames', () => {
         globalThis.lgs.stores.replay.replayFramePhase = {
             kind: 'replay',
             slot: 'replay',
@@ -123,10 +123,11 @@ describe('replay stats widget visibility', () => {
             isLastTwoReplayFrames: true,
         }
 
-        expect(shouldShowDynamicStatsWidget(globalThis.lgs.stores.replay)).toBe(false)
+        expect(shouldShowDynamicStatsWidget(globalThis.lgs.stores.replay)).toBe(true)
+        expect(shouldShowJourneyStatsWidget(globalThis.lgs.stores.replay)).toBe(true)
     })
 
-    it('shows the journey stats widget only on the last two replay frames', () => {
+    it('shows journey stats throughout the replay phase', () => {
         globalThis.lgs.stores.replay.replayFramePhase = {
             kind: 'replay',
             slot: 'replay',
@@ -143,7 +144,7 @@ describe('replay stats widget visibility', () => {
             replayFrameCount: 10,
             isLastTwoReplayFrames: false,
         }
-        expect(shouldShowJourneyStatsWidget(globalThis.lgs.stores.replay)).toBe(false)
+        expect(shouldShowJourneyStatsWidget(globalThis.lgs.stores.replay)).toBe(true)
     })
 
     it('keeps the journey stats widget visible on the final replay frame', () => {
@@ -324,7 +325,7 @@ describe('replay stats widget visibility', () => {
         expect(metrics.duration).toBe(2.5)
     })
 
-    it('uses the last-two-replay-frame window outside the editor phase', () => {
+    it('keeps both stats widgets visible on the final replay frame outside the editor phase', () => {
         globalThis.lgs.stores.ui.video.exporting = true
 
         expect(shouldShowVideoStatsWidget({mode: 'dynamic'})).toBe(true)
@@ -336,7 +337,7 @@ describe('replay stats widget visibility', () => {
             replayFrameCount: 10,
             isLastTwoReplayFrames: true,
         }
-        expect(shouldShowVideoStatsWidget({mode: 'dynamic'})).toBe(false)
+        expect(shouldShowVideoStatsWidget({mode: 'dynamic'})).toBe(true)
         expect(shouldShowVideoStatsWidget({mode: 'journey'})).toBe(true)
     })
 
@@ -358,7 +359,7 @@ describe('replay stats widget visibility', () => {
         }
 
         expect(shouldShowVideoStatsWidget({mode: 'dynamic'})).toBe(false)
-        expect(shouldShowVideoStatsWidget({mode: 'journey'})).toBe(true)
+        expect(shouldShowVideoStatsWidget({mode: 'journey'})).toBe(false)
         expect(resolveVideoOverlayVisibility({widgetId: 'text-widget#1'})).toBe(true)
     })
 
@@ -403,7 +404,7 @@ describe('replay stats widget visibility', () => {
             },
         }
 
-        expect(shouldShowVideoStatsWidget({mode: 'dynamic'})).toBe(false)
+        expect(shouldShowVideoStatsWidget({mode: 'dynamic'})).toBe(true)
         expect(shouldShowVideoStatsWidget({mode: 'journey'})).toBe(true)
     })
 
@@ -430,7 +431,7 @@ describe('replay stats widget visibility', () => {
             },
         }
 
-        expect(resolveVideoOverlayVisibility({widgetId: 'dynamic-stats-widget#1'})).toBe(false)
+        expect(resolveVideoOverlayVisibility({widgetId: 'dynamic-stats-widget#1'})).toBe(true)
         expect(resolveVideoOverlayVisibility({widgetId: 'journey-stats-widget#1'})).toBe(true)
     })
 

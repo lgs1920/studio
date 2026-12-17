@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,6 +28,10 @@ import {
     resolvePublishedReplayExportFrame,
     resolvePublishedReplayFrame,
 } from '@Core/ui/replay/ReplayFramePublisher'
+import {
+    normalizeReplayTimelineWidgetIds,
+    resolveReplayTimelineWidgetIds,
+} from '@Core/ui/replay/ReplayTimelinePersistence'
 
 const VIDEO_STATS_WIDGET_MODES = Object.freeze({
     'dynamic-stats-widget': 'dynamic',
@@ -40,7 +44,6 @@ const REPLAY_VIDEO_REQUIRED_WIDGET_TYPES = new Set(REPLAY_VIDEO_WIDGET_TYPES)
 const REPLAY_VIDEO_PHASE_REPLAY = 'replay'
 const REPLAY_VIDEO_PHASE_PRE_REPLAY = REPLAY_CLIP_SLOT_PRE_REPLAY
 const REPLAY_VIDEO_PHASE_POST_REPLAY = REPLAY_CLIP_SLOT_POST_REPLAY
-const LAST_REPLAY_FRAME_WINDOW = 2
 
 const finiteNumber = value => {
     const numeric = Number(value)
@@ -64,91 +67,12 @@ const normalizeReplayFramePhase = phase => {
     }
 }
 
-const resolveReplayCaptureFps = (replay = defaultReplayStore()) => {
-    const candidates = [
-        replay?.captureFps,
-        replay?.fps,
-        globalThis.lgs?.stores?.ui?.video?.captureFps,
-        globalThis.lgs?.stores?.ui?.video?.currentFps,
-        globalThis.lgs?.settings?.ui?.video?.captureFps,
-        globalThis.lgs?.settings?.ui?.video?.fps,
-        30,
-    ]
-
-    for (const candidate of candidates) {
-        const fps = finiteNumber(candidate)
-        if (fps !== null && fps > 0) {
-            return fps
-        }
-    }
-
-    return 30
-}
-
 const isReplayRuntimeActive = replayState => Boolean(
     replayState?.active
     || replayState?.playing
     || replayState?.paused
     || replayState?.clipSequenceActive,
 )
-
-const resolveReplayFrameWindow = replayState => {
-    const phase = normalizeReplayFramePhase(replayState?.framePhase ?? replayState?.phase ?? null)
-    if (phase && phase.slot !== REPLAY_VIDEO_PHASE_REPLAY && phase.kind !== REPLAY_VIDEO_PHASE_REPLAY) {
-        return {
-            phase,
-            isLastReplayFrames: false,
-        }
-    }
-
-    if (phase?.isLastTwoReplayFrames === true) {
-        return {
-            phase,
-            isLastReplayFrames: true,
-        }
-    }
-
-    const replayFrameIndex = finiteNumber(
-        phase?.replayFrameIndex
-        ?? replayState?.replayFrameIndex
-        ?? replayState?.frameIndex
-        ?? replayState?.index,
-    )
-    const replayFrameCount = finiteNumber(
-        phase?.replayFrameCount
-        ?? replayState?.replayFrameCount
-        ?? replayState?.frameCount,
-    )
-    if (replayFrameIndex !== null && replayFrameCount !== null && replayFrameCount > 0) {
-        return {
-            phase,
-            isLastReplayFrames: (replayFrameCount - replayFrameIndex) <= LAST_REPLAY_FRAME_WINDOW,
-        }
-    }
-
-    const durationMillis = finiteNumber(replayState?.durationMillis)
-    const progress = finiteNumber(replayState?.progress)
-    if (durationMillis === null || progress === null || durationMillis <= 0) {
-        return {
-            phase,
-            isLastReplayFrames: false,
-        }
-    }
-
-    const fps = resolveReplayCaptureFps(replayState)
-    const frameIntervalMillis = 1000 / fps
-    const frameCount = Math.max(1, Math.ceil(durationMillis / frameIntervalMillis) + 1)
-    const playbackProgress = Number(replayState?.direction) < 0 ? 1 - progress : progress
-    const frameIndex = Math.min(
-        frameCount - 1,
-        Math.max(0, Math.round(Math.max(0, Math.min(1, playbackProgress)) * (frameCount - 1))),
-    )
-
-    return {
-        phase,
-        isLastReplayFrames: (frameCount - frameIndex) <= LAST_REPLAY_FRAME_WINDOW,
-    }
-}
 
 /**
  * Return the deterministic frame currently rendered by the Replay exporter.
@@ -177,21 +101,6 @@ export const resolveReplayDynamicFrameState = (replay = defaultReplayStore()) =>
     ?? resolvePublishedReplayFrame(replay)
     ?? null
 )
-
-/**
- * Collect the widget instances represented by a timeline track.
- *
- * @param {Object} track - Public Replay timeline track.
- * @returns {string[]} Widget instance identifiers.
- */
-const getReplayTimelineTrackWidgetIds = track => {
-    const clipWidgetIds = (track?.clips ?? []).map(clip => clip?.metadata?.widgetId ?? clip?.widgetId)
-    const ids = [track?.widgetId, ...(Array.isArray(track?.widgetIds) ? track.widgetIds : []), ...clipWidgetIds]
-    if (ids.filter(Boolean).length === 0 && !track?.widgetGroup) {
-        ids.push(track?.id)
-    }
-    return ids.filter(Boolean).map(String)
-}
 
 /**
  * Resolve a widget's visibility for linked Replay while preserving mandatory composition widgets.
@@ -227,11 +136,11 @@ export const resolveReplayTimelineWidgetVisibility = ({
     const requestedWidgetType = getReplayVideoWidgetType(resolvedWidgetId)
     const requestedReplayMode = resolveReplayVideoWidgetMode(resolvedWidgetId, widgetEntry)
 
-    const timelineWidgetIds = [
+    const timelineWidgetIds = normalizeReplayTimelineWidgetIds([
         ...(preparationTimeline?.widgetManifest ?? []),
         ...(tracks ?? []).filter(track => track?.id !== 'replay' && track?.kind !== 'replay')
-            .flatMap(getReplayTimelineTrackWidgetIds),
-    ].map(String)
+            .flatMap(track => resolveReplayTimelineWidgetIds([track])),
+    ])
     const timelineReplayModes = new Set(timelineWidgetIds
         .filter(id => id && getReplayVideoWidgetType(id) !== 'replay')
         .map(id => getReplayVideoWidgetModeFromId(id) ?? resolveReplayVideoWidgetMode(id)))
@@ -289,12 +198,12 @@ export const resolveReplayTimelineWidgetVisibility = ({
                                        ?? visibilityState?.frameTimeMs)
                        ?? 0
 
-    const exactTracks = tracks.filter(track => getReplayTimelineTrackWidgetIds(track).includes(String(resolvedWidgetId)))
+    const exactTracks = tracks.filter(track => resolveReplayTimelineWidgetIds([track]).includes(String(resolvedWidgetId)))
     const matchingTracks = exactTracks.length > 0
         ? exactTracks
         : isConcreteWidgetId && !hasTypeLevelManifestEntry
             ? []
-            : tracks.filter(track => getReplayTimelineTrackWidgetIds(track).some(id => (
+            : tracks.filter(track => resolveReplayTimelineWidgetIds([track]).some(id => (
                 id.split('#')[0] === requestedWidgetType
             )))
     if (matchingTracks.length === 0) {
@@ -314,7 +223,7 @@ export const resolveReplayTimelineWidgetVisibility = ({
             return false
         }
 
-        const memberIds = getReplayTimelineTrackWidgetIds(track)
+        const memberIds = resolveReplayTimelineWidgetIds([track])
         return (track.clips ?? []).some(clip => {
             if (clip.visible === false || clip.enabled === false) {
                 return false
@@ -505,6 +414,18 @@ const resolveReplayStatsWidgetVisibility = ({
     includeEditorPhase = false,
     linked = undefined,
 } = {}) => {
+    const replayState = resolveReplayVisibilityState({replay, controller})
+    const phase = normalizeReplayFramePhase(replayState?.framePhase ?? replayState?.phase ?? null)
+    if (phase && (
+        phase.slot === REPLAY_VIDEO_PHASE_PRE_REPLAY
+        || phase.kind === REPLAY_VIDEO_PHASE_PRE_REPLAY
+        || phase.slot === REPLAY_VIDEO_PHASE_POST_REPLAY
+        || phase.kind === REPLAY_VIDEO_PHASE_POST_REPLAY
+        || (phase.slot !== REPLAY_VIDEO_PHASE_REPLAY && phase.kind !== REPLAY_VIDEO_PHASE_REPLAY)
+    )) {
+        return false
+    }
+
     const timelineVisibility = resolveReplayTimelineWidgetVisibility({widgetId, mode, replay, controller})
     if (timelineVisibility !== null) {
         return timelineVisibility
@@ -514,13 +435,7 @@ const resolveReplayStatsWidgetVisibility = ({
         return true
     }
 
-    const replayState = resolveReplayVisibilityState({replay, controller})
     if (!(linked ?? isJourneyReplayLinked(replay)) || !replayState) {
-        return false
-    }
-
-    const {phase, isLastReplayFrames} = resolveReplayFrameWindow(replayState)
-    if (phase?.slot === REPLAY_VIDEO_PHASE_PRE_REPLAY || phase?.kind === REPLAY_VIDEO_PHASE_PRE_REPLAY) {
         return false
     }
 
@@ -528,13 +443,7 @@ const resolveReplayStatsWidgetVisibility = ({
         return false
     }
 
-    if (phase?.slot === REPLAY_VIDEO_PHASE_POST_REPLAY || phase?.kind === REPLAY_VIDEO_PHASE_POST_REPLAY) {
-        return mode === 'journey'
-    }
-
-    return mode === 'dynamic'
-           ? !isLastReplayFrames
-           : isLastReplayFrames
+    return mode === 'dynamic' || mode === 'journey'
 }
 
 export const resolveReplayVideoStatsWidgetVisibility = ({
