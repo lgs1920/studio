@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-08
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -458,6 +458,75 @@ describe('Replay timeline widget interaction isolation', () => {
         lgs.stores.ui.widget.current.id = null
         pointerDown(timeline.shadowRoot.querySelector('[data-surface]'))
         expect(lgs.stores.ui.widget.current.id).toBeNull()
+    })
+
+    it('shrinks Logo and Credits with the real Replay timeline', async () => {
+        lgs.colors = {poiDefaultBackground: '#fff', poiDefault: '#fff'}
+        const clips = {
+            catalog: {
+                intro: {id: 'intro', slots: ['pre-replay'], defaults: {duration: 2}},
+                outro: {id: 'outro', slots: ['post-replay'], defaults: {duration: 1}},
+            },
+            start: [{id: 'intro-instance', clipId: 'intro', slot: 'pre-replay', enabled: true, params: {duration: 2}}],
+            stop: [{id: 'outro-instance', clipId: 'outro', slot: 'post-replay', enabled: true, params: {duration: 1}}],
+        }
+        lgs.stores.replay.clips = clips
+        for (const [widgetId, zIndex] of [['logo-widget', 10001], ['credits-widget', 10000]]) {
+            lgs.settings.widgets[widgetId] = {name: widgetId, icon: 'image'}
+            lgs.stores.ui.widget.list.set(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD, zIndex})
+        }
+
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timeline = container.querySelector('lgs1920-timeline')
+        await waitFor(() => expect(timeline.timeline.durationMillis).toBe(7000))
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            expect(timeline.tracks.find(track => track.id === widgetId).clips[0].end).toBe(7)
+        }
+
+        act(() => { lgs.stores.replay.duration = 5 })
+        await waitFor(() => expect(timeline.timeline.durationMillis).toBe(8000))
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            expect(timeline.tracks.find(track => track.id === widgetId).clips[0].end).toBe(8)
+        }
+
+        act(() => { lgs.stores.replay.duration = 3 })
+        await waitFor(() => expect(timeline.timeline.durationMillis).toBe(6000))
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            expect(timeline.tracks.find(track => track.id === widgetId).clips[0].end).toBe(6)
+        }
+    })
+
+    it('shrinks the full-duration overlays when an extended widget clip is shortened', async () => {
+        lgs.colors = {poiDefaultBackground: '#fff', poiDefault: '#fff'}
+        lgs.settings.widgets['text-widget'] = {name: 'Text', icon: 'font'}
+        lgs.stores.ui.widget.list.set('text-widget#timeline', {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            zIndex: 4000,
+        })
+        for (const [widgetId, zIndex] of [['logo-widget', 10001], ['credits-widget', 10000]]) {
+            lgs.settings.widgets[widgetId] = {name: widgetId, icon: 'image'}
+            lgs.stores.ui.widget.list.set(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD, zIndex})
+        }
+
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timeline = container.querySelector('lgs1920-timeline')
+        await waitFor(() => expect(timeline.tracks.find(track => track.id === 'text-widget#timeline')?.clips.length).toBeGreaterThan(0))
+        const clip = timeline.tracks.find(track => track.id === 'text-widget#timeline').clips[0]
+        expect(clip.end).toBe(4)
+        act(() => expect(timeline.updateClip(clip.id, {end: 8})).toBe(true))
+
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline.timeline.durationMillis).toBe(8000))
+        expect(timeline.timeline.durationMillis).toBe(8000)
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            expect(timeline.tracks.find(track => track.id === widgetId).clips[0].end).toBe(8)
+        }
+
+        act(() => expect(timeline.updateClip(clip.id, {end: 7.5})).toBe(true))
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline.timeline.durationMillis).toBe(7500))
+        expect(timeline.timeline.durationMillis).toBe(7500)
+        for (const widgetId of ['logo-widget', 'credits-widget']) {
+            expect(timeline.tracks.find(track => track.id === widgetId).clips[0].end).toBe(7.5)
+        }
     })
 
     it.each(['move', 'trim'])('finishes a %s with reactive preparation metadata', async mode => {

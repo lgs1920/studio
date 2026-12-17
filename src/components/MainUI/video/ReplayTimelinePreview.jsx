@@ -77,6 +77,7 @@ import {
     resolveReplayTimelineWidgetManifest,
     restoreReplayTimelineTracks,
     synchronizeReplayFixedWidgetTracks,
+    resolveReplayTimelineDurationMillis,
 } from '@Core/ui/replay/ReplayTimelinePersistence'
 import {
     cloneReplayTimelineWidgetInstance,
@@ -522,6 +523,44 @@ const buildReplayTimelineEditState = (event, element, projection, {
             currentTimeMillis: Number(element?.currentTimeMillis) || 0,
         },
         tracks: cloneReplayTimelineTracks(tracks),
+    }
+}
+
+/**
+ * Recompute timeline bounds after edits instead of retaining Timeline's prior
+ * extend-only duration and range end.
+ *
+ * @param {Object} state - Edited preparation snapshot.
+ * @param {number} minimumDurationMillis - Canonical Replay projection length.
+ * @returns {Object} Preparation snapshot with aligned duration and range.
+ */
+const alignReplayTimelineEditDuration = (state, minimumDurationMillis) => {
+    const timeline = state?.timeline ?? {}
+    const durationMillis = resolveReplayTimelineDurationMillis({
+        tracks: state?.tracks,
+        minimumDurationMillis,
+    })
+    const previousDuration = Number(timeline.durationMillis)
+    const previousRangeEnd = Number(timeline.rangeEndMillis)
+    const hasRangeEnd = Number.isFinite(previousRangeEnd)
+    const rangeEndFollowsDuration = !hasRangeEnd
+        || !Number.isFinite(previousDuration)
+        || previousRangeEnd >= previousDuration
+    const rangeStartMillis = Math.max(0, Math.min(durationMillis, Number(timeline.rangeStartMillis) || 0))
+    const rangeEndMillis = rangeEndFollowsDuration
+        ? durationMillis
+        : Math.max(rangeStartMillis, Math.min(durationMillis, previousRangeEnd))
+    const currentTimeMillis = Math.max(rangeStartMillis, Math.min(rangeEndMillis, Number(timeline.currentTimeMillis) || 0))
+
+    return {
+        ...state,
+        timeline: {
+            ...timeline,
+            durationMillis,
+            rangeStartMillis,
+            rangeEndMillis,
+            currentTimeMillis,
+        },
     }
 }
 
@@ -2088,16 +2127,21 @@ export const ReplayTimelinePreview = forwardRef(({
                 }
             }
 
+            const editedTracks = applyReplayTimelineWidgetClipBindings(editState.tracks, widgetClipBindings)
+            const alignedEditState = alignReplayTimelineEditDuration({
+                ...editState,
+                tracks: editedTracks,
+            }, projection.durationMillis)
             const nextTracks = synchronizeReplayFixedWidgetTracks({
-                tracks: applyReplayTimelineWidgetClipBindings(editState.tracks, widgetClipBindings),
+                tracks: editedTracks,
                 baseTracks: toDisplayTracks(projection.tracks),
-                durationMillis: editState.timeline.durationMillis,
+                durationMillis: alignedEditState.timeline.durationMillis,
             })
             const cloneWidgetOrder = cloneRequest
                 ? [...widgetOrder, {id: cloneRequest.widgetId, widgetId: cloneRequest.widgetId}]
                 : widgetOrder
             const nextTimelineState = {
-                ...editState,
+                ...alignedEditState,
                 tracks: nextTracks,
                 widgetClipBindings,
                 widgetManifest: resolveReplayTimelineWidgetManifest(cloneWidgetOrder, [

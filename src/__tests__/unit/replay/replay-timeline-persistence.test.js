@@ -23,6 +23,7 @@ import {
     resolveReplayTimelineClips,
     resolveReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetManifest,
+    resolveReplayTimelineDurationMillis,
     restoreReplayTimelineTracks,
 } from '@Core/ui/replay/ReplayTimelinePersistence'
 import {describe, expect, it} from 'vitest'
@@ -108,6 +109,28 @@ const toPublicTracks = timelineProjection => timelineProjection.tracks.map(track
         resizable: action.resizable,
     })),
 }))
+
+describe('resolveReplayTimelineDurationMillis', () => {
+    it('recomputes the end from editable clips while ignoring full-duration overlays', () => {
+        const tracks = [
+            {id: 'replay', clips: [{id: 'replay-phase', end: 7}]},
+            {id: 'text-widget#title', clips: [{id: 'title', end: 8}]},
+            {id: 'logo-widget#video', clips: [{id: 'logo', end: 8}]},
+            {id: 'credits-widget#video', clips: [{id: 'credits', end: 8}]},
+            {
+                id: 'group-row',
+                kind: 'widget-group',
+                clips: [{id: 'group-logo', endMillis: 12_000, metadata: {widgetId: 'logo-widget#saved'}}],
+            },
+        ]
+
+        expect(resolveReplayTimelineDurationMillis({tracks, minimumDurationMillis: 7000})).toBe(8000)
+
+        tracks[1].clips[0].end = 7.5
+        expect(resolveReplayTimelineDurationMillis({tracks, minimumDurationMillis: 7000})).toBe(7500)
+        expect(resolveReplayTimelineDurationMillis({tracks, minimumDurationMillis: 6000})).toBe(7500)
+    })
+})
 
 /**
  * Build a saved preparation snapshot for a canonical Replay projection.

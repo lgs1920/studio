@@ -98,9 +98,48 @@ export const normalizeReplayTimelineWidgetIds = values => uniqueStrings(values)
  * @param {Object} track - Public timeline track.
  * @returns {string|null} Fixed widget type or null for other tracks.
  */
-const resolveFixedFullDurationWidgetType = track => [track?.kind, track?.id, track?.widgetId]
+const resolveFixedFullDurationWidgetType = (track, clip = null) => [
+    track?.kind,
+    track?.id,
+    track?.widgetId,
+    clip?.kind,
+    clip?.widgetId,
+    clip?.metadata?.widgetId,
+]
     .map(value => String(value ?? '').split('#')[0])
     .find(widgetType => FIXED_FULL_DURATION_WIDGET_TYPES.has(widgetType)) ?? null
+
+/**
+ * Resolve the effective edit duration without letting Logo or Credits pin it.
+ *
+ * Timeline's extend policy retains its previous duration after clips are
+ * shortened. Recompute the end from the canonical Replay duration and current
+ * non-fixed clip bounds so that this stale local duration can contract again.
+ *
+ * @param {Object} options - Timeline tracks and canonical minimum duration.
+ * @param {Array} options.tracks - Current public Timeline tracks.
+ * @param {number} [options.minimumDurationMillis=0] - Canonical Replay duration.
+ * @returns {number} Effective timeline duration in milliseconds.
+ */
+export const resolveReplayTimelineDurationMillis = ({tracks, minimumDurationMillis = 0} = {}) => {
+    const minimum = finiteNumber(minimumDurationMillis) ?? 0
+    const maximumClipEnd = (Array.isArray(tracks) ? tracks : []).reduce((trackEnd, track) => {
+        const clips = Array.isArray(track?.clips) ? track.clips : Array.isArray(track?.actions) ? track.actions : []
+        const latestEnd = clips.reduce((clipEnd, clip) => {
+            if (resolveFixedFullDurationWidgetType(track, clip)) {
+                return clipEnd
+            }
+
+            const endSeconds = finiteNumber(clip?.end)
+            const endMillis = finiteNumber(clip?.endMillis)
+                ?? (endSeconds === null ? null : endSeconds * 1000)
+            return endMillis === null ? clipEnd : Math.max(clipEnd, endMillis)
+        }, 0)
+        return Math.max(trackEnd, latestEnd)
+    }, 0)
+
+    return Math.max(0, minimum, maximumClipEnd)
+}
 
 /**
  * Keep fixed widget clips aligned with the full preparation duration.
