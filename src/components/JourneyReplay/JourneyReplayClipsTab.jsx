@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-07
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -285,8 +285,8 @@ const ClipAddPopup = ({clips, addState, setAddState, onAddClip}) => {
             popupProps={{placement: 'bottom', distance: 8}}
             header={(
                 <>
-                    <WaIcon name="sparkles" variant="regular"/>
-                    <span>{'Add clip'}</span>
+                    <WaIcon {...UI_ACTIONS.addReplayAnimation.icon}/>
+                    <span>{UI_ACTIONS.addReplayAnimation.label}</span>
                 </>
             )}
             headerActions={(
@@ -304,7 +304,7 @@ const ClipAddPopup = ({clips, addState, setAddState, onAddClip}) => {
         >
             <div className="replay-clips-add-list">
                 {definitions.length === 0 ? (
-                    <p className="replay-empty-state">{'No clip available for this slot.'}</p>
+                    <p className="replay-empty-state">{'No animation available for this slot.'}</p>
                 ) : definitions.map(definition => {
                     const itemId = `replay-clips-add-${addState.slot}-${definition.id}`
                     const selectClip = () => {
@@ -384,22 +384,22 @@ const ClipDetails = ({
                         event.stopPropagation()
                         onMove(slot, index, -1)
                     }}
-                              aria-label="Move clip up">
-                        <WaIcon name="arrow-up" variant="regular"/>
+                              aria-label={UI_ACTIONS.moveReplayAnimationUp.label}>
+                        <WaIcon {...UI_ACTIONS.moveReplayAnimationUp.icon}/>
                     </WaButton>
                     <WaButton appearance="plain" size="s" disabled={!canMoveDown} onClick={event => {
                         event.stopPropagation()
                         onMove(slot, index, 1)
                     }}
-                              aria-label="Move clip down">
-                        <WaIcon name="arrow-down" variant="regular"/>
+                              aria-label={UI_ACTIONS.moveReplayAnimationDown.label}>
+                        <WaIcon {...UI_ACTIONS.moveReplayAnimationDown.icon}/>
                     </WaButton>
                     <WaButton appearance="plain" size="s" variant="danger" onClick={event => {
                         event.stopPropagation()
                         onRemove(slot, index)
                     }}
-                              aria-label={`${UI_ACTIONS.remove.label} clip`}>
-                        <WaIcon {...UI_ACTIONS.remove.icon}/>
+                              aria-label={UI_ACTIONS.removeReplayAnimation.label}>
+                        <WaIcon {...UI_ACTIONS.removeReplayAnimation.icon}/>
                     </WaButton>
                 </span>
             </span>
@@ -504,8 +504,8 @@ const ClipList = ({
                             onAdd({slot, anchorId: addAnchorIdPrefix})
                         }}
                     >
-                        <WaIcon {...UI_ACTIONS.add.icon}/>
-                        {`${UI_ACTIONS.add.label} clip`}
+                        <WaIcon {...UI_ACTIONS.addReplayAnimation.icon}/>
+                        {UI_ACTIONS.addReplayAnimation.label}
                     </WaButton>
                 </div>
                 <PopupAnchor id={addAnchorIdPrefix}/>
@@ -514,7 +514,7 @@ const ClipList = ({
 
             <div ref={listRef} className="lgs--details-list replay-clips-list">
                 {list.length === 0 ? (
-                    <p className="replay-empty-state">{`No ${title.toLowerCase()} clip configured.`}</p>
+                    <p className="replay-empty-state">{`No ${title.toLowerCase()} animation configured.`}</p>
                 ) : list.map((clip, index) => {
                     const definition = clips?.catalog?.[clip.clipId]
                     return (
@@ -546,7 +546,7 @@ const ClipList = ({
 }
 
 /**
- * Renders and edits the ordered pre-Replay and post-Replay clips.
+ * Renders and edits the ordered intro and outro clips.
  *
  * @param {Object} props - Component properties.
  * @param {Object} props.settings - Replay settings snapshot.
@@ -700,7 +700,7 @@ export const JourneyReplayClipsTab = memo(({settings}) => {
     return (
         <div className="replay-clips-tab">
             <ClipList
-                title="Pre-replay"
+                title="Intro"
                 slot={REPLAY_CLIP_SLOT_PRE_REPLAY}
                 clips={currentClips}
                 list={startList}
@@ -713,7 +713,7 @@ export const JourneyReplayClipsTab = memo(({settings}) => {
                 setOpenClipIds={setOpenClipIds}
             />
             <ClipList
-                title="Post-replay"
+                title="Outro"
                 slot={REPLAY_CLIP_SLOT_POST_REPLAY}
                 clips={currentClips}
                 list={stopList}

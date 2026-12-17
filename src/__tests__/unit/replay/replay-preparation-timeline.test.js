@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-10-08
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -67,6 +67,21 @@ describe('ReplayPreparationTimeline', () => {
         })
 
         expect(projection.tracks[0].actions[0].label).toBe('Mont Blanc')
+    })
+
+    it('labels clipless start and stop phases as Intro and Outro', () => {
+        const videoTimeline = buildReplayVideoTimeline({
+            replayDurationMillis: 4000,
+            fps: 10,
+            clips,
+        })
+        const projection = buildReplayPreparationTimeline({
+            videoTimeline: Object.assign({}, videoTimeline, {
+                phases: videoTimeline.phases.map(phase => ({...phase, clip: null})),
+            }),
+        })
+
+        expect(projection.tracks[0].actions.map(action => action.label)).toEqual(['Intro', 'Replay', 'Outro'])
     })
 
     it('keeps start, replay, and stop phases contiguous', () => {

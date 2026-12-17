@@ -432,9 +432,9 @@ const actionFromRange = ({
  * @returns {string} Phase label.
  */
 const phaseLabel = (phase, journeyTitle = '') => phase.kind === REPLAY_CLIP_SLOT_PRE_REPLAY
-    ? 'Pre-replay'
+    ? 'Intro'
     : phase.kind === REPLAY_CLIP_SLOT_POST_REPLAY
-      ? 'Post-replay'
+      ? 'Outro'
       : String(journeyTitle).trim() || 'Replay'
 
 /**

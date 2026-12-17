@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -61,6 +61,7 @@ export const UI_LABELS = Object.freeze({
     pois: 'POIs',
     widgets: 'Widgets',
     clips: 'Clips',
+    introOutro: 'Intro / Outro',
 })
 
 /** Shared semantic labels and Web Awesome icon props for user actions and controls. */
@@ -128,6 +129,22 @@ export const UI_ACTIONS = Object.freeze({
     addVideoWidget: {
         label: 'Add widget',
         icon: UI_ICONS.add,
+    },
+    addReplayAnimation: {
+        label: 'Add animation',
+        icon: UI_ICONS.add,
+    },
+    removeReplayAnimation: {
+        label: 'Remove animation',
+        icon: UI_ICONS.remove,
+    },
+    moveReplayAnimationUp: {
+        label: 'Move animation up',
+        icon: iconProps('arrow-up'),
+    },
+    moveReplayAnimationDown: {
+        label: 'Move animation down',
+        icon: iconProps('arrow-down'),
     },
     addReplayExpertWidgets: {
         label: 'Widgets',

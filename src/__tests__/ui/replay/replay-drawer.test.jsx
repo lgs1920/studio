@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -418,12 +418,12 @@ describe('JourneyReplayDrawer', () => {
         expect(view.container.querySelector('wa-tab-group')).toBeNull()
         expect(view.getByRole('region', {name: 'Preparation data'})).not.toBeNull()
         expect(view.getByRole('region', {name: 'Style preview'})).not.toBeNull()
-        expect(view.queryByRole('button', {name: /Clips/})).toBeNull()
+        expect(view.queryByRole('button', {name: /Intro \/ Outro/})).toBeNull()
         expect(view.queryByRole('button', {name: /POIs/})).toBeNull()
         expect(view.queryByTestId('wa-drawer')).toBeNull()
     })
 
-    it('groups Widgets, Clips, and POIs in the embedded tools side panel', () => {
+    it('groups Widgets, Intro and Outro, and POIs in the embedded tools side panel', () => {
         const view = render(
             <JourneyReplayDrawer
                 embedded
@@ -433,7 +433,8 @@ describe('JourneyReplayDrawer', () => {
         )
 
         expect(view.getByRole('button', {name: 'Widgets'})).not.toBeNull()
-        expect(view.getByRole('button', {name: /Clips/})).not.toBeNull()
+        expect(view.getByRole('button', {name: /Intro \/ Outro/})).not.toBeNull()
+        expect(view.queryByText('Basic Replay end focus')).toBeNull()
         expect(view.getByRole('button', {name: /POIs/})).not.toBeNull()
         expect(view.getByTestId('embedded-video-widgets')).not.toBeNull()
         expect(view.queryByRole('button', {name: 'Preparation'})).toBeNull()
@@ -1057,7 +1058,7 @@ describe('JourneyReplayDrawer', () => {
         expect(view.getByLabelText('Ground offset (m)')).toBeTruthy()
     })
 
-    it('shows badges on clips and POIs tabs when replay data is available', () => {
+    it('keeps Intro / Outro and POI tabs free of selection badges when replay data is available', () => {
         globalThis.lgs.settings.ui.replay.clips = {
             catalog: {
                 'take-off': {id: 'take-off', slots: ['start']},
@@ -1081,8 +1082,9 @@ describe('JourneyReplayDrawer', () => {
 
         const view = render(<JourneyReplayDrawer/>)
 
-        expect(view.getByLabelText('2 selected clips')).toBeTruthy()
-        expect(view.getByLabelText('1 visible or animated POI')).toBeTruthy()
+        expect(view.getByRole('button', {name: /Intro \/ Outro/})).not.toBeNull()
+        expect(view.getByRole('button', {name: /POIs/})).not.toBeNull()
+        expect(view.container.querySelectorAll('.lgs-tab-selection-count')).toHaveLength(0)
     })
 
     it('restores altitude on blur when the draft is emptied', async () => {

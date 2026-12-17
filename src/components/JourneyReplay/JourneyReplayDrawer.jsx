@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,7 +20,6 @@ import {JourneyReplayTileReadinessSettings} from '@Components/JourneyReplay/Jour
 import {JourneyReplayVideoSettings} from '@Components/JourneyReplay/JourneyReplayVideoSettings'
 import {
     ReplayExpertAppearanceSettings,
-    ReplayExpertEndFocusSettings,
     ReplayExpertSamplingSettings,
 } from '@Components/JourneyReplay/ReplayExpertBasicSections'
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
@@ -76,7 +75,7 @@ import {
 } from '@Core/ui/replay/JourneyReplayRuntime'
 import { ELEVATION_UNITS, UnitUtils } from '@Utils/UnitUtils'
 import {
-    WaBadge, WaButton, WaColorPicker, WaDetails, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect, WaSlider,
+    WaButton, WaColorPicker, WaDetails, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect, WaSlider,
     WaSwitch, WaTab, WaTooltip,
     WaTabGroup,
     WaTabPanel,
@@ -368,23 +367,10 @@ const JourneyReplayEffectPreview = ({mode, fillColor, borderColor, backgroundIma
     )
 }
 
-const JourneyReplayTabLabelWithBadge = ({icon, label, count, ariaLabel}) => (
-    <span className="lgs-tab-with-badge">
-        <span className="lgs-tab-with-badge-label">
-            <WaIcon name={icon} variant="regular"/>
-            {label}
-        </span>
-        {count > 0 && (
-            <WaBadge
-                className="lgs-tab-selection-count"
-                variant="brand"
-                appearance="filled"
-                pill
-                aria-label={ariaLabel}
-            >
-                {count}
-            </WaBadge>
-        )}
+const JourneyReplayTabLabel = ({icon, label}) => (
+    <span className="lgs-tab-with-badge-label">
+        <WaIcon name={icon} variant="regular"/>
+        {label}
     </span>
 )
 
@@ -541,8 +527,6 @@ export const JourneyReplayDrawer = memo(({
                                                                       ? currentJourney.replay.stop
                                                                       : replaySettings.clips?.stop ?? [],
                                                          }), [currentJourney, replaySettings.clips])
-    const selectedClipCount = useMemo(() => [...(clips.start ?? []), ...(clips.stop ?? [])]
-        .length, [clips.start, clips.stop])
     const remainingUseDefinedTrackStyle = trace.remaining.useDefinedTrackStyle !== false
     const remainingColor = toOpaqueColorValue(trace.remaining.color)
     const isExpertMode = effectiveReplaySettings.userMode === REPLAY_USER_MODE_EXPERT
@@ -599,7 +583,6 @@ export const JourneyReplayDrawer = memo(({
     }, [activeTab, replayState.nearbyPois, poiList, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters])
     const hideAllPoisDuringJourneyReplay = effectiveReplaySettings.hideAllPoisDuringJourneyReplay === true
     const animateAllPoisDuringJourneyReplay = effectiveReplaySettings.animateAllPoisDuringJourneyReplay === true
-    const animatePOIsInBasicMode = normalizeReplayPOIBehavior(effectiveReplaySettings.basic).animatePoisDuringJourneyReplay
     const cameraPresetKey = getJourneyReplayCameraPresetKey(camera)
     const marker = normalizeJourneyReplayMarker(effectiveReplaySettings.marker)
     const hideOtherJourneys = !isExpertMode || (replayState.inheritHideOtherJourneys === false
@@ -1174,48 +1157,6 @@ export const JourneyReplayDrawer = memo(({
         return next
     }, [poiList, poiVisibilityOverrides])
 
-    const nearbyPOIsForBadge = useMemo(() => {
-        if (!hasJourney) {
-            return []
-        }
-
-        const cachedNearbyPois = Array.isArray(replayState.nearbyPois) ? replayState.nearbyPois : []
-        if (cachedNearbyPois.length > 0) {
-            return cachedNearbyPois.filter(entry => {
-                const poi = poiList.get(entry?.poi?.id) ?? entry?.poi
-                return poi?.tooClose !== true && isReplayGlobalPOIIncluded(entry, replayGlobalPOIFilter)
-            })
-        }
-
-        return __.ui.poiManager?.getJourneyReplayPOIsForJourney?.(
-            currentJourney,
-            replaySettings.poiDistance,
-            replayGlobalPOIFilter,
-        ) ?? []
-    }, [currentJourney, hasJourney, replaySettings.poiDistance, replayState.nearbyPois, poiList, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters])
-
-    const visibleOrAnimatedNearbyPOICount = useMemo(() => nearbyPOIsForBadge.reduce((count, entry) => {
-        const poi = poiList.get(entry?.poi?.id) ?? entry?.poi
-        if (!poi?.id) {
-            return count
-        }
-
-        const settings = normalizeJourneyReplayPOISettings(poi.replay)
-        const replayEnabled = hideAllPoisDuringJourneyReplay
-            ? false
-            : activePoiVisibilityOverrides[poi.id] ?? settings.visible !== false
-        const animated = settings.animated !== false && (isExpertMode || animatePOIsInBasicMode)
-
-        return count + (replayEnabled || animated ? 1 : 0)
-    }, 0), [
-        animatePOIsInBasicMode,
-        hideAllPoisDuringJourneyReplay,
-        isExpertMode,
-        nearbyPOIsForBadge,
-        poiList,
-        activePoiVisibilityOverrides,
-    ])
-
     const editJourneyReplayPOI = useCallback(async (poiId) => {
         await openPOIEditor(poiId, {stacked: true})
     }, [])
@@ -1587,10 +1528,9 @@ export const JourneyReplayDrawer = memo(({
                                                    panel={REPLAY_TAB_PREPARATION}
                                                    active={activeTab === REPLAY_TAB_PREPARATION}
                                                    onClick={setReplayTab(REPLAY_TAB_PREPARATION)}>
-                                                <JourneyReplayTabLabelWithBadge
+                                                <JourneyReplayTabLabel
                                                     icon="clock"
                                                     label={isExpertMode ? 'Preparation' : 'Playback'}
-                                                    count={0}
                                                 />
                                             </WaTab>
                                             <WaTab slot="nav"
@@ -1608,22 +1548,18 @@ export const JourneyReplayDrawer = memo(({
                                                    panel={REPLAY_TAB_CLIPS}
                                                    active={activeTab === REPLAY_TAB_CLIPS}
                                                    onClick={setReplayTab(REPLAY_TAB_CLIPS)}>
-                                                <JourneyReplayTabLabelWithBadge
+                                                <JourneyReplayTabLabel
                                                     icon="sparkles"
-                                                    label={UI_LABELS.clips}
-                                                    count={selectedClipCount}
-                                                    ariaLabel={`${selectedClipCount} selected clip${selectedClipCount > 1 ? 's' : ''}`}
+                                                    label={UI_LABELS.introOutro}
                                                 />
                                             </WaTab>
                                             <WaTab slot="nav"
                                                    panel={REPLAY_TAB_POIS}
                                                    active={activeTab === REPLAY_TAB_POIS}
                                                    onClick={setReplayTab(REPLAY_TAB_POIS)}>
-                                                <JourneyReplayTabLabelWithBadge
+                                                <JourneyReplayTabLabel
                                                     icon="location-dot"
                                                     label={UI_LABELS.pois}
-                                                    count={visibleOrAnimatedNearbyPOICount}
-                                                    ariaLabel={`${visibleOrAnimatedNearbyPOICount} visible or animated POI${visibleOrAnimatedNearbyPOICount > 1 ? 's' : ''}`}
                                                 />
                                             </WaTab>
                                         </>
@@ -2189,12 +2125,6 @@ export const JourneyReplayDrawer = memo(({
                                                          settings={replaySettings}
                                                          state={replayState}
                                                      />
-                                                     {isEmbeddedToolsPanel && (
-                                                         <>
-                                                             <WaDivider/>
-                                                             <ReplayExpertEndFocusSettings/>
-                                                         </>
-                                                     )}
                                                  </div>
                                              </LGSScrollbars>
                                          ) : <p className="replay-empty-state">{replayEmptyMessage}</p>}

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-07
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -132,6 +132,17 @@ describe('JourneyReplayClipsTab', () => {
         expect(catalog.landing).toMatchObject({label: 'land', icon: 'arrow-down-right'})
     })
 
+    it('labels Intro and Outro sections and their entries as animations', () => {
+        const replay = globalThis.lgs.settings.ui.replay
+        const view = render(<JourneyReplayClipsTab settings={replay}/>)
+
+        expect(view.getByText('Intro')).toBeTruthy()
+        expect(view.getByText('Outro')).toBeTruthy()
+        expect(view.getAllByRole('button', {name: 'Add animation'})).toHaveLength(2)
+        expect(view.getByText('No intro animation configured.')).toBeTruthy()
+        expect(view.getByText('No outro animation configured.')).toBeTruthy()
+    })
+
     it('adds a clip from the add popup and updates the lists', async () => {
         const replay = globalThis.lgs.settings.ui.replay
         const takeOff = replay.clips.catalog['take-off']
@@ -143,7 +154,8 @@ describe('JourneyReplayClipsTab', () => {
             />,
         )
 
-        fireEvent.click(view.getAllByRole('button', {name: 'Add clip'})[0])
+        fireEvent.click(view.getAllByRole('button', {name: 'Add animation'})[0])
+        expect(view.getByTestId('popup-header').textContent).toBe('Add animation')
         fireEvent.click(view.getByText(takeOff.label))
 
         await waitFor(() => {
@@ -163,7 +175,7 @@ describe('JourneyReplayClipsTab', () => {
             />,
         )
 
-        fireEvent.click(view.getAllByRole('button', {name: 'Add clip'})[0])
+        fireEvent.click(view.getAllByRole('button', {name: 'Add animation'})[0])
         fireEvent.click(view.getByText(replay.clips.catalog['take-off'].label))
 
         const durationInput = await view.findByLabelText('Duration (s)')
@@ -312,7 +324,7 @@ describe('JourneyReplayClipsTab', () => {
             />,
         )
 
-        fireEvent.click(view.getByRole('button', {name: 'Remove clip'}))
+        fireEvent.click(view.getByRole('button', {name: 'Remove animation'}))
 
         await waitFor(() => {
             expect(globalThis.lgs.theJourney.replay.start).toHaveLength(0)
@@ -340,7 +352,7 @@ describe('JourneyReplayClipsTab', () => {
             />,
         )
 
-        fireEvent.click(view.getAllByRole('button', {name: 'Add clip'})[1])
+        fireEvent.click(view.getAllByRole('button', {name: 'Add animation'})[1])
 
         const popup = within(view.getByTestId('popup-body'))
 
@@ -370,7 +382,7 @@ describe('JourneyReplayClipsTab', () => {
             />,
         )
 
-        fireEvent.click(view.getAllByRole('button', {name: 'Add clip'})[0])
+        fireEvent.click(view.getAllByRole('button', {name: 'Add animation'})[0])
 
         const popup = within(view.getByTestId('popup-body'))
         expect(popup.queryByText('ZoomIn')).toBeNull()
@@ -405,7 +417,7 @@ describe('JourneyReplayClipsTab', () => {
             />,
         )
 
-        const addButtons = view.getAllByRole('button', {name: 'Add clip'})
+        const addButtons = view.getAllByRole('button', {name: 'Add animation'})
         expect(addButtons).toHaveLength(2)
         expect(addButtons[0].disabled).toBe(true)
         expect(addButtons[1].disabled).toBe(true)
@@ -438,7 +450,7 @@ describe('JourneyReplayClipsTab', () => {
             />,
         )
 
-        const startSection = view.getByText('Pre-replay').closest('section')
+        const startSection = view.getByText('Intro').closest('section')
         const list = startSection.querySelector('.replay-clips-list')
         const sortable = globalThis.__replaySortableInstances[0]
 
@@ -453,10 +465,10 @@ describe('JourneyReplayClipsTab', () => {
             const rows = list.querySelectorAll('.replay-clip-details')
             expect(rows[0].textContent).toContain('ZoomIn')
             expect(rows[1].textContent).toContain('Take off')
-            expect(rows[0].querySelector('[aria-label="Move clip up"]').disabled).toBe(true)
-            expect(rows[0].querySelector('[aria-label="Move clip down"]').disabled).toBe(false)
-            expect(rows[1].querySelector('[aria-label="Move clip up"]').disabled).toBe(false)
-            expect(rows[1].querySelector('[aria-label="Move clip down"]').disabled).toBe(true)
+            expect(rows[0].querySelector('[aria-label="Move animation up"]').disabled).toBe(true)
+            expect(rows[0].querySelector('[aria-label="Move animation down"]').disabled).toBe(false)
+            expect(rows[1].querySelector('[aria-label="Move animation up"]').disabled).toBe(false)
+            expect(rows[1].querySelector('[aria-label="Move animation down"]').disabled).toBe(true)
         })
     })
 })
