@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,6 +21,7 @@ import {proxy} from 'valtio'
 import {proxyMap} from 'valtio/utils'
 import {VIDEO_WIDGETS_BOARD, WIDGET_REMOVED_EVENT} from '@Core/constants'
 import {resolveReplayTimelineWidgetIds} from '@Core/ui/replay/ReplayTimelinePersistence'
+import {REPLAY_USER_MODE_EXPERT} from '@Core/ui/replay/ReplayUserModeConstants'
 
 const widgetRendererHarness = vi.hoisted(() => ({
     renderWidget: vi.fn(async () => null),
@@ -986,20 +987,101 @@ describe('ReplayTimelinePreview', () => {
         expect(timelineElement.currentTimeMillis).toBe(2_500)
     })
 
-    it('restores and persists the horizontal zoom and playhead position', async () => {
+    it('opens an Expert Journey at 90 percent and persists that default on the Journey', async () => {
+        const journey = setCurrentJourney()
+        globalThis.lgs.settings.ui.replay.userMode = REPLAY_USER_MODE_EXPERT
         globalThis.lgs.settings.ui.replay.timeline = {
-            zoomPercent: 100,
-            currentTimeMillis: 2_500,
+            zoomPercent: 240,
         }
-        globalThis.lgs.stores.replay.dynamicFrameState = null
+        globalThis.lgs.stores.ui.video.replayExpertEditorActive = true
+        vi.useFakeTimers()
 
+        try {
+            const {container} = render(<ReplayTimelinePreview/>)
+            const timelineElement = container.querySelector('lgs1920-timeline')
+
+            expect(timelineElement.timeline).toMatchObject({
+                horizontalFit: false,
+                zoomPercent: 90,
+            })
+            expect(journey.replay.expert.timeline).toEqual({zoomPercent: 90})
+            expect(globalThis.lgs.settings.ui.replay.timeline.zoomPercent).toBe(240)
+
+            journey.persistToDatabase.mockClear()
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(250)
+            })
+            expect(journey.persistToDatabase).toHaveBeenCalledOnce()
+        }
+        finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('restores and persists horizontal zoom on the active Expert Journey', async () => {
+        const journey = setCurrentJourney({expert: {timeline: {zoomPercent: 100}}})
+        globalThis.lgs.settings.ui.replay.userMode = REPLAY_USER_MODE_EXPERT
+        globalThis.lgs.settings.ui.replay.timeline = {zoomPercent: 240}
+        globalThis.lgs.stores.ui.video.replayExpertEditorActive = true
+        vi.useFakeTimers()
+
+        try {
+            const {container} = render(<ReplayTimelinePreview/>)
+            const timelineElement = container.querySelector('lgs1920-timeline')
+
+            expect(timelineElement.timeline).toMatchObject({
+                horizontalFit: false,
+                zoomPercent: 100,
+            })
+            journey.persistToDatabase.mockClear()
+            act(() => timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-zoom-change', {
+                bubbles: true,
+                detail: {zoomPercent: 180},
+            })))
+
+            expect(journey.replay.expert.timeline.zoomPercent).toBe(180)
+            expect(globalThis.lgs.settings.ui.replay.timeline.zoomPercent).toBe(240)
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(250)
+            })
+            expect(journey.persistToDatabase).toHaveBeenCalledOnce()
+        }
+        finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('restores the zoom belonging to the active Journey when Journeys change', async () => {
+        const firstJourney = setCurrentJourney({expert: {timeline: {zoomPercent: 100}}})
+        globalThis.lgs.settings.ui.replay.userMode = REPLAY_USER_MODE_EXPERT
+        globalThis.lgs.stores.ui.video.replayExpertEditorActive = true
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+        const secondJourney = proxy({
+            slug: 'journey-2',
+            title: 'Journey Two',
+            replay: {start: [], stop: [], expert: {timeline: {zoomPercent: 180}}},
+            persistToDatabase: vi.fn(async () => undefined),
+        })
+
+        expect(timelineElement.timeline.zoomPercent).toBe(100)
+        globalThis.lgs.getJourneyBySlug = vi.fn(() => secondJourney)
+        globalThis.lgs.theJourney = secondJourney
+        globalThis.lgs.stores.main.theJourney = secondJourney
+
+        await waitFor(() => expect(timelineElement.timeline.zoomPercent).toBe(180))
+        expect(firstJourney.replay.expert.timeline.zoomPercent).toBe(100)
+        expect(secondJourney.replay.expert.timeline.zoomPercent).toBe(180)
+    })
+
+    it('keeps shared zoom persistence outside Expert Journey editing', async () => {
+        globalThis.lgs.settings.ui.replay.timeline = {zoomPercent: 120}
         const {container} = render(<ReplayTimelinePreview/>)
         const timelineElement = container.querySelector('lgs1920-timeline')
 
-        await waitFor(() => expect(timelineElement.currentTimeMillis).toBe(2_500))
         expect(timelineElement.timeline).toMatchObject({
             horizontalFit: false,
-            zoomPercent: 100,
+            zoomPercent: 120,
         })
         timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-zoom-change', {
             bubbles: true,
@@ -1007,6 +1089,22 @@ describe('ReplayTimelinePreview', () => {
         }))
 
         await waitFor(() => expect(globalThis.lgs.settings.ui.replay.timeline.zoomPercent).toBe(180))
+    })
+
+    it('restores and persists the shared playhead position when no Journey is active', async () => {
+        globalThis.lgs.settings.ui.replay.timeline = {currentTimeMillis: 2_500}
+        globalThis.lgs.stores.replay.dynamicFrameState = null
+
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+
+        await waitFor(() => expect(timelineElement.currentTimeMillis).toBe(2_500))
+        timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-seek', {
+            bubbles: true,
+            detail: {timeMillis: 3_000, settled: false},
+        }))
+
+        await waitFor(() => expect(globalThis.lgs.settings.ui.replay.timeline.currentTimeMillis).toBe(3_000))
     })
 
     it('restores and persists the vertical track scroll position', async () => {

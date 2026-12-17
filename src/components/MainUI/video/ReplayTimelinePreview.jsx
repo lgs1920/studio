@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,6 +43,12 @@ import {REPLAY_CLIP_SLOT_PRE_REPLAY} from '@Core/ui/replay/JourneyReplayClips'
 import {
     groupWidgetEntries,
 } from '@Core/ui/widget-manager/WidgetGroupUtils'
+import {
+    isReplayExpertEditorOpen,
+    resolveJourneyReplayUserMode,
+    REPLAY_USER_MODE_EXPERT,
+} from '@Core/ui/replay/ReplayUserModeConstants'
+import {syncJourneyExpertReplayTimelineZoom} from '@Core/ui/replay/ReplayUserModes'
 import {WidgetDynamicRenderer} from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
 import {resolveWidgetCatalogGroup} from '@Core/ui/widget-manager/resolveWidgetCatalogGroup'
 import {
@@ -70,6 +76,7 @@ import '@lgs1920/timeline'
 import './replay-timeline-preview.css'
 
 const DEFAULT_REPLAY_DURATION_MILLIS = 60_000
+const DEFAULT_EXPERT_REPLAY_TIMELINE_ZOOM_PERCENT = 90
 const REPLAY_CAPTURE_FPS = [30, 45, 60, 15]
 const REPLAY_TIMELINE_EDIT_EVENTS = [
     'add-track',
@@ -684,13 +691,14 @@ export const ReplayTimelinePreview = forwardRef(({
             start: currentJourney?.replay?.start ?? [],
             stop: currentJourney?.replay?.stop ?? [],
             videoTimeline: currentJourney?.replay?.videoTimeline ?? null,
+            expertTimeline: currentJourney?.replay?.expert?.timeline ?? null,
         })
-    }, '{"slug":null,"title":"","name":"","start":[],"stop":[],"videoTimeline":null}')
+    }, '{"slug":null,"title":"","name":"","start":[],"stop":[],"videoTimeline":null,"expertTimeline":null}')
     const journeyProjectionInputs = useMemo(() => {
         try {
             return JSON.parse(journeyProjectionSignature)
         } catch {
-            return {slug: null, title: '', name: '', start: [], stop: [], videoTimeline: null}
+            return {slug: null, title: '', name: '', start: [], stop: [], videoTimeline: null, expertTimeline: null}
         }
     }, [journeyProjectionSignature])
     const journey = journeyProjectionInputs.slug
@@ -708,6 +716,8 @@ export const ReplayTimelinePreview = forwardRef(({
                                && !video.preRecording
                                && !video.exporting
                                && !video.finalizing
+    const expertTimelineActive = isReplayExpertEditorOpen(video, replay)
+        && resolveJourneyReplayUserMode({settings: replaySettings, replay}) === REPLAY_USER_MODE_EXPERT
 
     const projectionReplay = useMemo(() => ({
         deferredExportPlan: replay.deferredExportPlan,
@@ -782,17 +792,50 @@ export const ReplayTimelinePreview = forwardRef(({
         : restoredTimelineState
     const preparedTimeline = effectivePreparationTimeline?.timeline ?? null
     const persistedTimelineView = replaySettings?.timeline ?? {}
+    const journeyZoomValue = journeyProjectionInputs.expertTimeline?.zoomPercent
+    const persistedJourneyZoomPercent = Number(journeyZoomValue)
+    const hasJourneyZoom = journeyZoomValue !== null
+        && journeyZoomValue !== undefined
+        && journeyZoomValue !== ''
+        && Number.isFinite(persistedJourneyZoomPercent)
     const persistedZoomPercent = Number(persistedTimelineView.zoomPercent)
-    const hasPersistedZoom = Number.isFinite(persistedZoomPercent)
+    const hasSharedZoom = Number.isFinite(persistedZoomPercent)
+    const journeyOwnsExpertZoom = expertTimelineActive && Boolean(projectionJourney.slug)
+    const hasEffectiveZoom = journeyOwnsExpertZoom || hasSharedZoom
     const resolvedHorizontalZoomPercent = clampReplayTimelineZoom(
-        hasPersistedZoom ? persistedZoomPercent : REPLAY_TIMELINE_ZOOM.defaultPercent,
+        journeyOwnsExpertZoom
+            ? hasJourneyZoom ? persistedJourneyZoomPercent : DEFAULT_EXPERT_REPLAY_TIMELINE_ZOOM_PERCENT
+            : hasSharedZoom ? persistedZoomPercent : REPLAY_TIMELINE_ZOOM.defaultPercent,
     )
     const persistedVerticalScrollTop = Number(persistedTimelineView.verticalScrollTop)
     const initialVerticalScrollTop = Number.isFinite(persistedVerticalScrollTop)
         ? Math.max(0, persistedVerticalScrollTop)
         : 0
     const _verticalScrollTop = useRef(initialVerticalScrollTop)
-    const [horizontalZoomPercent, setHorizontalZoomPercent] = useState(resolvedHorizontalZoomPercent)
+    const [timelineZoomState, setTimelineZoomState] = useState(() => ({
+        journeySlug: projectionJourney.slug ?? null,
+        zoomPercent: resolvedHorizontalZoomPercent,
+    }))
+    const activeJourneySlug = projectionJourney.slug ?? null
+    const horizontalZoomPercent = timelineZoomState.journeySlug === activeJourneySlug
+        ? timelineZoomState.zoomPercent
+        : resolvedHorizontalZoomPercent
+
+    useEffect(() => {
+        setTimelineZoomState(current => current.journeySlug === activeJourneySlug
+            && current.zoomPercent === resolvedHorizontalZoomPercent
+            ? current
+            : {journeySlug: activeJourneySlug, zoomPercent: resolvedHorizontalZoomPercent})
+    }, [activeJourneySlug, resolvedHorizontalZoomPercent])
+
+    useEffect(() => {
+        if (!journeyOwnsExpertZoom || hasJourneyZoom) {
+            return
+        }
+
+        syncJourneyExpertReplayTimelineZoom(DEFAULT_EXPERT_REPLAY_TIMELINE_ZOOM_PERCENT, journey)
+    }, [hasJourneyZoom, journey, journeyOwnsExpertZoom])
+
     const timeline = useMemo(() => ({
         projectionRevision: projection.signature,
         durationMillis: Number(preparedTimeline?.durationMillis) > 0
@@ -802,8 +845,8 @@ export const ReplayTimelinePreview = forwardRef(({
         frameCount: projection.source.frameCount,
         frameIntervalMillis: projection.source.frameIntervalMs,
         visible: true,
-        horizontalFit: !hasPersistedZoom,
-        zoomPercent: hasPersistedZoom ? horizontalZoomPercent : undefined,
+        horizontalFit: !hasEffectiveZoom,
+        zoomPercent: hasEffectiveZoom ? horizontalZoomPercent : undefined,
         showTimeSlider: true,
         showZoomSlider: true,
         showClipMenu: false,
@@ -828,7 +871,7 @@ export const ReplayTimelinePreview = forwardRef(({
         swatches: REPLAY_TIMELINE_COLOR_SWATCHES,
         hostInteraction: 'selectable',
         hostNoDragClass: 'lgs-widget-no-drag',
-    }), [horizontalZoomPercent, hasPersistedZoom, keyboardZoomActive, linkedPreparation, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
+    }), [hasEffectiveZoom, horizontalZoomPercent, keyboardZoomActive, linkedPreparation, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
     const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
     const baseTracks = useMemo(() => canRestoreJourneyTimeline
         ? restoreReplayTimelineTracks({
@@ -1269,9 +1312,14 @@ export const ReplayTimelinePreview = forwardRef(({
     const handleTimelineZoomChange = useCallback(event => {
         persistVerticalScrollTop(_timeline.current?.verticalScrollTop)
         const zoomPercent = clampReplayTimelineZoom(event?.detail?.zoomPercent)
-        setHorizontalZoomPercent(zoomPercent)
-        persistTimelineView({zoomPercent})
-    }, [persistTimelineView, persistVerticalScrollTop])
+        setTimelineZoomState({journeySlug: activeJourneySlug, zoomPercent})
+        if (journeyOwnsExpertZoom) {
+            syncJourneyExpertReplayTimelineZoom(zoomPercent, journey)
+        }
+        else {
+            persistTimelineView({zoomPercent})
+        }
+    }, [activeJourneySlug, journey, journeyOwnsExpertZoom, persistTimelineView, persistVerticalScrollTop])
 
     useImperativeHandle(ref, () => ({
         handleResize: () => {
