@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,6 +25,7 @@ import {
     journeyReplayStartPosition,
     resolveBasicReplaySettings,
     syncJourneyExpertReplayCamera,
+    syncJourneyExpertReplayTimelineZoom,
     syncJourneyExpertReplayProgression,
     syncJourneyExpertReplayProfileInfo,
     syncJourneyBasicReplayCamera,
@@ -628,6 +629,53 @@ describe('Replay user modes', () => {
             if (previousLgs === undefined) {
                 delete globalThis.lgs
             } else {
+                globalThis.lgs = previousLgs
+            }
+        }
+    })
+
+    it('persists Expert timeline zoom independently for each Journey', async () => {
+        const previousLgs = globalThis.lgs
+        const persistFirstJourney = vi.fn(async () => undefined)
+        const persistSecondJourney = vi.fn(async () => undefined)
+        const firstJourney = {
+            slug: 'journey-first',
+            replay: {expert: {timeline: {verticalScrollTop: 120}}},
+            persistToDatabase: persistFirstJourney,
+        }
+        const secondJourney = {
+            slug: 'journey-second',
+            replay: {expert: {timeline: {zoomPercent: 160}}},
+            persistToDatabase: persistSecondJourney,
+        }
+        globalThis.lgs = {
+            settings: {ui: {replay: {userMode: REPLAY_USER_MODE_EXPERT, timeline: {zoomPercent: 240}}}},
+            stores: {replay: {}},
+        }
+        vi.useFakeTimers()
+
+        try {
+            expect(syncJourneyExpertReplayTimelineZoom(110, firstJourney)).toBe(110)
+            expect(syncJourneyExpertReplayTimelineZoom(130, firstJourney)).toBe(130)
+            expect(syncJourneyExpertReplayTimelineZoom(175, secondJourney)).toBe(175)
+
+            expect(firstJourney.replay.expert.timeline).toEqual({verticalScrollTop: 120, zoomPercent: 130})
+            expect(secondJourney.replay.expert.timeline).toEqual({zoomPercent: 175})
+            expect(globalThis.lgs.settings.ui.replay.timeline.zoomPercent).toBe(240)
+            expect(persistFirstJourney).not.toHaveBeenCalled()
+            expect(persistSecondJourney).not.toHaveBeenCalled()
+
+            await vi.advanceTimersByTimeAsync(250)
+
+            expect(persistFirstJourney).toHaveBeenCalledOnce()
+            expect(persistSecondJourney).toHaveBeenCalledOnce()
+        }
+        finally {
+            vi.useRealTimers()
+            if (previousLgs === undefined) {
+                delete globalThis.lgs
+            }
+            else {
                 globalThis.lgs = previousLgs
             }
         }

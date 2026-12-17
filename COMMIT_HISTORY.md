@@ -5658,3 +5658,7 @@
 ## 2026-12-14 — [`test: cover grouped widget identities and track removal in Replay previews`](https://github.com/lgs1920/studio/commit/ff8c714ff502aa708cb77e466efa3c1078212b70)
 
 - Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: persist Expert Replay timeline zoom per Journey`](https://github.com/lgs1920/studio/commit/5690b73036594b7a09c9137437436227ab5a21ff)
+
+- (cherry picked from commit 2ddb69dfd304e7296878a5e10083009d6d441b1a)

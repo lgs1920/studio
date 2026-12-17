@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -59,6 +59,7 @@ const journeyReplayCameraAngle = camera => {
     return REPLAY_INITIAL_CAMERA_ANGLE
 }
 const expertCameraPersistTimers = new WeakMap()
+const expertTimelinePersistTimers = new WeakMap()
 const expertProgressionPersistTimers = new WeakMap()
 const expertProfileInfoPersistTimers = new WeakMap()
 const basicCameraPersistTimers = new WeakMap()
@@ -72,6 +73,7 @@ const basicPOIBehaviorPersistTimers = new WeakMap()
 const basicWidgetVisibilityPersistTimers = new WeakMap()
 const journeyReplayStartPositionPersistPromises = new WeakMap()
 const EXPERT_CAMERA_PERSIST_DELAY_MS = 250
+const EXPERT_TIMELINE_PERSIST_DELAY_MS = 250
 
 /**
  * Normalize a Replay departure marker position as a fraction of the crop.
@@ -248,6 +250,59 @@ export const syncJourneyExpertReplayCamera = (camera, journeyOverride = null) =>
     }
 
     return nextCamera
+}
+
+/**
+ * Save the Expert timeline zoom on its Journey and debounce database writes.
+ *
+ * @param {number} zoomPercent - Normalized horizontal zoom percentage.
+ * @param {Object|null} [journeyOverride=null] - Journey receiving the zoom.
+ * @returns {number|null} Saved zoom percentage, or null when the value or Expert Journey is unavailable.
+ */
+export const syncJourneyExpertReplayTimelineZoom = (zoomPercent, journeyOverride = null) => {
+    const normalizedZoom = Number(zoomPercent)
+    const journey = journeyOverride ?? currentReplayJourney()
+    if (zoomPercent === null
+        || zoomPercent === undefined
+        || zoomPercent === ''
+        || !Number.isFinite(normalizedZoom)
+        || resolveJourneyReplayUserMode() !== REPLAY_USER_MODE_EXPERT
+        || !journey) {
+        return null
+    }
+
+    const replay = journey.replay ?? {}
+    const expert = replay.expert ?? {}
+    journey.replay = {
+        ...replay,
+        expert: {
+            ...expert,
+            timeline: {
+                ...(expert.timeline ?? {}),
+                zoomPercent: normalizedZoom,
+            },
+        },
+    }
+
+    if (typeof journey.persistToDatabase === 'function') {
+        const pendingTimer = expertTimelinePersistTimers.get(journey)
+        if (pendingTimer !== undefined) {
+            clearTimeout(pendingTimer)
+        }
+        expertTimelinePersistTimers.set(journey, setTimeout(() => {
+            expertTimelinePersistTimers.delete(journey)
+            try {
+                void Promise.resolve(journey.persistToDatabase()).catch(error => {
+                    console.error(`[Replay persistence] Failed to save the Timeline zoom for ${journey.slug ?? 'a Journey'}.`, error)
+                })
+            }
+            catch (error) {
+                console.error(`[Replay persistence] Failed to save the Timeline zoom for ${journey.slug ?? 'a Journey'}.`, error)
+            }
+        }, EXPERT_TIMELINE_PERSIST_DELAY_MS))
+    }
+
+    return normalizedZoom
 }
 
 /**
