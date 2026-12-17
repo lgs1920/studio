@@ -1876,6 +1876,84 @@ describe('ReplayTimelinePreview', () => {
         expect(tracks.every(track => !('movable' in track))).toBe(true)
     })
 
+    it('hides Credits and Logo when the displayed timeline has more than six other tracks', async () => {
+        const journey = setCurrentJourney()
+        const fixedWidgetIds = new Set(['logo-widget', 'credits-widget'])
+        const extraWidgetIds = [
+            'text-widget#timeline-extra-1',
+            'text-widget#timeline-extra-2',
+            'text-widget#timeline-extra-3',
+            'text-widget#timeline-extra-4',
+        ]
+
+        globalThis.lgs.settings.widgets['logo-widget'] = {name: 'Logo', icon: 'image'}
+        globalThis.lgs.settings.widgets['credits-widget'] = {name: 'Credits', icon: 'user'}
+        globalThis.lgs.settings.widgets['text-widget'] = {name: 'Text', icon: 'font'}
+        globalThis.lgs.stores.ui.widget.list.set('logo-widget', {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            zIndex: 10001,
+        })
+        globalThis.lgs.stores.ui.widget.list.set('credits-widget', {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            zIndex: 10000,
+        })
+        extraWidgetIds.forEach((widgetId, index) => {
+            if (index < 3) {
+                globalThis.lgs.stores.ui.widget.list.set(widgetId, {
+                    widgetsBoard: VIDEO_WIDGETS_BOARD,
+                    zIndex: 5000 + index,
+                })
+            }
+        })
+
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+
+        await waitFor(() => {
+            expect(timelineElement.tracks.filter(track => !fixedWidgetIds.has(track.id))).toHaveLength(6)
+            expect(timelineElement.tracks.map(track => track.id)).toEqual(expect.arrayContaining([...fixedWidgetIds]))
+        })
+
+        act(() => {
+            globalThis.lgs.stores.ui.widget.list.set(extraWidgetIds[3], {
+                widgetsBoard: VIDEO_WIDGETS_BOARD,
+                zIndex: 5003,
+            })
+        })
+
+        await waitFor(() => {
+            expect(timelineElement.tracks).toHaveLength(7)
+            expect(timelineElement.tracks.map(track => track.id)).not.toEqual(expect.arrayContaining([...fixedWidgetIds]))
+        })
+        await waitFor(() => {
+            expect(journey.replay.videoTimeline.tracks.map(track => track.id)).toEqual(
+                expect.arrayContaining([...fixedWidgetIds]),
+            )
+        })
+
+        const tracksWithoutLastExtra = timelineElement.tracks
+            .filter(track => track.id !== extraWidgetIds[3])
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-remove-track', {
+                bubbles: true,
+                detail: {
+                    trackId: extraWidgetIds[3],
+                    tracks: tracksWithoutLastExtra,
+                },
+            }))
+        })
+
+        await waitFor(() => {
+            expect(timelineElement.tracks.filter(track => !fixedWidgetIds.has(track.id))).toHaveLength(6)
+            expect(timelineElement.tracks.map(track => track.id)).toEqual(expect.arrayContaining([...fixedWidgetIds]))
+        })
+        await waitFor(() => {
+            const savedTrackIds = journey.replay.videoTimeline.tracks.map(track => track.id)
+            expect(savedTrackIds).not.toContain(extraWidgetIds[3])
+            expect(savedTrackIds).toEqual(expect.arrayContaining([...fixedWidgetIds]))
+        })
+    })
+
     it('does not write widget groups when a timeline track contains multiple widget clips', async () => {
         globalThis.lgs.settings.widgets['text-widget'] = {
             name: 'Text',

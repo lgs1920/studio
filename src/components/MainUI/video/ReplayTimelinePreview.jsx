@@ -92,6 +92,7 @@ import './replay-timeline-preview.css'
 
 const DEFAULT_REPLAY_DURATION_MILLIS = 60_000
 const DEFAULT_EXPERT_REPLAY_TIMELINE_ZOOM_PERCENT = 90
+const CREDITS_LOGO_TRACKS_VISIBILITY_THRESHOLD = 6
 const REPLAY_CAPTURE_FPS = [30, 45, 60, 15]
 const REPLAY_TIMELINE_EDIT_EVENTS = [
     'add-track',
@@ -867,6 +868,21 @@ const toDisplayTracks = rows => [...(rows ?? [])].reverse().map(row => {
 })
 
 /**
+ * Check whether a timeline row contains Credits or Logo.
+ *
+ * @param {Object} track - Timeline row to inspect.
+ * @returns {boolean} Whether the row represents a fixed branding widget.
+ */
+const isCreditsOrLogoTimelineTrack = track => [
+    track?.kind,
+    track?.id,
+    ...resolveReplayTimelineWidgetIds([track]),
+].some(widgetId => {
+    const widgetType = String(widgetId ?? '').split('#')[0]
+    return widgetType === CREDITS_WIDGET || widgetType === LOGO_WIDGET
+})
+
+/**
  * Rebase persisted Timeline clip edits onto the Replay source projection.
  *
  * The Replay row is an editable view of pre- and post-Replay clips. Convert its
@@ -1224,6 +1240,11 @@ export const ReplayTimelinePreview = forwardRef(({
     const tracks = useMemo(() => cloneReplayTimelineTracks(
         Array.isArray(preparationTracks) ? preparationTracks : baseTracks,
     ), [preparationTracks, baseTracks])
+    // Keep the full track set for persistence while reducing only the displayed rows.
+    const displayTracks = useMemo(() => {
+        const otherTracks = tracks.filter(track => !isCreditsOrLogoTimelineTrack(track))
+        return otherTracks.length > CREDITS_LOGO_TRACKS_VISIBILITY_THRESHOLD ? otherTracks : tracks
+    }, [tracks])
 
     /**
      * Apply Replay-row clip edits to the active Journey and runtime store.
@@ -1952,7 +1973,7 @@ export const ReplayTimelinePreview = forwardRef(({
             if (['surface', 'track', 'clip', 'data'].includes(debugStage)) {
                 element.timeline = {...timeline, showBuildingOverlay: true}
                 element.tracks = debugStage === 'data'
-                    ? tracks
+                    ? displayTracks
                     : debugStage === 'surface'
                         ? []
                         : [{
@@ -1987,7 +2008,7 @@ export const ReplayTimelinePreview = forwardRef(({
                 currentTimeMillis,
                 playing: linkedPreparation && replayStore.playing === true,
                 timeline,
-                tracks,
+                tracks: displayTracks,
                 markers: timelineMarkers,
             }
             if (linkedPreparation) {
@@ -1998,7 +2019,7 @@ export const ReplayTimelinePreview = forwardRef(({
             }
             else {
                 element.timeline = timeline
-                element.tracks = tracks
+                element.tracks = displayTracks
                 element.markers = timelineMarkers
                 element.playing = controlledState.playing
                 element.currentTimeMillis = currentTimeMillis
@@ -2012,7 +2033,7 @@ export const ReplayTimelinePreview = forwardRef(({
         return () => {
             cancelled = true
         }
-    }, [detached, initialTimelineTimeMillis, linkedPreparation, persistedTimelineTimeMillis, previewOnly, projection, timeline, tracks])
+    }, [detached, displayTracks, initialTimelineTimeMillis, linkedPreparation, persistedTimelineTimeMillis, previewOnly, projection, timeline])
 
     useEffect(() => {
         const element = _timeline.current
@@ -2132,9 +2153,16 @@ export const ReplayTimelinePreview = forwardRef(({
                 ...editState,
                 tracks: editedTracks,
             }, projection.durationMillis)
+            const projectedTracks = toDisplayTracks(projection.tracks)
+            const editedTrackIds = new Set(editedTracks.map(track => String(track.id)))
+            // Reattach fixed rows omitted from the visible list before saving the edit.
+            const missingFixedTracks = projectedTracks.filter(track => (
+                isCreditsOrLogoTimelineTrack(track)
+                && !editedTrackIds.has(String(track.id))
+            ))
             const nextTracks = synchronizeReplayFixedWidgetTracks({
-                tracks: editedTracks,
-                baseTracks: toDisplayTracks(projection.tracks),
+                tracks: [...missingFixedTracks, ...editedTracks],
+                baseTracks: projectedTracks,
                 durationMillis: alignedEditState.timeline.durationMillis,
             })
             const cloneWidgetOrder = cloneRequest
