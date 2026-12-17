@@ -12,7 +12,7 @@ to provide a readable dependency snapshot for contributors and maintainers.
 - Valtio
 - Cesium
 - Web Awesome
-- `@lgs1920/timeline`
+- `@lgs1920/timeline` 1.4.9 for parent-bounded Timeline clips
 - Shoelace
 - ECharts
 - Mediabunny

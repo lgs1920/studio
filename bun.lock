@@ -18,7 +18,7 @@
         "@fortawesome/pro-regular-svg-icons": "^7.3.1",
         "@fortawesome/pro-solid-svg-icons": "^7.3.1",
         "@fortawesome/react-fontawesome": "^3.5.0",
-        "@lgs1920/timeline": "1.4.1",
+        "@lgs1920/timeline": "1.4.9",
         "@mapbox/extent": "^0.4.0",
         "@mapbox/geojson-extent": "^1.2.0",
         "@mapbox/togeojson": "^0.16.2",
@@ -421,7 +421,7 @@
 
     "@kwsites/promise-deferred": ["@kwsites/promise-deferred@1.1.1", "", {}, "sha512-GaHYm+c0O9MjZRu0ongGBRbinu8gVAMd2UZjji6jVmqKtZluZnptXGWhz1E8j8D2HJ3f/yMxKAUC0b+57wncIw=="],
 
-    "@lgs1920/timeline": ["@lgs1920/timeline@1.4.1", "", { "dependencies": { "@awesome.me/webawesome": "3.14.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["react"] }, "sha512-fhgFqM4JODhhPuFVHGgA5ttOJ0j99iXyiljz2I4TnnloBVCL+ku/1Qm6MtvueE9WlCDkmiobKJ0x3dEERDukFw=="],
+    "@lgs1920/timeline": ["@lgs1920/timeline@1.4.9", "", { "dependencies": { "@awesome.me/webawesome": "3.16.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["react"] }, "sha512-VT00OvAWdhq/iSKKFKE1Ethf4IzF82She72co9Mxf2JqAUf6MOEy5Q1SlS+xGiUV+jcCODbXrbL3tXvXnPsrpg=="],
 
     "@lit-labs/ssr": ["@lit-labs/ssr@4.1.0", "", { "dependencies": { "@lit-labs/ssr-client": "^1.1.7", "@lit-labs/ssr-dom-shim": "^1.6.0", "@lit/reactive-element": "^2.0.4", "@parse5/tools": "^0.3.0", "enhanced-resolve": "^5.10.0", "lit": "^3.1.2", "lit-element": "^4.0.4", "lit-html": "^3.1.2", "node-fetch": "^3.2.8", "parse5": "^7.1.1" }, "peerDependencies": { "@types/node": ">=20.0.0 <25.0.0" }, "optionalPeers": ["@types/node"] }, "sha512-m0zymVVlHB1ddJQ1lastsV8ROW3whFOiHJhVPQWd04MnGTkTlUUVLQctux1QlyD9BtLXNN6iASxv388vhgKMFg=="],
 
@@ -2231,7 +2231,6 @@
 
     "@cesium/engine/rbush": ["rbush@4.0.1", "", { "dependencies": { "quickselect": "^3.0.0" } }, "sha512-IP0UpfeWQujYC8Jg162rMNc01Rf0gWMMAb2Uxus/Q0qOFw4lCcq6ZnQEZwUoJqWyUGJ9th7JjwI4yIWo+uvoAQ=="],
 
-    "@lgs1920/timeline/@awesome.me/webawesome": ["@awesome.me/webawesome@3.14.0", "https://npm.fontawesome.com/@awesome.me/webawesome/-/webawesome-3.14.0.tgz", { "dependencies": { "@ctrl/tinycolor": "4.1.0", "@floating-ui/dom": "^1.6.13", "@konnorr/qr-creator": "^1.0.1", "@lit-labs/ssr": "^4.1.0", "@lit-labs/ssr-client": "^1.1.8", "@lit/context": "^1.1.6", "@lit/react": "^1.0.8", "@shoelace-style/animations": "^1.2.0", "@shoelace-style/localize": "^3.2.3", "composed-offset-position": "^0.0.6", "lit": "^3.2.1", "marked": "^11.2.0", "nanoid": "^5.1.5" } }, "sha512-m5rTGLK/iOvaVFOkYxRjiBOp8lwrBap5tv+zz1gsqLgAxlfwdvElB7BVGjs+Lf9gDps7bWRPTkG0FwZk40mk2A=="],
 
     "@lit-labs/ssr/parse5": ["parse5@7.3.0", "", { "dependencies": { "entities": "^6.0.0" } }, "sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw=="],
 

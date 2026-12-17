@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-10-18
+Date: 2026-12-17
 
 ## Scope
 
@@ -142,23 +142,26 @@ Dynamic Replay-driven tracks are resolved through the shared overlay resolver.
 The current modes are:
 
 - `dynamic-stats-widget` / `Dynamic Stats`;
-- `journey-stats-widget` / `Journey Stats`.
+- `journey-stats-widget` / `Journey Stats`;
+- `profile-widget` / `Elevation Profile`.
 
-Static video widgets receive a full-duration action. Logo and Credits retain
-their canonical projection metadata. Hidden widget rows retain their action
-ranges and receive the hidden visual state. Timeline visibility events update
-the Journey snapshot and the shared Replay visibility resolver. Widgets in the
-Journey manifest are registered for Replay even when their first visible time
-occurs later in the timeline. When clip deletion leaves only one distinct
-widget on a grouped track, the group membership is cleared and the remaining
-widget is projected as a standalone track.
+Replay-driven widget clips are restricted to the Replay phase and cannot be
+resized outside the Replay action. Static video widgets receive a full-duration
+action. Logo and Credits retain their canonical projection metadata. Hidden
+widget rows retain their action ranges and receive the hidden visual state.
+Timeline visibility events update the Journey snapshot and the shared Replay
+visibility resolver. Widgets in the Journey manifest are registered for Replay
+even when their first visible time occurs later in the timeline. When clip
+deletion leaves only one distinct widget on a grouped track, the group
+membership is cleared and the remaining widget is projected as a standalone
+track.
 
 The projection and its action-boundary logic live in
-[`ReplayPreparationTimeline.js`](../../../src/core/ui/replay/ReplayPreparationTimeline.js#L1-L570).
+[`ReplayPreparationTimeline.js`](../../../src/core/ui/replay/ReplayPreparationTimeline.js#L463-L556).
 Replay-driven visibility delegates to
-[`ReplayOverlayResolver.js`](../../../src/core/ui/replay/ReplayOverlayResolver.js#L185-L205).
+[`ReplayOverlayResolver.js`](../../../src/core/ui/replay/ReplayOverlayResolver.js#L549-L578).
 
-The sibling `@lgs1920/timeline` package is pinned to version `1.4.1`. It
+The sibling `@lgs1920/timeline` package is pinned to version `1.4.9`. It
 provides generic track and clip editing, including movement, trimming,
 snapping, collision handling, ordering, visibility actions, duplication, and
 undo/redo. Studio enables a constrained subset through its adapter and persists
