@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-11-14
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -91,7 +91,8 @@ export class Widget2Canvas {
         this.#setupRefreshLoop()
         if (this.#isVisible() && (!this.#shouldUseLiveLoop() || !this.#refreshLiveCanvas())) {
             const ready = await this.flush({onlyIfDirty: true})
-            if (!ready && !this.#destroyed) {
+            // Replay visibility may change while the initial flush is being scheduled.
+            if (!ready && !this.#destroyed && this.#isVisible()) {
                 throw this.#refreshError ?? new Error('Widget capture did not complete')
             }
         }
@@ -265,8 +266,11 @@ export class Widget2Canvas {
                 this.#pendingRefresh = false
                 if (!this.#refreshError && this.#queuedRefresh && !this.#destroyed && this.#original) {
                     this.#queuedRefresh = false
-                    if (!this.requestRefresh({afterFrame: this.#frameDriven ? false : afterFrame, onlyIfDirty: true})) {
-                        this.#resolveRefreshIdleWaiters(false)
+                    const accepted = this.requestRefresh({afterFrame: this.#frameDriven ? false : afterFrame, onlyIfDirty: true})
+                    // A concurrent flush may already be covered by the completed raster.
+                    // In that case no second refresh will run to settle the waiting frame.
+                    if (!this.#pendingRefresh) {
+                        this.#resolveRefreshIdleWaiters(accepted && !this.#refreshError)
                     }
                 }
                 else {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-15
- * Last modified: 2026-12-16
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -1230,10 +1230,18 @@ export class WidgetManager {
                 })))
 
         let refreshed = 0
-        for (const [widgetId, entry] of entries) {
+        for (const [widgetId] of entries) {
+            const saved = await this.getWidgetPosition(widgetId)
+            // The editor can hand off to a different board during the database read.
+            if (referenceContainer !== this.resolveWidgetsBoardReferenceContainer(widgetsBoard)) {
+                return refreshed
+            }
+            const entry = lgs.stores.ui.widget.list.get(widgetId)
+            if (entry?.widgetsBoard !== widgetsBoard) {
+                continue
+            }
             const config = this.getWidgetConfig(widgetId)
             const element = this.getElementById(widgetId)
-            const saved = await this.getWidgetPosition(widgetId)
             const hasSavedRatios = Number.isFinite(saved?.leftRatio) && Number.isFinite(saved?.topRatio)
             const hasSavedPixels = Number.isFinite(saved?.left) && Number.isFinite(saved?.top)
             if (!config || !element || !saved

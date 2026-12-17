@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -226,6 +226,62 @@ afterEach(() => {
 })
 
 describe('ReplayDeferredExporter', () => {
+    it('reuses the active singleton when the timeline keeps a stale Credits instance ID', async () => {
+        const activeCreditsId = 'credits-widget#credits-current'
+        const staleCreditsId = 'credits-widget#credits-removed'
+        const list = new Map([[activeCreditsId, {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode: 'expert',
+            zIndex: 4200,
+        }]])
+        const renderer = WidgetDynamicRenderer.instance
+        const renderWidget = vi.spyOn(renderer, 'renderWidget')
+        globalThis.lgs = {stores: {ui: {widget: {list}}}}
+        globalThis.__ = {
+            ui: {
+                widgetCache: {getAll: () => new Map()},
+            },
+        }
+
+        try {
+            const keys = await prepareReplayTimelineWidgets({
+                basicReplay: false,
+                replay: {preparationTimeline: {widgetManifest: [staleCreditsId]}},
+            })
+
+            expect(keys).toEqual([activeCreditsId])
+            expect(renderWidget).not.toHaveBeenCalled()
+        }
+        finally {
+            renderWidget.mockRestore()
+        }
+    })
+
+    it('awaits mandatory registration on a cold board even without a timeline manifest', async () => {
+        const list = new Map()
+        globalThis.lgs = {stores: {ui: {widget: {list}}}}
+        globalThis.__ = {
+            widgets: new Map([['journey-widgets', {widgets: new Map([
+                ['credits-widget', {}], ['logo-widget', {}],
+            ])}]]),
+            ui: {widgetCache: {getAll: () => new Map([
+                ['credits-widget#obsolete', {widgetsBoard: VIDEO_WIDGETS_BOARD}],
+            ])}},
+        }
+        const renderWidget = vi.spyOn(WidgetDynamicRenderer.instance, 'renderWidget')
+            .mockImplementation(async (group, id, props) => {
+                await Promise.resolve()
+                list.set(id, {...props, group})
+            })
+        try {
+            const keys = await prepareReplayTimelineWidgets({basicReplay: false})
+            expect(keys.sort()).toEqual(['credits-widget#expert-replay', 'logo-widget#expert-replay'])
+        }
+        finally {
+            renderWidget.mockRestore()
+        }
+    })
+
     it('registers every timeline instance through its actual catalogue group before capture', async () => {
         const list = new Map()
         const cache = new Map()
@@ -757,10 +813,26 @@ describe('ReplayDeferredExporter', () => {
         }
     })
 
+    it('cancels widget readiness promptly when the export signal is aborted', async () => {
+        const abortController = new AbortController()
+        const waitPromise = waitForReplayWidgetsReady({
+            widgetKeys: ['credits-widget#credits-current'],
+            maxMillis: 5000,
+            pollIntervalMs: 1000,
+            isWidgetReady: () => false,
+            signal: abortController.signal,
+        })
+
+        abortController.abort()
+
+        await expect(waitPromise).rejects.toMatchObject({name: 'AbortError'})
+    })
+
     it('captures a lightweight export context and reuses only matching plans', () => {
         const replay = {
             videoCropRect: {left: 10, top: 20, width: 640, height: 360},
             recordingSync: true,
+            userMode: REPLAY_USER_MODE_BASIC,
             savedCameraState: {
                 destination: {longitude: 60, latitude: 30, height: 123.457},
                 orientation: {heading: 0.25, pitch: -0.75, roll: 0.125},
@@ -804,7 +876,7 @@ describe('ReplayDeferredExporter', () => {
                 widgetCache: {
                     isMounted: vi.fn(() => true),
                     getAll: vi.fn(() => new Map([
-                        ['compass-widget#1', {mounted: true, widgetsBoard: VIDEO_WIDGETS_BOARD}],
+                        ['compass-widget#1', {mounted: true, replayMode: 'basic', widgetsBoard: VIDEO_WIDGETS_BOARD}],
                     ])),
                 },
                 widgetManager: {
@@ -2010,6 +2082,7 @@ describe('ReplayDeferredExporter', () => {
             },
         }
 
+        mainScene.camera = interactiveCamera
         try {
             globalThis.requestAnimationFrame = vi.fn(callback => {
                 callback?.()
@@ -2118,6 +2191,8 @@ describe('ReplayDeferredExporter', () => {
                 renderHostMode: 'visible',
             })
 
+            expect(renderReplayExportFrame.mock.calls.map(([{frame}]) => frame.index))
+                .toEqual(Array.from({length: result.plan.manifest.frameCount}, (_, index) => index))
             const phases = renderReplayExportFrame.mock.calls.map(([args]) => args.phase.kind)
             expect(result.plan.manifest.durationMillis).toBe(3000)
             expect(phases).toContain('pre-replay')

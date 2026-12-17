@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-25
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -94,6 +94,14 @@ describe('WidgetManager video widget rehydration', () => {
         manager.getMoveable = vi.fn(() => ({current: {updateRect: vi.fn()}}))
         manager.setScale = vi.fn()
         manager.repositionWidgetsForBoard = vi.fn()
+    })
+
+    it('ignores a saved position returned after the capture board was replaced', async () => {
+        const pending = manager.rehydrateWidgetsByBoard(VIDEO_WIDGETS_BOARD)
+        manager.resolveWidgetsBoardReferenceContainer.mockReturnValue(document.createElement('div'))
+        expect(await pending).toBe(0)
+        expect(widgetCache.mount).not.toHaveBeenCalled()
+        expect(config.element).toBeNull()
     })
 
     it('restores the persisted scale instead of falling back to the initial dimensions', async () => {

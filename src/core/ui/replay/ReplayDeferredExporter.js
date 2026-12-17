@@ -19,9 +19,15 @@ import {WidgetDynamicRenderer} from '@Core/ui/widget-manager/dynamic-render/Widg
 import {resolveWidgetCatalogGroup} from '@Core/ui/widget-manager/resolveWidgetCatalogGroup'
 import {
     getReplayVideoWidgetKeys,
+    getReplayVideoWidgetType,
+    getReplayVideoWidgetTypes,
+    getReplayVideoWidgetRegistrationId,
+    REPLAY_VIDEO_BASIC_WIDGET_TYPES,
     REPLAY_VIDEO_MODE_BASIC,
     REPLAY_VIDEO_MODE_EXPERT,
+    REPLAY_VIDEO_WIDGET_TYPES,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
+import {resolveVideoOverlayVisibility} from '@Core/ui/replay/ReplayOverlayResolver'
 import {
     normalizeReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetIds,
@@ -476,7 +482,12 @@ const createReplaySceneTilePrewarmer = async ({
                   ?? globalThis.lgs?.scene
                   ?? globalThis.lgs?.viewer?.scene
                   ?? null
+    // Future views are rendered before the current frame is restored. Never
+    // expose those speculative camera moves on the interactive map.
     if (!scene?.camera
+        || scene.camera === globalThis.lgs?.viewer?.camera
+        || scene === globalThis.lgs?.scene
+        || scene === globalThis.lgs?.viewer?.scene
         || !coordinator
         || typeof replayMode?.renderReplayExportFrame !== 'function'
         || !plan?.videoTimeline
@@ -1170,26 +1181,34 @@ const resolveReplayExportVideoOutput = async ({width, height, browser = globalTh
  * @param {number} [options.maxMillis=WIDGET_MOUNT_TIMEOUT] - Maximum wall-clock wait budget.
  * @param {number} [options.pollIntervalMs=50] - Poll interval between checks.
  * @param {Function} [options.isWidgetReady=isReplayVideoWidgetReady] - Readiness predicate.
+ * @param {AbortSignal|null} [options.signal=null] - Optional export cancellation signal.
  * @returns {Promise<boolean>} True when every widget became ready in time.
+ * @throws {Error} When the export is cancelled while waiting.
  */
 export const waitForReplayWidgetsReady = async ({
                                                     widgetKeys = [],
                                                     maxMillis = WIDGET_MOUNT_TIMEOUT,
                                                     pollIntervalMs = 50,
                                                     isWidgetReady = isReplayVideoWidgetReady,
+                                                    signal = null,
                                                 } = {}) => {
     const keys = Array.isArray(widgetKeys) ? widgetKeys.filter(Boolean) : []
     const safeMaxMillis = Math.max(0, Math.trunc(Number(maxMillis) || 0))
     const safePollIntervalMs = Math.max(0, Math.trunc(Number(pollIntervalMs) || 0))
     const waitStartedAt = runtimeNow()
     let pollCount = 0
+    if (signal?.aborted) {
+        throw createReplayWidgetReadinessAbortError()
+    }
+
     replayVideoTraceDebug('export.widgets.wait.start', {
         widgetCount: keys.length,
         widgetKeys: keys,
         maxMillis: safeMaxMillis,
         pollIntervalMs: safePollIntervalMs,
     })
-    let missingWidgetKeys = keys.filter(widgetId => !isWidgetReady(widgetId))
+    const readMissingWidgetKeys = () => keys.filter(widgetId => !isWidgetReady(widgetId))
+    let missingWidgetKeys = readMissingWidgetKeys()
     if (keys.length === 0) {
         replayVideoTraceDebug('export.widgets.wait.ready', {
             widgetCount: 0,
@@ -1204,6 +1223,17 @@ export const waitForReplayWidgetsReady = async ({
     const deadline = Date.now() + safeMaxMillis
 
     while (Date.now() <= deadline) {
+        if (signal?.aborted) {
+            replayVideoTraceDebug('export.widgets.wait.cancelled', {
+                widgetCount: keys.length,
+                widgetKeys: keys,
+                missingWidgetKeys,
+                elapsedMs: runtimeNow() - waitStartedAt,
+                pollCount,
+            })
+            throw createReplayWidgetReadinessAbortError()
+        }
+
         if (missingWidgetKeys.length === 0) {
             replayVideoTraceDebug('export.widgets.wait.ready', {
                 widgetCount: keys.length,
@@ -1222,17 +1252,29 @@ export const waitForReplayWidgetsReady = async ({
             pollCount,
         })
         pollCount += 1
-        if (safePollIntervalMs > 0) {
-            await delay(safePollIntervalMs)
-            missingWidgetKeys = keys.filter(widgetId => !isWidgetReady(widgetId))
-            continue
+        const remainingMillis = Math.max(0, deadline - Date.now())
+        try {
+            await delayWithReplayWidgetReadinessAbort(
+                Math.min(safePollIntervalMs, remainingMillis),
+                signal,
+            )
         }
-
-        await delay(0)
-        missingWidgetKeys = keys.filter(widgetId => !isWidgetReady(widgetId))
+        catch (error) {
+            if (signal?.aborted || error?.name === 'AbortError') {
+                replayVideoTraceDebug('export.widgets.wait.cancelled', {
+                    widgetCount: keys.length,
+                    widgetKeys: keys,
+                    missingWidgetKeys,
+                    elapsedMs: runtimeNow() - waitStartedAt,
+                    pollCount,
+                })
+            }
+            throw error
+        }
+        missingWidgetKeys = readMissingWidgetKeys()
     }
 
-    missingWidgetKeys = keys.filter(widgetId => !isWidgetReady(widgetId))
+    missingWidgetKeys = readMissingWidgetKeys()
     replayVideoTraceDebug('export.widgets.wait.timeout', {
         widgetCount: keys.length,
         widgetKeys: keys,
@@ -1252,79 +1294,210 @@ export const waitForReplayWidgetsReady = async ({
  * @param {Object} options - Replay widget preparation options.
  * @param {Object|null} [options.replay=null] - Replay state containing the timeline manifest.
  * @param {boolean} [options.basicReplay] - Whether Basic Replay restrictions apply.
+ * @param {AbortSignal|null} [options.signal=null] - Optional export cancellation signal.
  * @returns {Promise<string[]>} Registered widget IDs to await before capture.
+ * @throws {Error} When widget registration fails or the export is cancelled.
  */
-export const prepareReplayTimelineWidgets = async ({replay = null, basicReplay} = {}) => {
+export const prepareReplayTimelineWidgets = async ({replay = null, basicReplay, signal = null} = {}) => {
+    if (signal?.aborted) {
+        throw createReplayWidgetReadinessAbortError()
+    }
+
     const resolvedBasicReplay = basicReplay ?? isJourneyReplayBasicMode({replay})
     const replayMode = resolvedBasicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT
-    const timeline = replay?.preparationTimeline
+    const timeline = replay?.preparationTimeline ?? globalThis.lgs?.theJourney?.replay?.videoTimeline
     const manifest = normalizeReplayTimelineWidgetIds([
         ...(timeline?.widgetManifest ?? []),
         ...resolveReplayTimelineWidgetIds(timeline?.tracks),
     ])
-    const widgetKeys = getReplayVideoWidgetKeys({
+    const requestedWidgetKeys = getReplayVideoWidgetKeys({
         widgetKeys: manifest,
         widgetsBoard: VIDEO_WIDGETS_BOARD,
         basicReplay: resolvedBasicReplay,
     })
     const widgetList = globalThis.lgs?.stores?.ui?.widget?.list
-    const registeredWidgetIds = Array.from(widgetList?.entries?.() ?? [])
-        .filter(([, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD)
-        .map(([widgetId]) => widgetId)
-    const registeredKeys = getReplayVideoWidgetKeys({
-        widgetKeys: registeredWidgetIds,
-        widgetsBoard: VIDEO_WIDGETS_BOARD,
-        basicReplay: resolvedBasicReplay,
-    })
-    const registeredTypes = new Set(registeredKeys.map(widgetId => widgetId.split('#')[0]))
-    const renderer = WidgetDynamicRenderer.instance
-
-    await Promise.all(widgetKeys.map(widgetId => {
-        const isRegistered = widgetList?.has?.(widgetId)
-            || (!widgetId.includes('#') && registeredTypes.has(widgetId.split('#')[0]))
-        if (isRegistered) {
-            return Promise.resolve()
+    const singletonWidgetTypes = new Set(resolvedBasicReplay
+        ? REPLAY_VIDEO_BASIC_WIDGET_TYPES
+        : REPLAY_VIDEO_WIDGET_TYPES)
+    const registeredKeys = resolveRegisteredReplayVideoWidgetKeys(widgetList, resolvedBasicReplay)
+    // A cold capture may reach the exporter before the portal finishes loading its defaults.
+    for (const type of getReplayVideoWidgetTypes({basicReplay: resolvedBasicReplay})) {
+        if (!requestedWidgetKeys.some(id => getReplayVideoWidgetType(id) === type)
+            && resolveWidgetCatalogGroup(type, {widgetsBoard: VIDEO_WIDGETS_BOARD})) {
+            requestedWidgetKeys.push(getReplayVideoWidgetRegistrationId(type, {basicReplay: resolvedBasicReplay}))
         }
+    }
+    const renderer = WidgetDynamicRenderer.instance
+    const widgetIdsToRegister = requestedWidgetKeys.filter(widgetId => (
+        resolveExistingReplayWidgetIds(widgetId, registeredKeys, singletonWidgetTypes).length === 0
+    ))
 
+    await Promise.all(widgetIdsToRegister.map(async widgetId => {
         const group = resolveWidgetCatalogGroup(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
         if (!group) {
             throw new Error(`No widget catalogue group found for ${widgetId}.`)
         }
-        return renderer.renderWidget(group, widgetId, {
-            widgetsBoard: VIDEO_WIDGETS_BOARD,
-            replayMode,
-            forceRefresh: true,
-        })
+        try {
+            await renderer.renderWidget(group, widgetId, {
+                widgetsBoard: VIDEO_WIDGETS_BOARD,
+                replayMode,
+                forceRefresh: true,
+            })
+        }
+        catch (cause) {
+            if (signal?.aborted || cause?.name === 'AbortError') {
+                throw createReplayWidgetReadinessAbortError()
+            }
+            const error = new Error(`Replay timeline widget registration failed for ${widgetId}: ${cause?.message ?? String(cause)}`, {cause})
+            error.widgetReadinessDiagnostics = [resolveReplayWidgetReadinessDiagnostic(widgetId)]
+            throw error
+        }
     }))
 
-    const preparedWidgetIds = Array.from(widgetList?.entries?.() ?? [])
-        .filter(([, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD)
-        .map(([widgetId]) => widgetId)
-    const preparedKeys = getReplayVideoWidgetKeys({
-        widgetKeys: preparedWidgetIds,
-        widgetsBoard: VIDEO_WIDGETS_BOARD,
-        basicReplay: resolvedBasicReplay,
-    })
-    const readinessKeys = new Set(preparedKeys)
-    for (const widgetId of widgetKeys) {
-        if (preparedWidgetIds.includes(widgetId)) {
-            readinessKeys.add(widgetId)
-            continue
-        }
+    if (signal?.aborted) {
+        throw createReplayWidgetReadinessAbortError()
+    }
 
-        const matchingInstances = widgetId.includes('#')
-            ? []
-            : preparedKeys.filter(preparedId => preparedId.split('#')[0] === widgetId)
+    const preparedKeys = resolveRegisteredReplayVideoWidgetKeys(widgetList, resolvedBasicReplay)
+    const readinessKeys = new Set(preparedKeys)
+    const unresolvedWidgetIds = []
+    for (const widgetId of requestedWidgetKeys) {
+        const matchingInstances = resolveExistingReplayWidgetIds(widgetId, preparedKeys, singletonWidgetTypes)
         if (matchingInstances.length > 0) {
             matchingInstances.forEach(instanceId => readinessKeys.add(instanceId))
             continue
         }
 
-        readinessKeys.add(widgetId)
+        unresolvedWidgetIds.push(widgetId)
+    }
+
+    if (unresolvedWidgetIds.length > 0) {
+        const diagnostics = unresolvedWidgetIds.map(resolveReplayWidgetReadinessDiagnostic)
+        const details = diagnostics.map(formatReplayWidgetReadinessDiagnostic).join('; ')
+        const error = new Error(`Replay timeline widgets could not be prepared for capture: ${details}.`)
+        error.widgetReadinessDiagnostics = diagnostics
+        throw error
     }
 
     return [...readinessKeys]
 }
+
+/** Resolve the widget IDs the video portal will actually mount, in its painter order.
+ * @param {Map|null} widgetList - Registered widget list.
+ * @param {boolean} basicReplay - Whether Basic Replay restrictions apply.
+ * @returns {string[]} Allowed registered IDs in composition order.
+ */
+const resolveRegisteredReplayVideoWidgetKeys = (widgetList, basicReplay) => {
+    const registeredWidgetIds = Array.from(widgetList?.entries?.() ?? [])
+        .filter(([, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD)
+        .sort(([, left], [, right]) => (left?.zIndex || 0) - (right?.zIndex || 0))
+        .map(([widgetId]) => widgetId)
+
+    return getReplayVideoWidgetKeys({
+        widgetKeys: registeredWidgetIds,
+        widgetsBoard: VIDEO_WIDGETS_BOARD,
+        basicReplay,
+    })
+}
+
+/** Resolve the registered target for a manifest ID without merging distinct instances.
+ * @param {string} widgetId - Timeline manifest ID.
+ * @param {string[]} registeredWidgetIds - IDs currently selected for the video board.
+ * @param {Set<string>} singletonWidgetTypes - Types whose active instance is canonical.
+ * @returns {string[]} Matching registered IDs.
+ */
+const resolveExistingReplayWidgetIds = (widgetId, registeredWidgetIds, singletonWidgetTypes) => {
+    if (registeredWidgetIds.includes(widgetId)) {
+        return [widgetId]
+    }
+
+    const widgetType = getReplayVideoWidgetType(widgetId)
+    if (widgetId.includes('#') && !singletonWidgetTypes.has(widgetType)) {
+        return []
+    }
+
+    return registeredWidgetIds.filter(registeredId => getReplayVideoWidgetType(registeredId) === widgetType)
+}
+
+/** Capture widget registration, mount, DOM, and timeline visibility state for a readiness error.
+ * @param {string} widgetId - Widget instance ID.
+ * @returns {Object} Widget readiness diagnostic snapshot.
+ */
+const resolveReplayWidgetReadinessDiagnostic = widgetId => {
+    const widgetList = globalThis.lgs?.stores?.ui?.widget?.list
+    const widgetCache = globalThis.__?.ui?.widgetCache
+    const widgetManager = globalThis.__?.ui?.widgetManager
+    const entry = widgetList?.get?.(widgetId) ?? null
+    const cachedEntry = widgetCache?.get?.(widgetId) ?? null
+    const element = widgetManager?.getElementById?.(widgetId) ?? null
+
+    return {
+        widgetId,
+        registeredBoard: entry?.widgetsBoard ?? null,
+        cachedBoard: cachedEntry?.widgetsBoard ?? null,
+        registeredOnVideoBoard: entry?.widgetsBoard === VIDEO_WIDGETS_BOARD,
+        cachedOnVideoBoard: cachedEntry?.widgetsBoard === VIDEO_WIDGETS_BOARD,
+        mounted: typeof widgetCache?.isMounted === 'function' ? widgetCache.isMounted(widgetId) : null,
+        elementConnected: Boolean(element?.isConnected),
+        visible: resolveVideoOverlayVisibility({widgetId, widgetEl: element}),
+    }
+}
+
+/** Format the state snapshot displayed when a timeline widget cannot be prepared.
+ * @param {Object} diagnostic - Widget readiness diagnostic snapshot.
+ * @returns {string} Readable widget readiness detail.
+ */
+const formatReplayWidgetReadinessDiagnostic = diagnostic => {
+    const elementState = diagnostic.elementConnected ? 'connected' : 'missing'
+    const mountedState = diagnostic.mounted === null ? 'unknown' : String(diagnostic.mounted)
+    const registeredBoard = diagnostic.registeredBoard ?? 'none'
+    const cachedBoard = diagnostic.cachedBoard ?? 'none'
+    return `${diagnostic.widgetId} (board=${registeredBoard}, cacheBoard=${cachedBoard}, mounted=${mountedState}, element=${elementState}, visible=${diagnostic.visible})`
+}
+
+/** Create a consistent AbortError for cancelled Replay widget readiness.
+ * @returns {Error} Replay readiness cancellation error.
+ */
+const createReplayWidgetReadinessAbortError = () => {
+    if (typeof DOMException === 'function') {
+        return new DOMException('Replay widget readiness was cancelled.', 'AbortError')
+    }
+
+    const error = new Error('Replay widget readiness was cancelled.')
+    error.name = 'AbortError'
+    return error
+}
+
+/** Wait for the next readiness poll while releasing its timer and listener on cancellation.
+ * @param {number} millis - Poll delay in milliseconds.
+ * @param {AbortSignal|null} signal - Optional cancellation signal.
+ * @returns {Promise<void>} Completion of the bounded delay.
+ */
+const delayWithReplayWidgetReadinessAbort = (millis, signal) => new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+        reject(createReplayWidgetReadinessAbortError())
+        return
+    }
+
+    let settled = false
+    let timeoutId = null
+    const finish = callback => value => {
+        if (settled) {
+            return
+        }
+        settled = true
+        clearTimeout(timeoutId)
+        signal?.removeEventListener('abort', onAbort)
+        callback(value)
+    }
+    const finishResolve = finish(resolve)
+    const finishReject = finish(reject)
+    const onAbort = () => finishReject(createReplayWidgetReadinessAbortError())
+    timeoutId = setTimeout(finishResolve, millis)
+    if (!settled) {
+        signal?.addEventListener('abort', onAbort, {once: true})
+    }
+})
 
 /**
  * Yield the event loop for a bounded amount of wall-clock time.
@@ -3186,18 +3359,21 @@ export const runReplayDeferredMp4Export = async ({
             commitSynchronously: !isDryRun,
         })
 
+        let widgetKeys = null
         if (!isDryRun) {
-            const widgetKeys = await prepareReplayTimelineWidgets({
+            widgetKeys = await prepareReplayTimelineWidgets({
                 replay,
                 basicReplay: isJourneyReplayBasicMode({replay}),
+                signal,
             })
-            const widgetsReady = await waitForReplayWidgetsReady({widgetKeys})
+            const widgetsReady = await waitForReplayWidgetsReady({widgetKeys, signal})
             if (!widgetsReady) {
                 const missingWidgetKeys = widgetKeys.filter(widgetId => !isReplayVideoWidgetReady(widgetId))
-                const missingWidgetDetails = missingWidgetKeys.length > 0
-                    ? `: ${missingWidgetKeys.join(', ')}`
-                    : ''
-                throw new Error(`Replay timeline widgets did not become ready before capture${missingWidgetDetails}.`)
+                const diagnostics = missingWidgetKeys.map(resolveReplayWidgetReadinessDiagnostic)
+                const missingWidgetDetails = diagnostics.map(formatReplayWidgetReadinessDiagnostic).join('; ')
+                const error = new Error(`Replay timeline widgets did not become ready before capture: ${missingWidgetDetails}.`)
+                error.widgetReadinessDiagnostics = diagnostics
+                throw error
             }
         }
         replaySceneTilePrewarmer = await createReplaySceneTilePrewarmer({
@@ -3554,7 +3730,7 @@ export const runReplayDeferredMp4Export = async ({
                         let visibleWidgetKeys = null
                         try {
                             visibleWidgetKeys = await flushReplayVideoOverlayCanvases({
-                                replay, controller, frameState: plan.runtime?.frameState,
+                                widgetKeys, replay, controller, frameState: plan.runtime?.frameState,
                                 captureMirrors, outputDpr: composerOutputDpr, strict: true, signal,
                             })
                         }

@@ -114,6 +114,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     }).join('|')
 
     const [boardElement, setBoardElement] = useState(null)
+    const [widgetsMounted, setWidgetsMounted] = useState(false)
     const [boardReady, setBoardReady] = useState(false)
     const [portalHost] = useState(() => typeof document === 'undefined' ? null : document.createElement('div'))
     const [loadingState, setLoadingState] = useState(() => ({widgets: new Map(), current: null, previous: null, revision: 0}))
@@ -139,15 +140,83 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const {widgets: pendingWidgetLoads, current: activeLoadingWidget, previous: previousLoadingWidget, revision: loadingRevision} = loadingState
 
     useLayoutEffect(() => {
-        if (!portalHost) {
+        if (!portalHost || hidden) {
+            setBoardElement(null)
+            setBoardReady(false)
+            setWidgetsMounted(false)
             return undefined
         }
 
-        const target = expertPreview ? document.querySelector('.replay-expert-editor') : document.body
-        // Move the portal container without remounting its widget instances.
-        target?.append(portalHost)
-        return () => portalHost.remove()
-    }, [expertPreview, portalHost])
+        let board
+        let frame = null
+        /** Recheck transformed bounds after crop updates and editor handoffs. */
+        const measure = () => {
+            frame = null
+            const ready = portalHost.isConnected && board?.isConnected === true
+                && hasVideoBoardArea(board.getBoundingClientRect())
+            setBoardReady(ready)
+            if (ready) {
+                // A temporary collapse during a handoff must not destroy live mirrors.
+                setWidgetsMounted(true)
+            }
+        }
+        /** Coalesce layout reads during cropper drags. */
+        const scheduleMeasure = () => {
+            frame ??= requestAnimationFrame(measure)
+        }
+        const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleMeasure)
+        const styles = new MutationObserver(scheduleMeasure)
+        /** Move the existing portal when React replaces the preview or crop board. */
+        const resolveBoard = () => {
+            const target = expertPreview ? document.querySelector('.replay-expert-editor') : document.body
+            if (target && portalHost.parentElement !== target) {
+                target.append(portalHost)
+            }
+            const resolved = globalThis.__?.ui?.widgetManager?.resolveWidgetsBoardBoundsContainer?.(VIDEO_WIDGETS_BOARD)
+            const next = resolved?.isConnected ? resolved : document.querySelector(`#${VIDEO_WIDGETS_BOARD}.defined`)
+            if (next !== board) {
+                resize?.disconnect()
+                styles.disconnect()
+                board = next
+                setBoardElement(board)
+                if (board) {
+                    resize?.observe(board)
+                    for (let node = board; node; node = node.parentElement) {
+                        styles.observe(node, {attributes: true, attributeFilter: ['class', 'style']})
+                    }
+                }
+            }
+            if (frame !== null) {
+                cancelAnimationFrame(frame)
+            }
+            measure()
+        }
+        const boardSelector = `#${VIDEO_WIDGETS_BOARD}, [data-replay-expert-preview-video-board]`
+        const observer = new MutationObserver(records => {
+            if (!board?.isConnected || !portalHost.isConnected || records.some(record =>
+                record.target.id === VIDEO_WIDGETS_BOARD || record.target === board
+                || Array.from(record.addedNodes).some(node => node.nodeType === 1
+                    && (node.matches(boardSelector) || node.querySelector(boardSelector))))) {
+                resolveBoard()
+            }
+        })
+        observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['id', 'class']})
+        document.addEventListener('onCropUpdate', scheduleMeasure)
+        window.addEventListener('resize', scheduleMeasure)
+        resolveBoard()
+
+        return () => {
+            observer.disconnect()
+            styles.disconnect()
+            resize?.disconnect()
+            document.removeEventListener('onCropUpdate', scheduleMeasure)
+            window.removeEventListener('resize', scheduleMeasure)
+            if (frame !== null) {
+                cancelAnimationFrame(frame)
+            }
+            portalHost.remove()
+        }
+    }, [expertPreview, hidden, portalHost])
 
     useEffect(() => {
         if (!boardElement || pendingWidgetLoads.size === 0) {
@@ -189,87 +258,6 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
 
     useEffect(() => {
         if (hidden || typeof document === 'undefined') {
-            setBoardElement(null)
-            return undefined
-        }
-
-        let cancelled = false
-        let frame = null
-
-        const queueBoardResolution = () => {
-            if (cancelled || frame) {
-                return
-            }
-
-            frame = requestAnimationFrame(() => {
-                frame = null
-                resolveBoardElement()
-            })
-        }
-
-        const resolveBoardElement = () => {
-            if (cancelled) {
-                return
-            }
-
-            const nextBoardElement = globalThis.__?.ui?.widgetManager?.resolveWidgetsBoardBoundsContainer?.(VIDEO_WIDGETS_BOARD)
-                                    ?? document.querySelector(`#${VIDEO_WIDGETS_BOARD}.defined`)
-            setBoardElement(current => current === nextBoardElement ? current : nextBoardElement)
-
-            if (nextBoardElement && frame) {
-                cancelAnimationFrame(frame)
-                frame = null
-            }
-            else if (!nextBoardElement) {
-                queueBoardResolution()
-            }
-        }
-
-        const observer = new MutationObserver(resolveBoardElement)
-        observer.observe(document.body, {childList: true, subtree: true})
-        resolveBoardElement()
-
-        return () => {
-            cancelled = true
-            observer.disconnect()
-            if (frame) {
-                cancelAnimationFrame(frame)
-            }
-        }
-    }, [hidden])
-
-    useEffect(() => {
-        if (!boardElement || typeof document === 'undefined') {
-            setBoardReady(false)
-            return
-        }
-
-        let cancelled = false
-        const updateBoardReady = () => {
-            if (cancelled) {
-                return
-            }
-
-            const rect = boardElement.getBoundingClientRect?.()
-            const ready = hasVideoBoardArea(rect)
-            setBoardReady(current => current === ready ? current : ready)
-        }
-
-        updateBoardReady()
-
-        const observer = typeof ResizeObserver !== 'undefined'
-                         ? new ResizeObserver(updateBoardReady)
-                         : null
-        observer?.observe(boardElement)
-
-        return () => {
-            cancelled = true
-            observer?.disconnect()
-        }
-    }, [boardElement])
-
-    useEffect(() => {
-        if (hidden || !boardReady || typeof document === 'undefined') {
             return
         }
 
@@ -303,7 +291,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
                 console.error(`[LGS1920][ReplayWidgets] Failed to mount ${widgetId}`, error)
             })
         }
-    }, [boardReady, hidden, basicReplay, expertPreview, replayMode, showBasicCompass, showBasicProfile, timelineWidgetIds, widgetIds])
+    }, [hidden, basicReplay, expertPreview, replayMode, showBasicCompass, showBasicProfile, timelineWidgetIds, widgetIds])
 
     useEffect(() => {
         if (!boardReady || hidden || !videoCaptureActive || !widgetIds) {
@@ -325,7 +313,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         }
     }, [videoCaptureActive])
 
-    if (hidden || !portalHost || widgetEntries.length === 0 || !boardElement || !boardReady) {
+    if (hidden || !portalHost || widgetEntries.length === 0 || !widgetsMounted) {
         return null
     }
 

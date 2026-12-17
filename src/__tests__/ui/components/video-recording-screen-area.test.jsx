@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy, useSnapshot} from 'valtio'
 import {VideoRecordingScreenArea} from '@Components/MainUI/video/VideoRecordingScreenArea'
 import {VideoDownloadAndShareDialog} from '@Components/MainUI/video/VideoDownloadAndShareDialog'
+import {getReplayVideoWidgetKeys} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {exportReplayDeferredDryRun, exportReplayDeferredMp4} from '@Core/ui/replay/ReplayDeferredExporter'
 import {
     REPLAY_DEFERRED_EXPORT_CANCEL_EVENT,
@@ -44,7 +45,7 @@ vi.mock('@Core/ui/replay/ReplayVideoOverlayComposer', () => ({
     flushReplayVideoOverlayCanvases: vi.fn(),
     isReplayVideoWidgetReady: () => true,
 }))
-vi.mock('@Core/ui/replay/ReplayVideoWidgetPolicy', () => ({getReplayVideoWidgetKeys: () => []}))
+vi.mock('@Core/ui/replay/ReplayVideoWidgetPolicy', () => ({getReplayVideoWidgetKeys: vi.fn(() => [])}))
 vi.mock('@Core/ui/replay/ReplayVideoRenderSpec', async importOriginal => ({
     ...(await importOriginal()),
     buildReplayVideoRenderSpec: () => ({fps: 2, dimensions: {width: 320, height: 180}}),
@@ -149,6 +150,16 @@ describe('Replay recording media handoff', () => {
         vi.unstubAllGlobals()
         delete globalThis.lgs
         delete globalThis.__
+    })
+
+    it('synchronizes the crop before the exporter waits for the current widget list', async () => {
+        const recording = pendingExport()
+        exportReplayDeferredMp4.mockReturnValueOnce(recording.promise)
+        render(<VideoRecordingScreenArea/>)
+        await waitFor(() => expect(exportReplayDeferredMp4).toHaveBeenCalledOnce())
+        expect(__.ui.widgetManager.syncCropDimensionsFromElement).toHaveBeenCalledBefore(exportReplayDeferredMp4)
+        expect(getReplayVideoWidgetKeys).not.toHaveBeenCalled()
+        await act(async () => recording.resolve(videoResult('cold.mp4')))
     })
 
     it('delivers a completed recording once', async () => {

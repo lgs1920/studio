@@ -537,7 +537,7 @@ describe('Replay video widget capture canvas resolution', () => {
         expect(isReplayVideoWidgetReady(basicId)).toBe(true)
     })
 
-    it('waits for mounting before a delayed clip and for a bitmap only when that clip becomes visible', () => {
+    it('does not block on hidden clips and waits for an active widget mount', () => {
         const widgetId = 'text-widget#later'
         const container = document.createElement('div')
         const element = document.createElement('div')
@@ -560,16 +560,13 @@ describe('Replay video widget capture canvas resolution', () => {
             widgetManager: {getElementById: () => element},
         }}
 
-        expect(isReplayVideoWidgetReady(widgetId)).toBe(false)
+        expect(isReplayVideoWidgetReady(widgetId)).toBe(true)
         mounted = true
         expect(isReplayVideoWidgetReady(widgetId)).toBe(true)
         replay.timeline.currentTimeMillis = 5000
+        mounted = false
         expect(isReplayVideoWidgetReady(widgetId)).toBe(false)
-        const canvas = document.createElement('canvas')
-        canvas.className = 'lgs-widget-canvas'
-        canvas.width = 160
-        canvas.height = 90
-        container.prepend(canvas)
+        mounted = true
         expect(isReplayVideoWidgetReady(widgetId)).toBe(true)
     })
 })
@@ -739,6 +736,7 @@ describe('Replay widget frame capture', () => {
     })
 
     it('preserves the mirror raster error when a strict flush returns false', async () => {
+        vi.useFakeTimers()
         __.ui.widgetManager.getElementById.mockReturnValue(document.createElement('div'))
         const rasterError = new Error('Logo SVG rasterization failed')
         const mirror = {
@@ -751,24 +749,89 @@ describe('Replay widget frame capture', () => {
             })),
         }
         vi.spyOn(Widget2Canvas, 'get').mockReturnValue(mirror)
-        vi.spyOn(Widget2Canvas, 'flush').mockResolvedValue(false)
+        const flush = vi.spyOn(Widget2Canvas, 'flush').mockResolvedValue(false)
 
-        await expect(flushReplayVideoOverlayCanvases({widgetKeys: ['logo-widget'], strict: true})).rejects.toMatchObject({
+        const capture = flushReplayVideoOverlayCanvases({widgetKeys: ['logo-widget'], strict: true, timeoutMs: 16})
+        const rejection = expect(capture).rejects.toMatchObject({
             message: expect.stringContaining('logo-widget'),
             cause: rasterError,
             captureDiagnostics: {
                 widgetId: 'logo-widget',
-                outcome: 'flush',
+                outcome: 'timeout',
                 flushResult: false,
                 mirror: {visible: true, refreshError: rasterError},
             },
         })
+        await vi.advanceTimersByTimeAsync(16)
+        await rejection
+        expect(flush).toHaveBeenCalledTimes(1)
+        expect(vi.getTimerCount()).toBe(0)
     })
 
-    it('waits for a visible widget mirror to register during Replay startup', async () => {
+    it('rejects a successful flush that produced no usable capture surface', async () => {
+        vi.useFakeTimers()
+        const widgetElement = document.createElement('div')
+        __.ui.widgetManager.getElementById.mockReturnValue(widgetElement)
+        const mirror = {
+            getCanvas: () => null,
+            getCaptureDiagnostics: () => ({registered: true, visible: true, canvasConnected: false}),
+        }
+        vi.spyOn(Widget2Canvas, 'get').mockReturnValue(mirror)
+        const flush = vi.spyOn(Widget2Canvas, 'flush').mockResolvedValue(true)
+
+        const capture = flushReplayVideoOverlayCanvases({widgetKeys: ['dynamic-stats-widget'], strict: true, timeoutMs: 16})
+        const rejection = expect(capture).rejects.toMatchObject({
+            message: expect.stringContaining('dynamic-stats-widget'),
+            captureDiagnostics: {
+                widgetId: 'dynamic-stats-widget',
+                outcome: 'missing-surface',
+                flushResult: true,
+                captureSurface: {ready: false, width: 0, height: 0},
+            },
+        })
+        await vi.advanceTimersByTimeAsync(16)
+        await rejection
+        expect(flush).toHaveBeenCalledTimes(1)
+        expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('retries a stale hidden mirror until its capture is current', async () => {
         vi.useFakeTimers()
         vi.setSystemTime(0)
-        __.ui.widgetManager.getElementById.mockReturnValue(document.createElement('div'))
+        const widgetElement = document.createElement('div')
+        const captureCanvas = document.createElement('canvas')
+        captureCanvas.className = 'lgs-widget-canvas'
+        captureCanvas.width = 100
+        captureCanvas.height = 100
+        widgetElement.append(captureCanvas)
+        __.ui.widgetManager.getElementById.mockReturnValue(widgetElement)
+        const getCaptureDiagnostics = vi.fn()
+            .mockReturnValueOnce({visible: false, dirty: true})
+            .mockReturnValue({visible: true, dirty: false})
+        vi.spyOn(Widget2Canvas, 'get').mockReturnValue({getCaptureDiagnostics})
+        const flush = vi.spyOn(Widget2Canvas, 'flush').mockResolvedValue(true)
+        const capture = flushReplayVideoOverlayCanvases({
+            widgetKeys: ['dynamic-stats-widget'],
+            strict: true,
+            timeoutMs: 100,
+        })
+
+        await vi.advanceTimersByTimeAsync(16)
+        await expect(capture).resolves.toEqual(['dynamic-stats-widget'])
+        expect(flush).toHaveBeenCalledTimes(2)
+        expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('waits for a visible widget DOM node and mirror to register during Replay startup', async () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(0)
+        const widgetElement = document.createElement('div')
+        const captureCanvas = document.createElement('canvas')
+        captureCanvas.className = 'lgs-widget-canvas'
+        captureCanvas.width = 100
+        captureCanvas.height = 100
+        widgetElement.append(captureCanvas)
+        __.ui.widgetManager.getElementById.mockImplementation(() => Date.now() >= 16 ? widgetElement : null)
         const mirror = {setFrameDriven: vi.fn()}
         vi.spyOn(Widget2Canvas, 'get').mockImplementation(() => Date.now() >= 16 ? mirror : null)
         const flush = vi.spyOn(Widget2Canvas, 'flush')

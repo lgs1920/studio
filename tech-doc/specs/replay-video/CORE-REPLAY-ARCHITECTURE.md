@@ -135,8 +135,7 @@ Basic Replay offers an opt-in Dry run preference in the video settings popup.
 It traverses the configured duration and the same start and stop clips at
 15 FPS on the Standard render host. The trace uses a session-local Low
 sampling budget of 512 points. Camera and logical widget state use the same
-Replay contracts. Record settings are preserved. Tile prewarming
-remains enabled according to the configured readiness policy. Dry run checks
+Replay contracts. Record settings are preserved. Future tile views are restricted to isolated scenes. The main viewer waits for the current frame only. Dry run checks
 tile readiness at phase boundaries and final frames with a maximum 250 ms
 budget. Intermediate frames request rendering without a synchronous scene
 flush or tile wait, and the session yields browser tasks after batches of work.
@@ -318,6 +317,15 @@ camera-to-marker range at each transfer boundary.
 Basic Replay adds a configurable trace-centroid focus phase after its playback.
 It rotates at 12 revolutions per minute, completing one turn every five seconds.
 Expert Replay uses its configured start and stop clips.
+
+The playback controller schedules all phases on one absolute timeline. Pause
+time is removed once for the sequence. Route progress, POI windows, clip poses
+and widget frames use that timeline. Record supplies fixed source timestamps
+to the same phase resolver without emitting an interactive seek. The session
+computes clip plans on demand, carrying each endpoint into the next plan.
+A trimmed clip can resolve preceding endpoints without displaying them. Route
+tracking still evaluates crop and terrain constraints during playback.
+Future tile views may only move a separate camera in an isolated scene.
 
 ## Functional architecture
 
@@ -557,7 +565,7 @@ logical video timestamps.
 `ReplayDeferredExporter` contains the deferred-export orchestration for
 preparation, frame rendering,
 readiness, overlay composition, encoding, cancellation, and cleanup.
-Its Basic Replay Dry run mode keeps logical frame updates, tile prewarming,
+Its Basic Replay Dry run mode keeps logical frame updates,
 bounded tile-readiness checkpoints, cancellation, and cleanup. It skips widget capture,
 output-canvas composition, codec probing, and media creation.
 Product export and Dry run delegate the controller seek to their frame

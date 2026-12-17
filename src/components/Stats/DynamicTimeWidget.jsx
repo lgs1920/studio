@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -109,7 +109,7 @@ export const DynamicTimeWidget = ({
     const timelineVisibility = useMemo(() => (
         isVideoBoard ? resolveReplayTimelineWidgetVisibility({widgetId: id, replay}) : null
     ), [id, isVideoBoard, replay])
-    const isVisible = !isVideoBoard || editorPhase || timelineVisibility !== false
+    const contentVisible = !isVideoBoard || editorPhase || timelineVisibility !== false
     const container = useMemo(
         () => __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard) ?? lgs.canvas,
         [widgetsBoard],
@@ -199,11 +199,12 @@ export const DynamicTimeWidget = ({
     }
 
     return (
-        <Widget isVisible={isVisible} config={config} key={journeySlug}>
+        // Keep the host and its mirror alive across cuts. Only the clock content follows the clip.
+        <Widget isVisible={true} config={config} key={journeySlug}>
             <DynamicTimeWidgetContent
                 element={element}
                 timeText={timeText}
-                isVisible={isVisible}
+                isVisible={contentVisible}
                 isVideoBoard={isVideoBoard}
             />
         </Widget>

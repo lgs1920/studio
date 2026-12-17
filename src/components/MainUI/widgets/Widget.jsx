@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-16
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -453,6 +453,7 @@ const WidgetHost = ({
     const [showLockedHint, setShowLockedHint] = useState(false)
     const [contentResizeLimits, setContentResizeLimits] = useState(null)
     const [initializationRevision, setInitializationRevision] = useState(0)
+    const [captureTargetRevision, setCaptureTargetRevision] = useState(0)
 
     // Global stores (valtio)
     const $widget = lgs.stores.ui.widget
@@ -469,7 +470,7 @@ const WidgetHost = ({
     )
     const $video = lgs.stores.ui.video
     const video = useSnapshot($video)
-    const replay = useSnapshot(lgs.stores.replay)
+    const replay = useSnapshot(lgs.stores.replay, {sync: video.exporting === true})
     const replayPlaybackActive = replay.active === true
                                  || replay.playing === true
                                  || replay.paused === true
@@ -1922,12 +1923,27 @@ const WidgetHost = ({
         let cancelled = false
         let mirror = null
         const moveable = _moveable.current
+        // Capture the content root, never the mirror canvas or preview controls.
+        const resolveTarget = () => _widget.current?.querySelector(
+            ':scope > :not(.lgs-widget-inner-overlay, .lgs-widget-canvas, .lgs-widget-preview-forbidden, .lgs-widget-lock-overlay, .lgs-widget-shift-drag-overlay)',
+        )
+        let target = resolveTarget()
+        const observer = new MutationObserver(() => {
+            if (!cancelled && resolveTarget() !== target) {
+                setCaptureTargetRevision(revision => revision + 1)
+            }
+        })
+        observer.observe(_widget.current, {childList: true})
         const initializeMirror = async () => {
             if (cancelled || !_widget.current) {
                 return
             }
 
-            mirror = new Widget2Canvas(_widget.current.querySelector(':scope >:not(.lgs-widget-inner-overlay)'), {
+            target = resolveTarget()
+            if (!target) {
+                return
+            }
+            mirror = new Widget2Canvas(target, {
                 embedFonts:      true,
                 exclude:         config.captureExclude ?? [],
                 excludeMode:     'remove',
@@ -1957,12 +1973,32 @@ const WidgetHost = ({
                 await mirror.init()
             }
             catch (error) {
-                if (error?.name !== 'AbortError') {
-                    console.error(`[Widget] Failed to initialize capture mirror for "${widgetId}":`, error)
+                const captureDiagnostics = mirror.getCaptureDiagnostics?.()
+                const canRetryVideoCapture = !cancelled
+                    && error?.name !== 'AbortError'
+                    && config.widgetsBoard === VIDEO_WIDGETS_BOARD
+                    && captureDiagnostics?.originalConnected === true
+                    && captureDiagnostics?.registered === true
+                    && captureDiagnostics?.destroyed !== true
+                if (canRetryVideoCapture) {
+                    console.warn(
+                        `[Widget] Initial capture failed; retaining the Replay mirror for retry for "${widgetId}":`,
+                        error,
+                        captureDiagnostics,
+                    )
+                    const canvas = mirror.getCanvas?.()
+                    if (canvas) {
+                        canvas.style.visibility = 'hidden'
+                    }
                 }
-                mirror.destroy()
-                if (_w2c.current === mirror) {
-                    _w2c.current = null
+                else {
+                    if (error?.name !== 'AbortError') {
+                        console.error(`[Widget] Failed to initialize capture mirror for "${widgetId}":`, error)
+                    }
+                    mirror.destroy()
+                    if (_w2c.current === mirror) {
+                        _w2c.current = null
+                    }
                 }
                 if (_widget.current) {
                     _widget.current.style.visibility = 'visible'
@@ -1986,6 +2022,7 @@ const WidgetHost = ({
         const frameId = requestAnimationFrame(initializeMirror)
         return () => {
             cancelled = true
+            observer.disconnect()
             cancelAnimationFrame(frameId)
             if (mirror) {
                 mirror.destroy()
@@ -1995,7 +2032,7 @@ const WidgetHost = ({
             }
             moveable?.updateRect()
         }
-    }, [actualContainer, config, initializationRevision, interactionLocked, isVisible, widgetId])
+    }, [actualContainer, captureTargetRevision, config, initializationRevision, interactionLocked, isVisible, widgetId])
 
     useEffect(() => {
         if (!isVisible || !shouldRestoreSelection) {

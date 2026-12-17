@@ -157,13 +157,14 @@ const getSortedVideoWidgetKeys = ({
 
 /** Resolve the same visible widget set for capture and composition on this frame. */
 export const getVisibleReplayVideoWidgetKeys = ({
+    includePending = false,
     widgetKeys = null,
     widgetsBoard = VIDEO_WIDGETS_BOARD,
     replay = globalThis.lgs?.stores?.replay ?? null,
     controller = globalThis.__?.ui?.replay?.controller ?? null,
 } = {}) => getSortedVideoWidgetKeys({widgetKeys, widgetsBoard, replay}).filter(widgetId => {
     const widgetEl = globalThis.__?.ui?.widgetManager?.getElementById?.(widgetId)
-    return Boolean(widgetEl) && resolveVideoOverlayVisibility({widgetId, widgetEl, replay, controller})
+    return (includePending || Boolean(widgetEl)) && resolveVideoOverlayVisibility({widgetId, widgetEl, replay, controller})
 })
 
 /**
@@ -179,6 +180,7 @@ export const getVisibleReplayVideoWidgetKeys = ({
  * @param {boolean} [options.strict=false] - Reject incomplete captures rather than reuse stale pixels.
  * @param {AbortSignal|null} [options.signal=null] - Export cancellation signal.
  * @returns {Promise<string[]>} Visible widget IDs whose mirrors are ready to compose.
+ * @throws {Error} When a strict capture is incomplete or export is cancelled.
  */
 export const flushReplayVideoOverlayCanvases = async ({
                                                          widgetKeys = null,
@@ -192,7 +194,10 @@ export const flushReplayVideoOverlayCanvases = async ({
                                                          strict = false,
                                                          signal = null,
                                                      } = {}) => {
-    const keys = getVisibleReplayVideoWidgetKeys({widgetKeys, widgetsBoard, replay, controller})
+    const keys = getVisibleReplayVideoWidgetKeys({
+        widgetKeys, widgetsBoard, replay, controller,
+        includePending: strict && Array.isArray(widgetKeys),
+    })
     await renderReplayWidgetFrames({widgetKeys: keys, frameState})
     await Promise.all(keys.map(async widgetId => {
         let timeoutId = null
@@ -200,6 +205,10 @@ export const flushReplayVideoOverlayCanvases = async ({
         const startedAt = Date.now()
         let captureCancelled = false
         let mirror = Widget2Canvas.get(widgetId)
+        let retryTimerId = null
+        let finishRetryWait = null
+        let lastFlushResult = null
+        let lastCaptureSurface = null
         /** Let deterministic export own refreshes without invalidating the initialized raster cache. */
         const prepareMirror = currentMirror => {
             if (!currentMirror) {
@@ -229,29 +238,48 @@ export const flushReplayVideoOverlayCanvases = async ({
         try {
             const outcome = await Promise.race([
                 (async () => {
-                    let flushed = await Widget2Canvas.flush(widgetId, {onlyIfDirty: true})
-                    // A widget can enter the visible set just before its React
-                    // setup effect registers the DOM-to-canvas mirror. Retry
-                    // that startup race instead of treating the missing mirror
-                    // as a failed capture on the first Replay frame.
-                    if (strict && flushed === false && !Widget2Canvas.get(widgetId)) {
-                        const deadline = startedAt + timeoutMs
-                        while (!captureCancelled && !mirror && Date.now() < deadline) {
-                            await new Promise(resolve => setTimeout(
-                                resolve,
-                                Math.min(OVERLAY_MIRROR_READY_POLL_MS, Math.max(1, deadline - Date.now())),
-                            ))
-                            mirror = Widget2Canvas.get(widgetId)
-                        }
-                        if (mirror && !captureCancelled) {
+                    const deadline = startedAt + timeoutMs
+                    let flushed = false
+                    let captureSurface = null
+                    while (!captureCancelled && Date.now() < deadline) {
+                        const registeredMirror = Widget2Canvas.get(widgetId)
+                        if (registeredMirror && registeredMirror !== mirror) {
+                            mirror = registeredMirror
                             prepareMirror(mirror)
-                            flushed = await Widget2Canvas.flush(widgetId, {onlyIfDirty: true})
                         }
+
+                        flushed = await Widget2Canvas.flush(widgetId, {onlyIfDirty: true})
+                        if (captureCancelled) {
+                            break
+                        }
+                        captureSurface = strict ? resolveWidgetCaptureSurface(widgetId) : null
+                        lastFlushResult = flushed
+                        lastCaptureSurface = captureSurface
+                        if (flushed && (!strict || captureSurface?.ready)) {
+                            return {kind: 'flush', result: true, captureSurface}
+                        }
+                        if (!strict) {
+                            return {kind: 'flush', result: flushed, captureSurface}
+                        }
+
+                        // A hidden-state transition or one failed raster must not make the export give up before the next frame can recover.
+                        await new Promise(resolve => {
+                            finishRetryWait = resolve
+                            retryTimerId = setTimeout(() => {
+                                retryTimerId = null
+                                finishRetryWait = null
+                                resolve()
+                            }, Math.min(OVERLAY_MIRROR_READY_POLL_MS, Math.max(1, deadline - Date.now())))
+                        })
                     }
-                    return {kind: 'flush', result: flushed}
+                    return {kind: 'flush', result: flushed, captureSurface}
                 })(),
                 new Promise(resolve => {
-                    timeoutId = setTimeout(() => resolve({kind: 'timeout'}), timeoutMs)
+                    timeoutId = setTimeout(() => resolve({
+                        kind: 'timeout',
+                        result: lastFlushResult,
+                        captureSurface: lastCaptureSurface,
+                    }), timeoutMs)
                 }),
                 new Promise((_, reject) => {
                     abort = () => reject(new DOMException('Replay widget capture was aborted.', 'AbortError'))
@@ -263,18 +291,26 @@ export const flushReplayVideoOverlayCanvases = async ({
                     }
                 }),
             ])
-            if (strict && (outcome.kind === 'timeout' || outcome.result === false)) {
+            const captureIsReady = outcome.result === true && outcome.captureSurface?.ready === true
+            if (strict && !captureIsReady) {
                 const registeredMirror = Widget2Canvas.get(widgetId)
                 const diagnosticMirror = registeredMirror ?? mirror
                 const mirrorDiagnostics = diagnosticMirror?.getCaptureDiagnostics?.() ?? {
                     registered: Boolean(registeredMirror),
                 }
+                const captureSurface = outcome.captureSurface ?? resolveWidgetCaptureSurface(widgetId)
+                const hasUnusableSurface = outcome.result === true && !captureSurface.ready
                 const captureDiagnostics = {
                     widgetId,
-                    outcome: outcome.kind,
-                    flushResult: outcome.kind === 'flush' ? outcome.result : null,
+                    outcome: hasUnusableSurface
+                        ? captureSurface.reason === 'missing'
+                            ? 'missing-surface'
+                            : 'stale-surface'
+                        : outcome.kind,
+                    flushResult: outcome.result ?? null,
                     elapsedMs: Date.now() - startedAt,
                     timeoutMs,
+                    captureSurface,
                     mirror: mirrorDiagnostics,
                 }
                 const error = new Error(`Replay widget capture did not complete: ${widgetId}`)
@@ -294,10 +330,55 @@ export const flushReplayVideoOverlayCanvases = async ({
         finally {
             captureCancelled = true
             clearTimeout(timeoutId)
+            clearTimeout(retryTimerId)
+            retryTimerId = null
+            finishRetryWait?.()
+            finishRetryWait = null
             signal?.removeEventListener('abort', abort)
         }
     }))
     return keys
+}
+
+/** Resolve the current widget bitmap and whether it can be drawn into the export.
+ * @param {string} widgetId - Concrete widget identifier.
+ * @returns {{ready: boolean, reason: string|null, sourceType: string|null, width: number, height: number, visible: boolean|null, dirty: boolean|null}} Capture surface state.
+ */
+const resolveWidgetCaptureSurface = widgetId => {
+    const widgetElement = globalThis.__?.ui?.widgetManager?.getElementById?.(widgetId) ?? null
+    const source = resolveWidgetCaptureSource(widgetId, widgetElement)
+    const mirrorDiagnostics = Widget2Canvas.get(widgetId)?.getCaptureDiagnostics?.() ?? null
+    const width = Number(source?.naturalWidth ?? source?.videoWidth ?? source?.width) || 0
+    const height = Number(source?.naturalHeight ?? source?.videoHeight ?? source?.height) || 0
+    const sourceReady = Boolean(widgetElement && source && width > 0 && height > 0)
+    const sourcePresent = Boolean(source)
+    const mirrorReady = mirrorDiagnostics?.destroyed !== true
+        && mirrorDiagnostics?.visible !== false
+        && !mirrorDiagnostics?.visibilityError
+        && mirrorDiagnostics?.dirty !== true
+    const reason = !sourcePresent
+        ? 'missing'
+        : !sourceReady
+            ? 'empty'
+            : mirrorDiagnostics?.destroyed === true
+                ? 'destroyed'
+                : mirrorDiagnostics?.visible === false
+                    ? 'hidden'
+                    : mirrorDiagnostics?.visibilityError
+                        ? 'visibility-error'
+                        : mirrorDiagnostics?.dirty === true
+                            ? 'dirty'
+                            : null
+
+    return {
+        ready: sourceReady && mirrorReady,
+        reason,
+        sourceType: source?.constructor?.name ?? null,
+        width,
+        height,
+        visible: mirrorDiagnostics?.visible ?? null,
+        dirty: mirrorDiagnostics?.dirty ?? null,
+    }
 }
 
 const resolveMetrics = ({widgetId, widgetEl, metricsCache = null, metricsCacheTtlMs = DEFAULT_METRICS_CACHE_TTL_MS} = {}) => {
@@ -546,8 +627,8 @@ export const buildReplayVideoComposerOverlays = ({
 }
 
 /**
- * Require a mounted DOM widget only when it is currently visible.
- * Hidden timeline widgets mount and create their capture surface when their clip activates.
+ * Wait for visible widgets to mount. Strict frame capture checks the raster
+ * when each clip becomes visible, including clips that start later.
  * @param {string} widgetId - Concrete video widget identifier.
  * @returns {boolean} Whether the widget can participate in the current frame.
  */
@@ -560,9 +641,5 @@ export const isReplayVideoWidgetReady = widgetId => {
     const isMounted = typeof globalThis.__?.ui?.widgetCache?.isMounted === 'function'
                       ? globalThis.__.ui.widgetCache.isMounted(widgetId)
                       : Boolean(element)
-    if (!element || !isMounted) {
-        return false
-    }
-
-    return true
+    return Boolean(element && isMounted)
 }

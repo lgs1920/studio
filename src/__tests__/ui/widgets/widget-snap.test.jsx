@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-18
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,6 +29,7 @@ const moveableState = vi.hoisted(() => ({
 const widgetCanvasState = vi.hoisted(() => ({
     init:      () => Promise.resolve(),
     instances: [],
+    diagnostics: null,
 }))
 
 vi.mock('react-moveable', () => ({
@@ -50,11 +51,13 @@ vi.mock('@Core/ui/widget-manager/widget-2-canvas/Widget2Canvas', () => {
         /**
          * Creates a controllable widget canvas mirror for lifecycle tests.
          */
-        constructor() {
+        constructor(target) {
             const canvas = document.createElement('canvas')
             const instance = {
+                target,
                 destroy:   vi.fn(),
                 getCanvas: vi.fn(() => canvas),
+                getCaptureDiagnostics: vi.fn(() => widgetCanvasState.diagnostics),
                 init:      vi.fn(() => widgetCanvasState.init()),
             }
             widgetCanvasState.instances.push(instance)
@@ -62,7 +65,7 @@ vi.mock('@Core/ui/widget-manager/widget-2-canvas/Widget2Canvas', () => {
         }
     }
 
-    return {Widget2Canvas: vi.fn(Widget2CanvasMock)}
+    return {Widget2Canvas: Object.assign(vi.fn(Widget2CanvasMock), {refresh: vi.fn()})}
 })
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
@@ -70,6 +73,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
 }))
 
 import { Widget } from '@Components/MainUI/widgets/Widget'
+import {DynamicTimeWidget} from '@Components/Stats/DynamicTimeWidget'
 
 const rect = {
     left:   10,
@@ -195,6 +199,7 @@ describe('Widget snap behavior', () => {
         moveableState.props = []
         widgetCanvasState.init = () => Promise.resolve()
         widgetCanvasState.instances = []
+        widgetCanvasState.diagnostics = null
     })
 
     afterEach(() => {
@@ -589,6 +594,54 @@ describe('Widget snap behavior', () => {
             videoBoard,
             {element: peer, className: 'lgs-widget-snap-element-guideline', refresh: true},
         ]))
+    })
+
+    it('keeps the clock mirror mounted across hidden and visible timeline clips', async () => {
+        installGlobals()
+        const id = 'dynamic-time-widget#clock'
+        lgs.theJourney = {slug: 'clock', metrics: proxy({points: []})}
+        lgs.stores.main = proxy({theJourney: lgs.theJourney, components: {journeyStats: proxy({points: []})}})
+        __.ui.ui = {resolveItemColor: () => 'black'}
+        lgs.stores.ui.video.exporting = true
+        Object.assign(lgs.stores.replay, {
+            recordingSync: true,
+            timeline: {currentTimeMillis: 0},
+            preparationTimeline: {tracks: [{id, clips: [{start: 5, end: 10, metadata: {widgetId: id}}]}]},
+        })
+        render(<DynamicTimeWidget id={id} widgetsBoard={VIDEO_WIDGETS_BOARD}/>)
+        await waitFor(() => expect(widgetCanvasState.instances).toHaveLength(1))
+        const mirror = widgetCanvasState.instances[0]
+        expect(mirror.target.dataset.videoOverlayVisible).toBe('false')
+        const widgetShell = document.querySelector(`[data-widget="${id}"] .lgs-widget`)
+        expect(widgetShell.classList.contains('lgs-widget-user-hidden')).toBe(true)
+        for (const [time, visible] of [[5000, true], [11000, false], [6000, true]]) {
+            await act(async () => { lgs.stores.replay.timeline.currentTimeMillis = time })
+            await waitFor(() => expect(mirror.target.dataset.videoOverlayVisible).toBe(String(visible)))
+            expect(widgetShell.classList.contains('lgs-widget-user-hidden')).toBe(!visible)
+            expect(mirror.target.isConnected).toBe(true)
+            expect(mirror.destroy).not.toHaveBeenCalled()
+        }
+        expect(widgetCanvasState.instances).toHaveLength(1)
+    })
+
+    it('attaches the mirror when content arrives and follows a replacement root', async () => {
+        installGlobals()
+        lgs.stores.ui.video.preRecording = true
+        const config = {
+            id: 'journey-stats-widget#late',
+            group: 'test-widgets',
+            type: LGS_VISUAL_WIDGET,
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+        }
+        const view = render(<Widget isVisible={true} config={config}/>)
+        await waitFor(() => expect(__.ui.widgetManager.setupElement).toHaveBeenCalled())
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        expect(widgetCanvasState.instances).toHaveLength(0)
+        view.rerender(<Widget isVisible={true} config={config}><div>initial</div></Widget>)
+        await waitFor(() => expect(widgetCanvasState.instances[0]?.target.textContent).toBe('initial'))
+        view.rerender(<Widget isVisible={true} config={config}><section>updated</section></Widget>)
+        await waitFor(() => expect(widgetCanvasState.instances[1]?.target.textContent).toBe('updated'))
+        expect(widgetCanvasState.instances[0].destroy).toHaveBeenCalledOnce()
     })
 
     it('starts a capture mirror when replay preparation begins after a widget has mounted', async () => {
@@ -1082,6 +1135,34 @@ describe('Widget snap behavior', () => {
             error,
         ))
         expect(widgetCanvasState.instances[0].destroy).toHaveBeenCalledTimes(1)
+    })
+
+    it('retains a connected video capture mirror after its first raster attempt fails', async () => {
+        installGlobals()
+        lgs.stores.ui.video.preRecording = true
+        const error = new Error('Temporary canvas capture failure')
+        const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        widgetCanvasState.diagnostics = {
+            originalConnected: true,
+            registered: true,
+            destroyed: false,
+        }
+        widgetCanvasState.init = () => Promise.reject(error)
+
+        renderWidget({
+            id:           'dynamic-stats-widget#capture',
+            type:         LGS_VISUAL_WIDGET,
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+        })
+
+        await waitFor(() => expect(consoleWarn).toHaveBeenCalledWith(
+            '[Widget] Initial capture failed; retaining the Replay mirror for retry for "dynamic-stats-widget#capture":',
+            error,
+            widgetCanvasState.diagnostics,
+        ))
+        const mirror = widgetCanvasState.instances[0]
+        expect(mirror.destroy).not.toHaveBeenCalled()
+        expect(mirror.getCanvas().style.visibility).toBe('hidden')
     })
 
     it('does not snap a visual widget to widgets on another board', async () => {

@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -346,6 +346,44 @@ describe('VideoSceneWidgetsPortal', () => {
         })
         expect(document.querySelector('.video-scene-widgets-portal-capture')).not.toBeNull()
         expect(document.querySelector('.video-scene-widgets-portal-input-blocked')).not.toBeNull()
+    })
+
+    it('recovers late editor and crop bounds without zooming or remounting widgets', async () => {
+        lgs.stores.ui.video.replayExpertEditorActive = true
+        const rect = board.getBoundingClientRect
+        board.getBoundingClientRect = () => ({width: 0, height: 0})
+        let editor = document.createElement('div')
+        editor.className = 'replay-expert-editor'
+        const selector = '[data-widget-id="credits-widget#video"]'
+        try {
+            render(<VideoSceneWidgetsPortal context={proxy({})}/>)
+            expect(portalHarness.renderWidget).toHaveBeenCalledWith(
+                'multi-purpose-widgets', 'logo-widget#expert-replay', expect.anything(),
+            )
+            await act(async () => { document.body.append(editor) })
+            expect(editor.querySelector(selector)).toBeNull()
+            board.getBoundingClientRect = rect
+            document.dispatchEvent(new CustomEvent('onCropUpdate'))
+            await waitFor(() => expect(editor.querySelector(selector)).not.toBeNull())
+            const credits = editor.querySelector(selector)
+            board.getBoundingClientRect = () => ({width: 0, height: 0})
+            await act(async () => {
+                const replacement = editor.cloneNode()
+                editor.replaceWith(replacement)
+                editor = replacement
+            })
+            expect(editor.querySelector(selector)).toBe(credits)
+            board.getBoundingClientRect = rect
+            await act(async () => {
+                lgs.stores.ui.video.replayExpertEditorActive = false
+                lgs.stores.ui.video.preRecording = true
+            })
+            expect(document.querySelector(selector)).toBe(credits)
+            expect(__.ui.widgetManager.rehydrateWidgetsByBoard).toHaveBeenCalledTimes(1)
+        }
+        finally {
+            editor.remove()
+        }
     })
 
     it('keeps hidden and visible widgets mounted through capture and board replacement', async () => {

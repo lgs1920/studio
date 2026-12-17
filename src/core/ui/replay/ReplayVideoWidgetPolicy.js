@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -278,7 +278,7 @@ export const getReplayVideoWidgetKeys = ({
         ?? [],
     )
     for (const [widgetId, entry] of globalThis.__?.ui?.widgetCache?.getAll?.({widgetsBoard})?.entries?.() ?? []) {
-        entries.set(widgetId, {...entries.get(widgetId), ...entry})
+        entries.set(widgetId, {...entry, ...entries.get(widgetId)})
     }
     if (Array.isArray(widgetKeys)) {
         return orderReplayVideoWidgetKeysForComposition(

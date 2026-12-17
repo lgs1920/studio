@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-30
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -156,6 +156,7 @@ export const VideoRecordingScreenArea = memo(() => {
             updateJourneyReplayVideoCropRect(null)
             return null
         }
+        setCrop({...config.cropDimensions})
         updateJourneyReplayVideoCropRect(config.cropDimensions)
         return config
     }, [updateJourneyReplayVideoCropRect])
@@ -536,17 +537,18 @@ export const VideoRecordingScreenArea = memo(() => {
     }, [isWidgetReadyForRecording])
 
     useEffect(() => {
-        if (!$video.preRecording && !$video.snapshot) {
+        // The exporter prepares and waits for the actual timeline instances after crop sync.
+        // Waiting here first can block that sync on an obsolete preview cache entry.
+        if ($video.preRecording) {
+            void handleStartRecording()
+            return
+        }
+        if (!$video.snapshot) {
             return
         }
         const keys = getReplayVideoWidgetKeys()
         if (!keys.length) {
-            if ($video.preRecording) {
-                void handleStartRecording()
-            }
-            else if ($video.snapshot) {
-                void handlePhotoSnapshot()
-            }
+            void handlePhotoSnapshot()
             return
         }
         let done = false
@@ -555,12 +557,7 @@ export const VideoRecordingScreenArea = memo(() => {
                 return
             }
             done = true
-            if ($video.preRecording) {
-                void handleStartRecording()
-            }
-            else if ($video.snapshot) {
-                await handlePhotoSnapshot()
-            }
+            await handlePhotoSnapshot()
         }
         const cleanup = waitingForAllWidgets(keys, finish)
         const tid = setTimeout(() => {
@@ -569,7 +566,7 @@ export const VideoRecordingScreenArea = memo(() => {
             }
             const missing = keys.filter(k => !isWidgetReadyForRecording(k))
             _pendingFinish.current = finish
-            const action = $video.preRecording ? 'record' : 'snapshot'
+            const action = 'snapshot'
             setMountTimeoutError({missing, timeoutMs: WIDGET_MOUNT_TIMEOUT})
             setMountTimeoutAction(action)
             setMountTimeoutOpen(true)

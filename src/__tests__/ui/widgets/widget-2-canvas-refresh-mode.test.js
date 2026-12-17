@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-09
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-17
  *
  *
  * Copyright © 2026 LGS1920
@@ -53,6 +53,8 @@ vi.mock('@zumer/snapdom', () => ({
     snapdom: snapdomMock,
 }))
 
+import {flushReplayVideoOverlayCanvases} from '@Core/ui/replay/ReplayVideoOverlayComposer'
+import {registerReplayWidgetFrameRenderer} from '@Core/ui/replay/ReplayWidgetFrameRenderers'
 import { Widget2Canvas } from '@Core/ui/widget-manager/widget-2-canvas/Widget2Canvas'
 
 describe('Widget2Canvas refresh modes', () => {
@@ -419,7 +421,11 @@ describe('Widget2Canvas refresh modes', () => {
             vectorSource.width = 400
             vectorSource.height = 400
         })
-        vi.stubGlobal('Image', vi.fn(() => vectorSource))
+        vi.stubGlobal('Image', class {
+            constructor() {
+                return vectorSource
+            }
+        })
 
         mirror = new Widget2Canvas(target, {
             captureWholeWidget: true,
@@ -563,6 +569,42 @@ describe('Widget2Canvas refresh modes', () => {
         expect(snapdomToCanvasMock.mock.calls[2][0]).toBe(target)
     })
 
+    it('settles overlapping manual clock refreshes when the first raster already covers both requests', async () => {
+        const widgetId = 'dynamic-time-widget#clock'
+        mirror = new Widget2Canvas(target, {widgetId, refreshMode: 'manual', captureWholeWidget: true})
+        await mirror.init()
+        mirror.setFrameDriven(true)
+        child.textContent = '12:01'
+        Widget2Canvas.refresh(widgetId, {onlyIfDirty: true})
+        const capture = Widget2Canvas.flush(widgetId, {onlyIfDirty: true})
+        await expect(capture).resolves.toBe(true)
+        expect(snapdomToCanvasMock).toHaveBeenCalledTimes(2)
+        expect(rafCallbacks).toHaveLength(0)
+    })
+
+    it('captures an updated clock through the strict exporter while its renderer is rasterizing', async () => {
+        const widgetId = 'dynamic-time-widget#frame'
+        vi.stubGlobal('__', {ui: {widgetManager: {getElementById: () => target}}})
+        vi.stubGlobal('lgs', {settings: {ui: {replay: {userMode: 'expert'}}}, stores: {replay: {recordingSync: true}}})
+        mirror = new Widget2Canvas(target, {widgetId, refreshMode: 'manual', captureWholeWidget: true})
+        await mirror.init()
+        const unregister = registerReplayWidgetFrameRenderer(widgetId, () => {
+            child.textContent = '12:02'
+            Widget2Canvas.refresh(widgetId, {onlyIfDirty: true})
+        })
+        try {
+            const keys = await flushReplayVideoOverlayCanvases({
+                widgetKeys: [widgetId], captureMirrors: new Set(), strict: true,
+            })
+            expect(keys).toEqual([widgetId])
+            expect(mirror.getCaptureDiagnostics()).toMatchObject({dirty: false, pendingRefresh: false})
+            expect(snapdomToCanvasMock).toHaveBeenCalledTimes(2)
+        }
+        finally {
+            unregister()
+        }
+    })
+
     it('reuses an unchanged bitmap across deterministic frames', async () => {
         mirror = new Widget2Canvas(target, {refreshMode: 'manual'})
         await mirror.init()
@@ -638,6 +680,19 @@ describe('Widget2Canvas refresh modes', () => {
         expect(Widget2Canvas.get('obsolete-widget')).toBeNull()
         expect(document.querySelector('.lgs-widget-canvas')).toBeNull()
         expect(rafCallbacks).toHaveLength(0)
+    })
+
+    it('keeps initialization alive when the widget becomes hidden before its first flush', async () => {
+        const isVisible = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+        mirror = new Widget2Canvas(target, {widgetId: 'visibility-race-widget', isVisible})
+
+        await expect(mirror.init()).resolves.toBeUndefined()
+        expect(Widget2Canvas.get('visibility-race-widget')).toBe(mirror)
+        expect(mirror.getCanvas()).toBeNull()
+
+        isVisible.mockReturnValue(true)
+        await expect(mirror.flush({onlyIfDirty: true})).resolves.toBe(true)
+        expect(mirror.getCanvas()).toBeInstanceOf(HTMLCanvasElement)
     })
 
     it('recaptures changes made during capture before reporting export readiness', async () => {
