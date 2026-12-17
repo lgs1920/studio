@@ -5662,3 +5662,7 @@
 ## 2026-12-17 — [`fix: constrain Elevation Profile to Replay timeline`](https://github.com/lgs1920/studio/commit/9693daa10e98585850c45d09f2d0ba16b33aea3f)
 
 - Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: constrain Elevation Profile clips to Replay (#574)`](https://github.com/lgs1920/studio/commit/f832a077fca4b00ee4d35d54badf2982075a96f2)
+
+- Merge the Replay-bounded widget clip changes into feat/replay-expert-editor.
