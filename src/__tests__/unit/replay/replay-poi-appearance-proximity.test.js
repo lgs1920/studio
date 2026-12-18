@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-11-06
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,13 +28,14 @@ const createReplayView = ({
                             height,
                             direction = 1,
                             distances = [2000, 50000, 90000],
+                            poiType = 'poi',
                             poiPresentationWindows = null,
                             visibilityQualified = true,
                         }) => {
     const totalDistance = 100000
     const pois = distances.map(distance => ({
         id: `poi-${distance}`,
-        type: 'poi',
+        type: poiType,
         expanded: false,
         replay: {animated: true, displayDurationSeconds: 2},
     }))
@@ -100,6 +101,18 @@ const createReplayView = ({
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Replay POI appearance proximity', () => {
+    it('synchronizes nearby POIs when no presentation windows were prepared', async () => {
+        const {step} = createReplayView({userMode: 'expert', height: 1000, distances: [50000]})
+
+        await expect(step(0.5)).resolves.toEqual(['poi-50000'])
+    })
+
+    it('synchronizes a departure POI when no presentation windows were prepared', async () => {
+        const {step} = createReplayView({userMode: 'expert', height: 1000, distances: [0], poiType: 'start'})
+
+        await expect(step(0)).resolves.toEqual(['poi-0'])
+    })
+
     it('animates the eligible POI when it overlaps a non-animated POI', async () => {
         const hiddenPOI = {
             id: 'hidden-overlap',

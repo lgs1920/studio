@@ -784,7 +784,7 @@ export const syncNearbyPOIsForSample = async (mode, sample = null, {isReplayStar
                     // Endpoint holds own their presentation independently of passage timers.
                     // A zero-duration or expired passage must not hide the departure flag.
                     if (startsAtReplayBoundary) {
-                        const departureWindow = poiPresentationWindowsById.get(poiId)?.get(passage.index ?? 0)
+                        const departureWindow = poiPresentationWindowsById?.get(poiId)?.get(passage.index ?? 0)
                         const departureVisibilityQualified = useQualifiedVisibilitySchedule
                             && replay?.poiVisibilityQualifiedPassages?.[poiId]?.[passage.index ?? 0] === true
                         const departureIsQualifiedVisible = !departureVisibilityQualified
@@ -833,7 +833,7 @@ export const syncNearbyPOIsForSample = async (mode, sample = null, {isReplayStar
                     const cropVisible = hasProjectedCropDecision
                         ? projectedCropVisible
                         : isPOIInsideVideoCrop(mode, poi) !== false
-                    const presentationWindow = poiPresentationWindowsById.get(poiId)?.get(passageIndex)
+                    const presentationWindow = poiPresentationWindowsById?.get(poiId)?.get(passageIndex)
                     const currentRouteMillis = currentReplaySeconds * 1000
                     const withinQualifiedPresentationWindow = Boolean(presentationWindow
                         && currentRouteMillis >= presentationWindow.routeStartMillis
