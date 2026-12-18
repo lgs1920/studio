@@ -295,18 +295,23 @@ widgets:
         - "video"
     configuration:
       default:
-        strokeColor: "#ffffff"
-        headFillColor: "#ffffff"
-        headGradientEnd: "#55d6ff"
+        shaftType: "line"
+        shaftColor: "#ffffff"
+        fillColor: "#ffffff"
+        gradientEnd: "#55d6ff"
+        borderColor: "#000000"
+        borderWidth: 1
         opacity: 1
         strokeWidth: 6
         headLength: 30
         headWidth: 32
         startCap: "none"
         endCap: "arrow"
-        headFillStyle: "solid"
+        fillStyle: "solid"
         lineCap: "round"
         tipRoundness: 0
+        taperStartRatio: 0.2
+        controlPoints: []
       user:
       elements:
 

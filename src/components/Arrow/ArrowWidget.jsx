@@ -8,17 +8,18 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-17
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { Widget } from '@Components/MainUI/widgets/Widget'
+import { WidgetPreviewContext } from '@Components/MainUI/widgets/WidgetContexts'
 import { ARROW_DEFAULT_ELEMENT, ARROW_VIEWBOX_HEIGHT, ARROW_VIEWBOX_WIDTH, ArrowSvg } from '@Components/Arrow/ArrowSvg'
 import { ARROW_WIDGET, ARROW_WIDGET_ICON, JOURNEY_WIDGETS, LGS_VISUAL_WIDGET, SCENE_WIDGETS, SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
-import { useMemo } from 'react'
+import { useCallback, useContext, useMemo } from 'react'
 import { useSnapshot } from 'valtio'
 import './style.css'
 
@@ -37,7 +38,12 @@ const ARROW_WIDGET_CONFIGURATION_FALLBACK = {default: {}, user: null, elements: 
 export const ArrowWidget = ({id, context, zIndex, widgetsBoard: persistedWidgetsBoard}) => {
     const contextState = useOptionalSnapshot(context, ARROW_WIDGET_CONTEXT_FALLBACK)
     const video = useSnapshot(lgs.stores.ui.video)
+    const widget = useSnapshot(lgs.stores.ui.widget)
+    const previewOnly = useContext(WidgetPreviewContext)
     const isVideoEditing = video.editing || video.preRecording || video.exporting || video.snapshot || video.finalizing
+    const isPathEditing = widget.current?.id === id && widget.current?.pathEditing === true
+    const isVideoCapture = video.preRecording || video.exporting || video.snapshot || video.finalizing
+    const canEditPath = isPathEditing && !previewOnly && !isVideoCapture
     const widgetsBoard = contextState.widgetsBoard
                          || persistedWidgetsBoard
                          || (isVideoEditing ? VIDEO_WIDGETS_BOARD : SCENE_WIDGETS_BOARD)
@@ -47,6 +53,26 @@ export const ArrowWidget = ({id, context, zIndex, widgetsBoard: persistedWidgets
                      ?? configuration.user
                      ?? configuration.default
                      ?? ARROW_DEFAULT_ELEMENT
+    /**
+     * Persist path edits on this arrow instance.
+     * @param {Array<{x: number, y: number}>} controlPoints - Updated local curve points.
+     * @returns {void}
+     */
+    const updateControlPoints = useCallback((controlPoints) => {
+        if (!$configuration || !id) {
+            return
+        }
+
+        if (!$configuration.elements) {
+            $configuration.elements = {}
+        }
+
+        if (!$configuration.elements[id]) {
+            $configuration.elements[id] = JSON.parse(JSON.stringify(element))
+        }
+
+        $configuration.elements[id].controlPoints = controlPoints
+    }, [$configuration, element, id])
     const container = useMemo(
         () => __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard) ?? lgs.canvas,
         [widgetsBoard],
@@ -82,6 +108,7 @@ export const ArrowWidget = ({id, context, zIndex, widgetsBoard: persistedWidgets
         stopPropagation: false,
         snap: false,
         captureWholeWidget: true,
+        captureExclude: ['.arrow-path-edit-overlay'],
         widgetsBoard,
         zIndex,
     }), [container, id, widgetsBoard, zIndex])
@@ -93,7 +120,12 @@ export const ArrowWidget = ({id, context, zIndex, widgetsBoard: persistedWidgets
     return (
         <Widget isVisible={true} config={config}>
             <div className="arrow-widget-content">
-                <ArrowSvg element={element} instanceId={id}/>
+                <ArrowSvg
+                    element={element}
+                    instanceId={id}
+                    editable={canEditPath}
+                    onControlPointsChange={updateControlPoints}
+                />
             </div>
         </Widget>
     )

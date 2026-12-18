@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-17
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,7 @@
 .arrow-widget-content {
     display: block;
     width: 280px;
-    height: 64px;
+    height: 160px;
     user-select: none;
 
     & svg {
@@ -37,6 +37,12 @@
         display: flex;
         flex-direction: column;
         gap: var(--lgs-gutter-s);
+    }
+
+    & .arrow-widget-editor-hint {
+        margin: 0;
+        color: var(--wa-color-text-quiet);
+        font-size: var(--lgs-font-size-s);
     }
 
     & h3 {
@@ -83,5 +89,38 @@
         width: min(100%, 280px);
         height: auto;
         overflow: visible;
+    }
+}
+
+.arrow-path-editing {
+    touch-action: none;
+
+    & .arrow-path-hit-target {
+        cursor: crosshair;
+    }
+
+    & .arrow-path-edit-handle {
+        cursor: grab;
+        outline: none;
+
+        &:active {
+            cursor: grabbing;
+        }
+
+        &:focus-visible .arrow-path-edit-point {
+            stroke-width: 3px;
+        }
+    }
+
+    & .arrow-path-edit-hit-area {
+        fill: transparent;
+        pointer-events: all;
+    }
+
+    & .arrow-path-edit-point {
+        fill: var(--wa-color-brand-fill-loud);
+        stroke: var(--wa-color-brand-border-quiet);
+        stroke-width: 2px;
+        pointer-events: none;
     }
 }

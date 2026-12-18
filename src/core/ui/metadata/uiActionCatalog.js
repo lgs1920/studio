@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -121,6 +121,18 @@ export const UI_ACTIONS = Object.freeze({
     add: {
         label: 'Add',
         icon: UI_ICONS.add,
+    },
+    editArrowPath: {
+        label: 'Edit arrow path',
+        icon: UI_ICONS.edit,
+    },
+    addArrowCurvePoint: {
+        label: 'Add curve point',
+        icon: UI_ICONS.add,
+    },
+    moveArrowCurvePoint: {
+        label: 'Move curve point',
+        icon: UI_ICONS.edit,
     },
     addVideoTags: {
         label: 'Add Tags',
