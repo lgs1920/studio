@@ -30,7 +30,7 @@ export const WidgetStabilityIcon = ({stability, slot}) => {
 
     return (
         <WaIcon
-            library="fa"
+            library="lgs1920"
             name="flask"
             variant="solid"
             className="widget-experimental-icon"

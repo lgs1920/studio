@@ -180,7 +180,7 @@ export const ReplayExpertWidgetAddDropdown = ({
                 <WaDropdownItem key={option.value} value={option.value} disabled={option.disabled}>
                     <WaIcon slot="icon" name={option.icon} variant="regular" aria-hidden="true"/>
                     {option.name} {option.remaining}
-                    <WidgetStabilityIcon stability={option.stability} slot="end"/>
+                    <WidgetStabilityIcon stability={option.stability} slot="details"/>
                 </WaDropdownItem>
             ))}
         </WaDropdown>

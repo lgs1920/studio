@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-11
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,7 +21,7 @@ import {
 } from '@fortawesome/pro-regular-svg-icons'
 import {
     faArrowsLeftRight, faArrowsUpDown, faBasketShopping, faBottleWater, faBridge, faBusStop, faCableCar,
-    faCamera, faDroplet, faDropletDegree, faFaucetDrip, faGrillFire, faKitMedical, faLasso, faLocationDot, faLocationPin,
+    faCamera, faDroplet, faDropletDegree, faFaucetDrip, faFlask, faGrillFire, faKitMedical, faLasso, faLocationDot, faLocationPin,
     faMugHot, faPersonShelter, faPersonSwimmingWater, faRestroom, faSignPost, faSignsPost,
     faSnowflake, faSquareDashed, faMagnifyingGlassMinus, faMagnifyingGlassPlus, faArrowRotateLeft, faArrowRotateRight,
     faSquareFull, faTent, faTrain, faTriangleExclamation, faUtensils, faWater,
@@ -49,6 +49,7 @@ export const LGS1920_ICON_KITS = [
             faDroplet,
             faDropletDegree,
             faFaucetDrip,
+            faFlask,
             faGrillFire,
             faKitMedical,
             faMugHot,
