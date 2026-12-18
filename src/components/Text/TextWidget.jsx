@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-13
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -61,6 +61,7 @@ export const TextWidget = ({id, context, zIndex, widgetsBoard: persistedWidgetsB
             contextMenu:     {
                 canReset:    true,
                 canEdit:     true,
+                canClone:    true,
                 canRemove:   true,
                 canPosition: true,
                 canDetach:   true,

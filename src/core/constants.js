@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-18
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -529,6 +529,7 @@ export const COMPASS_WIDGET       = 'compass-widget',
              REPLAY_TIMELINE_WIDGET = 'replay-timeline-widget'
 
 export const WIDGETS_CAPABILITIES   = [
+           'canClone',
            'canRemove',
            'canReset',
            'canMaximize',

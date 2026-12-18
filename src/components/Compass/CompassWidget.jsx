@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-14
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -47,6 +47,7 @@ export const CompassWidget = ({id, context, zIndex, widgetsBoard: persistedWidge
             container,
             contextMenu:  {
                 canReset:    !basicReplay,
+                canClone:    true,
                 canPosition: true,
                 canRemove:   !basicReplay,
                 canEdit:     true,

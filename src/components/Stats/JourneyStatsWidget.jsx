@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-31
- * Last modified: 2026-10-01
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -77,6 +77,7 @@ export const JourneyStatsWidget = ({
             contextMenu:     {
                 canReset:    true,
                 canEdit: true,
+                canClone: true,
                 canRemove:   true,
                 canPosition: true,
                 canSnapshot: true,

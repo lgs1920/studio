@@ -82,6 +82,7 @@ export const ArrowWidget = ({id, context, zIndex, widgetsBoard: persistedWidgets
         contextMenu: {
             canReset: true,
             canEdit: true,
+            canClone: true,
             canRemove: true,
             canPosition: true,
             canSnapshot: true,

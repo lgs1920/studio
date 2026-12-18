@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-15
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,7 +21,7 @@
 import {hasCollapsedVideoGeometry, hasVideoBoardArea} from './widgetLayoutRect'
 import {
     CAMERA_INFORMATION_WIDGET, CREDITS_WIDGET, JOURNEY_EDITOR_DRAWER, JOURNEY_TOOLBAR_WIDGET, LOGO_WIDGET, PROFILE_WIDGET,
-    SCENE_WIDGETS_BOARD,
+    LGS_VISUAL_WIDGET, REPLAY_TIMELINE_WIDGET, SCENE_WIDGETS_BOARD,
     VIDEO_WIDGETS_BOARD, WIDGET_EDITOR_POST_RENDER_EVENT, WIDGET_EDITOR_PRE_RENDER_EVENT, WIDGET_LAYER_START,
     WIDGET_REMOVED_EVENT,
     WIDGET_LAYER_STEP, WIDGETS_EDITOR_DRAWER,
@@ -35,8 +35,10 @@ import {
     REPLAY_VIDEO_MODE_BASIC,
     REPLAY_VIDEO_MODE_EXPERT,
     REPLAY_VIDEO_WIDGET_TYPES,
+    resolveReplayVideoWidgetMode,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import { WidgetDynamicRenderer } from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
+import {cloneSerializableWidgetValue, offsetWidgetPositionData} from './widgetCloneUtils'
 import { WidgetDBManager }       from '@Core/ui/widget-manager/WidgetDBManager'
 import { WidgetRotatable }       from '@Core/ui/widget-manager/WidgetRotatable'
 import { UIToast }               from '@Utils/UIToast'
@@ -91,6 +93,62 @@ export class WidgetManager {
         const widgetsBoard = entry?.widgetsBoard ?? config?.widgetsBoard
         return widgetsBoard !== VIDEO_WIDGETS_BOARD
             || isReplayVideoWidgetOwnedByMode(widgetId, replayMode, entry)
+    }
+
+    /**
+     * Resolve the source widget's registered definition and board context for cloning.
+     *
+     * @param {string} widgetId - Source widget instance identifier.
+     * @returns {Object|null} Clone context, or null when the widget is not registered.
+     */
+    #resolveWidgetCloneContext = widgetId => {
+        const storeEntry = lgs.stores?.ui?.widget?.list?.get(widgetId)
+        const cacheEntry = globalThis.__?.ui?.widgetCache?.get?.(widgetId)
+        const entry = {...cacheEntry, ...storeEntry}
+        const config = this.getWidgetConfig(widgetId)
+        const group = entry.group ?? config?.group
+        const widgetsBoard = entry.widgetsBoard ?? config?.widgetsBoard
+        const widgetType = String(widgetId ?? '').split('#')[0]
+        const replayMode = widgetsBoard === VIDEO_WIDGETS_BOARD
+            ? normalizeReplayVideoMode(entry.replayMode ?? config?.replayMode)
+                ?? resolveReplayVideoWidgetMode(widgetId, entry)
+                ?? getActiveReplayVideoMode()
+            : null
+        const definition = group
+            ? globalThis.__?.widgets?.get?.(group)?.widgets?.get?.(widgetType)
+            : null
+
+        if (!widgetId || !config || !group || !definition) {
+            return null
+        }
+
+        return {config, definition, entry, group, replayMode, widgetType, widgetsBoard}
+    }
+
+    /**
+     * Resolve the next regular stacking layer on the source widget's board and Replay mode.
+     *
+     * @param {string} widgetsBoard - Target widget board.
+     * @param {string|null} replayMode - Target Replay mode, when applicable.
+     * @returns {number} Z-index for a new widget instance.
+     */
+    #getNextWidgetCloneZIndex = (widgetsBoard, replayMode) => {
+        const highestZIndex = Array.from(lgs.stores?.ui?.widget?.list?.entries?.() ?? [])
+            .filter(([widgetId, entry]) => {
+                if (entry?.widgetsBoard !== widgetsBoard
+                    || (widgetsBoard === VIDEO_WIDGETS_BOARD
+                        && resolveReplayVideoWidgetMode(widgetId, entry) !== replayMode)) {
+                    return false
+                }
+
+                return ![CREDITS_WIDGET, LOGO_WIDGET, REPLAY_TIMELINE_WIDGET].includes(widgetId.split('#')[0])
+            })
+            .reduce((highest, [, entry]) => {
+                const zIndex = Number(entry?.zIndex)
+                return Number.isFinite(zIndex) ? Math.max(highest, zIndex) : highest
+            }, WIDGET_LAYER_START - WIDGET_LAYER_STEP)
+
+        return highestZIndex + WIDGET_LAYER_STEP
     }
 
     WIDGET_RENDERED_EVENT = 'widget-rendered'
@@ -658,6 +716,121 @@ export class WidgetManager {
         }
         await this.#widgetDB.saveWidgetPosition(widgetId, positionData)
 
+    }
+
+    /**
+     * Check whether a widget can be cloned in its current board and Replay mode.
+     *
+     * @param {string|null|undefined} widgetId - Source widget identifier.
+     * @returns {boolean} Whether a new instance slot is available for this widget.
+     */
+    canCloneWidget = widgetId => {
+        const context = this.#resolveWidgetCloneContext(widgetId)
+        if (!context
+            || context.config.contextMenu?.canClone !== true
+            || context.config.mandatory
+            || context.definition.mandatory
+            || context.definition.type !== LGS_VISUAL_WIDGET
+            || ![SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD].includes(context.widgetsBoard)
+            || !this.#isReplayVideoWidgetManaged(widgetId, context.replayMode ?? getActiveReplayVideoMode())) {
+            return false
+        }
+
+        const admission = WidgetDynamicRenderer.instance.canRenderWidget(context.group, context.widgetType, {
+            widgetsBoard: context.widgetsBoard,
+            replayMode: context.replayMode,
+        })
+
+        return admission?.canRender === true && admission.widgetId !== widgetId
+    }
+
+    /**
+     * Create an independent instance of a cloneable widget with copied configuration and geometry.
+     *
+     * @param {string|null|undefined} widgetId - Source widget identifier.
+     * @returns {Promise<boolean>} Whether the clone was registered.
+     */
+    cloneWidget = async widgetId => {
+        if (!this.canCloneWidget(widgetId)) {
+            return false
+        }
+
+        const context = this.#resolveWidgetCloneContext(widgetId)
+        if (!context) {
+            return false
+        }
+
+        const renderer = WidgetDynamicRenderer.instance
+        const admission = renderer.canRenderWidget(context.group, context.widgetType, {
+            widgetsBoard: context.widgetsBoard,
+            replayMode: context.replayMode,
+        })
+        const cloneId = admission?.widgetId
+        if (admission?.canRender !== true || !cloneId || cloneId === widgetId) {
+            return false
+        }
+
+        const cloneZIndex = this.#getNextWidgetCloneZIndex(context.widgetsBoard, context.replayMode)
+        const widgetSettings = lgs.settings?.widgets?.[context.widgetType]
+        const elementSettings = widgetSettings?.configuration?.elements
+        let copiedElementSettings = false
+
+        if (elementSettings && Object.prototype.hasOwnProperty.call(elementSettings, widgetId)) {
+            const elementConfiguration = cloneSerializableWidgetValue(elementSettings[widgetId])
+            if (elementConfiguration === null) {
+                return false
+            }
+            elementSettings[cloneId] = elementConfiguration
+            copiedElementSettings = true
+        }
+
+        let cloneRegistered = false
+        try {
+            let positionData = null
+            if (context.config.persist) {
+                await this.saveWidgetPosition(widgetId, context.config)
+                positionData = await this.getWidgetPosition(widgetId)
+            }
+
+            if (positionData) {
+                const board = this.resolveWidgetsBoardReferenceContainer(context.widgetsBoard)
+                const bounds = board?.getBoundingClientRect?.() ?? null
+                const clonePosition = offsetWidgetPositionData(positionData, bounds)
+                await this.saveWidgetPosition(cloneId, Object.assign({}, clonePosition, {
+                    id: cloneId,
+                    group: context.group,
+                    widgetGroup: null,
+                    widgetsBoard: context.widgetsBoard,
+                    replayMode: context.replayMode,
+                    zIndex: cloneZIndex,
+                }), false)
+            }
+
+            const renderProps = {...context.entry}
+            for (const key of ['id', 'group', 'mounted', 'forceRefresh', 'replayMode', 'widgetsBoard', 'widgetGroup', 'zIndex']) {
+                delete renderProps[key]
+            }
+
+            const result = await renderer.renderWidget(context.group, cloneId, {
+                ...renderProps,
+                widgetsBoard: context.widgetsBoard,
+                replayMode: context.replayMode,
+                widgetGroup: null,
+                zIndex: cloneZIndex,
+                forceRefresh: true,
+            })
+            cloneRegistered = result !== null && result !== undefined
+            return cloneRegistered
+        }
+        finally {
+            if (!cloneRegistered) {
+                if (copiedElementSettings) {
+                    delete elementSettings[cloneId]
+                }
+                await this.#widgetDB.deleteWidgetPosition(cloneId)
+                renderer.destroyWidget(cloneId)
+            }
+        }
     }
 
     /**

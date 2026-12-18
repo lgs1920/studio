@@ -51,6 +51,7 @@ export const UI_ICONS = Object.freeze({
     reduce: iconProps('arrows-to-line'),
     resetFilter: iconProps('filter-circle-xmark'),
     clearCache: iconProps('trash'),
+    clone: iconProps('clone'),
     alreadyImported: iconProps('xmark'),
     removed: iconProps('trash-can'),
 })
@@ -121,6 +122,10 @@ export const UI_ACTIONS = Object.freeze({
     add: {
         label: 'Add',
         icon: UI_ICONS.add,
+    },
+    cloneWidget: {
+        label: 'Clone',
+        icon: UI_ICONS.clone,
     },
     editArrowPath: {
         label: 'Edit arrow path',

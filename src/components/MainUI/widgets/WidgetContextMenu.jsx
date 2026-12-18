@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-21
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -74,6 +74,8 @@ export const WidgetContextMenuItems = ({targetId}) => {
     const managedInActiveReplayMode = __.ui.widgetManager.isWidgetManagedInActiveReplayMode?.(targetId) !== false
     const expertReplay = video.replayExpertEditorActive === true
     const canRemove = managedInActiveReplayMode && __.ui.widgetManager.canRemoveWidget(targetId, {expertReplay})
+    const canClone = config?.contextMenu?.canClone === true
+    const canCloneNow = canClone && __.ui.widgetManager.canCloneWidget?.(targetId) === true
     const isReplayRecordingMonitor = targetId === REPLAY_RECORDING_MONITOR_WIDGET_ID
     const canLock = config?.canLock ?? true
     const isLocked = canLock && Boolean(config?.locked)
@@ -93,6 +95,7 @@ export const WidgetContextMenuItems = ({targetId}) => {
         if (!config?.contextMenu) {
             return {
                 hasAny:      canLock || canReduce || canRemove,
+                canClone:    false,
                 canReset:    false,
                 canEdit:     false,
                 canRemove,
@@ -102,17 +105,18 @@ export const WidgetContextMenuItems = ({targetId}) => {
             }
         }
         return {
-            hasAny:      canLock || canReduce || canHide || canDockable || canDetach || canRemove
+            hasAny:      canLock || canReduce || canHide || canDockable || canDetach || canClone || canRemove
                 || __.ui.widgetManager.hasCapabilities(config.contextMenu, WIDGETS_CAPABILITIES),
             canReset:    config.contextMenu.canReset,
             canEdit:     config.contextMenu.canEdit,
             canRemove,
             canPosition: config.contextMenu.canPosition && !isDocked,
             canSnapshot: config.contextMenu.canSnapshot,
+            canClone,
             canDockable,
             canDetach,
         }
-    }, [canDetach, canDockable, canHide, canLock, canReduce, canRemove, config, isDocked])
+    }, [canClone, canDetach, canDockable, canHide, canLock, canReduce, canRemove, config, isDocked])
 
     useEffect(() => {
         if ((isDocked || isDetached) && lgs.stores.ui.contextMenu?.visible) {
@@ -135,6 +139,25 @@ export const WidgetContextMenuItems = ({targetId}) => {
      */
     const removeWidget = () => {
         void __.ui.widgetManager.removeWidget(targetId)
+    }
+
+    /**
+     * Clone the targeted widget through the shared widget manager.
+     *
+     * @returns {Promise<void>} Completion of the clone request.
+     */
+    const cloneWidget = () => {
+        if (!managedInActiveReplayMode || !canCloneNow) {
+            return
+        }
+
+        void __.ui.widgetManager.cloneWidget(targetId)
+            .then(cloned => {
+                if (cloned) {
+                    closeMenu()
+                }
+            })
+            .catch(closeMenu)
     }
 
     /**
@@ -404,6 +427,17 @@ export const WidgetContextMenuItems = ({targetId}) => {
                 {/* Snap action */}
                 {capabilities.canSnapshot && (
                     <li onClick={snapWidget}><WaIcon name="camera" variant="regular"/>{'Snap'}</li>
+                )}
+
+                {capabilities.canClone && (
+                    <li
+                        className={canCloneNow ? '' : 'widget-context-menu-action-disabled'}
+                        aria-disabled={!canCloneNow}
+                        onClick={cloneWidget}
+                    >
+                        <WaIcon {...UI_ACTIONS.cloneWidget.icon}/>
+                        <span>{UI_ACTIONS.cloneWidget.label}</span>
+                    </li>
                 )}
 
                 {/* Remove action */}

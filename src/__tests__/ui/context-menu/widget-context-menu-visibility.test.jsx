@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { WidgetContextMenu } from '@Components/MainUI/widgets/WidgetContextMenu'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 
@@ -62,8 +62,10 @@ describe('WidgetContextMenu visibility', () => {
                         contextMenu: {},
                     })),
                     canRemoveWidget: vi.fn((id, {expertReplay} = {}) => expertReplay === true),
+                    canCloneWidget: vi.fn(() => true),
                     hasCapabilities: vi.fn(() => false),
                     editWidget: vi.fn(),
+                    cloneWidget: vi.fn(async () => true),
                     removeWidget: vi.fn(),
                     setConfig: vi.fn(),
                     toggleWidgetVisibility: vi.fn(),
@@ -89,6 +91,40 @@ describe('WidgetContextMenu visibility', () => {
 
         expect(__.ui.widgetManager.toggleWidgetVisibility).toHaveBeenCalledWith(widgetId)
         expect(__.ui.contextMenu.hide).toHaveBeenCalled()
+    })
+
+    it('renders and delegates cloning only when the widget enables the capability', async () => {
+        __.ui.widgetManager.getWidgetConfig.mockReturnValue({
+            canHide: false,
+            canLock: false,
+            contextMenu: {canClone: true},
+        })
+
+        render(<WidgetContextMenu targetId={widgetId} menuRef={{current: null}}/>)
+        fireEvent.click(screen.getByText('Clone'))
+
+        await waitFor(() => {
+            expect(__.ui.widgetManager.cloneWidget).toHaveBeenCalledWith(widgetId)
+            expect(__.ui.contextMenu.hide).toHaveBeenCalled()
+        })
+    })
+
+    it('keeps cloning disabled when the widget instance limit is reached', () => {
+        __.ui.widgetManager.getWidgetConfig.mockReturnValue({
+            canHide: false,
+            canLock: false,
+            contextMenu: {canClone: true},
+        })
+        __.ui.widgetManager.canCloneWidget.mockReturnValue(false)
+
+        const {container} = render(<WidgetContextMenu targetId={widgetId} menuRef={{current: null}}/>)
+        const cloneAction = screen.getByText('Clone').closest('li')
+
+        expect(cloneAction.getAttribute('aria-disabled')).toBe('true')
+        fireEvent.click(cloneAction)
+
+        expect(__.ui.widgetManager.cloneWidget).not.toHaveBeenCalled()
+        expect(container.querySelector('.widget-context-menu-action-disabled')).toBe(cloneAction)
     })
 
     it('does not render a visibility action for a non-hideable widget', () => {
