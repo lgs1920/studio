@@ -209,7 +209,7 @@ export const UI_ACTIONS = Object.freeze({
     },
     openReplayDisplayMenu: {
         label: 'View',
-        icon: UI_ICONS.show,
+        icon: iconProps('frame', 'regular', {family: 'classic', library: 'lgs1920'}),
     },
     addHorizontalReplayWidgetGuide: {
         label: 'Horizontal',
