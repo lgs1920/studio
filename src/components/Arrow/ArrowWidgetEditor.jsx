@@ -15,6 +15,7 @@
  ******************************************************************************/
 
 import { ARROW_DEFAULT_ELEMENT } from '@Components/Arrow/ArrowSvg'
+import { updateArrowInstanceConfiguration } from '@Components/Arrow/arrowConfiguration'
 import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
 import { ARROW_WIDGET } from '@Core/constants'
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
@@ -79,19 +80,7 @@ export const ArrowWidgetEditor = ({entity}) => {
      * @returns {void}
      */
     const updateValue = useCallback((key, value) => {
-        if (!$configuration || !entity) {
-            return
-        }
-
-        if (!$configuration.elements) {
-            $configuration.elements = {}
-        }
-
-        if (!$configuration.elements[entity]) {
-            $configuration.elements[entity] = JSON.parse(JSON.stringify(element))
-        }
-
-        $configuration.elements[entity][key] = value
+        updateArrowInstanceConfiguration($configuration, entity, element, key, value)
     }, [$configuration, element, entity])
 
     /**
@@ -151,7 +140,7 @@ export const ArrowWidgetEditor = ({entity}) => {
                         <span>{UI_ACTIONS.editArrowPath.label}</span>
                     </WaSwitch>
                     <p className="arrow-widget-editor-hint">
-                        Drag the shaft to add a curve point. Drag points to reshape it; repeat to create loops and arcs.
+                        Edit the path in the preview or enable this switch to edit it on the scene. Right-click a point to remove it or toggle between smooth and angular. Shaft handles resize either side independently.
                     </p>
                 </section>
 
@@ -252,7 +241,7 @@ export const ArrowWidgetEditor = ({entity}) => {
                             onInput={createInputHandler('borderWidth')}
                         />
                     </div>
-                    <WaSlider label="Shaft width" label-at-start size="s" min="1" max="12" step="1"
+                    <WaSlider label="Shaft width" label-at-start size="s" min="1" max="24" step="1"
                         value={element.strokeWidth ?? ARROW_DEFAULT_ELEMENT.strokeWidth}
                         valueFormatter={formatPixelValue}
                         withTooltip placement="top"

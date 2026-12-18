@@ -17,6 +17,7 @@
 import { Widget } from '@Components/MainUI/widgets/Widget'
 import { WidgetPreviewContext } from '@Components/MainUI/widgets/WidgetContexts'
 import { ARROW_DEFAULT_ELEMENT, ARROW_VIEWBOX_HEIGHT, ARROW_VIEWBOX_WIDTH, ArrowSvg } from '@Components/Arrow/ArrowSvg'
+import { updateArrowInstanceConfiguration } from '@Components/Arrow/arrowConfiguration'
 import { ARROW_WIDGET, ARROW_WIDGET_ICON, JOURNEY_WIDGETS, LGS_VISUAL_WIDGET, SCENE_WIDGETS, SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
 import { useCallback, useContext, useMemo } from 'react'
@@ -54,24 +55,13 @@ export const ArrowWidget = ({id, context, zIndex, widgetsBoard: persistedWidgets
                      ?? configuration.default
                      ?? ARROW_DEFAULT_ELEMENT
     /**
-     * Persist path edits on this arrow instance.
-     * @param {Array<{x: number, y: number}>} controlPoints - Updated local curve points.
+     * Persist path and dimension edits on this arrow instance.
+     * @param {string} key - Configuration field to update.
+     * @param {unknown} value - New field value.
      * @returns {void}
      */
-    const updateControlPoints = useCallback((controlPoints) => {
-        if (!$configuration || !id) {
-            return
-        }
-
-        if (!$configuration.elements) {
-            $configuration.elements = {}
-        }
-
-        if (!$configuration.elements[id]) {
-            $configuration.elements[id] = JSON.parse(JSON.stringify(element))
-        }
-
-        $configuration.elements[id].controlPoints = controlPoints
+    const updateElement = useCallback((key, value) => {
+        updateArrowInstanceConfiguration($configuration, id, element, key, value)
     }, [$configuration, element, id])
     const container = useMemo(
         () => __.ui.widgetManager.resolveWidgetsBoardContainer(widgetsBoard) ?? lgs.canvas,
@@ -125,7 +115,7 @@ export const ArrowWidget = ({id, context, zIndex, widgetsBoard: persistedWidgets
                     element={element}
                     instanceId={id}
                     editable={canEditPath}
-                    onControlPointsChange={updateControlPoints}
+                    onElementChange={updateElement}
                 />
             </div>
         </Widget>

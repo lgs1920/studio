@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-11-07
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -388,6 +388,16 @@ export const WidgetsPanelContent = ({
                             >
                                 <WaIcon name={widgetDef.icon} variant="regular"/>
                                 <span className="widget-name">{widgetDef.name}</span>
+                                {widgetDef.stability === 'experimental' && (
+                                    <WaIcon
+                                        library="fa"
+                                        name="flask"
+                                        variant="solid"
+                                        className="widget-experimental-icon"
+                                        aria-label="Experimental widget"
+                                        title="Experimental widget"
+                                    />
+                                )}
                                 {remainingLabel && <span className="widget-remaining">{remainingLabel}</span>}
                             </li>
                         )

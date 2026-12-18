@@ -131,12 +131,40 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Edit arrow path',
         icon: UI_ICONS.edit,
     },
+    editArrowPreview: {
+        label: 'Edit preview',
+        icon: UI_ICONS.edit,
+    },
+    finishArrowPreviewEdit: {
+        label: 'Finish preview editing',
+        icon: UI_ICONS.success,
+    },
     addArrowCurvePoint: {
         label: 'Add curve point',
         icon: UI_ICONS.add,
     },
     moveArrowCurvePoint: {
         label: 'Move curve point',
+        icon: UI_ICONS.edit,
+    },
+    removeArrowCurvePoint: {
+        label: 'Remove point',
+        icon: UI_ICONS.remove,
+    },
+    makeArrowPointCorner: {
+        label: 'Make angular',
+        icon: UI_ICONS.edit,
+    },
+    makeArrowPointSmooth: {
+        label: 'Make smooth',
+        icon: UI_ICONS.edit,
+    },
+    resizeArrowShaftWidth: {
+        label: 'Resize shaft side',
+        icon: UI_ICONS.edit,
+    },
+    resizeArrowHead: {
+        label: 'Resize arrowhead',
         icon: UI_ICONS.edit,
     },
     addVideoTags: {

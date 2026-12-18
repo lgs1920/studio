@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-16
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -1373,6 +1373,10 @@ body.lgs-app-booting #cesium-viewer {
     flex: 0 0 auto;
     width: calc(var(--lgs-font-size-s) + 4px);
     height: calc(var(--lgs-font-size-s) + 4px);
+}
+
+.widget-deck-entry .widget-experimental-icon {
+    color: var(--wa-color-warning);
 }
 
 .widget-deck-entry span {

@@ -78,17 +78,33 @@
 }
 
 .arrow-widget-preview-area {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     width: 100%;
     min-height: 120px;
-    place-items: center;
+    align-items: center;
+    gap: var(--lgs-gutter-xs);
     overflow: visible;
+
+    & .arrow-widget-preview-toolbar {
+        display: flex;
+        justify-content: flex-end;
+        width: min(100%, 280px);
+    }
 
     & svg {
         display: block;
         width: min(100%, 280px);
         height: auto;
         overflow: visible;
+    }
+
+    & .arrow-widget-preview-hint {
+        width: min(100%, 280px);
+        margin: 0;
+        color: var(--wa-color-text-quiet);
+        font-size: var(--lgs-font-size-xs);
+        text-align: center;
     }
 }
 
@@ -122,5 +138,61 @@
         stroke: var(--wa-color-brand-border-quiet);
         stroke-width: 2px;
         pointer-events: none;
+    }
+
+    & .arrow-size-edit-handle {
+        cursor: grab;
+        outline: none;
+
+        &:active {
+            cursor: grabbing;
+        }
+
+        &:focus-visible .arrow-size-edit-point {
+            stroke: var(--wa-color-brand-fill-loud);
+            stroke-width: 3px;
+        }
+    }
+
+    & .arrow-size-edit-hit-area {
+        fill: transparent;
+        pointer-events: all;
+    }
+
+    & .arrow-size-edit-point {
+        fill: var(--wa-color-surface-raised);
+        stroke: var(--wa-color-brand-border-quiet);
+        stroke-width: 2px;
+        pointer-events: none;
+    }
+
+    & .arrow-point-context-menu {
+        filter: drop-shadow(0 2px 4px rgb(0 0 0 / 28%));
+    }
+
+    & .arrow-point-context-menu-background {
+        fill: var(--wa-color-surface-raised);
+        stroke: var(--wa-color-surface-border);
+        stroke-width: 1px;
+    }
+
+    & .arrow-point-context-menu-item {
+        cursor: pointer;
+        outline: none;
+
+        & rect {
+            fill: transparent;
+        }
+
+        & text {
+            fill: var(--wa-color-text-normal);
+            font-size: 11px;
+            pointer-events: none;
+        }
+
+        &:hover rect,
+        &:focus-visible rect {
+            fill: var(--wa-color-brand-fill-quiet);
+        }
     }
 }

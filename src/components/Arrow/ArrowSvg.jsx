@@ -15,7 +15,7 @@
  ******************************************************************************/
 
 import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
-import { useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 export const ARROW_VIEWBOX_WIDTH = 280
 export const ARROW_VIEWBOX_HEIGHT = 160
@@ -44,6 +44,9 @@ const ARROW_CENTER_Y = ARROW_VIEWBOX_HEIGHT / 2
 const ARROW_INSET_X = 10
 const MAX_CONTROL_POINTS = 64
 const SAMPLES_PER_SEGMENT = 32
+const SIZE_HANDLE_GAP = 6
+const POINT_MENU_WIDTH = 136
+const POINT_MENU_HEIGHT = 54
 
 /**
  * Clamp a numeric arrow setting to its supported range.
@@ -87,7 +90,7 @@ const formatCoordinate = value => Number(value.toFixed(2)).toString()
 /**
  * Normalize saved curve points to finite coordinates inside the SVG workspace.
  * @param {unknown} points - Saved control point collection.
- * @returns {Array<{x: number, y: number}>} Usable curve points.
+ * @returns {Array<{x: number, y: number, corner: boolean}>} Usable curve points.
  */
 const normalizeControlPoints = points => {
     if (!Array.isArray(points)) {
@@ -100,6 +103,7 @@ const normalizeControlPoints = points => {
         .map(point => ({
             x: clampNumber(point.x, ARROW_INSET_X + 4, ARROW_VIEWBOX_WIDTH - ARROW_INSET_X - 4, ARROW_VIEWBOX_WIDTH / 2),
             y: clampNumber(point.y, 4, ARROW_VIEWBOX_HEIGHT - 4, ARROW_CENTER_Y),
+            corner: point.corner === true,
         }))
 }
 
@@ -123,14 +127,20 @@ const sampleSmoothPath = controlPoints => {
         const point1 = anchors[segmentIndex]
         const point2 = anchors[segmentIndex + 1]
         const point3 = anchors[Math.min(anchors.length - 1, segmentIndex + 2)]
-        const control1 = {
-            x: point1.x + ((point2.x - point0.x) / 6),
-            y: point1.y + ((point2.y - point0.y) / 6),
-        }
-        const control2 = {
-            x: point2.x - ((point3.x - point1.x) / 6),
-            y: point2.y - ((point3.y - point1.y) / 6),
-        }
+        const startCorner = segmentIndex > 0 && controlPoints[segmentIndex - 1]?.corner === true
+        const endCorner = segmentIndex < controlPoints.length && controlPoints[segmentIndex]?.corner === true
+        const control1 = startCorner
+            ? point1
+            : {
+                x: point1.x + ((point2.x - point0.x) / 6),
+                y: point1.y + ((point2.y - point0.y) / 6),
+            }
+        const control2 = endCorner
+            ? point2
+            : {
+                x: point2.x - ((point3.x - point1.x) / 6),
+                y: point2.y - ((point3.y - point1.y) / 6),
+            }
         pathCommands.push(
             `C ${formatCoordinate(control1.x)} ${formatCoordinate(control1.y)} `
             + `${formatCoordinate(control2.x)} ${formatCoordinate(control2.y)} `
@@ -224,12 +234,12 @@ const getPolylineLength = points => points.slice(1).reduce((length, point, index
 }, 0)
 
 /**
- * Resolve a point at a distance from the beginning of a polyline.
+ * Resolve a point and tangent at a distance from the beginning of a polyline.
  * @param {Array<{x: number, y: number}>} points - Ordered path coordinates.
  * @param {number} distance - Distance from the first point.
- * @returns {{x: number, y: number}} Point at the requested distance.
+ * @returns {{point: {x: number, y: number}, tangent: {x: number, y: number}}} Local path frame.
  */
-const getPointAtDistance = (points, distance) => {
+const getPathFrameAtDistance = (points, distance) => {
     let remaining = Math.max(0, distance)
 
     for (let index = 0; index < points.length - 1; index++) {
@@ -245,14 +255,52 @@ const getPointAtDistance = (points, distance) => {
 
         if (remaining <= segmentLength) {
             const ratio = remaining / segmentLength
-            return {x: start.x + (deltaX * ratio), y: start.y + (deltaY * ratio)}
+            return {
+                point: {x: start.x + (deltaX * ratio), y: start.y + (deltaY * ratio)},
+                tangent: {x: deltaX / segmentLength, y: deltaY / segmentLength},
+            }
         }
 
         remaining -= segmentLength
     }
 
     const last = points.at(-1) ?? {x: ARROW_VIEWBOX_WIDTH - ARROW_INSET_X, y: ARROW_CENTER_Y}
-    return last
+    const previous = points.at(-2) ?? {x: last.x - 1, y: last.y}
+    const tangentLength = Math.hypot(last.x - previous.x, last.y - previous.y) || 1
+    return {
+        point: last,
+        tangent: {x: (last.x - previous.x) / tangentLength, y: (last.y - previous.y) / tangentLength},
+    }
+}
+
+/**
+ * Resolve a point at a distance from the beginning of a polyline.
+ * @param {Array<{x: number, y: number}>} points - Ordered path coordinates.
+ * @param {number} distance - Distance from the first point.
+ * @returns {{x: number, y: number}} Point at the requested distance.
+ */
+const getPointAtDistance = (points, distance) => getPathFrameAtDistance(points, distance).point
+
+/**
+ * Offset a sampled path to one side of its local centerline.
+ * @param {Array<{x: number, y: number}>} points - Ordered centerline points.
+ * @param {number} offset - Signed distance along the path's upper normal.
+ * @returns {string} Offset SVG path data.
+ */
+const buildOffsetPathData = (points, offset) => {
+    const shiftedPoints = points.map((point, index) => {
+        const previous = points[Math.max(0, index - 1)]
+        const next = points[Math.min(points.length - 1, index + 1)]
+        const tangentX = next.x - previous.x
+        const tangentY = next.y - previous.y
+        const tangentLength = Math.hypot(tangentX, tangentY) || 1
+        const normalX = tangentY / tangentLength
+        const normalY = -tangentX / tangentLength
+
+        return {x: point.x + (normalX * offset), y: point.y + (normalY * offset)}
+    })
+
+    return buildPathData(shiftedPoints)
 }
 
 /**
@@ -288,11 +336,13 @@ const trimPolyline = (points, startOffset, endOffset) => {
 /**
  * Build an outline polygon around a sampled path.
  * @param {Array<{x: number, y: number}>} points - Ordered centerline points.
- * @param {number} startWidth - Width at the start of the path.
- * @param {number} endWidth - Width at the end of the path.
+ * @param {number} startLeftWidth - Distance from the path to its left edge at the start.
+ * @param {number} endLeftWidth - Distance from the path to its left edge at the end.
+ * @param {number} startRightWidth - Distance from the path to its right edge at the start.
+ * @param {number} endRightWidth - Distance from the path to its right edge at the end.
  * @returns {string} Closed SVG path data for the filled shaft.
  */
-const buildRibbonPath = (points, startWidth, endWidth) => {
+const buildRibbonPath = (points, startLeftWidth, endLeftWidth, startRightWidth, endRightWidth) => {
     if (points.length < 2) {
         return ''
     }
@@ -308,15 +358,16 @@ const buildRibbonPath = (points, startWidth, endWidth) => {
         const tangentX = next.x - previous.x
         const tangentY = next.y - previous.y
         const tangentLength = Math.hypot(tangentX, tangentY) || 1
-        const normalX = -tangentY / tangentLength
-        const normalY = tangentX / tangentLength
+        const normalX = tangentY / tangentLength
+        const normalY = -tangentX / tangentLength
         const progress = index > 0
             ? (traversed += Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y)) / totalLength
             : 0
-        const halfWidth = (startWidth + ((endWidth - startWidth) * progress)) / 2
+        const leftWidth = startLeftWidth + ((endLeftWidth - startLeftWidth) * progress)
+        const rightWidth = startRightWidth + ((endRightWidth - startRightWidth) * progress)
 
-        leftSide.push({x: point.x + (normalX * halfWidth), y: point.y + (normalY * halfWidth)})
-        rightSide.push({x: point.x - (normalX * halfWidth), y: point.y - (normalY * halfWidth)})
+        leftSide.push({x: point.x + (normalX * leftWidth), y: point.y + (normalY * leftWidth)})
+        rightSide.push({x: point.x - (normalX * rightWidth), y: point.y - (normalY * rightWidth)})
     })
 
     return buildPathData([...leftSide, ...rightSide.reverse()], true)
@@ -401,7 +452,7 @@ const getSvgPoint = (event, svgElement) => {
  * @param {string} [props.className] - Optional CSS class for the root SVG.
  * @param {string} [props.instanceId] - Unique arrow identifier used to scope SVG definitions.
  * @param {boolean} [props.editable=false] - Whether path points can be added and dragged.
- * @param {(points: Array<{x: number, y: number}>) => void} [props.onControlPointsChange] - Save callback for curve points.
+ * @param {(key: string, value: unknown) => void} [props.onElementChange] - Save callback for instance edits.
  * @returns {import('react').ReactElement} SVG arrow annotation.
  */
 export const ArrowSvg = ({
@@ -409,13 +460,23 @@ export const ArrowSvg = ({
     className = '',
     instanceId = '',
     editable = false,
-    onControlPointsChange,
+    onElementChange,
 }) => {
     const generatedId = useId()
     const _drag = useRef(null)
+    const [contextMenu, setContextMenu] = useState(null)
+    useEffect(() => {
+        if (!editable) {
+            _drag.current = null
+            setContextMenu(null)
+        }
+    }, [editable])
     const idSource = instanceId || generatedId
     const gradientId = `arrow-gradient-${idSource.replace(/[^a-zA-Z0-9_-]/g, '-')}`
-    const strokeWidth = clampNumber(element.strokeWidth, 1, 12, ARROW_DEFAULT_ELEMENT.strokeWidth)
+    const configuredStrokeWidth = clampNumber(element.strokeWidth, 1, 24, ARROW_DEFAULT_ELEMENT.strokeWidth)
+    const shaftWidthLeft = clampNumber(element.shaftWidthLeft, 0.5, 12, configuredStrokeWidth / 2)
+    const shaftWidthRight = clampNumber(element.shaftWidthRight, 0.5, 12, configuredStrokeWidth / 2)
+    const strokeWidth = shaftWidthLeft + shaftWidthRight
     const borderWidth = clampNumber(element.borderWidth ?? element.outlineWidth, 0, 4, ARROW_DEFAULT_ELEMENT.borderWidth)
     const headLength = clampNumber(element.headLength, 8, 80, ARROW_DEFAULT_ELEMENT.headLength)
     const headWidth = clampNumber(element.headWidth, 8, 52, ARROW_DEFAULT_ELEMENT.headWidth)
@@ -455,7 +516,6 @@ export const ArrowSvg = ({
             ? headWidth / 2
             : 0
     const shaftPoints = trimPolyline(sampledPath.points, startOffset, endOffset)
-    const shaftPathData = buildPathData(shaftPoints)
     const startTip = sampledPath.points[0]
     const endTip = sampledPath.points.at(-1)
     const startTangent = sampledPath.points.length > 1
@@ -468,12 +528,15 @@ export const ArrowSvg = ({
     const endTangent = {x: endTip.x - lastPoint.x, y: endTip.y - lastPoint.y}
     const startAngle = (Math.atan2(startTangent.y, startTangent.x) * 180 / Math.PI) + 180
     const endAngle = Math.atan2(endTangent.y, endTangent.x) * 180 / Math.PI
-    const ribbonStartWidth = shaftType === 'tapered' ? strokeWidth * taperStartRatio : strokeWidth
+    const ribbonStartRatio = shaftType === 'tapered' ? taperStartRatio : 1
     const ribbonPathData = buildRibbonPath(
         shaftPoints,
-        ribbonStartWidth,
-        strokeWidth,
+        shaftWidthLeft * ribbonStartRatio,
+        shaftWidthLeft,
+        shaftWidthRight * ribbonStartRatio,
+        shaftWidthRight,
     )
+    const shaftOffsetPathData = buildOffsetPathData(shaftPoints, (shaftWidthLeft - shaftWidthRight) / 2)
     const headPathData = buildArrowHeadPath({
         length: headLength,
         width: headWidth,
@@ -485,6 +548,90 @@ export const ArrowSvg = ({
         : fillStyle === 'gradient'
             ? `url(#${gradientId})`
             : fillColor
+    const totalPathLength = getPolylineLength(sampledPath.points)
+    const shaftStartInset = startCap === 'arrow' ? headLength : startOffset
+    const shaftEndInset = endCap === 'arrow' ? headLength : endOffset
+    const shaftHandleDistance = shaftStartInset
+        + ((Math.max(0, totalPathLength - shaftStartInset - shaftEndInset)) * 0.9)
+    const shaftFrame = getPathFrameAtDistance(sampledPath.points, shaftHandleDistance)
+    const shaftNormal = {x: shaftFrame.tangent.y, y: -shaftFrame.tangent.x}
+    const shaftVisibleLength = getPolylineLength(shaftPoints)
+    const shaftHandleProgress = shaftVisibleLength > 0
+        ? clampNumber((shaftHandleDistance - startOffset) / shaftVisibleLength, 0, 1, 1)
+        : 1
+    const shaftWidthFactor = shaftType === 'tapered'
+        ? taperStartRatio + ((1 - taperStartRatio) * shaftHandleProgress)
+        : 1
+    /**
+     * Resolve one handle for an independently adjustable shaft side.
+     * @param {string} field - Per-side width configuration field.
+     * @param {number} sideWidth - Current width from the centerline to this side.
+     * @param {{x: number, y: number}} normal - Outward normal for this side.
+     * @param {string} sideName - Accessible side label.
+     * @returns {Object} Shaft side handle geometry and slider metadata.
+     */
+    const createShaftWidthHandle = (field, sideWidth, normal, sideName) => ({
+        type: 'width',
+        field,
+        center: shaftFrame.point,
+        normal,
+        edgeOffset: borderWidth,
+        widthFactor: shaftWidthFactor,
+        point: {
+            x: shaftFrame.point.x + (normal.x * ((sideWidth * shaftWidthFactor) + borderWidth + SIZE_HANDLE_GAP)),
+            y: shaftFrame.point.y + (normal.y * ((sideWidth * shaftWidthFactor) + borderWidth + SIZE_HANDLE_GAP)),
+        },
+        value: sideWidth,
+        minimum: 0.5,
+        maximum: 12,
+        label: `${UI_ACTIONS.resizeArrowShaftWidth.label} ${sideName}`,
+    })
+    const shaftWidthHandles = [
+        createShaftWidthHandle('shaftWidthLeft', shaftWidthLeft, shaftNormal, 'left side'),
+        createShaftWidthHandle('shaftWidthRight', shaftWidthRight, {x: -shaftNormal.x, y: -shaftNormal.y}, 'right side'),
+    ]
+
+    /**
+     * Resolve the one-sided sizing handle for an endpoint marker.
+     * @param {string} cap - Endpoint marker style.
+     * @param {boolean} isStart - Whether this is the path start marker.
+     * @returns {Object|null} Marker sizing handle geometry and values.
+     */
+    const getHeadWidthHandle = (cap, isStart) => {
+        if (cap === 'none') {
+            return null
+        }
+
+        const distance = cap === 'arrow'
+            ? (isStart ? Math.min(headLength, totalPathLength) : Math.max(0, totalPathLength - headLength))
+            : (isStart ? 0 : totalPathLength)
+        const frame = getPathFrameAtDistance(sampledPath.points, distance)
+        const normal = {x: frame.tangent.y, y: -frame.tangent.x}
+        const edgeOffset = cap === 'bar' || isOpenHead ? (strokeWidth / 2) + borderWidth : borderWidth
+
+        return {
+            type: cap === 'arrow' ? 'arrowhead' : 'width',
+            field: 'headWidth',
+            center: frame.point,
+            normal,
+            tangent: frame.tangent,
+            edgeOffset,
+            widthFactor: 1,
+            isStart,
+            headLength,
+            headWidth,
+            point: {
+                x: frame.point.x + (normal.x * ((headWidth / 2) + edgeOffset + SIZE_HANDLE_GAP)),
+                y: frame.point.y + (normal.y * ((headWidth / 2) + edgeOffset + SIZE_HANDLE_GAP)),
+            },
+            value: headWidth,
+            minimum: 8,
+            maximum: 52,
+            label: `${UI_ACTIONS.resizeArrowHead.label} ${isStart ? 'start' : 'end'}`,
+        }
+    }
+
+    const headWidthHandles = [getHeadWidthHandle(startCap, true), getHeadWidthHandle(endCap, false)].filter(Boolean)
 
     /**
      * Begin a new curve point or drag an existing point.
@@ -493,7 +640,7 @@ export const ArrowSvg = ({
      * @returns {void}
      */
     const beginPointDrag = (event, pointIndex = null) => {
-        if (!editable || event.button !== 0 || !onControlPointsChange) {
+        if (!editable || event.button !== 0 || !onElementChange) {
             return
         }
 
@@ -505,9 +652,11 @@ export const ArrowSvg = ({
 
         event.preventDefault()
         event.stopPropagation()
+        setContextMenu(null)
 
         let nextPoints = controlPoints
         let dragPointIndex = pointIndex
+        let pointerOffset = {x: 0, y: 0}
 
         if (pointIndex === null) {
             if (controlPoints.length >= MAX_CONTROL_POINTS) {
@@ -523,11 +672,18 @@ export const ArrowSvg = ({
             nextPoints.splice(dragPointIndex, 0, {
                 x: clampNumber(location.x, ARROW_INSET_X + 4, ARROW_VIEWBOX_WIDTH - ARROW_INSET_X - 4, ARROW_VIEWBOX_WIDTH / 2),
                 y: clampNumber(location.y, 4, ARROW_VIEWBOX_HEIGHT - 4, ARROW_CENTER_Y),
+                corner: false,
             })
-            onControlPointsChange(nextPoints)
+            onElementChange('controlPoints', nextPoints)
+        }
+        else {
+            pointerOffset = {
+                x: location.x - controlPoints[pointIndex].x,
+                y: location.y - controlPoints[pointIndex].y,
+            }
         }
 
-        _drag.current = {pointerId: event.pointerId, pointIndex: dragPointIndex}
+        _drag.current = {pointerId: event.pointerId, type: 'control-point', pointIndex: dragPointIndex, pointerOffset}
         try {
             svgElement.setPointerCapture(event.pointerId)
         }
@@ -547,14 +703,223 @@ export const ArrowSvg = ({
         }
 
         event.preventDefault()
+        event.stopPropagation()
         const midpoint = sampledPath.points[Math.floor(sampledPath.points.length / 2)]
         const pointIndex = findClosestSegmentIndex(sampledPath.points, sampledPath.segmentIndexes, midpoint)
         const nextPoints = [...controlPoints]
         nextPoints.splice(pointIndex, 0, {
             x: clampNumber(midpoint.x, ARROW_INSET_X + 4, ARROW_VIEWBOX_WIDTH - ARROW_INSET_X - 4, ARROW_VIEWBOX_WIDTH / 2),
             y: clampNumber(midpoint.y, 4, ARROW_VIEWBOX_HEIGHT - 4, ARROW_CENTER_Y),
+            corner: false,
         })
-        onControlPointsChange?.(nextPoints)
+        onElementChange?.('controlPoints', nextPoints)
+    }
+
+    /**
+     * Begin a one-sided width or arrowhead corner drag.
+     * @param {PointerEvent} event - Pointer event from a sizing handle.
+     * @param {Object} handle - Sizing handle metadata.
+     * @returns {void}
+     */
+    const beginSizeDrag = (event, handle) => {
+        if (!editable || event.button !== 0 || !onElementChange) {
+            return
+        }
+
+        const svgElement = event.currentTarget.ownerSVGElement ?? event.currentTarget.closest('svg')
+        const location = svgElement ? getSvgPoint(event, svgElement) : null
+        if (!svgElement || !location) {
+            return
+        }
+
+        event.preventDefault()
+        event.stopPropagation()
+        setContextMenu(null)
+        if (handle.type === 'arrowhead') {
+            _drag.current = {
+                pointerId: event.pointerId,
+                type: 'arrowhead',
+                startPointer: location,
+                tangent: handle.tangent,
+                normal: handle.normal,
+                isStart: handle.isStart,
+                headLength: handle.headLength,
+                headWidth: handle.headWidth,
+            }
+        }
+        else {
+            _drag.current = {
+                pointerId: event.pointerId,
+                type: 'width',
+                field: handle.field,
+                center: handle.center,
+                normal: handle.normal,
+                edgeOffset: handle.edgeOffset,
+                pointerOffset: ((location.x - handle.point.x) * handle.normal.x)
+                               + ((location.y - handle.point.y) * handle.normal.y),
+                widthFactor: handle.widthFactor,
+                minimum: handle.minimum,
+                maximum: handle.maximum,
+                value: handle.value,
+                multiplier: handle.field === 'headWidth' ? 2 : 1,
+            }
+        }
+
+        try {
+            svgElement.setPointerCapture(event.pointerId)
+        }
+        catch {
+            // The pointer can still be tracked by the root SVG without capture.
+        }
+    }
+
+    /**
+     * Adjust a focused sizing handle with the keyboard.
+     * @param {KeyboardEvent} event - Keyboard event from a sizing handle.
+     * @param {Object} handle - Sizing handle metadata.
+     * @returns {void}
+     */
+    const handleSizeKeyDown = (event, handle) => {
+        const step = event.shiftKey ? 2 : 1
+        if (handle.type === 'arrowhead') {
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                const direction = event.key === 'ArrowRight' ? 1 : -1
+                event.preventDefault()
+                event.stopPropagation()
+                onElementChange?.('headLength', clampNumber(handle.headLength + (direction * step), 8, 80, handle.headLength))
+                return
+            }
+
+            if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                const nextValue = event.key === 'Home'
+                    ? 8
+                    : event.key === 'End'
+                        ? 52
+                        : handle.value + ((event.key === 'ArrowUp' ? 1 : -1) * step)
+                event.preventDefault()
+                event.stopPropagation()
+                onElementChange?.('headWidth', clampNumber(nextValue, 8, 52, handle.value))
+                return
+            }
+        }
+
+        const nextValues = {
+            ArrowDown: handle.value - step,
+            ArrowLeft: handle.value - step,
+            ArrowRight: handle.value + step,
+            ArrowUp: handle.value + step,
+            Home: handle.minimum,
+            End: handle.maximum,
+        }
+        const nextValue = nextValues[event.key]
+        if (nextValue === undefined) {
+            return
+        }
+
+        event.preventDefault()
+        event.stopPropagation()
+        onElementChange?.(handle.field, clampNumber(nextValue, handle.minimum, handle.maximum, handle.value))
+    }
+
+    /**
+     * Render one keyboard-accessible SVG sizing handle.
+     * @param {Object} handle - Sizing handle geometry and metadata.
+     * @param {string} key - Stable handle key.
+     * @returns {import('react').ReactElement} SVG sizing handle.
+     */
+    const renderSizeHandle = (handle, key) => (
+        <g
+            key={key}
+            className="arrow-size-edit-handle lgs-widget-no-drag"
+            transform={`translate(${formatCoordinate(handle.point.x)} ${formatCoordinate(handle.point.y)})`}
+            role="slider"
+            tabIndex={0}
+            aria-label={handle.label}
+            aria-valuemin={handle.minimum}
+            aria-valuemax={handle.maximum}
+            aria-valuenow={handle.value}
+            aria-valuetext={handle.type === 'arrowhead'
+                ? `${handle.value}px wide, ${handle.headLength}px long`
+                : `${handle.value}px`}
+            onPointerDown={event => beginSizeDrag(event, handle)}
+            onKeyDown={event => handleSizeKeyDown(event, handle)}
+        >
+            <circle className="arrow-size-edit-hit-area" cx="0" cy="0" r="10"/>
+            <rect className="arrow-size-edit-point" x="-4" y="-4" width="8" height="8" rx="2"/>
+        </g>
+    )
+
+    /**
+     * Open the point action menu at the user's right-click location.
+     * @param {MouseEvent} event - Browser context-menu event.
+     * @param {number} pointIndex - Point that owns the menu.
+     * @returns {void}
+     */
+    const handlePointContextMenu = (event, pointIndex) => {
+        if (!editable) {
+            return
+        }
+
+        event.preventDefault()
+        event.stopPropagation()
+        const svgElement = event.currentTarget.ownerSVGElement ?? event.currentTarget.closest('svg')
+        const location = svgElement ? getSvgPoint(event, svgElement) : null
+        if (!location) {
+            return
+        }
+
+        setContextMenu({
+            pointIndex,
+            x: clampNumber(location.x, 0, ARROW_VIEWBOX_WIDTH - POINT_MENU_WIDTH, 0),
+            y: clampNumber(location.y, 0, ARROW_VIEWBOX_HEIGHT - POINT_MENU_HEIGHT, 0),
+        })
+    }
+
+    /**
+     * Apply a point action and close its context menu.
+     * @param {'remove'|'toggle-corner'} action - Point operation to apply.
+     * @returns {void}
+     */
+    const handlePointMenuAction = action => {
+        if (!contextMenu) {
+            return
+        }
+
+        const nextPoints = [...controlPoints]
+        const point = nextPoints[contextMenu.pointIndex]
+        if (!point) {
+            setContextMenu(null)
+            return
+        }
+
+        if (action === 'remove') {
+            nextPoints.splice(contextMenu.pointIndex, 1)
+        }
+        else {
+            nextPoints[contextMenu.pointIndex] = {...point, corner: !point.corner}
+        }
+
+        onElementChange?.('controlPoints', nextPoints)
+        setContextMenu(null)
+    }
+
+    /**
+     * Activate or dismiss a focused point menu item.
+     * @param {KeyboardEvent} event - Keyboard event from a menu item.
+     * @param {'remove'|'toggle-corner'} action - Point operation to apply.
+     * @returns {void}
+     */
+    const handlePointMenuKeyDown = (event, action) => {
+        if (['Enter', ' '].includes(event.key)) {
+            event.preventDefault()
+            event.stopPropagation()
+            handlePointMenuAction(action)
+        }
+        else if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            setContextMenu(null)
+        }
     }
 
     /**
@@ -574,12 +939,36 @@ export const ArrowSvg = ({
         }
 
         event.preventDefault()
-        const nextPoints = [...controlPoints]
-        nextPoints[drag.pointIndex] = {
-            x: clampNumber(location.x, ARROW_INSET_X + 4, ARROW_VIEWBOX_WIDTH - ARROW_INSET_X - 4, ARROW_VIEWBOX_WIDTH / 2),
-            y: clampNumber(location.y, 4, ARROW_VIEWBOX_HEIGHT - 4, ARROW_CENTER_Y),
+        if (drag.type === 'control-point') {
+            const nextPoints = [...controlPoints]
+            nextPoints[drag.pointIndex] = {
+                x: clampNumber(location.x - drag.pointerOffset.x, ARROW_INSET_X + 4, ARROW_VIEWBOX_WIDTH - ARROW_INSET_X - 4, ARROW_VIEWBOX_WIDTH / 2),
+                y: clampNumber(location.y - drag.pointerOffset.y, 4, ARROW_VIEWBOX_HEIGHT - 4, ARROW_CENTER_Y),
+                corner: controlPoints[drag.pointIndex]?.corner === true,
+            }
+            onElementChange?.('controlPoints', nextPoints)
+            return
         }
-        onControlPointsChange?.(nextPoints)
+
+        if (drag.type === 'width') {
+            const outwardDistance = ((location.x - drag.center.x) * drag.normal.x)
+                                    + ((location.y - drag.center.y) * drag.normal.y)
+            const nextValue = ((outwardDistance - drag.edgeOffset - SIZE_HANDLE_GAP - drag.pointerOffset)
+                               * drag.multiplier)
+                              / drag.widthFactor
+            onElementChange?.(drag.field, clampNumber(nextValue, drag.minimum, drag.maximum, drag.value))
+            return
+        }
+
+        if (drag.type === 'arrowhead') {
+            const pointerDeltaX = location.x - drag.startPointer.x
+            const pointerDeltaY = location.y - drag.startPointer.y
+            const widthDelta = (pointerDeltaX * drag.normal.x) + (pointerDeltaY * drag.normal.y)
+            const lengthDelta = (pointerDeltaX * drag.tangent.x) + (pointerDeltaY * drag.tangent.y)
+            const lengthDirection = drag.isStart ? 1 : -1
+            onElementChange?.('headWidth', clampNumber(drag.headWidth + (2 * widthDelta), 8, 52, drag.headWidth))
+            onElementChange?.('headLength', clampNumber(drag.headLength + (lengthDirection * lengthDelta), 8, 80, drag.headLength))
+        }
     }
 
     /**
@@ -610,9 +999,10 @@ export const ArrowSvg = ({
     const handleControlPointKeyDown = (event, pointIndex) => {
         if (event.key === 'Delete' || event.key === 'Backspace') {
             event.preventDefault()
+            event.stopPropagation()
             const nextPoints = [...controlPoints]
             nextPoints.splice(pointIndex, 1)
-            onControlPointsChange?.(nextPoints)
+            onElementChange?.('controlPoints', nextPoints)
             return
         }
 
@@ -629,12 +1019,14 @@ export const ArrowSvg = ({
         }
 
         event.preventDefault()
+        event.stopPropagation()
         const nextPoints = [...controlPoints]
         nextPoints[pointIndex] = {
             x: clampNumber(controlPoints[pointIndex].x + offset.x, ARROW_INSET_X + 4, ARROW_VIEWBOX_WIDTH - ARROW_INSET_X - 4, ARROW_VIEWBOX_WIDTH / 2),
             y: clampNumber(controlPoints[pointIndex].y + offset.y, 4, ARROW_VIEWBOX_HEIGHT - 4, ARROW_CENTER_Y),
+            corner: controlPoints[pointIndex].corner === true,
         }
-        onControlPointsChange?.(nextPoints)
+        onElementChange?.('controlPoints', nextPoints)
     }
 
     /**
@@ -745,7 +1137,7 @@ export const ArrowSvg = ({
                     <>
                         {borderWidth > 0 && (
                             <path
-                                d={shaftPathData}
+                                d={shaftOffsetPathData}
                                 fill="none"
                                 stroke={borderColor}
                                 strokeWidth={outlineStrokeWidth}
@@ -754,7 +1146,7 @@ export const ArrowSvg = ({
                             />
                         )}
                         <path
-                            d={shaftPathData}
+                            d={shaftOffsetPathData}
                             fill="none"
                             stroke={shaftColor}
                             strokeWidth={strokeWidth}
@@ -791,21 +1183,73 @@ export const ArrowSvg = ({
                         onPointerDown={event => beginPointDrag(event)}
                         onKeyDown={handleAddPointKeyDown}
                     />
+                    {shaftWidthHandles.map((handle, index) => renderSizeHandle(handle, `shaft-size-${index}`))}
+                    {headWidthHandles.map((handle, index) => renderSizeHandle(handle, `head-size-${index}`))}
                     {controlPoints.map((point, index) => (
                         <g
                             key={`curve-point-${index}`}
-                            className="arrow-path-edit-handle lgs-widget-no-drag"
+                            className={`arrow-path-edit-handle lgs-widget-no-drag${point.corner ? ' is-corner' : ''}`}
                             transform={`translate(${formatCoordinate(point.x)} ${formatCoordinate(point.y)})`}
                             role="button"
                             tabIndex={0}
-                            aria-label={`${UI_ACTIONS.moveArrowCurvePoint.label} ${index + 1}`}
+                            aria-label={`${UI_ACTIONS.moveArrowCurvePoint.label} ${index + 1}, ${point.corner ? 'angular' : 'smooth'}`}
                             onPointerDown={event => beginPointDrag(event, index)}
+                            onContextMenu={event => handlePointContextMenu(event, index)}
                             onKeyDown={event => handleControlPointKeyDown(event, index)}
                         >
                             <circle className="arrow-path-edit-hit-area" cx="0" cy="0" r="10"/>
-                            <circle className="arrow-path-edit-point" cx="0" cy="0" r="5"/>
+                            <rect
+                                className="arrow-path-edit-point"
+                                x="-4"
+                                y="-4"
+                                width="8"
+                                height="8"
+                                rx={point.corner ? 0 : 4}
+                                transform={point.corner ? 'rotate(45)' : undefined}
+                            />
                         </g>
                     ))}
+                    {contextMenu && (
+                        <g
+                            className="arrow-point-context-menu lgs-widget-no-drag"
+                            role="menu"
+                            aria-label="Curve point actions"
+                            transform={`translate(${formatCoordinate(contextMenu.x)} ${formatCoordinate(contextMenu.y)})`}
+                            onPointerDown={event => event.stopPropagation()}
+                        >
+                            <rect className="arrow-point-context-menu-background" width={POINT_MENU_WIDTH} height={POINT_MENU_HEIGHT} rx="5"/>
+                            <g
+                                className="arrow-point-context-menu-item"
+                                role="menuitem"
+                                tabIndex={0}
+                                onClick={event => {
+                                    event.stopPropagation()
+                                    handlePointMenuAction('remove')
+                                }}
+                                onKeyDown={event => handlePointMenuKeyDown(event, 'remove')}
+                            >
+                                <rect x="1" y="1" width={POINT_MENU_WIDTH - 2} height="26" rx="4"/>
+                                <text x="10" y="18">{UI_ACTIONS.removeArrowCurvePoint.label}</text>
+                            </g>
+                            <g
+                                className="arrow-point-context-menu-item"
+                                role="menuitem"
+                                tabIndex={0}
+                                onClick={event => {
+                                    event.stopPropagation()
+                                    handlePointMenuAction('toggle-corner')
+                                }}
+                                onKeyDown={event => handlePointMenuKeyDown(event, 'toggle-corner')}
+                            >
+                                <rect x="1" y="27" width={POINT_MENU_WIDTH - 2} height="26" rx="4"/>
+                                <text x="10" y="44">
+                                    {controlPoints[contextMenu.pointIndex]?.corner
+                                        ? UI_ACTIONS.makeArrowPointSmooth.label
+                                        : UI_ACTIONS.makeArrowPointCorner.label}
+                                </text>
+                            </g>
+                        </g>
+                    )}
                 </g>
             )}
         </svg>

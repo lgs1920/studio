@@ -25,6 +25,7 @@ widgets:
     id: "compass-widget"
     name: "Compass"
     description: "A compass widget"
+    stability: "stable"
     icon: "compass"
     timelineColor: "green"
     mandatory: false
@@ -79,6 +80,7 @@ widgets:
     id: "credits-widget"
     name: "Credits"
     description: "Map credits"
+    stability: "stable"
     icon: "user"
     timelineColor: "gray"
     mandatory: true
@@ -94,6 +96,7 @@ widgets:
     id: "logo-widget"
     name: "Logo"
     description: "LGS1920 logo"
+    stability: "stable"
     icon: "image"
     timelineColor: "gray"
     mandatory: true
@@ -109,6 +112,7 @@ widgets:
     id: "profile-widget"
     name: "Elevation Profile"
     description: "Journey elevation profile"
+    stability: "stable"
     icon: "chart-fft"
     timelineColor: "indigo"
     mandatory: false
@@ -192,6 +196,7 @@ widgets:
     id: "replay-timeline-widget"
     name: "Replay Timeline"
     description: "Locked Replay preparation timeline"
+    stability: "stable"
     icon: "timeline"
     canDockable: true
     canDetach: true
@@ -214,6 +219,7 @@ widgets:
     id: "text-widget"
     name: "Text"
     description: "Text widget"
+    stability: "stable"
     icon: "text"
     timelineColor: "blue"
     mandatory: false
@@ -278,6 +284,7 @@ widgets:
     id: "arrow-widget"
     name: "Arrow"
     description: "Editable SVG arrow for scenes and video compositions"
+    stability: "experimental"
     icon: "arrow-right"
     timelineColor: "cyan"
     mandatory: false
@@ -319,6 +326,7 @@ widgets:
     id: "journey-stats-widget"
     name: "Journey Stats"
     description: "Journey Stats"
+    stability: "stable"
     icon: "chart-tree-map"
     timelineColor: "pink"
     mandatory: false
@@ -392,6 +400,7 @@ widgets:
     id: "dynamic-stats-widget"
     name: "Dynamic Stats"
     description: "Live replay stats"
+    stability: "stable"
     icon: "chart-tree-map"
     timelineColor: "indigo"
     mandatory: false
@@ -462,6 +471,7 @@ widgets:
     id: "dynamic-time-widget"
     name: "Dynamic Time"
     description: "Current journey time during Replay"
+    stability: "stable"
     icon: "clock"
     timelineColor: "cyan"
     mandatory: false
