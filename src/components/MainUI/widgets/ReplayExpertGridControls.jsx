@@ -59,8 +59,7 @@ export const ReplayExpertGridControls = () => {
 
     return (
         <div className="replay-expert-display-menu__grid-controls">
-            <div className="replay-expert-display-menu__option-row" role="group" aria-label="Grid">
-                <span className="replay-expert-display-menu__option-label">Grid</span>
+            <div className="replay-expert-display-menu__option-row">
                 <WaTooltip for={GRID_TOGGLE_ID} placement="bottom">{gridAction.label}</WaTooltip>
                 <WaButton
                     id={GRID_TOGGLE_ID}
@@ -74,7 +73,8 @@ export const ReplayExpertGridControls = () => {
                     aria-controls={grid.enabled ? GRID_SIZE_SETTINGS_ID : undefined}
                     onClick={() => updateGridSettings({enabled: !grid.enabled, snap: false})}
                 >
-                    <WaIcon {...gridAction.icon} aria-hidden="true"/>
+                    <WaIcon slot="start" {...gridAction.icon} aria-hidden="true"/>
+                    Grid
                 </WaButton>
             </div>
             {grid.enabled && (
@@ -92,8 +92,7 @@ export const ReplayExpertGridControls = () => {
                     />
                 </div>
             )}
-            <div className="replay-expert-display-menu__option-row" role="group" aria-label="Snapping">
-                <span className="replay-expert-display-menu__option-label">Snapping</span>
+            <div className="replay-expert-display-menu__option-row">
                 <WaTooltip for={GRID_SNAP_TOGGLE_ID} placement="bottom">{snapAction.label}</WaTooltip>
                 <WaButton
                     id={GRID_SNAP_TOGGLE_ID}
@@ -106,7 +105,8 @@ export const ReplayExpertGridControls = () => {
                     aria-pressed={snapEnabled}
                     onClick={() => updateGridSettings({snap: !grid.snap})}
                 >
-                    <WaIcon {...snapAction.icon} aria-hidden="true"/>
+                    <WaIcon slot="start" {...snapAction.icon} aria-hidden="true"/>
+                    Snapping
                 </WaButton>
             </div>
         </div>

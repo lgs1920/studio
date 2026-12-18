@@ -58,19 +58,20 @@
     & .replay-expert-display-menu__option-row {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: var(--wa-space-s, 0.75rem);
+        min-width: 0;
     }
 
-    & .replay-expert-display-menu__option-label {
+    & .replay-expert-display-menu__option-row .replay-expert-display-menu__action {
+        display: block;
+        width: 100%;
+        min-width: 0;
         flex: 1 1 auto;
         font-size: var(--wa-font-size-s);
     }
 
-    & .replay-expert-display-menu__option-row .replay-expert-display-menu__action {
-        display: inline-flex;
-        width: auto;
-        flex: 0 0 auto;
+    & .replay-expert-display-menu__option-row .replay-expert-display-menu__action::part(button) {
+        justify-content: flex-start;
+        width: 100%;
     }
 
     & .replay-expert-display-menu__action {
