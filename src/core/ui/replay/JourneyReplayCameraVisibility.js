@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-10-28
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -543,6 +543,9 @@ export const renderedTraceVisibleForSample =  (mode, sample, cache = null) => {
             let hasRenderedResult = false
             let requiredTargetHidden = false
             for (const target of targets) {
+                if (target.required === false) {
+                    continue
+                }
                 const targetSample = call.sampleFromVisibilityTarget(target)
                 const visible = call.renderedTargetVisible(targetSample, cache)
                 if (visible === null) {
@@ -551,6 +554,7 @@ export const renderedTraceVisibleForSample =  (mode, sample, cache = null) => {
                 hasRenderedResult = true
                 if (!visible && target.required !== false) {
                     requiredTargetHidden = true
+                    break
                 }
             }
 
@@ -581,6 +585,9 @@ export const cameraViewHasLineOfSight = (
             const targets = markerOnly ? visibilityTargets.slice(0, 1) : visibilityTargets
             let hasVisibleTarget = false
             for (const target of targets) {
+                if (target.required === false) {
+                    continue
+                }
                 const sample = call.sampleFromVisibilityTarget(target)
                 const visible = call.cameraLineOfSightVisibleForFrame({
                                                                            ...frame,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -130,6 +130,28 @@ import {
 } from './JourneyReplaySessionShared'
 
 const replayPOISyncRevisionByState = new WeakMap()
+const replayPOIPresentationWindowIndexes = new WeakMap()
+
+/** Index stable presentation windows once per playback profile array. */
+const replayPOIPresentationWindowsById = windows => {
+    if (!Array.isArray(windows) || windows.length === 0) {
+        return null
+    }
+
+    const cachedIndex = replayPOIPresentationWindowIndexes.get(windows)
+    if (cachedIndex) {
+        return cachedIndex
+    }
+
+    const index = new Map()
+    windows.forEach(window => {
+        const passages = index.get(window.poiId) ?? new Map()
+        passages.set(window.passageIndex, window)
+        index.set(window.poiId, passages)
+    })
+    replayPOIPresentationWindowIndexes.set(windows, index)
+    return index
+}
 
 /**
  * Advance the Replay POI revision so older asynchronous updates cannot commit.
@@ -435,6 +457,7 @@ export const restoreNearbyPOIsAfterPlayback = async (mode, {restoreExpanded = tr
         state.replayUniqueNearbyPOIById = null
         state.replayPOIPassageProgressIndex = null
         state.replayStartPOI = null
+        state.replayEndpointPOIs = null
 
         await Promise.all(restoreEntries.map(([poiId, expanded]) => call.updatePOIExpandedState(poiId, expanded === true)))
     }
@@ -526,6 +549,7 @@ export const prepareNearbyPOIsForPlayback = async mode => {
             journey,
             globalThis.lgs?.stores?.main?.components?.pois?.list,
         )
+        state.replayEndpointPOIs = endpointPOIs
         const startPOI = endpointPOIs.startPOI
             ?? sortedNearbyPois.find(entry => entry?.poi?.type === 'start')?.poi
         state.replayStartPOI = startPOI ?? null
@@ -676,16 +700,12 @@ export const syncNearbyPOIsForSample = async (mode, sample = null, {isReplayStar
         // POI display timers follow route time so playback slowdowns cannot expire them early.
         const currentReplaySeconds = Math.max(0, Math.min(1, traversalProgress)) * replayDurationSeconds
         const poiPresentationWindows = replay?.poiPlaybackProfile?.poiPresentationWindows ?? []
-        const poiPresentationWindowsById = new Map()
-        poiPresentationWindows.forEach(window => {
-            const passages = poiPresentationWindowsById.get(window.poiId) ?? new Map()
-            passages.set(window.passageIndex, window)
-            poiPresentationWindowsById.set(window.poiId, passages)
-        })
+        const poiPresentationWindowsById = replayPOIPresentationWindowsById(poiPresentationWindows)
         const useQualifiedVisibilitySchedule = replay?.poiPlaybackProfile?.visibilityQualificationAttempted === true
         const currentJourney = state.sampler?.journey ?? currentReplayJourney()
         const currentPOIList = globalThis.lgs?.stores?.main?.components?.pois?.list
-        const endpointPOIs = replayJourneyEndpoints(currentJourney, currentPOIList)
+        const endpointPOIs = state.replayEndpointPOIs
+            ?? replayJourneyEndpoints(currentJourney, currentPOIList)
         const {coLocatedStartId} = endpointPOIs
         const hasPreparedUniqueNearbyPOIs = Array.isArray(state.replayUniqueNearbyPOIs)
         const startPOI = endpointPOIs.startPOI
