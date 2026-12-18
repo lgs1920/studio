@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -451,6 +451,31 @@ const resolveReplayStatsWidgetVisibility = ({
  *
  * The profile is visible for the complete Replay phase. Its preparation
  * timeline clip is bounded by the Replay action.
+ *
+ * @param {Object} options - Replay visibility inputs.
+ * @param {Object|null} [options.replay] - Replay store or projected frame.
+ * @param {Object|null} [options.controller] - Optional active Replay controller.
+ * @param {boolean|undefined} [options.linked] - Whether linked Replay owns the frame.
+ * @returns {boolean} Whether the active frame is in Replay.
+ */
+export const resolveReplayVideoProfileWidgetVisibility = ({
+    replay = defaultReplayStore(),
+    controller = undefined,
+    linked = undefined,
+} = {}) => {
+    const replayState = resolveReplayVisibilityState({replay, controller})
+    const phase = normalizeReplayFramePhase(replayState?.framePhase ?? replayState?.phase ?? null)
+    const isReplayPhase = phase?.slot === REPLAY_VIDEO_PHASE_REPLAY
+        || phase?.kind === REPLAY_VIDEO_PHASE_REPLAY
+
+    return Boolean(replayState)
+        && (linked ?? isJourneyReplayLinked(replay))
+        && isReplayRuntimeActive(replayState)
+        && isReplayPhase
+}
+
+/**
+ * Resolve whether an Elevation Profile frame belongs to the Replay phase.
  *
  * @param {Object} options - Replay visibility inputs.
  * @param {Object|null} [options.replay] - Replay store or projected frame.
