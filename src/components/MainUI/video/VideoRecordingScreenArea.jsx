@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-30
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,6 +43,10 @@ import { WidgetMountErrorDialog } from '@Components/MainUI/video/WidgetMountErro
 import {
     cancelVideoRecording, prepareVideoCaptureUi, restoreVideoCaptureUi,
 } from '@Components/MainUI/video/videoEditingCleanup'
+import {
+    finishReplayRecordingTrace,
+    traceReplayRecordingStage,
+} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import { UIToast }                                              from '@Utils/UIToast'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useSnapshot }           from 'valtio'
@@ -280,6 +284,11 @@ export const VideoRecordingScreenArea = memo(() => {
                 return false
             }
 
+            finishReplayRecordingTrace({
+                status: 'export-failed-before-first-frame',
+                errorName: error?.name ?? null,
+                errorMessage: error?.message ?? String(error),
+            })
             // Mark ownership before the Valtio update can unmount this screen.
             _mediaHandoffToken.current = startToken
             Object.assign($video, {
@@ -345,6 +354,13 @@ export const VideoRecordingScreenArea = memo(() => {
             }
         }
         catch (error) {
+            finishReplayRecordingTrace({
+                status: error?.name === 'AbortError'
+                    ? 'cancelled-before-first-frame'
+                    : 'export-failed-before-first-frame',
+                errorName: error?.name ?? null,
+                errorMessage: error?.message ?? String(error),
+            })
             if (isCurrentRecording() && error?.name !== 'AbortError') {
                 console.error(
                     '[Replay video] Export failed before showing the error toast:',
@@ -400,12 +416,14 @@ export const VideoRecordingScreenArea = memo(() => {
     /** Replace any pending recording start before preparing the current capture dimensions. */
     const handleStartRecording = useCallback(async () => {
         invalidateRecording()
+        traceReplayRecordingStage('capture-screen-effect-start')
         const startToken = _recordingStartToken.current
         _mediaHandoffToken.current = 0
         // Completed media belongs to the dialog. Only a new capture or explicit cancellation supersedes it.
         const mediaHandoffRevision = ($video.mediaHandoffRevision ?? 0) + 1
         $video.mediaHandoffRevision = mediaHandoffRevision
         if (!isJourneyReplaySyncRequested()) {
+            finishReplayRecordingTrace({status: 'replay-preparation-inactive'})
             Object.assign($video, {preRecording: false, finalizing: false, editing: true})
             UIToast.error({caption: 'Replay video', text: 'Video export requires an active Replay preparation.'})
             return
@@ -413,9 +431,14 @@ export const VideoRecordingScreenArea = memo(() => {
 
         try {
             prepareVideoCaptureUi()
+            traceReplayRecordingStage('capture-ui-prepared')
             $video.settings = {quality: $video.quality, fps: $video.fps}
             const videoFrame = await syncVideoCropFrame('before-replay-export')
+            traceReplayRecordingStage('export-crop-synced', {cropAvailable: Boolean(videoFrame)})
             if (!videoFrame || startToken !== _recordingStartToken.current) {
+                if (!videoFrame) {
+                    finishReplayRecordingTrace({status: 'export-crop-unavailable'})
+                }
                 if (startToken === _recordingStartToken.current) {
                     Object.assign($video, {
                         preRecording: false,
@@ -440,9 +463,22 @@ export const VideoRecordingScreenArea = memo(() => {
                     renderHostMode: REPLAY_DRY_RUN_PROFILE.renderHostMode,
                 } : {}),
             })
+            traceReplayRecordingStage('render-spec-built', {
+                width: renderSpec.dimensions?.width ?? null,
+                height: renderSpec.dimensions?.height ?? null,
+                fps: renderSpec.fps ?? null,
+            })
+            traceReplayRecordingStage('deferred-export-invoked')
             void exportJourneyReplayFrameByFrame({renderSpec, startToken, mediaHandoffRevision})
         }
         catch (error) {
+            finishReplayRecordingTrace({
+                status: error?.name === 'AbortError'
+                    ? 'cancelled-before-first-frame'
+                    : 'export-setup-failed-before-first-frame',
+                errorName: error?.name ?? null,
+                errorMessage: error?.message ?? String(error),
+            })
             if (startToken === _recordingStartToken.current) {
                 Object.assign($video, {preRecording: false, exporting: false, finalizing: false, editing: true, dryRun: false})
                 restoreVideoCaptureUi()

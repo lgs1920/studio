@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-05
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { REPLAY_DRAWER } from '@Core/constants'
 import { REPLAY_LABEL, REPLAY_INITIAL_CAMERA_ANGLE, toGlobalReplayCameraSettings } from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {getBasicReplaySettings, writeBasicReplaySettings} from '@Core/ui/replay/ReplayModeSettings'
+import {beginReplayExpertPreparationTrace} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {
     hasExpertReplayConfiguration,
     initializeExpertReplayFromBasic,
@@ -123,6 +124,7 @@ export const JourneyReplayButton = (props) => {
             return
         }
         if (mode === REPLAY_USER_MODE_EXPERT) {
+            beginReplayExpertPreparationTrace({journeySlug: journey.slug ?? null})
             lgs.stores.replay.basicPreparationActive = false
             lgs.settings.ui.replay.userMode = REPLAY_USER_MODE_EXPERT
             lgs.stores.replay.userMode = REPLAY_USER_MODE_EXPERT

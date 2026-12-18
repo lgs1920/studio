@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -63,7 +63,10 @@ import {
     replayVideoComposerClipFromCropRect,
 }                              from '@Core/ui/replay/ReplayVideoRenderSpec'
 import {
+    finishReplayRecordingTrace,
+    getReplayRecordingTraceContext,
     replayVideoTraceDebug,
+    traceReplayRecordingStage,
 }                              from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {
     publishReplayRecordingMonitorFrame,
@@ -1202,6 +1205,7 @@ export const waitForReplayWidgetsReady = async ({
     }
 
     replayVideoTraceDebug('export.widgets.wait.start', {
+        ...getReplayRecordingTraceContext(),
         widgetCount: keys.length,
         widgetKeys: keys,
         maxMillis: safeMaxMillis,
@@ -1211,6 +1215,7 @@ export const waitForReplayWidgetsReady = async ({
     let missingWidgetKeys = readMissingWidgetKeys()
     if (keys.length === 0) {
         replayVideoTraceDebug('export.widgets.wait.ready', {
+            ...getReplayRecordingTraceContext(),
             widgetCount: 0,
             widgetKeys: [],
             skipped: true,
@@ -1225,6 +1230,7 @@ export const waitForReplayWidgetsReady = async ({
     while (Date.now() <= deadline) {
         if (signal?.aborted) {
             replayVideoTraceDebug('export.widgets.wait.cancelled', {
+                ...getReplayRecordingTraceContext(),
                 widgetCount: keys.length,
                 widgetKeys: keys,
                 missingWidgetKeys,
@@ -1236,6 +1242,7 @@ export const waitForReplayWidgetsReady = async ({
 
         if (missingWidgetKeys.length === 0) {
             replayVideoTraceDebug('export.widgets.wait.ready', {
+                ...getReplayRecordingTraceContext(),
                 widgetCount: keys.length,
                 widgetKeys: keys,
                 elapsedMs: runtimeNow() - waitStartedAt,
@@ -1245,6 +1252,7 @@ export const waitForReplayWidgetsReady = async ({
         }
 
         replayVideoTraceDebug('export.widgets.wait.poll', {
+            ...getReplayRecordingTraceContext(),
             widgetCount: keys.length,
             widgetKeys: keys,
             missingWidgetKeys,
@@ -1262,6 +1270,7 @@ export const waitForReplayWidgetsReady = async ({
         catch (error) {
             if (signal?.aborted || error?.name === 'AbortError') {
                 replayVideoTraceDebug('export.widgets.wait.cancelled', {
+                    ...getReplayRecordingTraceContext(),
                     widgetCount: keys.length,
                     widgetKeys: keys,
                     missingWidgetKeys,
@@ -1276,6 +1285,7 @@ export const waitForReplayWidgetsReady = async ({
 
     missingWidgetKeys = readMissingWidgetKeys()
     replayVideoTraceDebug('export.widgets.wait.timeout', {
+        ...getReplayRecordingTraceContext(),
         widgetCount: keys.length,
         widgetKeys: keys,
         missingWidgetKeys,
@@ -2426,6 +2436,13 @@ export class ReplayDeferredExporter {
                             duration: rendered.frameIntervalMs / 1000,
                             encodeOptions: rendered.isFirst ? {keyFrame: true} : undefined,
                         })
+                        if (frames.length === 0) {
+                            finishReplayRecordingTrace({
+                                status: 'first-frame-submitted',
+                                frameIndex: rendered.index ?? 0,
+                                frameTimeMillis: rendered.frameTimeMs,
+                            })
+                        }
                         frames.push(rendered)
                         renderedFrames.push(renderResult ?? rendered)
                         scheduleCodecKeepAlive()
@@ -2958,6 +2975,7 @@ export const runReplayDeferredMp4Export = async ({
                                                      yieldToBrowser = null,
                                                      dryRun = false,
                                                  } = {}) => {
+    traceReplayRecordingStage('deferred-export-plan-start')
     const isDryRun = dryRun === true
     const exportFps = isDryRun ? REPLAY_DRY_RUN_PROFILE.fps : fps
     const exportRenderHostMode = isDryRun ? REPLAY_DRY_RUN_PROFILE.renderHostMode : renderHostMode
@@ -3003,6 +3021,10 @@ export const runReplayDeferredMp4Export = async ({
             // Fall back to preparing on demand below.
         }
     }
+    traceReplayRecordingStage('deferred-export-plan-ready', {
+        frameCount: plan.manifest?.frameCount ?? null,
+        dimensions: plan.dimensions ?? null,
+    })
 
     const outputDimensions = normalizeDimensions(
         requestedDimensions
@@ -3278,6 +3300,7 @@ export const runReplayDeferredMp4Export = async ({
         const firstExportFrame = exporter.timeline?.frameAtIndex?.(0) ?? null
         const firstTimelinePhase = resolveReplayExportFramePhase({plan, frame: firstExportFrame})
         replayVideoTraceDebug('export.scene.prepare.start', {
+            ...getReplayRecordingTraceContext(),
             journeySlug: journey?.slug ?? replay?.journeySlug ?? null,
             progress: plan.exportWindow?.startProgress ?? originalProgress ?? 0,
             hideReplayMarker: firstTimelinePhase?.slot === REPLAY_CLIP_SLOT_START && Boolean(firstTimelinePhase?.clip),
@@ -3345,6 +3368,7 @@ export const runReplayDeferredMp4Export = async ({
         }
         finally {
             replayVideoTraceDebug('export.scene.prepare.end', {
+                ...getReplayRecordingTraceContext(),
                 elapsedMs: runtimeNow() - scenePrepareStartedAt,
                 prepared: scenePrepared,
                 hasPreparePlaybackSceneForExport: typeof replayMode?.preparePlaybackSceneForExport === 'function',
@@ -3452,6 +3476,7 @@ export const runReplayDeferredMp4Export = async ({
                 })
             },
             renderFrame: async ({canvas, context, frame}) => {
+                const isFirstExportFrame = frame?.isFirst === true || frame?.index === 0
                 const pauseStartedAt = plan.runtime?.exportPaused ? recordingPerformance?.now() : null
                 try {
                     await waitForReplayExportResume({plan, signal})
@@ -3465,9 +3490,16 @@ export const runReplayDeferredMp4Export = async ({
                 const phase = resolveReplayExportFramePhase({plan, frame})
                 const sourceFrame = resolveReplayExportSourceFrame(frame, phase)
                 const tilePrewarmStartedAt = recordingPerformance?.now() ?? (isDryRun ? runtimeNow() : 0)
+                const firstFrameTilePrewarmStartedAt = isFirstExportFrame ? runtimeNow() : null
                 const tilePrewarmed = await replaySceneTilePrewarmer?.prewarmBeforeFrame(frame)
                 if (tilePrewarmed) {
                     recordingPerformance?.record('sceneTilePrewarm', tilePrewarmStartedAt)
+                }
+                if (firstFrameTilePrewarmStartedAt !== null) {
+                    traceReplayRecordingStage('first-frame-tile-prewarm-complete', {
+                        prewarmed: Boolean(tilePrewarmed),
+                        elapsedMillis: runtimeNow() - firstFrameTilePrewarmStartedAt,
+                    })
                 }
                 const frameUpdateStartedAt = recordingPerformance?.now() ?? (isDryRun ? runtimeNow() : 0)
                 replayVideoTraceDebug('camera.export-frame', {
@@ -3587,11 +3619,21 @@ export const runReplayDeferredMp4Export = async ({
                         })
                         // Hold the positioned frame in place while the user decides whether to retry.
                         while (true) {
+                            const readinessAttemptStartedAt = isFirstExportFrame ? runtimeNow() : null
                             const readinessResult = isDryRun && (frame.isFirst || frame.isLast)
                                 ? await traceDryRunBoundaryReadiness({
                                     scene: readinessScene, frame, phase, exportStartedAt, qualify,
                                 })
                                 : await qualify()
+                            if (readinessAttemptStartedAt !== null) {
+                                replayVideoTraceDebug('export.first-frame.tile-readiness.attempt', {
+                                    ...getReplayRecordingTraceContext(),
+                                    status: readinessResult.status,
+                                    elapsedMillis: runtimeNow() - readinessAttemptStartedAt,
+                                    attempts: readinessResult.attempts ?? 1,
+                                    timeoutCount: readinessResult.timeouts ?? 0,
+                                })
+                            }
                             if (readinessResult.timeouts > 0) {
                                 recordingPerformance?.readinessOutcome('timeout', {
                                     attempts: readinessResult.timeouts,
@@ -3648,6 +3690,9 @@ export const runReplayDeferredMp4Export = async ({
                 // Dry run checks key scene boundaries, then skips widget capture and image composition.
                 if (isDryRun) {
                     dryRunTimings.tileReadinessMillis += runtimeNow() - tileReadinessStartedAt
+                    if (isFirstExportFrame) {
+                        finishReplayRecordingTrace({status: 'first-frame-rendered', frameIndex: frame.index})
+                    }
                     return
                 }
                 const frameSource = isolatedRenderHost

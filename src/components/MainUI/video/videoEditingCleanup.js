@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,10 @@
 import { CROP_TOOLS_WIDGETS, VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import {resetRuntimeProgress} from '@Core/ui/replay/JourneyReplayRuntime'
 import {publishReplayTimelineTime} from '@Core/ui/replay/ReplayFramePublisher'
+import {
+    endReplayExpertPreparationTrace,
+    finishReplayRecordingTrace,
+} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {resolveReplayVideoFramePhase} from '@Core/ui/replay/ReplayVideoTimeline'
 
 export const prepareVideoEditingUi = () => {
@@ -87,6 +91,8 @@ const resetReplayPreparationPlayhead = replayStore => {
  * @returns {void} Nothing.
  */
 export const cancelVideoEditing = () => {
+    finishReplayRecordingTrace({status: 'cancelled-before-first-frame'})
+    endReplayExpertPreparationTrace('video-editing-cancelled')
     const videoStore = lgs.stores.ui.video
     videoStore.mediaHandoffRevision = (videoStore.mediaHandoffRevision ?? 0) + 1
     const linkedTimelinePreparation = videoStore.timelinePreviewActive === true
@@ -117,6 +123,7 @@ export const cancelVideoEditing = () => {
  * @returns {Promise<void>} Resolves after the active export releases its render resources.
  */
 export const cancelVideoRecording = async ({invalidateRecording = null, returnToPreparation = false} = {}) => {
+    finishReplayRecordingTrace({status: 'cancelled-before-first-frame'})
     const replayStore = globalThis.lgs?.stores?.replay
     const videoStore = globalThis.lgs?.stores?.ui?.video
     if (videoStore) {

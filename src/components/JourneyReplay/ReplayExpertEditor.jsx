@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -48,6 +48,7 @@ import {
 import {REPLAY_VIDEO_RESOLUTION_PROFILES} from '@Core/ui/replay/ReplayVideoRenderSpec'
 import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
+import {traceReplayExpertPreparationStage} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {WaButton, WaIcon, WaSplitPanel, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
@@ -380,6 +381,7 @@ export const ReplayExpertEditor = () => {
         if (!container) {
             return undefined
         }
+        traceReplayExpertPreparationStage('editor-layout-committed')
 
         const viewer = globalThis.lgs?.viewer
         const element = viewer?.container
@@ -401,8 +403,12 @@ export const ReplayExpertEditor = () => {
         document.body.classList.add('lgs-replay-expert-editor-active')
         $video.replayExpertEditorActive = true
         requestSceneRender(viewer?.scene)
+        const editorFirstFrame = requestAnimationFrame(() => {
+            traceReplayExpertPreparationStage('editor-next-animation-frame')
+        })
 
         return () => {
+            cancelAnimationFrame(editorFirstFrame)
             if (_previewSurface.current) {
                 element.classList.remove('replay-expert-editor-preview-surface')
                 element.style.removeProperty('--replay-expert-preview-surface-width')

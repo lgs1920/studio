@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -83,6 +83,7 @@ export const ToolsUI = () => {
         let transitionActive = true
         const selectedJourney = lgs.stores.main?.theJourney ?? lgs.theJourney
         scheduleReplayPreparationEntry({
+            source: 'tools-ui',
             journey: selectedJourney,
             waitForCubeMapStart: true,
             shouldApply: () => transitionActive

@@ -8,11 +8,17 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
+
+import {
+    beginReplayPreparationEntryTrace,
+    finishReplayPreparationEntryTrace,
+    traceReplayPreparationEntryRequest,
+} from './ReplayVideoTraceDebug'
 
 let pendingRequests = []
 let flushScheduled = false
@@ -66,6 +72,11 @@ const requestCanApply = request => {
  * @param {object} request - Journey and stale-transition guard for preparation.
  */
 export const scheduleReplayPreparationEntry = request => {
+    traceReplayPreparationEntryRequest({
+        source: request?.source,
+        journeySlug: request?.journey?.slug ?? null,
+        waitForCubeMapStart: request?.waitForCubeMapStart === true,
+    })
     pendingRequests.push(request)
     if (flushScheduled) {
         return
@@ -73,7 +84,9 @@ export const scheduleReplayPreparationEntry = request => {
 
     flushScheduled = true
     // Coalesce entry requests from the toolbar and timeline in the same commit.
-    Promise.resolve().then(() => {
+    Promise.resolve().then(async () => {
+        const requestCount = pendingRequests.length
+        const requestSources = pendingRequests.map(pendingRequest => pendingRequest?.source ?? 'unknown')
         const request = pendingRequests.reverse().find(requestCanApply)
         pendingRequests = []
         flushScheduled = false
@@ -83,15 +96,30 @@ export const scheduleReplayPreparationEntry = request => {
             return
         }
 
-        if (request.waitForCubeMapStart !== true) {
-            return enterPreparation(request)
-        }
-
-        const start = cubeMapStart
-        return enterPreparation({
-            ...request,
-            cubeMapStart: waitForCubeMapStart(start),
-            shouldApply: () => start === cubeMapStart && requestCanApply(request),
+        const entryTrace = beginReplayPreparationEntryTrace({
+            requestCount,
+            requestSources,
+            selectedSource: request.source ?? 'unknown',
+            journeySlug: request.journey?.slug ?? null,
         })
+        const start = cubeMapStart
+        try {
+            const result = request.waitForCubeMapStart !== true
+                ? await enterPreparation(request)
+                : await enterPreparation({
+                    ...request,
+                    cubeMapStart: waitForCubeMapStart(start),
+                    shouldApply: () => start === cubeMapStart && requestCanApply(request),
+                })
+            finishReplayPreparationEntryTrace(entryTrace, {succeeded: result === true})
+            return result
+        }
+        catch (error) {
+            finishReplayPreparationEntryTrace(entryTrace, {
+                errorName: error?.name ?? null,
+                errorMessage: error?.message ?? String(error),
+            })
+            throw error
+        }
     }).catch(() => undefined)
 }

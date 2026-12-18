@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -46,6 +46,11 @@ import {
     writeBasicReplaySettings,
 } from '@Core/ui/replay/ReplayModeSettings'
 import {isJourneyReplayDryRunActive} from '@Core/ui/replay/JourneyReplayRuntime'
+import {
+    beginReplayRecordingTrace,
+    finishReplayRecordingTrace,
+    traceReplayRecordingStage,
+} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {createReplayPOISpeedProfile} from '@Core/ui/replay/ReplayPOISpeedProfile'
 import {getBasicReplayWidgetVisibility} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
@@ -307,30 +312,51 @@ export const VideoRecordingSettingsToolbar = memo(({
     * @returns {Promise<void>} Completion promise.
      */
     const handleReplayRecording = useCallback(async () => {
+        beginReplayRecordingTrace({
+            journeySlug: lgs.stores.main?.theJourney?.slug ?? lgs.theJourney?.slug ?? null,
+            dryRun: dryRunEnabled,
+        })
         if (timelineSettings && isJourneyReplayDryRunActive($replay, $video)) {
+            finishReplayRecordingTrace({status: 'blocked-by-active-dry-run'})
             return
         }
         if (!__.mediaCapture && !dryRunEnabled) {
+            finishReplayRecordingTrace({status: 'recorder-unavailable'})
             console.warn('[VideoRecordingSettingsToolbar] Recorder not initialized')
             return
         }
 
-        // Finish map rotation and its position update before freezing preparation/crop state.
-        await __.ui.cameraManager?.stopRotate?.()
-        await syncCropFrame('before-recording')
-        const prepared = await __.ui.replay?.prepareReplayCamera?.({journey: lgs.theJourney})
-        if (prepared === false) {
-            return
-        }
+        try {
+            // Finish map rotation and its position update before freezing preparation/crop state.
+            await __.ui.cameraManager?.stopRotate?.()
+            traceReplayRecordingStage('rotation-stopped')
+            await syncCropFrame('before-recording')
+            traceReplayRecordingStage('pre-recording-crop-synced')
+            const prepared = await __.ui.replay?.prepareReplayCamera?.({journey: lgs.theJourney})
+            if (prepared === false) {
+                finishReplayRecordingTrace({status: 'camera-preparation-rejected'})
+                return
+            }
+            traceReplayRecordingStage('camera-prepared')
 
-        prepareVideoCaptureUi()
-        Object.assign($video, {
-            editing:      false,
-            preRecording: true,
-            finalizing:   false,
-            paused:       false,
-            dryRun:       dryRunEnabled,
-        })
+            prepareVideoCaptureUi()
+            Object.assign($video, {
+                editing:      false,
+                preRecording: true,
+                finalizing:   false,
+                paused:       false,
+                dryRun:       dryRunEnabled,
+            })
+            traceReplayRecordingStage('pre-recording-ui-entered')
+        }
+        catch (error) {
+            finishReplayRecordingTrace({
+                status: 'startup-failed-before-screen-transition',
+                errorName: error?.name ?? null,
+                errorMessage: error?.message ?? String(error),
+            })
+            throw error
+        }
     }, [$replay, $video, dryRunEnabled, syncCropFrame, timelineSettings])
 
     /**
