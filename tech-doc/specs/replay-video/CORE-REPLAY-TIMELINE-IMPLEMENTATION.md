@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-12-17
+Date: 2026-12-18
 
 ## Scope
 
@@ -143,7 +143,8 @@ Dynamic Replay-driven tracks are resolved through the shared overlay resolver.
 The current modes are:
 
 - `dynamic-stats-widget` / `Dynamic Stats`;
-- `journey-stats-widget` / `Journey Stats`.
+- `journey-stats-widget` / `Journey Stats`;
+- `profile-widget` / `Elevation Profile`.
 
 The `dynamic-time-widget` / `Dynamic Time` and `profile-widget` /
 `Elevation Profile` tracks are also limited to the Replay phase. Their clips
@@ -167,7 +168,7 @@ cleared and the remaining widget is projected as a standalone track.
 The projection and its action-boundary logic live in
 [`ReplayPreparationTimeline.js`](../../../src/core/ui/replay/ReplayPreparationTimeline.js).
 Replay-driven visibility delegates to
-[`ReplayOverlayResolver.js`](../../../src/core/ui/replay/ReplayOverlayResolver.js#L185-L205).
+[`ReplayOverlayResolver.js`](../../../src/core/ui/replay/ReplayOverlayResolver.js).
 
 ### POI markers
 
@@ -190,11 +191,13 @@ do not affect the persisted track signature or widget row edits. The adapter
 rejects attempts to add local markers so the derived POI schedule stays
 authoritative.
 
-The sibling `@lgs1920/timeline` package is pinned to version `1.4.1`. It
+The sibling `@lgs1920/timeline` package is pinned to version `1.5.0`. It
 provides generic track and clip editing, including movement, trimming,
 snapping, collision handling, ordering, visibility actions, duplication, and
-undo/redo. Studio enables a constrained subset through its adapter and persists
-the resulting preparation snapshot on the Journey.
+undo/redo. Its controlled background zones tint the intro and outro clip ranges
+pale red across all displayed tracks. Studio enables a constrained subset
+through its adapter and persists the resulting preparation snapshot on the
+Journey.
 
 The Web Component renders hidden-track tinting on a dedicated background layer
 below the clip elements, so the disabled color remains continuous across the
@@ -392,8 +395,8 @@ timeline and hands the resulting MP4 to the video preview dialog; see
 ## Styling and dependency
 
 The implementation uses the fixed dependency
-`@lgs1920/timeline` at version `1.4.1`, declared in
-[`package.json`](../../../package.json#L45) and installed in `bun.lock`.
+`@lgs1920/timeline` at version `1.5.0`, declared in
+[`package.json`](../../../package.json#L49) and installed in `bun.lock`.
 Web Awesome and FontAwesome remain the application UI and icon authorities.
 
 ## Validation coverage
@@ -434,7 +437,7 @@ for changes that affect generated pixels or timing. See
 Delivered:
 
 - linked Replay preparation without starting video capture;
-- generic controlled editing surface provided by `@lgs1920/timeline` 1.4.1;
+- generic controlled editing surface and background zones provided by `@lgs1920/timeline` 1.5.0;
 - per-Journey widget row order, membership, visibility, and playhead persistence;
 - Replay pre/post clip duration edits applied to the owning Journey's existing clip configuration;
 - widget event visibility and Replay phase clip events consumed by linked playback/export;

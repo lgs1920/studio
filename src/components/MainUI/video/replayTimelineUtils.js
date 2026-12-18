@@ -8,11 +8,16 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-09-20
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
+
+import {
+    REPLAY_CLIP_SLOT_POST_REPLAY,
+    REPLAY_CLIP_SLOT_PRE_REPLAY,
+} from '@Core/ui/replay/JourneyReplayClips'
 
 /**
  * Shared UI helpers for the Replay preparation timeline.
@@ -44,6 +49,56 @@ export const REPLAY_TIMELINE_UI = Object.freeze({
     scaleWidth: 40,
     horizontalScrollDurationRatio: 0.2,
 })
+
+/**
+ * Build pale red background zones for Replay intro and outro clips.
+ *
+ * Zones follow the canonical phase boundaries and span every displayed track,
+ * so clip duration, slot, and count changes stay synchronized with the preview.
+ *
+ * @param {Object} options - Timeline phase and track inputs.
+ * @param {Array} options.phases - Canonical start, Replay, and stop phases.
+ * @param {Array<string|number>} options.trackIds - Displayed timeline track IDs.
+ * @returns {Array} Controlled Timeline background zone definitions.
+ */
+export const buildReplayClipBackgroundZones = ({phases = [], trackIds = []} = {}) => {
+    if (!Array.isArray(phases) || !Array.isArray(trackIds)) {
+        return []
+    }
+
+    const displayedTrackIds = trackIds.filter(trackId => trackId !== null && trackId !== undefined)
+    if (displayedTrackIds.length === 0) {
+        return []
+    }
+
+    const zones = []
+    for (const phase of phases) {
+        const startMillis = Number(phase?.startMillis)
+        const endMillis = Number(phase?.endMillis)
+        const isEndpointClip = phase?.kind === REPLAY_CLIP_SLOT_PRE_REPLAY
+            || phase?.kind === REPLAY_CLIP_SLOT_POST_REPLAY
+
+        if (!isEndpointClip
+            || !phase?.clip
+            || !Number.isFinite(startMillis)
+            || !Number.isFinite(endMillis)
+            || endMillis <= startMillis) {
+            continue
+        }
+
+        zones.push({
+            trackIds: [...displayedTrackIds],
+            startMillis,
+            durationMillis: endMillis - startMillis,
+            style: {
+                backgroundColor: 'var(--wa-color-red-40)',
+                backgroundImage: 'repeating-linear-gradient(45deg, color-mix(in srgb, var(--wa-color-red-70) 45%, transparent) 0 2px, transparent 2px 7px)',
+            },
+        })
+    }
+
+    return zones
+}
 
 /**
  * Define the Replay color choices exposed by the application timeline.

@@ -41,7 +41,13 @@ import {
     VIDEO_WIDGETS_BOARD,
     WIDGET_REMOVED_EVENT,
 } from '@Core/constants'
-import {REPLAY_TIMELINE_COLOR_SWATCHES, REPLAY_TIMELINE_UI, REPLAY_TIMELINE_ZOOM, clampReplayTimelineZoom} from './replayTimelineUtils'
+import {
+    buildReplayClipBackgroundZones,
+    REPLAY_TIMELINE_COLOR_SWATCHES,
+    REPLAY_TIMELINE_UI,
+    REPLAY_TIMELINE_ZOOM,
+    clampReplayTimelineZoom,
+} from './replayTimelineUtils'
 import {VideoRecordingSettingsToolbar} from './toolbox/VideoRecordingSettingsToolbar'
 import {
     buildReplayPreparationTimeline,
@@ -1128,19 +1134,18 @@ export const ReplayTimelinePreview = forwardRef(({
     const currentTimelineBelongsToJourney = projectionJourney.slug
         ? preparationTimeline?.journeySlug === projectionJourney.slug
         : preparationTimeline?.journeySlug == null
-    const hasCurrentPreparationTimeline = preparationTimeline != null
+    const preparationWidgetsCompatible = preparationTimeline != null
         && currentTimelineBelongsToJourney
-        && preparationTimeline.sourceSignature === projection.signature
         && !hasExpertReplayWidgetLeak(preparationTimeline)
+    const hasCurrentPreparationTimeline = preparationWidgetsCompatible
+        && preparationTimeline.sourceSignature === projection.signature
     const journeyTimelineBelongsToJourney = journeyTimeline != null
         && (!projectionJourney.slug || journeyTimeline.journeySlug === projectionJourney.slug)
     const canPreserveJourneyTimelineWidgets = journeyTimelineBelongsToJourney
         && typeof journeyTimeline.source?.clipSignature === 'string'
-    const canPreservePreparationTimeline = preparationTimeline != null
-        && currentTimelineBelongsToJourney
+    const canPreservePreparationTimeline = preparationWidgetsCompatible
         && typeof preparationTimeline.source?.clipSignature === 'string'
         && isReplayTimelineSourceUnchanged(preparationTimeline, projection)
-        && !hasExpertReplayWidgetLeak(preparationTimeline)
     const timelineForTrackRestoration = canPreserveJourneyTimelineWidgets
         ? journeyTimeline
         : canPreservePreparationTimeline ? preparationTimeline : null
@@ -1258,15 +1263,18 @@ export const ReplayTimelinePreview = forwardRef(({
         ],
     ), [journeyTimeline, widgetOrder])
     const preparationTracks = effectivePreparationTimeline?.tracks
+    const trackSource = Array.isArray(preparationTracks) ? preparationTracks : baseTracks
     // Detach nested Valtio read proxies before the component snapshots edits for undo/redo.
-    const tracks = useMemo(() => cloneReplayTimelineTracks(
-        Array.isArray(preparationTracks) ? preparationTracks : baseTracks,
-    ), [preparationTracks, baseTracks])
+    const tracks = useMemo(() => cloneReplayTimelineTracks(trackSource), [trackSource])
     // Keep the full track set for persistence while reducing only the displayed rows.
     const displayTracks = useMemo(() => {
         const otherTracks = tracks.filter(track => !isCreditsOrLogoTimelineTrack(track))
         return otherTracks.length > CREDITS_LOGO_TRACKS_VISIBILITY_THRESHOLD ? otherTracks : tracks
     }, [tracks])
+    const backgroundZones = useMemo(() => buildReplayClipBackgroundZones({
+        phases: projection.timeline?.phases,
+        trackIds: displayTracks.map(track => track.id),
+    }), [displayTracks, projection.timeline?.phases])
 
     /**
      * Apply Replay-row clip edits to the active Journey and runtime store.
@@ -1388,6 +1396,7 @@ export const ReplayTimelinePreview = forwardRef(({
                 console.error(`[LGS1920][ReplayWidgets] No catalogue group found for ${widgetId}`)
                 continue
             }
+            currentWidgetIds.add(widgetId)
             void renderer.renderWidget(group, widgetId, {
                 widgetsBoard: VIDEO_WIDGETS_BOARD,
                 replayMode,
@@ -2008,6 +2017,7 @@ export const ReplayTimelinePreview = forwardRef(({
                                 : [],
                         }]
                 element.markers = []
+                element.backgroundZones = []
                 element.currentTimeMillis = 0
                 return
             }
@@ -2054,6 +2064,7 @@ export const ReplayTimelinePreview = forwardRef(({
                 timeline,
                 tracks: displayTracks,
                 markers: timelineMarkers,
+                backgroundZones,
             }
             if (linkedPreparation) {
                 publishReplayTimelineTime({replay: replayStore, timeMillis: currentTimeMillis})
@@ -2065,6 +2076,7 @@ export const ReplayTimelinePreview = forwardRef(({
                 element.timeline = timeline
                 element.tracks = displayTracks
                 element.markers = timelineMarkers
+                element.backgroundZones = backgroundZones
                 element.playing = controlledState.playing
                 element.currentTimeMillis = currentTimeMillis
             }
@@ -2085,7 +2097,7 @@ export const ReplayTimelinePreview = forwardRef(({
         return () => {
             cancelled = true
         }
-    }, [detached, displayTracks, initialTimelineTimeMillis, linkedPreparation, persistedTimelineTimeMillis, previewOnly, projection, timeline])
+    }, [backgroundZones, detached, displayTracks, initialTimelineTimeMillis, linkedPreparation, persistedTimelineTimeMillis, previewOnly, projection, timeline])
 
     useEffect(() => {
         const element = _timeline.current
@@ -2483,6 +2495,7 @@ export const ReplayTimelinePreview = forwardRef(({
         let current = true
         const selectedJourney = lgs.stores.main?.theJourney ?? lgs.theJourney
         scheduleReplayPreparationEntry({
+            source: 'timeline-projection',
             journey: selectedJourney,
             waitForCubeMapStart: true,
             shouldApply: () => current
