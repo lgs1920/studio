@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -42,6 +42,7 @@ const REPLAY_INDEPENDENT_WIDGET_TYPES = new Set([
     TEXT_WIDGET,
 ])
 const GENERATED_TIMELINE_TRACK_ID = /^track-\d+(?:-\d+)?$/
+const GENERATED_REPLAY_TRACK_LABEL = /^Track \d+$/
 
 /**
  * Read a finite number without treating null and empty values as zero.
@@ -110,6 +111,249 @@ const resolveFixedFullDurationWidgetType = (track, clip = null) => [
     .find(widgetType => FIXED_FULL_DURATION_WIDGET_TYPES.has(widgetType)) ?? null
 
 /**
+ * Resolve the canonical title for a fixed Logo or Credits track.
+ *
+ * @param {string} widgetType - Fixed video widget type.
+ * @returns {string} Canonical display name.
+ */
+const resolveFixedFullDurationWidgetLabel = widgetType => widgetType === LOGO_WIDGET ? 'Logo' : 'Credits'
+
+/**
+ * Normalize a track label for duplicate detection.
+ *
+ * @param {string} label - Candidate track label.
+ * @returns {string} Trimmed, case-insensitive comparison key.
+ */
+const normalizeReplayTrackLabel = label => String(label ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+
+/**
+ * Restore projection-owned title capabilities while preserving custom names.
+ *
+ * @param {Object} projectedTrack - Current projection track.
+ * @param {Object} savedTrack - Journey-owned track snapshot.
+ * @returns {Object} Restored title and editing properties.
+ */
+const resolveReplayTimelineTrackTitle = (projectedTrack, savedTrack) => {
+    const fixedWidgetType = resolveFixedFullDurationWidgetType(projectedTrack)
+    if (fixedWidgetType) {
+        const label = resolveFixedFullDurationWidgetLabel(fixedWidgetType)
+        return {label, defaultLabel: label, legacyLabel: label, labelEditable: false}
+    }
+
+    const defaultLabel = savedTrack.defaultLabel ?? projectedTrack.defaultLabel ?? projectedTrack.label
+    const isLegacyDefaultLabel = !Object.hasOwn(savedTrack, 'defaultLabel')
+        && typeof projectedTrack.legacyLabel === 'string'
+        && savedTrack.label === projectedTrack.legacyLabel
+    return {
+        label: isLegacyDefaultLabel
+            ? projectedTrack.label
+            : savedTrack.label ?? projectedTrack.label,
+        defaultLabel: isLegacyDefaultLabel
+            ? projectedTrack.defaultLabel ?? projectedTrack.label
+            : defaultLabel,
+        legacyLabel: projectedTrack.legacyLabel ?? savedTrack.legacyLabel,
+        labelEditable: projectedTrack.labelEditable === true,
+    }
+}
+
+/**
+ * Restore current projected track titles while retaining saved clip edits.
+ *
+ * @param {Array} tracks - Saved or restored track definitions.
+ * @param {Array} baseTracks - Current projection tracks.
+ * @returns {Array} Tracks with current title capabilities.
+ */
+const restoreReplayTimelineTrackTitles = (tracks, baseTracks) => (tracks ?? []).map(track => {
+    const projectedTrack = (baseTracks ?? []).find(candidate => String(candidate.id) === String(track.id))
+        ?? findSavedTrack(track, baseTracks ?? [])
+    if (projectedTrack) {
+        return {
+            ...projectedTrack,
+            ...track,
+            ...resolveReplayTimelineTrackTitle(projectedTrack, track),
+        }
+    }
+
+    const fixedWidgetType = resolveFixedFullDurationWidgetType(track)
+    if (!fixedWidgetType) {
+        return track
+    }
+    const label = resolveFixedFullDurationWidgetLabel(fixedWidgetType)
+    return {...track, label, defaultLabel: label, legacyLabel: label, labelEditable: false, editable: false}
+})
+
+/**
+ * Keep persisted names stable while resolving duplicate track titles.
+ *
+ * Existing unique names are never recalculated when row order changes. A
+ * duplicate generated `Track N` title gets the next available number, while a
+ * duplicate custom title gets a numeric suffix.
+ *
+ * @param {Array} tracks - Timeline tracks to normalize.
+ * @returns {Array} Tracks with unique display labels.
+ */
+export const ensureUniqueReplayTimelineTrackLabels = tracks => {
+    const sourceTracks = Array.isArray(tracks) ? tracks : []
+    const updatedTracks = new Map()
+    const usedLabels = new Set()
+    /**
+     * Reserve a title, adding a suffix when another track already uses it.
+     *
+     * @param {Object} track - Timeline row owning the title.
+     * @param {string} label - Candidate title to reserve.
+     * @returns {void}
+     */
+    const reserveUniqueLabel = (track, label) => {
+        const key = normalizeReplayTrackLabel(label)
+        if (!key || !usedLabels.has(key)) {
+            if (key) {
+                usedLabels.add(key)
+            }
+            updatedTracks.set(track, label === track.label ? track : {...track, label})
+            return
+        }
+
+        let suffix = 2
+        let uniqueLabel = `${label} (${suffix})`
+        while (usedLabels.has(normalizeReplayTrackLabel(uniqueLabel))) {
+            suffix += 1
+            uniqueLabel = `${label} (${suffix})`
+        }
+        usedLabels.add(normalizeReplayTrackLabel(uniqueLabel))
+        updatedTracks.set(track, {...track, label: uniqueLabel})
+    }
+
+    for (const track of sourceTracks.filter(candidate => resolveFixedFullDurationWidgetType(candidate))) {
+        const widgetType = resolveFixedFullDurationWidgetType(track)
+        const label = resolveFixedFullDurationWidgetLabel(widgetType)
+        usedLabels.add(normalizeReplayTrackLabel(label))
+        updatedTracks.set(track, {
+            ...track,
+            label,
+            defaultLabel: label,
+            legacyLabel: label,
+            editable: false,
+            labelEditable: false,
+        })
+    }
+
+    const replayTracks = sourceTracks.filter(track => (
+        !updatedTracks.has(track)
+        && (track?.id === REPLAY_TRACK_ID || track?.kind === REPLAY_TRACK_ID)
+    ))
+    for (const track of replayTracks) {
+        reserveUniqueLabel(track, String(track?.label ?? 'Replay').trim())
+    }
+
+    /**
+     * Identify an untouched numbered title generated by the projection.
+     *
+     * @param {Object} track - Timeline row to inspect.
+     * @returns {boolean} Whether the current title is an automatic default.
+     */
+    const isGeneratedLabel = track => typeof track?.label === 'string'
+        && GENERATED_REPLAY_TRACK_LABEL.test(track.label)
+        && (track?.defaultLabel == null || track.defaultLabel === track.label)
+    const customTracks = sourceTracks.filter(track => !updatedTracks.has(track) && !isGeneratedLabel(track))
+    for (const track of customTracks) {
+        reserveUniqueLabel(track, String(track?.label ?? '').trim())
+    }
+
+    let nextTrackNumber = 1
+    const generatedTracks = sourceTracks.filter(track => !updatedTracks.has(track) && isGeneratedLabel(track))
+    for (const track of generatedTracks) {
+        if (!usedLabels.has(normalizeReplayTrackLabel(track.label))) {
+            usedLabels.add(normalizeReplayTrackLabel(track.label))
+            updatedTracks.set(track, track)
+            continue
+        }
+
+        let label = `Track ${nextTrackNumber}`
+        while (usedLabels.has(normalizeReplayTrackLabel(label))) {
+            nextTrackNumber += 1
+            label = `Track ${nextTrackNumber}`
+        }
+        usedLabels.add(normalizeReplayTrackLabel(label))
+        updatedTracks.set(track, {...track, label, defaultLabel: label})
+        nextTrackNumber += 1
+    }
+
+    return sourceTracks.map(track => updatedTracks.get(track) ?? track)
+}
+
+/**
+ * Resolve the text widget instance associated with one projected clip.
+ *
+ * @param {Object} track - Timeline track containing the clip.
+ * @param {Object} clip - Timeline clip to inspect.
+ * @returns {string|null} Text widget instance identifier.
+ */
+const resolveTextWidgetId = (track, clip) => [
+    clip?.widgetId,
+    clip?.metadata?.widgetId,
+    track?.widgetId,
+    ...(Array.isArray(track?.widgetIds) ? track.widgetIds : []),
+    normalizeReplayTimelineWidgetIds([track?.id]).find(widgetId => widgetId.split('#')[0] === TEXT_WIDGET),
+].find(widgetId => typeof widgetId === 'string' && widgetId.split('#')[0] === TEXT_WIDGET) ?? null
+
+/**
+ * Refresh saved text clip names from their current displayed widget text.
+ *
+ * @param {Array} tracks - Restored tracks and clips.
+ * @param {Array} baseTracks - Current projection tracks.
+ * @returns {Array} Tracks with current text clip names.
+ */
+const refreshReplayTextClipLabels = (tracks, baseTracks) => {
+    const labelsByWidgetId = new Map()
+    for (const track of baseTracks ?? []) {
+        for (const clip of track?.clips ?? []) {
+            const widgetId = resolveTextWidgetId(track, clip)
+            if (widgetId && typeof clip?.label === 'string') {
+                labelsByWidgetId.set(widgetId, clip.label)
+            }
+        }
+    }
+
+    return (tracks ?? []).map(track => {
+        let changed = false
+        const clips = (track?.clips ?? []).map(clip => {
+            const widgetId = resolveTextWidgetId(track, clip)
+            if (!widgetId || !labelsByWidgetId.has(widgetId)) {
+                return clip
+            }
+            const label = labelsByWidgetId.get(widgetId)
+            if (clip.label === label) {
+                return clip
+            }
+            changed = true
+            return {...clip, label}
+        })
+        return changed ? {...track, clips} : track
+    })
+}
+
+/**
+ * Finalize restored tracks with current labels and fixed-widget ranges.
+ *
+ * @param {Object} options - Restoration inputs.
+ * @param {Array} options.tracks - Saved or restored tracks.
+ * @param {Array} options.baseTracks - Current projection tracks.
+ * @param {number} [options.durationMillis] - Current preparation duration.
+ * @returns {Array} Final restored tracks.
+ */
+const finalizeReplayTimelineTracks = ({tracks, baseTracks, durationMillis} = {}) => {
+    const titledTracks = restoreReplayTimelineTrackTitles(tracks, baseTracks)
+    const fixedWidgetTracks = synchronizeReplayFixedWidgetTracks({
+        tracks: titledTracks,
+        baseTracks,
+        durationMillis,
+    })
+    return ensureUniqueReplayTimelineTrackLabels(
+        refreshReplayTextClipLabels(fixedWidgetTracks, baseTracks),
+    )
+}
+
+/**
  * Resolve the effective edit duration without letting Logo or Credits pin it.
  *
  * Timeline's extend policy retains its previous duration after clips are
@@ -160,18 +404,35 @@ export const synchronizeReplayFixedWidgetTracks = ({tracks, baseTracks, duration
         if (!fixedWidgetType) {
             return track
         }
+        const label = resolveFixedFullDurationWidgetLabel(fixedWidgetType)
 
         const projectedTrack = projectedTracks.find(candidate => String(candidate.id) === String(track.id))
             ?? projectedTracks.find(candidate => resolveFixedFullDurationWidgetType(candidate) === fixedWidgetType)
         const projectedClips = Array.isArray(projectedTrack?.clips) ? projectedTrack.clips : []
         const savedClips = Array.isArray(track.clips) ? track.clips : []
         if (projectedTrack && projectedClips.length === 0) {
-            return {...projectedTrack, ...track, editable: false, clips: []}
+            return {
+                ...projectedTrack,
+                ...track,
+                label,
+                defaultLabel: label,
+                legacyLabel: label,
+                editable: false,
+                labelEditable: false,
+                clips: [],
+            }
         }
 
         const clipTemplates = projectedClips.length > 0 ? projectedClips : savedClips
         if (clipTemplates.length === 0) {
-            return {...track, editable: false}
+            return {
+                ...track,
+                label,
+                defaultLabel: label,
+                legacyLabel: label,
+                editable: false,
+                labelEditable: false,
+            }
         }
 
         const projectedEndSeconds = finiteNumber(projectedClips[0]?.end)
@@ -206,7 +467,16 @@ export const synchronizeReplayFixedWidgetTracks = ({tracks, baseTracks, duration
             }
         })
 
-        return {...projectedTrack, ...track, editable: false, clips}
+        return {
+            ...projectedTrack,
+            ...track,
+            label,
+            defaultLabel: label,
+            legacyLabel: label,
+            editable: false,
+            labelEditable: false,
+            clips,
+        }
     })
 }
 
@@ -761,6 +1031,7 @@ const preserveTimelineWidgetState = (baseTrack, savedTrack, {durationMillis, rep
     const replayBound = (baseTrack.clips ?? []).some(clip => clip?.relativeTo || clip?.bounds === 'parent')
         || savedClips.some(clip => clip?.relativeTo || clip?.bounds === 'parent')
     return Object.assign({}, baseTrack, {
+        ...resolveReplayTimelineTrackTitle(baseTrack, savedTrack),
         visible: savedTrack.visible,
         ...(savedTrack.enabled !== undefined ? {enabled: savedTrack.enabled} : {}),
         clips: savedClips.map(savedClip => {
@@ -901,7 +1172,7 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
             baseTracks: currentBaseTracks,
             durationMillis,
         })
-        return synchronizeReplayFixedWidgetTracks({
+        return finalizeReplayTimelineTracks({
             tracks: restoredTracks,
             baseTracks: currentBaseTracks,
             durationMillis,
@@ -937,7 +1208,7 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
         const restoredTracks = baseReplayTrack
             ? [...restoredWidgetTracks, ...newlyRegisteredTracks, baseReplayTrack]
             : [...restoredWidgetTracks, ...newlyRegisteredTracks]
-        return synchronizeReplayFixedWidgetTracks({
+        return finalizeReplayTimelineTracks({
             tracks: restoredTracks,
             baseTracks: currentBaseTracks,
             durationMillis,
@@ -973,7 +1244,7 @@ export const restoreReplayTimelineTracks = ({baseTracks, savedTimeline, projecti
         ...newlyRegisteredTracks,
         savedReplayTrack ?? baseReplayTrack,
     ].filter(Boolean)
-    return synchronizeReplayFixedWidgetTracks({
+    return finalizeReplayTimelineTracks({
         tracks: restoredTracks,
         baseTracks: currentBaseTracks,
         durationMillis,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -45,7 +45,7 @@ import {isJourneyReplayBasicMode} from './ReplayUserModeConstants'
 import {replayPlaybackTimeAtRouteTime} from './ReplayPOISpeedProfile'
 import {groupWidgetEntries} from '../widget-manager/WidgetGroupUtils'
 
-export const REPLAY_PREPARATION_TIMELINE_VERSION = 6
+export const REPLAY_PREPARATION_TIMELINE_VERSION = 7
 export const REPLAY_PREPARATION_TRACK_REPLAY = 'replay'
 export const REPLAY_PREPARATION_ACTION_DYNAMIC_STATS = 'dynamic-stats-widget'
 export const REPLAY_PREPARATION_ACTION_JOURNEY_STATS = 'journey-stats-widget'
@@ -259,6 +259,17 @@ const WIDGET_MODES = Object.freeze([
 const normalizeWidgetType = widgetId => String(widgetId ?? '').split('#')[0]
 
 /**
+ * Resolve the fixed video widget type represented by one timeline track.
+ *
+ * @param {Object} widget - Projected widget track.
+ * @returns {string|null} Logo or Credits widget type, or null for editable rows.
+ */
+const resolveFixedWidgetTrackType = widget => [
+    widget?.type,
+    ...(widget?.members ?? []).map(member => member?.type),
+].find(type => type === LOGO_WIDGET || type === CREDITS_WIDGET) ?? null
+
+/**
  * Normalize a Web Awesome palette color name.
  *
  * @param {string} color - Requested palette color.
@@ -335,8 +346,8 @@ const resolveWidgetTrackDefinitions = widgetOrder => {
             ),
             canHide: typeof widget === 'object' && widget?.canHide === true,
             visible: !(typeof widget === 'object' && widget?.visible === false),
-            widgetGroup: typeof widget === 'object' ? widget?.widgetGroup ?? null : null,
-            widgetGroupLabel: typeof widget === 'object' ? widget?.widgetGroupLabel ?? null : null,
+            widgetGroup: fixedFullDuration ? null : typeof widget === 'object' ? widget?.widgetGroup ?? null : null,
+            widgetGroupLabel: fixedFullDuration ? null : typeof widget === 'object' ? widget?.widgetGroupLabel ?? null : null,
             editable: fixedFullDuration ? false : typeof widget === 'object' ? widget?.editable !== false : true,
             resizable: fixedFullDuration ? false : typeof widget === 'object' ? widget?.resizable !== false : true,
         }
@@ -750,6 +761,8 @@ const timelineSignature = ({timeline, tracks}) => JSON.stringify({
     clipSignature: timeline.clipSignature,
     tracks: tracks.map(track => ({
         id: track.id,
+        defaultLabel: track.defaultLabel ?? null,
+        labelEditable: track.labelEditable === true,
         editable: track.editable,
         clipResizable: track.clipResizable,
         visible: track.visible !== false,
@@ -759,6 +772,7 @@ const timelineSignature = ({timeline, tracks}) => JSON.stringify({
         actions: track.actions.map(action => [
             action.id,
             action.widgetId,
+            action.label,
             action.startMillis,
             action.endMillis,
             action.editable,
@@ -801,31 +815,60 @@ export const buildReplayPreparationTimeline = (options = {}) => {
         id: REPLAY_PREPARATION_TRACK_REPLAY,
         kind: REPLAY_PREPARATION_TRACK_REPLAY,
         label: 'Replay',
+        defaultLabel: 'Replay',
+        legacyLabel: 'Replay',
         editable: false,
+        labelEditable: true,
         clipResizable: true,
         actions: buildReplayActions(timeline, options.journeyTitle),
         colorClasses: REPLAY_COLOR_CLASSES,
         timelineColor: DEFAULT_TIMELINE_COLOR,
     }
-    const widgetTracks = resolveWidgetTrackDefinitions(options.widgetOrder).map(widget => ({
+    const projectedWidgetTracks = resolveWidgetTrackDefinitions(options.widgetOrder).map(widget => ({
         id: widget.id,
         kind: widget.type,
         label: widget.label,
         editable: widget.editable,
+        actions: buildTrackWidgetActions(timeline, frameTimeline, widget),
         canHide: widget.canHide,
         visible: widget.visible,
         colorClasses: timelineColorClasses(widget.timelineColor),
         timelineColor: widget.timelineColor,
         widgetGroup: widget.widgetGroup ?? null,
-        actions: buildTrackWidgetActions(timeline, frameTimeline, widget),
     })).filter(track => track.actions.length > 0)
+    const trackNumbers = new Map()
+    let nextTrackNumber = 0
+    for (const track of [...projectedWidgetTracks].reverse()) {
+        if (!resolveFixedWidgetTrackType(track)) {
+            trackNumbers.set(track, ++nextTrackNumber)
+        }
+    }
+    const widgetTracks = projectedWidgetTracks.map(track => {
+        const fixedWidgetType = resolveFixedWidgetTrackType(track)
+        const legacyLabel = track.label
+        const label = fixedWidgetType === LOGO_WIDGET
+            ? 'Logo'
+            : fixedWidgetType === CREDITS_WIDGET
+                ? 'Credits'
+                : `Track ${trackNumbers.get(track)}`
+        return {
+            ...track,
+            label,
+            defaultLabel: label,
+            legacyLabel: fixedWidgetType ? label : legacyLabel,
+            labelEditable: fixedWidgetType === null,
+        }
+    })
     const tracks = [replayTrack, ...widgetTracks]
     const signature = timelineSignature({timeline, tracks})
     const editorData = tracks.map(track => ({
         id: track.id,
         label: track.label,
+        defaultLabel: track.defaultLabel,
+        legacyLabel: track.legacyLabel,
         kind: track.kind,
         editable: track.editable !== false,
+        labelEditable: track.labelEditable === true,
         clipResizable: track.clipResizable === true,
         canHide: track.canHide,
         visible: track.visible,

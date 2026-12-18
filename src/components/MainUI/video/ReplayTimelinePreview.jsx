@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,6 +37,7 @@ import {
     REPLAY_DRAWER_TAB_POIS,
     REPLAY_RECORDING_MONITOR_WIDGET_ID,
     REPLAY_TIMELINE_WIDGET,
+    TEXT_WIDGET,
     VIDEO_WIDGETS_BOARD,
     WIDGET_REMOVED_EVENT,
 } from '@Core/constants'
@@ -76,6 +77,7 @@ import {
     resolveReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetManifest,
     restoreReplayTimelineTracks,
+    ensureUniqueReplayTimelineTrackLabels,
     synchronizeReplayFixedWidgetTracks,
     resolveReplayTimelineDurationMillis,
 } from '@Core/ui/replay/ReplayTimelinePersistence'
@@ -709,11 +711,20 @@ const resolveWidgetLabel = (id, type, definition) => {
     const element = definition?.configuration?.elements?.[id]
         ?? definition?.configuration?.user
         ?? definition?.configuration?.default
-    if (type === 'text-widget') {
-        return String(element?.text?.content ?? '').trim() || definition?.name || type
+    if (type === TEXT_WIDGET) {
+        const text = String(element?.text?.content ?? '')
+        return text || definition?.name || type
     }
     return definition?.name ?? type
 }
+
+/**
+ * Normalize a track title before comparing it with another row.
+ *
+ * @param {string} label - Candidate timeline track title.
+ * @returns {string} Trimmed, case-insensitive comparison key.
+ */
+const normalizeReplayTrackTitle = label => String(label ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 
 /**
  * Resolve runtime Replay ownership metadata for a widget referenced by a timeline.
@@ -835,6 +846,9 @@ const toDisplayTracks = rows => [...(rows ?? [])].reverse().map(row => {
         id: row.id,
         kind: row.kind,
         label: row.label,
+        defaultLabel: row.defaultLabel,
+        legacyLabel: row.legacyLabel,
+        labelEditable: row.labelEditable === true,
         widgetGroup: row.widgetGroup ?? null,
         clipResizable: row.clipResizable === true,
         widgetId: row.widgetId ?? (isWidgetGroup ? null : row.id),
@@ -1122,6 +1136,14 @@ export const ReplayTimelinePreview = forwardRef(({
         && (!projectionJourney.slug || journeyTimeline.journeySlug === projectionJourney.slug)
     const canPreserveJourneyTimelineWidgets = journeyTimelineBelongsToJourney
         && typeof journeyTimeline.source?.clipSignature === 'string'
+    const canPreservePreparationTimeline = preparationTimeline != null
+        && currentTimelineBelongsToJourney
+        && typeof preparationTimeline.source?.clipSignature === 'string'
+        && isReplayTimelineSourceUnchanged(preparationTimeline, projection)
+        && !hasExpertReplayWidgetLeak(preparationTimeline)
+    const timelineForTrackRestoration = canPreserveJourneyTimelineWidgets
+        ? journeyTimeline
+        : canPreservePreparationTimeline ? preparationTimeline : null
     const canRestoreJourneyTimeline = journeyTimelineBelongsToJourney
         && (journeyTimeline.sourceSignature === projection.signature
             || isReplayTimelineSourceUnchanged(journeyTimeline, projection))
@@ -1225,9 +1247,9 @@ export const ReplayTimelinePreview = forwardRef(({
     const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
     const baseTracks = useMemo(() => restoreReplayTimelineTracks({
         baseTracks: projectedBaseTracks,
-        savedTimeline: canPreserveJourneyTimelineWidgets ? journeyTimeline : null,
+        savedTimeline: timelineForTrackRestoration,
         projection,
-    }), [canPreserveJourneyTimelineWidgets, journeyTimeline, projectedBaseTracks, projection])
+    }), [projectedBaseTracks, projection, timelineForTrackRestoration])
     const widgetManifest = useMemo(() => resolveReplayTimelineWidgetManifest(
         widgetOrder,
         [
@@ -1473,6 +1495,7 @@ export const ReplayTimelinePreview = forwardRef(({
         : sliderMinMillis
     const _pendingPlayhead = useRef(null)
     const _preservedPlayheadTimeMillis = useRef(null)
+    const _lastControlledTimeline = useRef(null)
     const normalizeTimelineTime = useCallback(value => {
         const requestedTime = Number(value)
         const safeTime = Number.isFinite(requestedTime) ? requestedTime : sliderMinMillis
@@ -1993,17 +2016,38 @@ export const ReplayTimelinePreview = forwardRef(({
             const localTimeMillis = element.currentTimeMillis
             const pendingPlayhead = _pendingPlayhead.current
             const preservedPlayheadTimeMillis = _preservedPlayheadTimeMillis.current
-            const currentTimeMillis = pendingPlayhead !== null
-                ? pendingPlayhead.timeMillis
-                : Number.isFinite(preservedPlayheadTimeMillis)
-                    ? normalizeTimelineTime(preservedPlayheadTimeMillis)
-                : hasPublishedReplayFrame(replayStore)
-                    ? resolveCurrentTimeMillis(replayStore, {
-                        durationMillis: timeline.durationMillis,
-                    })
-                    : Number.isFinite(journeyTimelineTimeMillis) || Number.isFinite(persistedTimelineTimeMillis)
-                        ? initialTimelineTimeMillis
-                        : localTimeMillis
+            const currentJourneySlug = projectionJourney.slug ?? null
+            const currentTimelineDurationMillis = Number(timeline.durationMillis)
+            const previousControlledTimeline = _lastControlledTimeline.current
+            const hasSameTimelineOwner = previousControlledTimeline?.journeySlug === currentJourneySlug
+                && previousControlledTimeline.linkedPreparation === linkedPreparation
+                && previousControlledTimeline.previewOnly === previewOnly
+            const controlledTracksChanged = previousControlledTimeline?.displayTracks !== displayTracks
+            // Keep the absolute seek time when a clip edit changes the controlled timeline.
+            const timelineProjectionChanged = hasSameTimelineOwner && (
+                previousControlledTimeline.signature !== projection.signature
+                || previousControlledTimeline.durationMillis !== currentTimelineDurationMillis
+                || controlledTracksChanged
+            )
+            const hasLocalPlayheadTime = localTimeMillis !== null
+                && localTimeMillis !== undefined
+                && Number.isFinite(Number(localTimeMillis))
+            let currentTimeMillis
+            if (timelineProjectionChanged && hasLocalPlayheadTime) {
+                currentTimeMillis = normalizeTimelineTime(Number(localTimeMillis))
+            } else if (pendingPlayhead !== null) {
+                currentTimeMillis = pendingPlayhead.timeMillis
+            } else if (Number.isFinite(preservedPlayheadTimeMillis)) {
+                currentTimeMillis = normalizeTimelineTime(preservedPlayheadTimeMillis)
+            } else if (hasPublishedReplayFrame(replayStore)) {
+                currentTimeMillis = resolveCurrentTimeMillis(replayStore, {
+                    durationMillis: timeline.durationMillis,
+                })
+            } else if (Number.isFinite(journeyTimelineTimeMillis) || Number.isFinite(persistedTimelineTimeMillis)) {
+                currentTimeMillis = initialTimelineTimeMillis
+            } else {
+                currentTimeMillis = localTimeMillis
+            }
             const controlledState = {
                 currentTimeMillis,
                 playing: linkedPreparation && replayStore.playing === true,
@@ -2026,6 +2070,14 @@ export const ReplayTimelinePreview = forwardRef(({
             }
             element.ensureCurrentTimeVisible?.()
             element.verticalScrollTop = _verticalScrollTop.current
+            _lastControlledTimeline.current = {
+                journeySlug: currentJourneySlug,
+                linkedPreparation,
+                previewOnly,
+                signature: projection.signature,
+                durationMillis: currentTimelineDurationMillis,
+                displayTracks,
+            }
             _preservedPlayheadTimeMillis.current = null
         }
 
@@ -2101,6 +2153,28 @@ export const ReplayTimelinePreview = forwardRef(({
             })
         }
 
+        /**
+         * Prevent a track rename from duplicating another visible track title.
+         *
+         * @param {CustomEvent} event - Before-change event from the Timeline component.
+         * @returns {void}
+         */
+        const guardDuplicateTrackLabel = event => {
+            const detail = event?.detail ?? {}
+            const requestedLabel = normalizeReplayTrackTitle(detail.label)
+            if (!requestedLabel) {
+                return
+            }
+
+            const duplicate = (detail.previousTracks ?? element.tracks ?? []).some(track => (
+                String(track?.id) !== String(detail.trackId)
+                && normalizeReplayTrackTitle(track?.label) === requestedLabel
+            ))
+            if (duplicate) {
+                event.preventDefault()
+            }
+        }
+
         const persistTimelineEdit = event => {
             const localTimeMillis = Number(element.currentTimeMillis)
             if (Number.isFinite(localTimeMillis)) {
@@ -2165,16 +2239,17 @@ export const ReplayTimelinePreview = forwardRef(({
                 baseTracks: projectedTracks,
                 durationMillis: alignedEditState.timeline.durationMillis,
             })
+            const uniquelyNamedTracks = ensureUniqueReplayTimelineTrackLabels(nextTracks)
             const cloneWidgetOrder = cloneRequest
                 ? [...widgetOrder, {id: cloneRequest.widgetId, widgetId: cloneRequest.widgetId}]
                 : widgetOrder
             const nextTimelineState = {
                 ...alignedEditState,
-                tracks: nextTracks,
+                tracks: uniquelyNamedTracks,
                 widgetClipBindings,
                 widgetManifest: resolveReplayTimelineWidgetManifest(cloneWidgetOrder, [
                     ...editState.widgetManifest,
-                    ...resolveReplayTimelineWidgetIds(nextTracks),
+                    ...resolveReplayTimelineWidgetIds(uniquelyNamedTracks),
                     ...Object.values(widgetClipBindings),
                 ]),
             }
@@ -2197,6 +2272,9 @@ export const ReplayTimelinePreview = forwardRef(({
         const eventNames = REPLAY_TIMELINE_EDIT_EVENTS.map(name => `lgs1920-timeline-${name}`)
         eventNames.forEach(name => element.addEventListener(name, persistTimelineEdit))
         const removeWidgetCutGuard = element.on('clip-change', {before: guardWidgetCut})
+        const removeDuplicateTrackLabelGuard = element.on('track-label-change', {
+            before: guardDuplicateTrackLabel,
+        })
         // POI markers are derived from Replay data and cannot become local Timeline edits.
         const removeMarkerAdditionGuard = element.on('add-marker', {
             before: event => event.preventDefault(),
@@ -2205,6 +2283,7 @@ export const ReplayTimelinePreview = forwardRef(({
         return () => {
             eventNames.forEach(name => element.removeEventListener(name, persistTimelineEdit))
             removeWidgetCutGuard()
+            removeDuplicateTrackLabelGuard()
             removeMarkerAdditionGuard()
             _pendingWidgetCutClones.current.clear()
         }
@@ -2314,11 +2393,11 @@ export const ReplayTimelinePreview = forwardRef(({
                 }
                 const currentTimeMillis = _pendingPlayhead.current?.timeMillis ?? publishedTimeMillis
                 applyTimelinePlayheadTime(element, currentTimeMillis)
-                if (element.isCurrentTimeNearViewportEdge?.()) {
-                    element.ensureCurrentTimeVisible?.()
-                }
             }
-            element.playing = replayStore.playing === true
+            const shouldPlay = replayStore.playing === true
+            if (element.playing !== shouldPlay) {
+                element.playing = shouldPlay
+            }
         }
         const runScheduledPlaybackSync = () => {
             playbackSyncScheduled = false
