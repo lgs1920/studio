@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -611,6 +611,7 @@ export const JourneyReplayDrawer = memo(({
     const cameraDraftField = useRef(null)
     const cameraUpdateSourceClearTimer = useRef(null)
     const nearbyPoisRefreshTimer = useRef(null)
+    const smoothingRefreshTimer = useRef(null)
     useEffect(() => {
         if (isEmbeddedToolsPanel || (!embedded && isExpertEditorActive)) {
             return
@@ -792,7 +793,8 @@ export const JourneyReplayDrawer = memo(({
         return () => window.removeEventListener(ADD_POI_EVENT, handlePOIAdded)
     }, [refreshNearbyReplayPOIs])
 
-    const refreshJourneyReplay = useCallback((camera = true, rebuildSampler = false) => {
+    /** Refresh Replay visuals with an explicit geometry rebuild policy. */
+    const refreshJourneyReplay = useCallback((camera = true, rebuildSampler = false, forceGeometry = false) => {
         const replayRuntime = lgs.stores.replay
         const replayVisible = replayRuntime.active
             || replayRuntime.playing
@@ -802,7 +804,7 @@ export const JourneyReplayDrawer = memo(({
         if (rebuildSampler && !replayVisible) {
             return
         }
-        __.ui.replay?.refresh?.(rebuildSampler ? {camera, rebuildSampler} : {camera})
+        __.ui.replay?.refresh?.({camera, rebuildSampler, forceGeometry})
         lgs.scene?.requestRender?.()
     }, [])
 
@@ -823,9 +825,11 @@ export const JourneyReplayDrawer = memo(({
             return
         }
         const nextProgression = mergeProgressionStyle(progression, updates)
-        lgs.settings.ui.replay.progression = nextProgression
-        syncJourneyExpertReplayProgression(nextProgression)
-        lgs.stores.replay.progression = nextProgression
+        const syncedProgression = syncJourneyExpertReplayProgression(nextProgression)
+        if (syncedProgression === null) {
+            lgs.settings.ui.replay.progression = nextProgression
+            lgs.stores.replay.progression = nextProgression
+        }
         refreshJourneyReplay(false)
     }, [isExpertMode, progression, refreshJourneyReplay])
 
@@ -849,11 +853,23 @@ export const JourneyReplayDrawer = memo(({
         refreshJourneyReplay(false)
     }, [isExpertMode, refreshJourneyReplay, trace])
 
-    const updateSmoothing = useCallback((updates) => {
+    /** Save smoothing settings immediately and debounce sampler rebuilds while editing the step. */
+    const updateSmoothing = useCallback((updates, {deferRefresh = false} = {}) => {
         const nextSmoothing = mergeSmoothing(lgs.settings.ui.replay.smoothing, updates)
         lgs.settings.ui.replay.smoothing = nextSmoothing
         lgs.stores.replay.smoothing = nextSmoothing
-        refreshJourneyReplay(false, true)
+        if (smoothingRefreshTimer.current !== null) {
+            clearTimeout(smoothingRefreshTimer.current)
+            smoothingRefreshTimer.current = null
+        }
+        if (deferRefresh) {
+            smoothingRefreshTimer.current = setTimeout(() => {
+                smoothingRefreshTimer.current = null
+                refreshJourneyReplay(false, true, true)
+            }, 250)
+            return
+        }
+        refreshJourneyReplay(false, true, true)
     }, [refreshJourneyReplay])
 
     const updateMarker = useCallback(async (event) => {
@@ -876,9 +892,12 @@ export const JourneyReplayDrawer = memo(({
         // click can arrive during that await, and must already see the edited values.
         const currentCamera = normalizeJourneyReplayCamera(lgs.stores.replay.camera ?? camera)
         const nextCamera = mergeCamera(currentCamera, updates)
+        let expertCameraSynced = false
         if (isExpertMode) {
-            lgs.settings.ui.replay.camera = toGlobalReplayCameraSettings(nextCamera)
-            syncJourneyExpertReplayCamera(nextCamera)
+            expertCameraSynced = syncJourneyExpertReplayCamera(nextCamera) !== null
+            if (!expertCameraSynced) {
+                lgs.settings.ui.replay.camera = toGlobalReplayCameraSettings(nextCamera)
+            }
         }
         else {
             const journeyCamera = syncJourneyBasicReplayCamera(nextCamera)
@@ -890,7 +909,9 @@ export const JourneyReplayDrawer = memo(({
                 })
             }
         }
-        lgs.stores.replay.camera = nextCamera
+        if (!expertCameraSynced) {
+            lgs.stores.replay.camera = nextCamera
+        }
         if (syncCamera) {
             lgs.stores.replay.cameraUpdateSource = 'drawer'
             if (cameraUpdateSourceClearTimer.current !== null) {
@@ -911,15 +932,15 @@ export const JourneyReplayDrawer = memo(({
         if (!immediate || lgs.stores.ui?.mainUI?.rotate?.running === true) {
             await stopRotateIfNeeded()
         }
-        refreshJourneyReplay(syncCamera)
         if (syncCamera) {
             __.ui.replay?.refreshCamera?.({
-                sample:             replayState.sample ?? null,
+                sample:             lgs.stores.replay.sample ?? null,
                 suppressMoveEvents: true,
                 source:             'drawer',
             })
+            lgs.scene?.requestRender?.()
         }
-    }, [camera, isExpertMode, replayState.active, replayState.paused, replayState.playing, replayState.sample, refreshJourneyReplay, stopRotateIfNeeded])
+    }, [camera, isExpertMode, replayState.active, replayState.paused, replayState.playing, stopRotateIfNeeded])
 
     const updateReadiness = useCallback((updates, {refresh = false} = {}) => {
         const currentReadiness = normalizeJourneyReplayReadiness(lgs.settings.ui.replay.readiness)
@@ -987,7 +1008,15 @@ export const JourneyReplayDrawer = memo(({
             clearTimeout(nearbyPoisRefreshTimer.current)
             nearbyPoisRefreshTimer.current = null
         }
-    }, [])
+        const hasPendingSmoothingRefresh = smoothingRefreshTimer.current !== null
+        if (smoothingRefreshTimer.current !== null) {
+            clearTimeout(smoothingRefreshTimer.current)
+            smoothingRefreshTimer.current = null
+        }
+        if (hasPendingSmoothingRefresh) {
+            refreshJourneyReplay(false, true, true)
+        }
+    }, [refreshJourneyReplay])
 
     const beginCameraDraft = useCallback((field, value) => {
         cameraDraftField.current = field
@@ -1324,7 +1353,7 @@ export const JourneyReplayDrawer = memo(({
                                 REPLAY_SMOOTHING_MAX_STEP,
                                 true,
                             ),
-                        })
+                        }, {deferRefresh: true})
     }, [smoothing.step, updateSmoothing])
 
     const updateRemainingColor = useCallback((event) => {
@@ -1347,7 +1376,8 @@ export const JourneyReplayDrawer = memo(({
         }
         // Convert only the configured Replay altitude around its own sample.
         // Normal Cesium navigation must never become a preparation input.
-        const currentTerrainHeight = replayState.sample ? terrainHeightAt(replayState.sample) : null
+        const replaySample = lgs.stores.replay.sample
+        const currentTerrainHeight = replaySample ? terrainHeightAt(replaySample) : null
         const nextAltitude = currentTerrainHeight === null
             ? camera.altitude
             : clampJourneyReplayNumber(
@@ -1363,7 +1393,7 @@ export const JourneyReplayDrawer = memo(({
             altitudeMode: nextMode,
             altitude:     nextAltitude,
         })
-    }, [camera.altitude, camera.altitudeMode, replayState.sample, updateCamera])
+    }, [camera.altitude, camera.altitudeMode, updateCamera])
 
     const updateCameraAngle = useCallback((event) => {
         const sliderValue = Number(event.target.value)

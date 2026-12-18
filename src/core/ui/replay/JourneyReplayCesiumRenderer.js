@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -172,6 +172,11 @@ export class JourneyReplayCesiumRenderer {
     #lastPathGeometryUpdate = 0
     #lastPathGeometryDistance = null
     #lastTraceStyleKey = null
+    #lastGeometrySampler = null
+    #lastGeometryDistance = null
+    #lastGeometryGuide = null
+    #lastGeometryStyleKey = null
+    #reuseExistingGeometryPositions = false
     #sourceRaised = false
     #sourceAddPending = false
     #maskedTrackSources = new Map()
@@ -286,12 +291,17 @@ export class JourneyReplayCesiumRenderer {
             return
         }
 
-        if (sampler !== this.#sampler) {
+        const samplerChanged = sampler !== this.#sampler
+        if (samplerChanged) {
             this.#traceGuide = null
             this.#traceGuideSamples = null
             this.#traceBoundaryPositionsCache = null
             this.#traceTimeSampleIndexesCache = null
             this.#smoothedGroundPositionCache = null
+            this.#lastGeometrySampler = null
+            this.#lastGeometryDistance = null
+            this.#lastGeometryGuide = null
+            this.#lastGeometryStyleKey = null
         }
         this.#sampler = sampler
         this.#journeySlug = sampler?.journey?.slug ?? globalThis.lgs?.theJourney?.slug ?? 'current'
@@ -335,7 +345,15 @@ export class JourneyReplayCesiumRenderer {
         this.#maxRenderPoints = style.maxRenderPoints
         const traceStyleKey = this.#traceStyleKey(style)
         const styleChanged = traceStyleKey !== this.#lastTraceStyleKey
-        this.#lastTraceStyleKey = traceStyleKey
+        const geometryStyleKey = this.#traceGeometryStyleKey(style)
+        const sampleDistance = finiteNumber(sample.distanceFromStart)
+        const canReuseExistingPositions = forceGeometry !== true
+            && !samplerChanged
+            && sampleDistance !== null
+            && this.#lastGeometrySampler === sampler
+            && this.#lastGeometryDistance === sampleDistance
+            && this.#lastGeometryGuide === (this.#options.smoothedGuide ?? null)
+            && this.#lastGeometryStyleKey === geometryStyleKey
         const shouldUpdateGeometry = forceGeometry
             || styleChanged
             || (!hideTrace && wasTraceHidden)
@@ -343,8 +361,19 @@ export class JourneyReplayCesiumRenderer {
                 allowPlaybackGeometryUpdate,
             }))
         if (shouldUpdateGeometry) {
-            this.#updateCompletedLines(sample, {staticGeometry: completedTraceMode === 'static'})
-            this.#updateRemainingLines(sample, {hideRemainingTrace})
+            this.#reuseExistingGeometryPositions = canReuseExistingPositions
+            try {
+                this.#updateCompletedLines(sample, {staticGeometry: completedTraceMode === 'static'})
+                this.#updateRemainingLines(sample, {hideRemainingTrace})
+            }
+            finally {
+                this.#reuseExistingGeometryPositions = false
+            }
+            this.#lastTraceStyleKey = traceStyleKey
+            this.#lastGeometrySampler = sampler
+            this.#lastGeometryDistance = sampleDistance
+            this.#lastGeometryGuide = this.#options.smoothedGuide ?? null
+            this.#lastGeometryStyleKey = geometryStyleKey
         } else if (hideRemainingTrace) {
             this.#hideRemainingLines()
         }
@@ -429,6 +458,11 @@ export class JourneyReplayCesiumRenderer {
         this.#lastPathGeometryUpdate = 0
         this.#lastPathGeometryDistance = null
         this.#lastTraceStyleKey = null
+        this.#lastGeometrySampler = null
+        this.#lastGeometryDistance = null
+        this.#lastGeometryGuide = null
+        this.#lastGeometryStyleKey = null
+        this.#reuseExistingGeometryPositions = false
         this.#sourceRaised = false
         this.#sourceAddPending = false
         this.#traceGuide = null
@@ -520,6 +554,11 @@ export class JourneyReplayCesiumRenderer {
         this.#lastPathGeometryUpdate = 0
         this.#lastPathGeometryDistance = null
         this.#lastTraceStyleKey = null
+        this.#lastGeometrySampler = null
+        this.#lastGeometryDistance = null
+        this.#lastGeometryGuide = null
+        this.#lastGeometryStyleKey = null
+        this.#reuseExistingGeometryPositions = false
         this.#sourceRaised = false
         this.#traceHidden = true
     }
@@ -537,6 +576,11 @@ export class JourneyReplayCesiumRenderer {
         this.#completedTracePositionsFactory = null
         this.#lastPathGeometryUpdate = 0
         this.#lastPathGeometryDistance = null
+        this.#lastGeometrySampler = null
+        this.#lastGeometryDistance = null
+        this.#lastGeometryGuide = null
+        this.#lastGeometryStyleKey = null
+        this.#reuseExistingGeometryPositions = false
         this.#sourceRaised = false
         this.#sourceAddPending = false
         this.#traceGuide = null
@@ -689,6 +733,15 @@ export class JourneyReplayCesiumRenderer {
         ].join('|')
     }
 
+    /** Identify style fields that change route coordinates or trace segmentation. */
+    #traceGeometryStyleKey = style => [
+        style.traceMode,
+        style.colorMode,
+        style.traceSampleBudget,
+        style.traceSampleIntervalSeconds,
+        style.maxRenderPoints,
+    ].join('|')
+
     #hideLineEntities = predicate => {
         Array.from(this.#lineEntities.entries()).forEach(([key, record]) => {
             if (predicate(key, record)) {
@@ -768,11 +821,24 @@ export class JourneyReplayCesiumRenderer {
      * Convert logical route coordinates into ground-clamped Cartesian positions.
      *
      * @param {Array<Array<number>>} coordinates - Logical segment coordinates.
+     * @param {Array<string>|string} [cacheKeys=[]] - Existing geometry keys that may hold equivalent positions.
      * @returns {Array<Cartesian3>} Cartesian positions used for rendered Replay lines.
      */
-    #groundPositionsFromCoordinates = coordinates => coordinates
-        .map(coordinate => this.#groundPositionFromCoordinate(coordinate))
-        .filter(Boolean)
+    #groundPositionsFromCoordinates = (coordinates, cacheKeys = []) => {
+        if (this.#reuseExistingGeometryPositions) {
+            const keys = Array.isArray(cacheKeys) ? cacheKeys : [cacheKeys]
+            const cachedPositions = keys
+                .map(key => this.#lineEntities.get(key)?.positions)
+                .find(positions => Array.isArray(positions) && positions.length >= 2)
+            if (cachedPositions) {
+                return cachedPositions
+            }
+        }
+
+        return coordinates
+            .map(coordinate => this.#groundPositionFromCoordinate(coordinate))
+            .filter(Boolean)
+    }
 
     #trackSource = trackSlug => this.#viewer()?.dataSources?.getByName?.(trackSlug)?.[0] ?? null
 
@@ -950,12 +1016,13 @@ export class JourneyReplayCesiumRenderer {
         }
 
         const guide = this.#smoothedGuideEntries()
-        const boundaries = []
+        const boundaries = new Set()
         for (let index = 1; index < guide.length; index += 1) {
             const previous = guide[index - 1]
             const current = guide[index]
             if (previous.trackIndex !== current.trackIndex || previous.segmentIndex !== current.segmentIndex) {
-                boundaries.push(previous.position, current.position)
+                boundaries.add(previous.position)
+                boundaries.add(current.position)
             }
         }
 
@@ -1038,12 +1105,16 @@ export class JourneyReplayCesiumRenderer {
 
         const selectedIndexes = timedIndexes === null ? new Set() : new Set([first, last])
         const boundaryIndexes = new Set([first, last])
-        this.#traceSegmentBoundaryPositions().forEach(position => {
-            const sourceIndex = positions.indexOf(position)
-            if (sourceIndex >= first && sourceIndex <= last && boundaryIndexes.size < this.#maxRenderPoints) {
-                boundaryIndexes.add(sourceIndex)
+        const boundaryPositions = this.#traceSegmentBoundaryPositions()
+        if (boundaryPositions.size > 0) {
+            for (let sourceIndex = first;
+                sourceIndex <= last && boundaryIndexes.size < this.#maxRenderPoints;
+                sourceIndex += 1) {
+                if (boundaryPositions.has(positions[sourceIndex])) {
+                    boundaryIndexes.add(sourceIndex)
+                }
             }
-        })
+        }
 
         if (timedIndexes !== null) {
             boundaryIndexes.forEach(index => selectedIndexes.add(index))
@@ -1720,7 +1791,9 @@ export class JourneyReplayCesiumRenderer {
     }
 
     #syncPolyline = (record, options) => {
-        const geometryKey = this.#polylineGeometryKey(options.positions)
+        const geometryKey = record.positions === options.positions
+            ? record.geometryKey
+            : this.#polylineGeometryKey(options.positions)
         const styleKey = this.#polylineStyleKey(options)
         const geometrySamples = this.#sampler?.samples ?? null
         const geometryGuide = this.#options.smoothedGuide ?? null
@@ -1744,6 +1817,7 @@ export class JourneyReplayCesiumRenderer {
         }
 
         record.entity.show = options.show ?? true
+        record.positions = options.positions
         record.width = options.width
         record.material = options.material
         record.zIndex = options.zIndex
@@ -1852,6 +1926,7 @@ export class JourneyReplayCesiumRenderer {
             geometryKey: this.#polylineGeometryKey(positions),
             geometrySamples: this.#sampler?.samples ?? null,
             geometryGuide: this.#options.smoothedGuide ?? null,
+            positions,
             styleKey: this.#polylineStyleKey(options),
             width,
             material,
@@ -2161,7 +2236,10 @@ export class JourneyReplayCesiumRenderer {
         } else {
             this.#completedTracePositionsFactory = null
             this.#sampler.completedSegmentsAt(sample).forEach(segment => {
-                const positions = this.#groundPositionsFromCoordinates(segment.coordinates ?? [])
+                const positions = this.#groundPositionsFromCoordinates(segment.coordinates ?? [], [
+                    `${segment.key}#side-by-side`,
+                    `${segment.key}#fill`,
+                ])
                 if (positions.length < 2) {
                     return
                 }
@@ -2354,7 +2432,10 @@ export class JourneyReplayCesiumRenderer {
         const activeKeys = new Set()
 
         segments.forEach(segment => {
-            const positions = this.#groundPositionsFromCoordinates(segment.coordinates ?? [])
+            const positions = this.#groundPositionsFromCoordinates(segment.coordinates ?? [], [
+                `${segment.key}#fill`,
+                `${segment.key}#border`,
+            ])
             const fillWidth = style.fillWidth
             const borderWidth = fillWidth + (style.borderWidth * 2)
             const renderedFillWidth = this.#traceWidth(style, fillWidth)
@@ -2467,7 +2548,10 @@ export class JourneyReplayCesiumRenderer {
         const activeKeys = new Set()
 
         segments.forEach(segment => {
-            const positions = this.#groundPositionsFromCoordinates(segment.coordinates ?? [])
+            const positions = this.#groundPositionsFromCoordinates(
+                segment.coordinates ?? [],
+                `${REMAINING_KEY_PREFIX}${segment.key}#fill`,
+            )
             const fillWidth = this.#traceWidth(style, style.fillWidth, 'border')
             if (positions.length < 2) {
                 return
