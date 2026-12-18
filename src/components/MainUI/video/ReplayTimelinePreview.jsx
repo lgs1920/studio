@@ -1300,9 +1300,8 @@ export const ReplayTimelinePreview = forwardRef(({
         return otherTracks.length > CREDITS_LOGO_TRACKS_VISIBILITY_THRESHOLD ? otherTracks : tracks
     }, [tracks])
     const backgroundZones = useMemo(() => buildReplayClipBackgroundZones({
-        phases: projection.timeline?.phases,
-        trackIds: displayTracks.map(track => track.id),
-    }), [displayTracks, projection.timeline?.phases])
+        tracks: displayTracks,
+    }), [displayTracks])
 
     /**
      * Apply Replay-row clip edits to the active Journey and runtime store.

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -337,6 +337,31 @@ describe('ReplayPreparationTimeline', () => {
             'text-widget#one',
             'text-widget#two',
         ])
+    })
+
+    it('lets independent widgets extend beyond Replay inside a mixed widget group', () => {
+        const projection = buildReplayPreparationTimeline({
+            replayDurationMillis: 4000,
+            fps: 10,
+            clips,
+            widgetOrder: [
+                {id: REPLAY_PREPARATION_ACTION_DYNAMIC_STATS, widgetGroup: 'replay-overlays'},
+                {id: 'compass-widget#video', widgetGroup: 'replay-overlays'},
+            ],
+        })
+        const groupTrack = projection.tracks.find(track => track.id === 'replay-overlays')
+        const linkedAction = groupTrack.actions.find(action => action.widgetId === REPLAY_PREPARATION_ACTION_DYNAMIC_STATS)
+        const independentAction = groupTrack.actions.find(action => action.widgetId === 'compass-widget#video')
+
+        expect(linkedAction).toMatchObject({
+            startMillis: 2000,
+            endMillis: 6000,
+            relativeTo: 'replay-1',
+            bounds: 'parent',
+        })
+        expect(independentAction).toMatchObject({startMillis: 0, endMillis: 7000})
+        expect(independentAction).not.toHaveProperty('relativeTo')
+        expect(independentAction).not.toHaveProperty('bounds')
     })
 
     it('keeps clip action identity stable when instances have no persisted id', () => {

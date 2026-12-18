@@ -7,8 +7,8 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-09-13
- * Last modified: 2026-09-14
+ * Created on: 2026-08-29
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {describe, expect, it} from 'vitest'
 import {
     decorateReplayTimelineEditorData,
+    buildReplayClipBackgroundZones,
     REPLAY_TIMELINE_UI,
     REPLAY_TIMELINE_ZOOM,
     REPLAY_TIMELINE_TIME_UNITS,
@@ -33,6 +34,56 @@ import {
 } from '@Components/MainUI/video/replayTimelineUtils'
 
 describe('replayTimelineUtils', () => {
+    it('hatches only widget tracks whose clips are all bounded to Replay', () => {
+        const tracks = [
+            {
+                id: 'replay',
+                clips: [
+                    {kind: 'pre-replay', start: 0, end: 2},
+                    {kind: 'replay', start: 2, end: 6},
+                    {kind: 'post-replay', start: 6, end: 7},
+                ],
+            },
+            {
+                id: 'dynamic-stats-widget',
+                widgetIds: ['dynamic-stats-widget'],
+                clips: [{kind: 'dynamic-stats-widget', start: 2, end: 6, relativeTo: 'replay-1', bounds: 'parent'}],
+            },
+            {
+                id: 'replay-widget-group',
+                widgetIds: ['dynamic-stats-widget#group', 'profile-widget#group'],
+                clips: [
+                    {kind: 'dynamic-stats-widget', start: 2, end: 6, relativeTo: 'replay-1', bounds: 'parent'},
+                    {kind: 'profile-widget', start: 2, end: 6, relativeTo: 'replay-1', bounds: 'parent'},
+                ],
+            },
+            {
+                id: 'mixed-widget-group',
+                widgetIds: ['dynamic-stats-widget#mixed', 'compass-widget#mixed'],
+                clips: [
+                    {kind: 'dynamic-stats-widget', start: 2, end: 6, relativeTo: 'replay-1', bounds: 'parent'},
+                    {kind: 'compass-widget', start: 0, end: 7},
+                ],
+            },
+            {
+                id: 'compass-widget',
+                widgetIds: ['compass-widget'],
+                clips: [{kind: 'compass-widget', start: 0, end: 7}],
+            },
+        ]
+
+        const zones = buildReplayClipBackgroundZones({tracks})
+
+        expect(zones.map(zone => ({
+            trackIds: zone.trackIds,
+            startMillis: zone.startMillis,
+            durationMillis: zone.durationMillis,
+        }))).toEqual([
+            {trackIds: ['dynamic-stats-widget', 'replay-widget-group'], startMillis: 0, durationMillis: 2_000},
+            {trackIds: ['dynamic-stats-widget', 'replay-widget-group'], startMillis: 6_000, durationMillis: 1_000},
+        ])
+    })
+
     it('keeps timeline layout values and row decoration in one adapter', () => {
         const editorData = decorateReplayTimelineEditorData([
             {id: 'widget', classNames: ['widget-row']},

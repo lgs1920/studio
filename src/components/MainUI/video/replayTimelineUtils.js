@@ -18,6 +18,7 @@ import {
     REPLAY_CLIP_SLOT_POST_REPLAY,
     REPLAY_CLIP_SLOT_PRE_REPLAY,
 } from '@Core/ui/replay/JourneyReplayClips'
+import {REPLAY_PREPARATION_TRACK_REPLAY} from '@Core/ui/replay/ReplayPreparationTimeline'
 
 /**
  * Shared UI helpers for the Replay preparation timeline.
@@ -53,33 +54,42 @@ export const REPLAY_TIMELINE_UI = Object.freeze({
 /**
  * Build pale red background zones for Replay intro and outro clips.
  *
- * Zones follow the canonical phase boundaries and span every displayed track,
- * so clip duration, slot, and count changes stay synchronized with the preview.
+ * Zones follow displayed Replay clip ranges and target only widget tracks
+ * whose clips are all bounded to Replay.
  *
- * @param {Object} options - Timeline phase and track inputs.
- * @param {Array} options.phases - Canonical start, Replay, and stop phases.
- * @param {Array<string|number>} options.trackIds - Displayed timeline track IDs.
+ * @param {Object} options - Displayed timeline tracks.
+ * @param {Array} options.tracks - Displayed timeline tracks.
  * @returns {Array} Controlled Timeline background zone definitions.
  */
-export const buildReplayClipBackgroundZones = ({phases = [], trackIds = []} = {}) => {
-    if (!Array.isArray(phases) || !Array.isArray(trackIds)) {
+export const buildReplayClipBackgroundZones = ({tracks = []} = {}) => {
+    if (!Array.isArray(tracks)) {
         return []
     }
 
-    const displayedTrackIds = trackIds.filter(trackId => trackId !== null && trackId !== undefined)
-    if (displayedTrackIds.length === 0) {
+    const replayTrack = tracks.find(track => track?.id === REPLAY_PREPARATION_TRACK_REPLAY)
+    const replayClips = Array.isArray(replayTrack?.clips) ? replayTrack.clips : []
+    const replayBoundTrackIds = tracks
+        .filter(track => track?.id !== REPLAY_PREPARATION_TRACK_REPLAY
+            && Array.isArray(track?.widgetIds)
+            && track.widgetIds.length > 0
+            && Array.isArray(track?.clips)
+            && track.clips.length > 0
+            && track.clips.every(clip => clip?.relativeTo != null && clip?.bounds === 'parent'))
+        .map(track => track.id)
+        .filter(trackId => trackId !== null && trackId !== undefined)
+
+    if (replayBoundTrackIds.length === 0) {
         return []
     }
 
     const zones = []
-    for (const phase of phases) {
-        const startMillis = Number(phase?.startMillis)
-        const endMillis = Number(phase?.endMillis)
-        const isEndpointClip = phase?.kind === REPLAY_CLIP_SLOT_PRE_REPLAY
-            || phase?.kind === REPLAY_CLIP_SLOT_POST_REPLAY
+    for (const clip of replayClips) {
+        const startMillis = Number(clip?.startMillis ?? Number(clip?.start) * 1000)
+        const endMillis = Number(clip?.endMillis ?? Number(clip?.end) * 1000)
+        const isEndpointClip = clip?.kind === REPLAY_CLIP_SLOT_PRE_REPLAY
+            || clip?.kind === REPLAY_CLIP_SLOT_POST_REPLAY
 
         if (!isEndpointClip
-            || !phase?.clip
             || !Number.isFinite(startMillis)
             || !Number.isFinite(endMillis)
             || endMillis <= startMillis) {
@@ -87,12 +97,12 @@ export const buildReplayClipBackgroundZones = ({phases = [], trackIds = []} = {}
         }
 
         zones.push({
-            trackIds: [...displayedTrackIds],
-            startMillis,
-            durationMillis: endMillis - startMillis,
+            trackIds: [...replayBoundTrackIds],
+            startMillis: Math.round(startMillis),
+            durationMillis: Math.round(endMillis - startMillis),
             style: {
-                backgroundColor: 'var(--wa-color-red-40)',
-                backgroundImage: 'repeating-linear-gradient(45deg, color-mix(in srgb, var(--wa-color-red-70) 45%, transparent) 0 2px, transparent 2px 7px)',
+                backgroundColor: 'var(--wa-color-warning-40)',
+                backgroundImage: 'repeating-linear-gradient(45deg, color-mix(in srgb, var(--wa-color-warning-70) 45%, transparent) 0 2px, transparent 2px 7px)',
             },
         })
     }

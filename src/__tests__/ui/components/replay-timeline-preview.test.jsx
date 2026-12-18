@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -909,7 +909,7 @@ describe('ReplayTimelinePreview', () => {
     it('feeds edited Replay clip durations into playback while preserving widget events', async () => {
         const clips = {
             catalog: {
-                intro: {id: 'intro', slots: ['pre-replay'], defaults: {duration: 2}},
+                intro: {id: 'intro', label: 'Zoomin', slots: ['pre-replay'], defaults: {duration: 2}},
                 outro: {id: 'outro', slots: ['post-replay'], defaults: {duration: 1}},
             },
             start: [{id: 'intro-instance', clipId: 'intro', slot: 'pre-replay', enabled: true, params: {duration: 2}}],
@@ -921,6 +921,24 @@ describe('ReplayTimelinePreview', () => {
         const {container} = render(<ReplayTimelinePreview/>)
         const timelineElement = container.querySelector('lgs1920-timeline')
         await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.tracks).toHaveLength(3))
+
+        const replayTrack = timelineElement.tracks.find(track => track.id === 'replay')
+        expect(replayTrack.clips.find(clip => clip.kind === 'pre-replay').label).toBe('Zoomin')
+        expect(timelineElement.backgroundZones).toHaveLength(2)
+        expect(timelineElement.backgroundZones[0]).toEqual({
+            trackIds: ['dynamic-stats-widget'],
+            startMillis: 0,
+            durationMillis: 2_000,
+            style: {
+                backgroundColor: 'var(--wa-color-warning-40)',
+                backgroundImage: 'repeating-linear-gradient(45deg, color-mix(in srgb, var(--wa-color-warning-70) 45%, transparent) 0 2px, transparent 2px 7px)',
+            },
+        })
+        expect(timelineElement.backgroundZones[1]).toMatchObject({
+            trackIds: ['dynamic-stats-widget'],
+            startMillis: 6_000,
+            durationMillis: 1_000,
+        })
 
         const tracks = JSON.parse(JSON.stringify(timelineElement.tracks))
         tracks.find(track => track.id === 'dynamic-stats-widget').visible = false
@@ -948,6 +966,10 @@ describe('ReplayTimelinePreview', () => {
                 .toBe(lgs.stores.replay.preparationTimeline.source.clipSignature)
             expect(timelineElement.tracks.find(track => track.id === 'replay').clips
                 .find(clip => clip.kind === 'pre-replay').end).toBe(3.5)
+        })
+        await waitFor(() => {
+            expect(timelineElement.backgroundZones[0].durationMillis).toBe(3_500)
+            expect(timelineElement.backgroundZones[1].startMillis).toBe(7_500)
         })
     })
 
