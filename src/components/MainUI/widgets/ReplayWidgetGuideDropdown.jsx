@@ -24,7 +24,7 @@ import {useSnapshot} from 'valtio'
 /**
  * Add an alignment guide from the widget catalog or the Expert display menu.
  *
- * @param {{mode?: 'dropdown'|'buttons'}} [props]
+ * @param {{mode?: 'dropdown'|'submenu'}} [props]
  * @returns {JSX.Element|null}
  */
 export const ReplayWidgetGuideDropdown = ({mode = 'dropdown'} = {}) => {
@@ -68,27 +68,38 @@ export const ReplayWidgetGuideDropdown = ({mode = 'dropdown'} = {}) => {
         },
     ]
 
-    if (mode === 'buttons') {
+    if (mode === 'submenu') {
         return (
-            <section className="replay-expert-display-menu__section" aria-labelledby="replay-expert-display-guides-heading">
-                <h3 id="replay-expert-display-guides-heading" className="replay-expert-display-menu__section-title">Guides</h3>
-                <div className="replay-expert-display-menu__guide-actions" role="group" aria-label="Add guide">
-                    {guideActions.map(({orientation, action, available}) => (
-                        <WaButton
-                            key={orientation}
-                            className="replay-expert-display-menu__action"
-                            size="xs"
-                            appearance="plain"
-                            disabled={!available}
-                            data-popover="close"
-                            onClick={() => setGuideOrientation(orientation)}
-                        >
-                            <WaIcon {...action.icon} aria-hidden="true"/>
-                            {action.label}
-                        </WaButton>
-                    ))}
-                </div>
-            </section>
+            <WaDropdown
+                className="replay-guide-dropdown replay-expert-display-menu__guide-submenu"
+                size="s"
+                placement="right-start"
+                distance={4}
+                onWaSelect={handleGuideOrientationSelection}
+            >
+                <WaButton
+                    slot="trigger"
+                    className="replay-expert-display-menu__guide-trigger"
+                    size="s"
+                    appearance="plain"
+                    aria-haspopup="menu"
+                >
+                    <WaIcon slot="start" {...UI_ACTIONS.addReplayWidgetGuide.icon} aria-hidden="true"/>
+                    {UI_ACTIONS.addReplayWidgetGuide.label}
+                    <WaIcon slot="end" name="chevron-right" variant="regular" aria-hidden="true"/>
+                </WaButton>
+                {guideActions.map(({orientation, action, available}) => (
+                    <WaDropdownItem
+                        key={orientation}
+                        value={orientation}
+                        disabled={!available}
+                        data-popover="close"
+                    >
+                        <WaIcon slot="icon" {...action.icon} aria-hidden="true"/>
+                        {action.label}
+                    </WaDropdownItem>
+                ))}
+            </WaDropdown>
         )
     }
 

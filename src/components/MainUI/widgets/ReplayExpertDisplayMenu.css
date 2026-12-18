@@ -18,36 +18,34 @@
     display: flex;
     align-items: center;
     min-width: 0;
+    font-size: var(--wa-font-size-s);
 
     & .replay-expert-display-menu__content {
         display: flex;
         flex-direction: column;
         min-width: min(12rem, calc(100vw - 2rem));
         gap: var(--wa-space-xs, 0.5rem);
+        font-size: var(--wa-font-size-s);
     }
 
-    & .replay-expert-display-menu__section {
-        display: flex;
-        flex-direction: column;
+    & .replay-expert-display-menu__guide-submenu {
+        display: block;
+        width: 100%;
+    }
+
+    & .replay-expert-display-menu__guide-trigger {
+        display: block;
+        width: 100%;
         min-width: 0;
-        gap: var(--wa-space-2xs, 0.25rem);
+        font-size: var(--wa-font-size-s);
     }
 
-    & .replay-expert-display-menu__section-title {
-        margin: 0;
-        color: var(--wa-color-text-quiet);
-        font-size: var(--wa-font-size-smaller);
-        font-weight: var(--wa-font-weight-semibold);
-    }
-
-    & .replay-expert-display-menu__guide-actions {
-        display: flex;
-        flex-direction: column;
-        gap: var(--wa-space-2xs, 0.25rem);
-    }
-
-    & .replay-expert-display-menu__guide-actions .replay-expert-display-menu__action::part(button) {
+    & .replay-expert-display-menu__guide-trigger::part(button) {
         justify-content: flex-start;
+    }
+
+    & .replay-expert-display-menu__guide-trigger::part(end) {
+        margin-inline-start: auto;
     }
 
     & .replay-expert-display-menu__grid-controls {
@@ -66,6 +64,7 @@
 
     & .replay-expert-display-menu__option-label {
         flex: 1 1 auto;
+        font-size: var(--wa-font-size-s);
     }
 
     & .replay-expert-display-menu__option-row .replay-expert-display-menu__action {

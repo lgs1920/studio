@@ -17,7 +17,7 @@
 import {ReplayExpertGridControls} from '@Components/MainUI/widgets/ReplayExpertGridControls'
 import {ReplayWidgetGuideDropdown} from '@Components/MainUI/widgets/ReplayWidgetGuideDropdown'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
-import {WaButton, WaDivider, WaIcon, WaPopover} from '@awesome.me/webawesome/dist/react'
+import {WaButton, WaIcon, WaPopover} from '@awesome.me/webawesome/dist/react'
 import './ReplayExpertDisplayMenu.css'
 
 const DISPLAY_MENU_TRIGGER_ID = 'replay-expert-display-menu-trigger'
@@ -39,14 +39,13 @@ export const ReplayExpertDisplayMenu = () => (
         <WaPopover
             className="replay-expert-display-menu__popover"
             for={DISPLAY_MENU_TRIGGER_ID}
-            placement="bottom-end"
+            placement="bottom-start"
             distance={4}
             withoutArrow
             aria-label={UI_ACTIONS.openReplayDisplayMenu.label}
         >
             <div className="replay-expert-display-menu__content">
-                <ReplayWidgetGuideDropdown mode="buttons"/>
-                <WaDivider/>
+                <ReplayWidgetGuideDropdown mode="submenu"/>
                 <ReplayExpertGridControls/>
             </div>
         </WaPopover>

@@ -65,7 +65,7 @@ export const ReplayExpertGridControls = () => {
                 <WaButton
                     id={GRID_TOGGLE_ID}
                     className="replay-expert-display-menu__action"
-                    size="xs"
+                    size="s"
                     variant={grid.enabled ? 'brand' : 'neutral'}
                     appearance="plain"
                     aria-label={gridAction.label}
@@ -98,7 +98,7 @@ export const ReplayExpertGridControls = () => {
                 <WaButton
                     id={GRID_SNAP_TOGGLE_ID}
                     className="replay-expert-display-menu__action"
-                    size="xs"
+                    size="s"
                     variant={snapEnabled ? 'brand' : 'neutral'}
                     appearance="plain"
                     disabled={!grid.enabled}
