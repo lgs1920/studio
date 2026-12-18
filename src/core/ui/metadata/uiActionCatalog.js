@@ -207,6 +207,18 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Guides',
         icon: iconProps('ruler'),
     },
+    openReplayDisplayMenu: {
+        label: 'View',
+        icon: UI_ICONS.show,
+    },
+    addHorizontalReplayWidgetGuide: {
+        label: 'Horizontal',
+        icon: iconProps('grip-lines'),
+    },
+    addVerticalReplayWidgetGuide: {
+        label: 'Vertical',
+        icon: iconProps('grip-lines-vertical'),
+    },
     showWidgetGrid: {
         label: 'Show grid',
         icon: iconProps('frame', 'regular', {family: 'classic', library: 'lgs1920'}),

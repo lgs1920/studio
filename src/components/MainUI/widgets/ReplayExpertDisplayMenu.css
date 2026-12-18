@@ -1,0 +1,88 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: ReplayExpertDisplayMenu.css
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-18
+ * Last modified: 2026-12-18
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+.replay-expert-display-menu {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+
+    & .replay-expert-display-menu__content {
+        display: flex;
+        flex-direction: column;
+        min-width: min(12rem, calc(100vw - 2rem));
+        gap: var(--wa-space-xs, 0.5rem);
+    }
+
+    & .replay-expert-display-menu__section {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: var(--wa-space-2xs, 0.25rem);
+    }
+
+    & .replay-expert-display-menu__section-title {
+        margin: 0;
+        color: var(--wa-color-text-quiet);
+        font-size: var(--wa-font-size-smaller);
+        font-weight: var(--wa-font-weight-semibold);
+    }
+
+    & .replay-expert-display-menu__guide-actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--wa-space-2xs, 0.25rem);
+    }
+
+    & .replay-expert-display-menu__guide-actions .replay-expert-display-menu__action::part(button) {
+        justify-content: flex-start;
+    }
+
+    & .replay-expert-display-menu__grid-controls {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: var(--wa-space-2xs, 0.25rem);
+    }
+
+    & .replay-expert-display-menu__option-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--wa-space-s, 0.75rem);
+    }
+
+    & .replay-expert-display-menu__option-label {
+        flex: 1 1 auto;
+    }
+
+    & .replay-expert-display-menu__option-row .replay-expert-display-menu__action {
+        display: inline-flex;
+        width: auto;
+        flex: 0 0 auto;
+    }
+
+    & .replay-expert-display-menu__action {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+
+    & .replay-expert-display-menu__grid-size,
+    & .replay-expert-display-menu__grid-size-input {
+        width: 100%;
+        min-width: 0;
+    }
+}

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,12 +22,12 @@ import {WaButton, WaDropdown, WaDropdownItem, WaIcon} from '@awesome.me/webaweso
 import {useSnapshot} from 'valtio'
 
 /**
- * Add an alignment guide from either the widget catalog or the Expert editor toolbar.
+ * Add an alignment guide from the widget catalog or the Expert display menu.
  *
- * @param {{toolbar?: boolean}} props
+ * @param {{mode?: 'dropdown'|'buttons'}} [props]
  * @returns {JSX.Element|null}
  */
-export const ReplayWidgetGuideDropdown = ({toolbar = false}) => {
+export const ReplayWidgetGuideDropdown = ({mode = 'dropdown'} = {}) => {
     const video = useSnapshot(lgs.stores.ui.video)
     const replay = useOptionalSnapshot(lgs.stores?.replay, {recordingSync: false, basicPreparationActive: false})
     const replaySettings = useOptionalSnapshot(lgs.settings?.ui?.replay, {userMode: 'basic'})
@@ -42,53 +42,85 @@ export const ReplayWidgetGuideDropdown = ({toolbar = false}) => {
         return null
     }
 
-    const handleGuideOrientationSelection = event => {
-        const orientation = event.detail?.item?.value
+    /** Set the active placement orientation after a menu selection. */
+    const setGuideOrientation = orientation => {
         if (orientation === 'horizontal' || orientation === 'vertical') {
             setReplayWidgetGuidePlacement(orientation)
         }
     }
 
+    /** Handle selection from the Web Awesome dropdown menu. */
+    const handleGuideOrientationSelection = event => {
+        const orientation = event.detail?.item?.value
+        setGuideOrientation(orientation)
+    }
+
+    const guideActions = [
+        {
+            orientation: 'horizontal',
+            action: UI_ACTIONS.addHorizontalReplayWidgetGuide,
+            available: canAddHorizontalGuide,
+        },
+        {
+            orientation: 'vertical',
+            action: UI_ACTIONS.addVerticalReplayWidgetGuide,
+            available: canAddVerticalGuide,
+        },
+    ]
+
+    if (mode === 'buttons') {
+        return (
+            <section className="replay-expert-display-menu__section" aria-labelledby="replay-expert-display-guides-heading">
+                <h3 id="replay-expert-display-guides-heading" className="replay-expert-display-menu__section-title">Guides</h3>
+                <div className="replay-expert-display-menu__guide-actions" role="group" aria-label="Add guide">
+                    {guideActions.map(({orientation, action, available}) => (
+                        <WaButton
+                            key={orientation}
+                            className="replay-expert-display-menu__action"
+                            size="xs"
+                            appearance="plain"
+                            disabled={!available}
+                            data-popover="close"
+                            onClick={() => setGuideOrientation(orientation)}
+                        >
+                            <WaIcon {...action.icon} aria-hidden="true"/>
+                            {action.label}
+                        </WaButton>
+                    ))}
+                </div>
+            </section>
+        )
+    }
+
     const dropdown = (
         <WaDropdown
-            className={`replay-guide-dropdown${toolbar ? ' replay-guide-dropdown--toolbar' : ''}`}
-            size={toolbar ? 's' : undefined}
-            placement={toolbar ? 'bottom-end' : 'right-start'}
+            className="replay-guide-dropdown"
+            placement="right-start"
             distance={4}
             onWaSelect={handleGuideOrientationSelection}
         >
-            {toolbar ? (
-                <WaButton slot="trigger" size="s" appearance="plain" aria-haspopup="menu">
-                    <WaIcon slot="start" {...UI_ACTIONS.addReplayWidgetGuide.icon} aria-hidden="true"/>
-                    {UI_ACTIONS.addReplayWidgetGuide.label}
-                    <WaIcon slot="end" name="chevron-down" variant="regular" aria-hidden="true"/>
-                </WaButton>
-            ) : (
-                <button
-                    type="button"
-                    slot="trigger"
-                    aria-haspopup="menu"
-                    className="widget-deck-entry widget-deck-item small replay-guide-menu-trigger"
-                    onMouseDown={event => event.stopPropagation()}
-                    onTouchStart={event => event.stopPropagation()}
-                >
-                    <WaIcon {...UI_ACTIONS.addReplayWidgetGuide.icon}/>
-                    <span className="widget-name">{UI_ACTIONS.addReplayWidgetGuide.label}</span>
-                    <WaIcon name="chevron-right" variant="regular"/>
-                </button>
-            )}
-            <WaDropdownItem value="horizontal" disabled={!canAddHorizontalGuide}>
-                <WaIcon slot="icon" name="grip-lines" variant="regular"/>
-                Horizontal
-            </WaDropdownItem>
-            <WaDropdownItem value="vertical" disabled={!canAddVerticalGuide}>
-                <WaIcon slot="icon" name="grip-lines-vertical" variant="regular"/>
-                Vertical
-            </WaDropdownItem>
+            <button
+                type="button"
+                slot="trigger"
+                aria-haspopup="menu"
+                className="widget-deck-entry widget-deck-item small replay-guide-menu-trigger"
+                onMouseDown={event => event.stopPropagation()}
+                onTouchStart={event => event.stopPropagation()}
+            >
+                <WaIcon {...UI_ACTIONS.addReplayWidgetGuide.icon}/>
+                <span className="widget-name">{UI_ACTIONS.addReplayWidgetGuide.label}</span>
+                <WaIcon name="chevron-right" variant="regular"/>
+            </button>
+            {guideActions.map(({orientation, action, available}) => (
+                <WaDropdownItem key={orientation} value={orientation} disabled={!available}>
+                    <WaIcon slot="icon" {...action.icon}/>
+                    {action.label}
+                </WaDropdownItem>
+            ))}
         </WaDropdown>
     )
 
-    return toolbar ? dropdown : (
+    return (
         <ul className="widget-group replay-guide-menu">
             <li className="replay-guide-menu-entry">{dropdown}</li>
         </ul>
