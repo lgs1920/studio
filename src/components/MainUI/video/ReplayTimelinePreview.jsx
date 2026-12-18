@@ -992,6 +992,9 @@ const rebaseReplayTimelineClipEdits = ({
  * @param {boolean} [props.keyboardZoomActive=false] - Enables selected-widget keyboard zoom.
  * @param {boolean} [props.detached=false] - Waits for the external custom-element registry before applying state.
  * @param {React.ReactNode} [props.headerActions=null] - Application actions assigned to the timeline header.
+ * @param {Function|null} [props.onReplayPhaseRangeChange=null] - Reports canonical Replay phase seek bounds.
+ * @param {boolean} [props.playbackOnly=false] - Shows only the native Timeline playback row.
+ * @param {React.ReactNode} [props.playbackControls=null] - Content assigned to playback Timeline slots.
  * @returns {JSX.Element|null} Preview surface or null outside linked preparation.
  */
 export const ReplayTimelinePreview = forwardRef(({
@@ -999,6 +1002,9 @@ export const ReplayTimelinePreview = forwardRef(({
     detached = false,
     previewOnly = false,
     headerActions = null,
+    onReplayPhaseRangeChange = null,
+    playbackOnly = false,
+    playbackControls = null,
 }, ref) => {
     const video = useSnapshot(lgs.stores.ui.video)
     const replay = useSnapshot(lgs.stores.replay)
@@ -1111,6 +1117,28 @@ export const ReplayTimelinePreview = forwardRef(({
         })
         return nextProjection
     }, [projectionJourney, projectionReplay, projectionReplaySettings, preparationPOIEntries, video.fps, widgetOrder, lgs.colors.poiDefaultBackground, lgs.colors.poiDefault])
+    const replayPhase = projection.timeline?.replayPhase
+        ?? projection.timeline?.phases?.find(phase => phase.kind === 'replay')
+    const replayPhaseStartMillis = Number(replayPhase?.startMillis)
+    const replayPhaseEndMillis = Number(replayPhase?.endMillis)
+
+    useEffect(() => {
+        if (typeof onReplayPhaseRangeChange !== 'function') {
+            return
+        }
+
+        if (!Number.isFinite(replayPhaseStartMillis) || !Number.isFinite(replayPhaseEndMillis)) {
+            onReplayPhaseRangeChange(null)
+            return
+        }
+
+        // The phase end is exclusive, so keep the scrub endpoint inside Replay instead of entering the outro.
+        onReplayPhaseRangeChange({
+            startMillis: replayPhaseStartMillis,
+            endMillis: Math.max(replayPhaseStartMillis, replayPhaseEndMillis - 1),
+        })
+    }, [onReplayPhaseRangeChange, replayPhaseEndMillis, replayPhaseStartMillis])
+
     const timelineMarkers = useMemo(() => {
         return projection.markers.map(marker => {
             const timelineMarker = {...marker}
@@ -1224,7 +1252,7 @@ export const ReplayTimelinePreview = forwardRef(({
         visible: true,
         horizontalFit: !hasEffectiveZoom,
         zoomPercent: hasEffectiveZoom ? horizontalZoomPercent : undefined,
-        showTimeSlider: true,
+        showTimeSlider: !playbackOnly,
         showZoomSlider: true,
         showClipMenu: false,
         legendMinWidth: REPLAY_TIMELINE_UI.legendMinWidth,
@@ -1236,7 +1264,7 @@ export const ReplayTimelinePreview = forwardRef(({
         rangeEndMillis: Number.isFinite(Number(preparedTimeline?.rangeEndMillis))
             ? Number(preparedTimeline.rangeEndMillis)
             : projection.durationMillis,
-        editable: linkedPreparation,
+        editable: linkedPreparation && !playbackOnly,
         interactive: linkedPreparation,
         collisionPolicy: 'prevent',
         resizeCollisionPolicy: 'ripple',
@@ -1248,7 +1276,7 @@ export const ReplayTimelinePreview = forwardRef(({
         swatches: REPLAY_TIMELINE_COLOR_SWATCHES,
         hostInteraction: 'selectable',
         hostNoDragClass: 'lgs-widget-no-drag',
-    }), [hasEffectiveZoom, horizontalZoomPercent, keyboardZoomActive, linkedPreparation, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
+    }), [hasEffectiveZoom, horizontalZoomPercent, keyboardZoomActive, linkedPreparation, playbackOnly, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
     const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
     const baseTracks = useMemo(() => restoreReplayTimelineTracks({
         baseTracks: projectedBaseTracks,
@@ -1490,6 +1518,21 @@ export const ReplayTimelinePreview = forwardRef(({
     const sliderMaxMillis = Number.isFinite(Number(timeline.rangeEndMillis))
         ? Math.max(sliderMinMillis, Number(timeline.rangeEndMillis))
         : timeline.durationMillis
+    const timelineEndMillis = Math.max(0, Number(timeline.durationMillis) || 0)
+    const hasReplayPhaseSeekBounds = Number.isFinite(replayPhaseStartMillis)
+        && Number.isFinite(replayPhaseEndMillis)
+    const replayPhaseSliderMinMillis = hasReplayPhaseSeekBounds
+        ? Math.max(0, Math.min(timelineEndMillis, replayPhaseStartMillis))
+        : sliderMinMillis
+    const replayPhaseSliderMaxMillis = hasReplayPhaseSeekBounds
+        ? Math.max(replayPhaseSliderMinMillis, Math.min(timelineEndMillis, replayPhaseEndMillis - 1))
+        : sliderMaxMillis
+    const activeSliderMinMillis = playbackOnly && hasReplayPhaseSeekBounds
+        ? replayPhaseSliderMinMillis
+        : sliderMinMillis
+    const activeSliderMaxMillis = playbackOnly && hasReplayPhaseSeekBounds
+        ? replayPhaseSliderMaxMillis
+        : sliderMaxMillis
     // Keep the live frame out of render-time snapshot tracking. Playback updates
     // the slider imperatively through the subscription effect below.
     const journeyTimelineTimeMillis = Number(preparedTimeline?.currentTimeMillis)
@@ -1500,16 +1543,16 @@ export const ReplayTimelinePreview = forwardRef(({
             ? journeyTimelineTimeMillis
             : persistedTimelineTimeMillis
     const initialTimelineTimeMillis = Number.isFinite(preferredInitialTimelineTimeMillis)
-        ? Math.max(sliderMinMillis, Math.min(sliderMaxMillis, preferredInitialTimelineTimeMillis))
-        : sliderMinMillis
+        ? Math.max(activeSliderMinMillis, Math.min(activeSliderMaxMillis, preferredInitialTimelineTimeMillis))
+        : activeSliderMinMillis
     const _pendingPlayhead = useRef(null)
     const _preservedPlayheadTimeMillis = useRef(null)
     const _lastControlledTimeline = useRef(null)
     const normalizeTimelineTime = useCallback(value => {
         const requestedTime = Number(value)
-        const safeTime = Number.isFinite(requestedTime) ? requestedTime : sliderMinMillis
-        return Math.max(sliderMinMillis, Math.min(sliderMaxMillis, safeTime))
-    }, [sliderMaxMillis, sliderMinMillis])
+        const safeTime = Number.isFinite(requestedTime) ? requestedTime : activeSliderMinMillis
+        return Math.max(activeSliderMinMillis, Math.min(activeSliderMaxMillis, safeTime))
+    }, [activeSliderMaxMillis, activeSliderMinMillis])
     const persistJourneyTimelinePlayhead = useCallback(timeMillis => {
         if (!journey || !projectionJourney.slug) {
             return
@@ -1692,6 +1735,22 @@ export const ReplayTimelinePreview = forwardRef(({
             _scrubScheduler.current?.request(progress)
         }
     }, [applyTimelinePlayheadTime, normalizeTimelineTime, persistTimelineView, projection.timeline, timeline.durationMillis])
+
+    /**
+     * Seek to a Replay time through the canonical scrub scheduler.
+     *
+     * @param {number} value - Requested timeline time in milliseconds.
+     * @param {boolean} [settled=false] - Whether the user finished the seek gesture.
+     * @returns {boolean} Whether the linked Replay accepted the request.
+     */
+    const seekToTime = useCallback((value, settled = false) => {
+        if (!linkedPreparation || !Number.isFinite(Number(value))) {
+            return false
+        }
+
+        updateTimelineTime(Number(value), settled)
+        return true
+    }, [linkedPreparation, updateTimelineTime])
 
     /**
      * Restore or focus a widget row and seek to its nearest renderable clip time.
@@ -1979,7 +2038,8 @@ export const ReplayTimelinePreview = forwardRef(({
         onResize: () => _timeline.current?.setExternalInteractionActive?.(true),
         onResizeEnd: () => _timeline.current?.setExternalInteractionActive?.(false),
         activateWidgetTrack: activateTimelineWidgetTrack,
-    }), [activateTimelineWidgetTrack])
+        seekToTime,
+    }), [activateTimelineWidgetTrack, seekToTime])
 
     useTimelineMountEffect(() => {
         const debugStage = getReplayTimelineDebugStage()
@@ -2521,7 +2581,8 @@ export const ReplayTimelinePreview = forwardRef(({
         <section className="replay-timeline-preview wa-theme-lgs1920"
                  data-testid="replay-timeline-preview"
                  data-widget-capture="exclude"
-                 aria-label="Replay tracks"
+                 aria-label={playbackOnly ? 'Replay playback controls' : 'Replay tracks'}
+                 data-playback-only={playbackOnly ? '' : undefined}
                  style={{
                      '--lgs-replay-timeline-min-width':        `${REPLAY_TIMELINE_UI.minWidth}px`,
                      '--lgs-replay-timeline-min-height':       `${REPLAY_TIMELINE_UI.minHeight}px`,
@@ -2535,7 +2596,7 @@ export const ReplayTimelinePreview = forwardRef(({
                 <lgs1920-timeline data-capture-exclude="true"
                                   data-replay-timeline-debug={getReplayTimelineDebugStage()}
                                   ref={_timeline}
-                                  aria-label="Replay tracks">
+                                  aria-label={playbackOnly ? 'Replay playback controls' : 'Replay tracks'}>
                     {headerActions && (
                         <span slot="header-actions"
                               className="replay-timeline-preview__header-actions lgs-widget-no-drag"
@@ -2549,6 +2610,7 @@ export const ReplayTimelinePreview = forwardRef(({
                             <VideoRecordingSettingsToolbar mainTheme mode="actions" timelineSettings/>
                         )}
                     </span>
+                    {playbackOnly && playbackControls}
                 </lgs1920-timeline>
             )}
         </section>

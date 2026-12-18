@@ -61,6 +61,7 @@ export const UI_LABELS = Object.freeze({
     pointsOfInterest: 'Points of Interest',
     pois: 'POIs',
     widgets: 'Widgets',
+    replayTimelinePosition: 'Replay timeline position',
     clips: 'Clips',
     introOutro: 'Intro / Outro',
 })

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,6 +29,57 @@
     min-width: var(--lgs-replay-timeline-min-width);
     min-height: var(--lgs-replay-timeline-min-height);
     overflow: hidden;
+
+    &[data-playback-only] {
+        display: flex;
+        width: max-content;
+        min-width: 0;
+        min-height: 0;
+        align-items: center;
+        flex: 0 0 auto;
+        background: transparent;
+
+        & lgs1920-timeline {
+            width: max-content;
+            min-width: 0;
+            min-height: 0;
+            --lgs-timeline-min-width: 0px;
+            --lgs-timeline-min-height: 0px;
+            --lgs-timeline-layout-min-height: 0px;
+            --lgs-timeline-padding: 0;
+            --lgs-timeline-radius: 0;
+            --lgs-timeline-shadow: none;
+            --lgs-timeline-border-color: transparent;
+            --lgs-timeline-background: transparent;
+        }
+
+        & lgs1920-timeline::part(header),
+        & lgs1920-timeline::part(layout),
+        & lgs1920-timeline::part(footer) {
+            display: none;
+        }
+
+        & lgs1920-timeline::part(body) {
+            min-width: 0;
+            min-height: 0;
+            padding: 0;
+        }
+
+        & lgs1920-timeline::part(top) {
+            width: max-content;
+            height: 100%;
+            flex: 1 1 auto;
+            justify-content: center;
+        }
+
+        & lgs1920-timeline::part(playback-controls) {
+            width: max-content;
+            min-height: 1.5rem;
+            flex: 0 0 auto;
+            margin: 0;
+            background: transparent;
+        }
+    }
 
     .replay-timeline-preview__custom-menu {
         display: inline-flex;

@@ -31,7 +31,7 @@ import {createPortal} from 'react-dom'
 import {ReplayTimelineContent} from '@Components/MainUI/widgets/list/ReplayTimelineContent'
 import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
 import {ReplayExpertPreviewBackdrop} from './ReplayExpertPreviewBackdrop'
-import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
+import {UI_ACTIONS, UI_ICONS, UI_LABELS} from '@Core/ui/metadata/uiActionCatalog'
 import {
     DEFAULT_REPLAY_SAMPLE_COUNT,
     getBasicReplaySettings,
@@ -49,7 +49,7 @@ import {REPLAY_VIDEO_RESOLUTION_PROFILES} from '@Core/ui/replay/ReplayVideoRende
 import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
 import {traceReplayExpertPreparationStage} from '@Core/ui/replay/ReplayVideoTraceDebug'
-import {WaButton, WaIcon, WaSplitPanel, WaTooltip} from '@awesome.me/webawesome/dist/react'
+import {WaButton, WaIcon, WaSlider, WaSplitPanel, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
@@ -72,6 +72,14 @@ const formatReplayEditorDuration = durationMillis => {
         return seconds > 0 ? `${minutes} min ${seconds} s` : `${minutes} min`
     }
     return `${seconds} s`
+}
+
+/** Format an elapsed Replay position as minutes and seconds. */
+const formatReplayPlaybackTime = timeMillis => {
+    const totalSeconds = Math.max(0, Math.round(Number(timeMillis) / 1000))
+    const minutes = Math.floor(totalSeconds / 60)
+    const seconds = totalSeconds % 60
+    return `${minutes}:${`${seconds}`.padStart(2, '0')}`
 }
 
 /** Keep the crop mask and Moveable control box aligned with the scaled crop target. */
@@ -235,6 +243,7 @@ export const ReplayExpertEditor = () => {
     const _splitPositionSaveTimer = useRef(null)
     const _splitPositionSavePending = useRef(false)
     const [isPreviewFullscreen, setPreviewFullscreen] = useState(false)
+    const [sceneTimelineRange, setSceneTimelineRange] = useState(null)
     const [advancedCameraActionPortalTarget, setAdvancedCameraActionPortalTarget] = useState(null)
     const previewFormat = video.ratio ?? '0x0'
     const trackLabel = main.theTrack?.title
@@ -284,6 +293,34 @@ export const ReplayExpertEditor = () => {
     const timelineDurationMillis = Number(
         replay.preparationTimeline?.timeline?.durationMillis ?? replay.durationMillis,
     )
+    const sceneTimelineStartMillis = Number.isFinite(sceneTimelineRange?.startMillis)
+        ? sceneTimelineRange.startMillis
+        : 0
+    const sceneTimelineEndMillis = Number.isFinite(sceneTimelineRange?.endMillis)
+        ? Math.max(sceneTimelineStartMillis, sceneTimelineRange.endMillis)
+        : sceneTimelineStartMillis
+    const sceneTimelineDurationMillis = sceneTimelineEndMillis - sceneTimelineStartMillis
+    const sceneReplayDurationMillis = sceneTimelineRange
+        ? sceneTimelineDurationMillis + 1
+        : 0
+    const replayTimelineTimeMillis = Number(
+        replay.timeline?.currentTimeMillis ?? activePreparationTimeline?.currentTimeMillis ?? 0,
+    )
+    const sceneTimelineTimeMillis = Number.isFinite(replayTimelineTimeMillis)
+        ? Math.max(0, Math.min(sceneTimelineDurationMillis, replayTimelineTimeMillis - sceneTimelineStartMillis))
+        : 0
+    /** Format the current scene position against the total Replay duration.
+     *
+     * @param {number} positionMillis - Current position relative to the Replay start.
+     * @returns {string} Current and total Replay times.
+     */
+    const formatSceneTimelinePosition = useCallback(positionMillis => (
+        `${formatReplayPlaybackTime(positionMillis)} / ${formatReplayPlaybackTime(sceneReplayDurationMillis)}`
+    ), [sceneReplayDurationMillis])
+    const videoCaptureActive = video.preRecording === true
+        || video.exporting === true
+        || video.snapshot === true
+        || video.finalizing === true
     const quality = ['Med', 'High', 'Ultra'][video.quality]
         ?? REPLAY_VIDEO_QUALITY[video.quality]?.name?.replace(/\s+Quality$/, '')
         ?? 'Med'
@@ -319,6 +356,61 @@ export const ReplayExpertEditor = () => {
                 : '--',
         },
     ]
+    /** Keep the scene scrub range synchronized with the canonical Replay phase.
+     *
+     * @param {{startMillis: number, endMillis: number}|null} range - Seekable Replay phase bounds.
+     * @returns {void}
+     */
+    const handleSceneReplayPhaseRangeChange = useCallback(range => {
+        if (!range
+            || !Number.isFinite(Number(range.startMillis))
+            || !Number.isFinite(Number(range.endMillis))) {
+            setSceneTimelineRange(null)
+            return
+        }
+
+        const nextRange = {
+            startMillis: Number(range.startMillis),
+            endMillis: Math.max(Number(range.startMillis), Number(range.endMillis)),
+        }
+        setSceneTimelineRange(current => current?.startMillis === nextRange.startMillis
+            && current?.endMillis === nextRange.endMillis
+            ? current
+            : nextRange)
+    }, [])
+    /** Route scene-banner scrubbing through the mounted Replay timeline adapter.
+     *
+     * @param {Event} event - Web Awesome slider input or change event.
+     * @param {boolean} settled - Whether the slider gesture has finished.
+     * @returns {void}
+     */
+    const updateSceneTimelineTime = useCallback((event, settled) => {
+        const positionMillis = Number(event.currentTarget?.value)
+        if (Number.isFinite(positionMillis)) {
+            _timelinePreview.current?.seekToTime?.(sceneTimelineStartMillis + positionMillis, settled)
+        }
+    }, [sceneTimelineStartMillis])
+    /** Request a non-final Replay seek while the slider is moving.
+     *
+     * @param {Event} event - Web Awesome slider input event.
+     * @returns {void}
+     */
+    const handleSceneTimelineInput = useCallback(event => {
+        updateSceneTimelineTime(event, false)
+    }, [updateSceneTimelineTime])
+    /** Settle and persist the final Replay seek when the slider is released.
+     *
+     * @param {Event} event - Web Awesome slider change event.
+     * @returns {void}
+     */
+    const handleSceneTimelineChange = useCallback(event => {
+        updateSceneTimelineTime(event, true)
+    }, [updateSceneTimelineTime])
+    /** Switch between the Expert editor and its full scene preview. */
+    const togglePreviewMode = useCallback(() => {
+        __.ui.replay?.pause?.()
+        setPreviewFullscreen(isFullscreen => !isFullscreen)
+    }, [])
     const previewAspectRatio = selectedFormat?.locked === true && Number.isFinite(selectedRatio) && selectedRatio > 0
         ? selectedRatio
         : null
@@ -491,6 +583,7 @@ export const ReplayExpertEditor = () => {
 
     /** Commit the live crop before leaving Expert preparation. */
     const exitEditor = useCallback(async () => {
+        __.ui.replay?.pause?.()
         await __.ui.widgetManager.syncCropDimensionsFromElement($cropper.id, true, 'editing-exit')
         cancelVideoEditing()
     }, [$cropper.id])
@@ -539,40 +632,51 @@ export const ReplayExpertEditor = () => {
             />
         </aside>
     )
+    const scenePlaybackControls = (
+        <>
+            <span slot="playback-current">{formatReplayPlaybackTime(sceneTimelineTimeMillis)}</span>
+            <span slot="playback-total">{formatReplayPlaybackTime(sceneReplayDurationMillis)}</span>
+        </>
+    )
     return (
-        <div className="replay-expert-editor wa-theme-lgs1920" data-capture-exclude="">
+        <div className={`replay-expert-editor wa-theme-lgs1920${isPreviewFullscreen ? ' replay-expert-editor--scene-preview' : ''}`}
+             data-capture-exclude="">
             {previewBackdropContainer && createPortal(<ReplayExpertPreviewBackdrop/>, previewBackdropContainer)}
             <header className="replay-expert-editor__header">
                 <div className="replay-expert-editor__brand">
                     <WaIcon {...UI_ICONS.journey} aria-hidden="true"/>
                     <strong id="replay-expert-editor-track-title">{trackLabel}</strong>
                     <WaTooltip for="replay-expert-editor-track-title" placement="top">{trackLabel}</WaTooltip>
-                    <WaButton size="s" appearance="outlined" onClick={() => setPreviewFullscreen(value => !value)}>
+                    <WaButton size="s" appearance="outlined" onClick={togglePreviewMode}>
                         <WaIcon {...previewAction.icon} aria-hidden="true"/>
                         {previewAction.label}
                     </WaButton>
                 </div>
-                <div className="replay-expert-editor__video-summary" role="group" aria-label="Video settings">
-                    {videoSummaryItems.map(({key, icon, label, value, tooltip}) => {
-                        const samplingTargetId = key === 'sampling' ? 'replay-expert-editor-sampling' : null
+                {isPreviewFullscreen ? (
+                    <span className="replay-expert-editor__header-placeholder" aria-hidden="true"/>
+                ) : (
+                    <div className="replay-expert-editor__video-summary" role="group" aria-label="Video settings">
+                        {videoSummaryItems.map(({key, icon, label, value, tooltip}) => {
+                            const samplingTargetId = key === 'sampling' ? 'replay-expert-editor-sampling' : null
 
-                        return (
-                            <span key={key} className="replay-expert-editor__video-summary-item">
-                                {tooltip && (
-                                    <WaTooltip for={samplingTargetId} placement="top">{tooltip}</WaTooltip>
-                                )}
-                                <span id={samplingTargetId ?? undefined}
-                                      role="img"
-                                      aria-label={`${label}: ${value ?? tooltip}`}>
-                                    {icon && <WaIcon name={icon} variant="regular" label=""/>}
-                                    {value && (
-                                        <strong className="replay-expert-editor__video-summary-value">{value}</strong>
+                            return (
+                                <span key={key} className="replay-expert-editor__video-summary-item">
+                                    {tooltip && (
+                                        <WaTooltip for={samplingTargetId} placement="top">{tooltip}</WaTooltip>
                                     )}
+                                    <span id={samplingTargetId ?? undefined}
+                                          role="img"
+                                          aria-label={`${label}: ${value ?? tooltip}`}>
+                                        {icon && <WaIcon name={icon} variant="regular" label=""/>}
+                                        {value && (
+                                            <strong className="replay-expert-editor__video-summary-value">{value}</strong>
+                                        )}
+                                    </span>
                                 </span>
-                            </span>
-                        )
-                    })}
-                </div>
+                            )
+                        })}
+                    </div>
+                )}
                 <div className="replay-expert-editor__actions">
                     <div className="replay-expert-editor__toolbar-controls" role="group" aria-label="Replay Expert toolbar controls">
                         <ReplayExpertWidgetAddDropdown groups={WIDGET_GROUPS}/>
@@ -595,6 +699,30 @@ export const ReplayExpertEditor = () => {
                         {UI_ACTIONS.exit.label}
                     </WaButton>
                 </div>
+                {isPreviewFullscreen && (
+                    <div className="replay-expert-editor__scene-timeline">
+                        <WaSlider
+                            className="replay-expert-editor__scene-timeline-slider"
+                            aria-label={UI_LABELS.replayTimelinePosition}
+                            size="s"
+                            variant="brand"
+                            min={0}
+                            max={Math.max(sceneTimelineDurationMillis, 1)}
+                            step={1}
+                            value={sceneTimelineTimeMillis}
+                            disabled={!sceneTimelineRange || sceneTimelineDurationMillis <= 0 || videoCaptureActive}
+                            withTooltip
+                            valueFormatter={formatSceneTimelinePosition}
+                            onInput={handleSceneTimelineInput}
+                            onChange={handleSceneTimelineChange}
+                        />
+                        <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET}
+                                               previewRef={_timelinePreview}
+                                               onReplayPhaseRangeChange={handleSceneReplayPhaseRangeChange}
+                                               playbackOnly
+                                               playbackControls={scenePlaybackControls}/>
+                    </div>
+                )}
             </header>
 
             <ReplayExpertPreviewCropZone key={main.theJourney?.slug} context={$cropper}/>
@@ -648,7 +776,9 @@ export const ReplayExpertEditor = () => {
                             </WaSplitPanel>
                         </div>
                         <div slot="end" className="replay-expert-editor__timeline-host">
-                            <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET} previewRef={_timelinePreview}/>
+                            <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET}
+                                                   previewRef={_timelinePreview}
+                                                   onReplayPhaseRangeChange={handleSceneReplayPhaseRangeChange}/>
                         </div>
                     </WaSplitPanel>
                 )}
