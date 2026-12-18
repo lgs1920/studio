@@ -281,7 +281,7 @@ body.lgs-replay-expert-editor-active #drawer-root {
             min-width: 0;
             max-width: 20rem;
             overflow: hidden;
-            font-size: var(--wa-font-size-m);
+            font-size: var(--wa-font-size-s);
             line-height: 1.1;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -305,6 +305,41 @@ body.lgs-replay-expert-editor-active #drawer-root {
         min-width: 0;
         max-width: 100%;
         gap: var(--wa-space-xs, 0.5rem);
+    }
+
+    & .replay-expert-editor__scene-video-info-trigger {
+        display: none;
+        flex: 0 0 auto;
+    }
+
+    & .replay-expert-editor__scene-video-info-popover {
+        /* Keep the information panel inside the viewport on narrow screens. */
+        --max-width: min(25rem, calc(100vw - var(--wa-space-m, 1rem) * 2));
+    }
+
+    & .replay-expert-editor__scene-video-info-list {
+        display: grid;
+        min-width: min(20rem, calc(100vw - var(--wa-space-l, 1.5rem) * 2));
+        margin: 0;
+        gap: var(--wa-space-xs, 0.5rem);
+        font-size: var(--wa-font-size-s);
+    }
+
+    & .replay-expert-editor__scene-video-info-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--wa-space-l, 1.5rem);
+
+        & dt {
+            color: var(--wa-color-text-quiet);
+        }
+
+        & dd {
+            margin: 0;
+            overflow-wrap: anywhere;
+            text-align: end;
+        }
     }
 
     & .replay-expert-editor__scene-timeline {
@@ -358,7 +393,7 @@ body.lgs-replay-expert-editor-active #drawer-root {
     & .replay-expert-editor__video-summary-value {
         min-width: 0;
         overflow: hidden;
-        font-size: var(--wa-font-size-smaller);
+        font-size: var(--wa-font-size-s);
         line-height: 1.15;
         text-overflow: ellipsis;
     }
@@ -873,11 +908,23 @@ body.lgs-replay-expert-editor-active #drawer-root {
         }
 
         &.replay-expert-editor--scene-preview .replay-expert-editor__header {
-            grid-template-rows: 3rem 2rem;
+            --replay-expert-editor-header-height: 7rem;
+            grid-template-rows: 3rem 2rem 2rem;
         }
 
-        &.replay-expert-editor--scene-preview .replay-expert-editor__header-placeholder {
-            display: none;
+        &.replay-expert-editor--scene-preview .replay-expert-editor__header::after {
+            inset-block-start: 5rem;
+        }
+
+        &.replay-expert-editor--scene-preview .replay-expert-editor__scene-video-summary {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            flex-wrap: nowrap;
+            width: auto;
+        }
+
+        &.replay-expert-editor--scene-preview .replay-expert-editor__scene-timeline {
+            grid-row: 3;
         }
 
         & .replay-expert-editor__actions .replay-expert-editor__exit-button {
@@ -886,6 +933,18 @@ body.lgs-replay-expert-editor-active #drawer-root {
 
         & .replay-expert-editor__recording-action > wa-button > span {
             display: none;
+        }
+    }
+}
+
+@media (max-width: 1440px) {
+    .replay-expert-editor {
+        &.replay-expert-editor--scene-preview .replay-expert-editor__video-summary-item {
+            display: none;
+        }
+
+        &.replay-expert-editor--scene-preview .replay-expert-editor__scene-video-info-trigger {
+            display: inline-flex;
         }
     }
 }

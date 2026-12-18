@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-14
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,7 +27,7 @@ export const ReplayExpertDryRunToggle = () => {
     return (
         <WaSwitch
             className="replay-expert-dry-run-switch"
-            size="xs"
+            size="s"
             label-at-start
             width-auto
             checked={video.dryRunSelection === true}
