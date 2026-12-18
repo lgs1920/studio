@@ -1,0 +1,42 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: WidgetStabilityIcon.jsx
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-18
+ * Last modified: 2026-12-18
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+import {WaIcon} from '@awesome.me/webawesome/dist/react'
+
+/**
+ * Render the plain warning flask beside an experimental widget name.
+ * @param {Object} props - Widget status icon properties.
+ * @param {string} props.stability - Catalog stability status.
+ * @param {string} [props.slot] - Optional Web Awesome slot name.
+ * @returns {import('react').ReactElement|null} Flask indicator for experimental widgets.
+ */
+export const WidgetStabilityIcon = ({stability, slot}) => {
+    if (stability !== 'experimental') {
+        return null
+    }
+
+    return (
+        <WaIcon
+            library="fa"
+            name="flask"
+            variant="solid"
+            className="widget-experimental-icon"
+            aria-label="Experimental widget"
+            title="Experimental widget"
+            slot={slot}
+        />
+    )
+}

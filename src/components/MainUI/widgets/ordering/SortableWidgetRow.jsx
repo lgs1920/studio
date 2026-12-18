@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-13
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { ToggleStateIcon }                    from '@Components/ToggleStateIcon'
+import {WidgetStabilityIcon} from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import { UI_ACTIONS }                          from '@Core/ui/metadata/uiActionCatalog'
 import { WaButton, WaCard, WaIcon, WaTooltip } from '@awesome.me/webawesome/dist/react'
 import { useId, useMemo }                      from 'react'
@@ -174,6 +175,7 @@ export const SortableWidgetRow = ({
             <div id={widgetNameTooltipId} className="sortable-widget-info">
                 {displayName}
             </div>
+            <WidgetStabilityIcon stability={widget.stability}/>
             <div className="widget-ordering-actions">
                 <WaTooltip for={widgetNameTooltipId} placement="top">{fullName}</WaTooltip>
                 {widget.canHide && (

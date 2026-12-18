@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-13
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -104,6 +104,7 @@ export const WidgetsOrderingPanelContent = ({
                     zIndex: parseInt(_currentZ, 10),
                     type:   _widgetType,
                     label:  _elementConfig?.text?.content ?? _instance.name ?? _widgetType,
+                    stability: _instance.stability,
                     fixed:  _instance.fixedPosition ?? false,
                     canHide,
                     canRemove: __.ui.widgetManager.canRemoveWidget(id, {expertReplay}),

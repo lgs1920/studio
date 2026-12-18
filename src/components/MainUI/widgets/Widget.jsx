@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -68,6 +68,7 @@ const WIDGET_SNAP_ALIGNMENT_GUIDELINE_CLASS = 'lgs-widget-snap-alignment-guideli
 const WIDGET_SNAP_CENTER_GUIDELINE_CLASS = 'lgs-widget-snap-center-guideline'
 const WIDGET_SNAP_ELEMENT_GUIDELINE_CLASS = 'lgs-widget-snap-element-guideline'
 const EMPTY_REPLAY_ALIGNMENT_GUIDES = []
+const EMPTY_WIDGET_GUIDELINES = {verticalGuidelines: [], horizontalGuidelines: []}
 const CROP_RESIZE_DIRECTIONS = Object.freeze(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'])
 
 /**
@@ -720,28 +721,35 @@ const WidgetHost = ({
         && replay.recordingSync === true
         && replay.basicPreparationActive !== true
         && resolveJourneyReplayUserMode({replay, settings: lgs.settings?.ui?.replay}) === REPLAY_USER_MODE_EXPERT
+    const guidelineTargetActive = isSelected || forceControlBox || isMouseOver
 
-    const elementGuidelines = useMemo(() => {
-        if (!canSnapWidget) {
+    const peerWidgets = useMemo(() => {
+        if (!canSnapWidget || !guidelineTargetActive || config.isCropper) {
             return []
         }
 
         const board = actualContainer ?? lgs.canvas
-        const peerWidgets = config.isCropper
-                            ? []
-                            : resolveWidgetElementGuidelines({
-                                  board,
-                                  currentWidgetId: widgetId,
-                                  widgetsBoard: config.widgetsBoard,
-                                  widgetListSnapshot,
-                              })
+        return resolveWidgetElementGuidelines({
+            board,
+            currentWidgetId: widgetId,
+            widgetsBoard: config.widgetsBoard,
+            widgetListSnapshot,
+        })
+    }, [actualContainer, canSnapWidget, config.isCropper, config.widgetsBoard, guidelineRevision, guidelineTargetActive, widgetId, widgetListSnapshot])
+
+    const elementGuidelines = useMemo(() => {
+        if (!canSnapWidget || !guidelineTargetActive) {
+            return []
+        }
+
+        const board = actualContainer ?? lgs.canvas
         const elementGuidelines = peerWidgets.map(element => ({
             element,
             className: WIDGET_SNAP_ELEMENT_GUIDELINE_CLASS,
             refresh: true,
         }))
         return board ? [board, ...elementGuidelines] : elementGuidelines
-    }, [actualContainer, canSnapWidget, config.isCropper, config.widgetsBoard, guidelineRevision, widgetId, widgetListSnapshot])
+    }, [actualContainer, canSnapWidget, guidelineTargetActive, peerWidgets])
 
     const buildGuidelines = useCallback(() => {
         const container = actualContainer ?? lgs.canvas
@@ -755,14 +763,6 @@ const WidgetHost = ({
                                       horizontalGuidelines: createStyledGuidelines([rect.top + (rect.height / 2)], WIDGET_SNAP_CENTER_GUIDELINE_CLASS),
                                   }
                                   : {verticalGuidelines: [], horizontalGuidelines: []}
-        const peerWidgets = canSnapWidget && !config.isCropper
-                            ? resolveWidgetElementGuidelines({
-                                board: container,
-                                currentWidgetId: widgetId,
-                                widgetsBoard: config.widgetsBoard,
-                                widgetListSnapshot,
-                            })
-                            : []
         const peerCenterGuidelines = buildWidgetCenterGuidelines(peerWidgets)
         const gridGuidelines = gridSnapEnabled && !config.isCropper
                                ? buildCenteredGridLines(rect, widgetGrid.size)
@@ -802,9 +802,18 @@ const WidgetHost = ({
             verticalGuidelines,
             horizontalGuidelines,
         }
-    }, [actualContainer, canSnapCenter, canSnapWidget, config.isCropper, config.snapGrid, config.widgetsBoard, gridSnapEnabled, replayAlignmentGuides, replayAlignmentGuidesActive, widgetGrid.size, widgetId, widgetListSnapshot])
+    }, [actualContainer, canSnapCenter, canSnapWidget, config.isCropper, config.snapGrid, config.widgetsBoard, gridSnapEnabled, peerWidgets, replayAlignmentGuides, replayAlignmentGuidesActive, widgetGrid.size])
 
-    useEffect(() => {
+    useLayoutEffect(() => {
+        const shouldBuildGuidelines = guidelineTargetActive
+            && ((canSnapWidget && !config.isCropper) || replayAlignmentGuidesActive)
+        if (!shouldBuildGuidelines) {
+            setGuidelines(current => current.horizontalGuidelines.length || current.verticalGuidelines.length
+                ? EMPTY_WIDGET_GUIDELINES
+                : current)
+            return undefined
+        }
+
         const update = () => {
             setGuidelines(buildGuidelines())
             _moveable.current?.updateRect()
@@ -816,8 +825,12 @@ const WidgetHost = ({
         }
         const observer = new ResizeObserver(update)
         observer.observe(container)
-        const widgetsObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(eventRecords => {
-            if (eventRecords.some(eventRecord => eventRecord.type === 'childList')) {
+        const containsWidget = node => node.nodeType === 1
+            && (node.matches('.lgs-widget') || node.querySelector('.lgs-widget'))
+        const widgetsObserver = !canSnapWidget || config.isCropper || typeof MutationObserver === 'undefined'
+            ? null : new MutationObserver(eventRecords => {
+            if (eventRecords.some(record => Array.from(record.addedNodes).some(containsWidget)
+                || Array.from(record.removedNodes).some(containsWidget))) {
                 setGuidelineRevision(revision => revision + 1)
             }
         })
@@ -826,7 +839,7 @@ const WidgetHost = ({
             observer.unobserve(container)
             widgetsObserver?.disconnect()
         }
-    }, [actualContainer, buildGuidelines])
+    }, [actualContainer, buildGuidelines, canSnapWidget, config.isCropper, guidelineTargetActive, replayAlignmentGuidesActive])
 
     // Pre-render snapshotting
     useEffect(() => {
@@ -838,7 +851,10 @@ const WidgetHost = ({
             const _sourceCanvas = lgs.canvas
             const _element = _widget.current
             if (_element && _sourceCanvas) {
-                lgs.scene.render()
+                // The Expert preview already has a current canvas frame; a synchronous render would block opening the editor.
+                if (lgs.stores.ui.video.replayExpertEditorActive !== true) {
+                    lgs.scene.render()
+                }
                 const _canvasRect = _sourceCanvas.getBoundingClientRect()
                 const _widgetRect = _element.getBoundingClientRect()
                 if (!_canvasRect.width || !_canvasRect.height || !_sourceCanvas.width || !_sourceCanvas.height) {

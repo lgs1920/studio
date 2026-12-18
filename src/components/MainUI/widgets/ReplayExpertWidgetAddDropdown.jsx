@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {getNextTextWidgetPosition} from '@Components/Text/textWidgetPosition'
+import {WidgetStabilityIcon} from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import {
     CREDITS_WIDGET,
     JOURNEY_WIDGETS,
@@ -91,6 +92,7 @@ export const ReplayExpertWidgetAddDropdown = ({
                 value: `${groupKey}:${widgetKey}`,
                 name: widgetDefinition.name,
                 icon: widgetDefinition.icon,
+                stability: widgetDefinition.stability,
                 disabled: stats.maxReached || !canRender,
                 remaining: stats.max > 1 && stats.remaining > 0 && stats.remaining < 5
                     ? `(${stats.remaining})`
@@ -178,6 +180,7 @@ export const ReplayExpertWidgetAddDropdown = ({
                 <WaDropdownItem key={option.value} value={option.value} disabled={option.disabled}>
                     <WaIcon slot="icon" name={option.icon} variant="regular" aria-hidden="true"/>
                     {option.name} {option.remaining}
+                    <WidgetStabilityIcon stability={option.stability} slot="end"/>
                 </WaDropdownItem>
             ))}
         </WaDropdown>

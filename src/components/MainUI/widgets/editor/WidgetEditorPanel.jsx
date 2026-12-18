@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-20
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,6 +21,7 @@ import {
 import {
     WidgetsOrderingPanelContent,
 }                                                                                             from '@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent'
+import {WidgetStabilityIcon}                                                                  from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import PanelActions
     from '@Components/PanelsActions'
 import {
@@ -57,14 +58,16 @@ const OPEN_COMPASS_SETTINGS_ACTION = 'open-compass-settings'
 const WIDGET_EDITOR_STYLESHEET_ID = 'widget-editor-panel'
 const WIDGET_CONFIGURATION_FALLBACK = {elements: {}, user: null, default: {}, fallbackPreset: null}
 
-const buildCanvasPreviewBackground = () => {
+const buildCanvasPreviewBackground = ({renderScene = true} = {}) => {
     try {
         const source = lgs.canvas
         if (!source?.width || !source?.height) {
             return null
         }
 
-        lgs.scene?.render?.()
+        if (renderScene) {
+            lgs.scene?.render?.()
+        }
         const width = Math.min(source.width, 1024)
         const height = Math.max(1, Math.round(width * source.height / source.width))
         const canvas = document.createElement('canvas')
@@ -155,7 +158,9 @@ export const WidgetEditorPanel = () => {
                 action: OPEN_COMPASS_SETTINGS_ACTION,
                 tab:    'tab-ui',
             })
-            window.dispatchEvent(new Event('resize'))
+            if (!expertPreview) {
+                window.dispatchEvent(new Event('resize'))
+            }
             return
         }
 
@@ -166,8 +171,10 @@ export const WidgetEditorPanel = () => {
             $drawers.open = null
         }
 
-        window.dispatchEvent(new Event('resize'))
-    }, [isStacked, $drawers, editGlobalCompass])
+        if (!expertPreview) {
+            window.dispatchEvent(new Event('resize'))
+        }
+    }, [isStacked, $drawers, editGlobalCompass, expertPreview])
 
     const closeEditor = useCallback((event) => {
         if (event && event.target.tagName !== 'WA-DRAWER') {
@@ -193,31 +200,41 @@ export const WidgetEditorPanel = () => {
     }, [closeEditor])
 
     useEffect(() => {
-        const resolveContent = async () => {
-            if (drawers.entity && isVisible && cached) {
-                const type = drawers.entity.split('#')[0]
-                const theWidget = __.widgets.get(cached.group).widgets.get(type)
-                setData({
-                            type,
-                            name:    theWidget.name,
-                            description: theWidget.description,
-                            icon:    theWidget.icon,
-                            rawIcon: theWidget.icon,
-                        })
+        let isCurrent = true
+        if (drawers.entity && isVisible && cached) {
+            const entity = drawers.entity
+            const type = entity.split('#')[0]
+            const theWidget = __.widgets.get(cached.group).widgets.get(type)
+            setData({
+                type,
+                name: theWidget.name,
+                description: theWidget.description,
+                icon: theWidget.icon,
+                stability: theWidget.stability,
+                rawIcon: theWidget.icon,
+            })
 
-                const pos = await __.ui.widgetManager.getWidgetPosition(drawers.entity)
-                setWidgetPosition(pos)
+            const widgetConfig = __.ui.widgetManager.getWidgetConfig(entity)
+            setWidgetPosition(widgetConfig ? {rotate: widgetConfig.rotate} : null)
 
-                const editorName = __.app.pascalCase(`${type}Editor`)
-                const LazyEditor = _widgetRegistry.getLazyComponent(editorName)
-                setEditorComponent(() => LazyEditor || null)
+            const editorName = __.app.pascalCase(`${type}Editor`)
+            const LazyEditor = _widgetRegistry.getLazyComponent(editorName)
+            setEditorComponent(() => LazyEditor || null)
 
-                const previewName = __.app.pascalCase(`${type}Preview`)
-                const LazyPreview = _widgetRegistry.getLazyComponent(previewName)
-                setPreviewComponent(() => LazyPreview || null)
-            }
+            const previewName = __.app.pascalCase(`${type}Preview`)
+            const LazyPreview = _widgetRegistry.getLazyComponent(previewName)
+            setPreviewComponent(() => LazyPreview || null)
+
+            void __.ui.widgetManager.getWidgetPosition(entity).then(position => {
+                if (isCurrent && position) {
+                    setWidgetPosition(position)
+                }
+            })
         }
-        resolveContent()
+
+        return () => {
+            isCurrent = false
+        }
     }, [drawers.entity, isVisible, _widgetRegistry, ui.widget.cache, cached])
 
     useEffect(() => {
@@ -229,12 +246,12 @@ export const WidgetEditorPanel = () => {
         const frame = requestAnimationFrame(() => {
             setCanvasPreviewBg({
                                    entity,
-                                   image: buildCanvasPreviewBackground(),
+                                   image: buildCanvasPreviewBackground({renderScene: !expertPreview}),
                                })
         })
 
         return () => cancelAnimationFrame(frame)
-    }, [drawers.entity, isVisible, currentSnapshotImage])
+    }, [drawers.entity, expertPreview, isVisible, currentSnapshotImage])
 
     /**
      * @description Retrieves and formats the list of active widgets for the current board
@@ -352,8 +369,12 @@ export const WidgetEditorPanel = () => {
             onWaAfterHide={handleRequestClose}
             onWaHide={closeEditor}
         >
-            {lgs.stores.ui.widget.list.size > 1 &&
-                <div slot="label" className="drawer-header-title"><WaIcon name={data.icon ?? 'square'} variant="regular"/><span>{data.name}</span></div>
+            {(lgs.stores.ui.widget.list.size > 1 || data.stability === 'experimental') &&
+                <div slot="label" className="drawer-header-title">
+                    <WaIcon name={data.icon ?? 'square'} variant="regular"/>
+                    <span>{data.name}</span>
+                    <WidgetStabilityIcon stability={data.stability}/>
+                </div>
             }
             <PanelActions stackedPanel={isStacked} onBack={isStacked ? closeEditorWithManager : null}/>
 

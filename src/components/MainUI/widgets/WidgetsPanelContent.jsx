@@ -18,6 +18,7 @@ import {
     CREDITS_WIDGET, LOGO_WIDGET, SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD, LGS_VISUAL_WIDGET, TEXT_WIDGET, WIDGET_LAYER_START, WIDGET_LAYER_STEP,
 }                                from '@Core/constants'
 import { getNextTextWidgetPosition } from '@Components/Text/textWidgetPosition'
+import {WidgetStabilityIcon} from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import {
     getManageableWidgets,
     openWidgetManagementDrawer,
@@ -388,16 +389,7 @@ export const WidgetsPanelContent = ({
                             >
                                 <WaIcon name={widgetDef.icon} variant="regular"/>
                                 <span className="widget-name">{widgetDef.name}</span>
-                                {widgetDef.stability === 'experimental' && (
-                                    <WaIcon
-                                        library="fa"
-                                        name="flask"
-                                        variant="solid"
-                                        className="widget-experimental-icon"
-                                        aria-label="Experimental widget"
-                                        title="Experimental widget"
-                                    />
-                                )}
+                                <WidgetStabilityIcon stability={widgetDef.stability}/>
                                 {remainingLabel && <span className="widget-remaining">{remainingLabel}</span>}
                             </li>
                         )

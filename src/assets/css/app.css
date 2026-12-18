@@ -1375,7 +1375,7 @@ body.lgs-app-booting #cesium-viewer {
     height: calc(var(--lgs-font-size-s) + 4px);
 }
 
-.widget-deck-entry .widget-experimental-icon {
+.widget-experimental-icon {
     color: var(--wa-color-warning);
 }
 
@@ -1674,6 +1674,12 @@ body.lgs-app-booting #cesium-viewer {
 .widget-ordering-child wa-icon,
 .widget-ordering-row wa-icon {
     width: 1.2rem;
+}
+
+.widget-ordering-child .widget-experimental-icon,
+.widget-ordering-row .widget-experimental-icon {
+    width: 0.875rem;
+    height: 0.875rem;
 }
 
 .widget-ordering-actions {
