@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-18
  *
  *
  * Copyright © 2026 LGS1920
@@ -86,6 +86,12 @@ vi.mock('@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown', () => ({
 
 vi.mock('@Components/MainUI/widgets/ReplayExpertGridControls', () => ({
     ReplayExpertGridControls: () => null,
+}))
+
+vi.mock('@Components/MainUI/widgets/ReplayWidgetGuideDropdown', () => ({
+    ReplayWidgetGuideDropdown: ({toolbar}) => toolbar
+        ? <button className="replay-guide-dropdown--toolbar">{'Guides'}</button>
+        : null,
 }))
 
 vi.mock('@Components/JourneyReplay/ReplayExpertBasicSections', () => ({
@@ -319,7 +325,8 @@ describe('Replay Expert editor preview', () => {
         expect(root.querySelector('.replay-expert-editor__tools-split').getAttribute('primary')).toBe(toolsSlot)
         expect(root.querySelector('.replay-expert-editor__preview-area').slot).toBe(expertSlot)
         expect(root.querySelector('.replay-expert-editor__grid-controls')).toBeNull()
-        expect(root.querySelector('.replay-guide-dropdown--toolbar')).toBeNull()
+        expect(screen.getByRole('button', {name: 'Guides'})).not.toBeNull()
+        expect(root.querySelector('.replay-guide-dropdown--toolbar')).not.toBeNull()
         expect(root.querySelector('.replay-expert-widget-add-dropdown')).not.toBeNull()
         expect(root.querySelector('wa-drawer')).toBeNull()
     })
