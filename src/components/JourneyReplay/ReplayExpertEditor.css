@@ -321,6 +321,7 @@ body.lgs-replay-expert-editor-active #drawer-root {
 
     & .replay-expert-editor__scene-intro-outro-switch {
         flex: 0 0 auto;
+        margin-inline-end: var(--wa-space-m, 1rem);
     }
 
     & .replay-expert-editor__scene-intro-outro-switch::part(label),

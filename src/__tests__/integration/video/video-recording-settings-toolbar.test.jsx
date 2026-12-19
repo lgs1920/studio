@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -289,7 +289,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(screen.getByText('18s')).not.toBeNull()
         expect(screen.getByRole('button', {name: 'Replay settings'}).querySelector('[data-icon="sliders"]')).not.toBeNull()
         expect(document.querySelector('[data-tooltip-for="basic-replay-open-settings-toolbar"]')?.textContent).toBe('Replay settings')
-        expect(document.querySelector('[data-tooltip-for="video-start-recording"]')?.textContent).toBe('Start Record')
+        expect(document.querySelector('[data-tooltip-for="video-start-recording"]')?.textContent).toBe('Record')
         expect(document.querySelector('[data-tooltip-for="video-cancel-editing"]')?.textContent).toBe('Cancel')
         expect(document.querySelector('.basic-replay-settings-summary')?.nextElementSibling?.classList).toContain('video-recording-settings-separator')
         expect(screen.queryByRole('button', {name: 'Journey Replay Settings'})).toBeNull()
@@ -646,7 +646,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(document.querySelector('[role="group"][aria-label="Quality"]')).toBeNull()
         expect(screen.queryByTestId('preset-popup-content')).toBeNull()
         expect(screen.getAllByText('Dry run')).not.toHaveLength(0)
-        expect(screen.getByRole('button', {name: 'Run Dry run'})).not.toBeNull()
+        expect(screen.getByRole('button', {name: 'Dry run'})).not.toBeNull()
     })
 
     it('configures an optional Basic Replay end focus and persists its 1-to-5-second duration', async () => {
@@ -704,7 +704,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         render(<VideoRecordingSettingsToolbar/>)
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', {name: 'Run Dry run'}))
+            fireEvent.click(screen.getByRole('button', {name: 'Dry run'}))
         })
 
         await vi.waitFor(() => expect(globalThis.lgs.stores.ui.video.preRecording).toBe(true))
@@ -727,7 +727,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         const replaySettingsButton = screen.getByRole('button', {name: 'Replay Settings'})
         expect(replaySettingsButton.hasAttribute('title')).toBe(false)
         expect(screen.getByRole('button', {name: 'Record'})).not.toBeNull()
-        expect(document.querySelector('[data-tooltip-for="video-start-recording"]')?.textContent).toBe('Start Record')
+        expect(document.querySelector('[data-tooltip-for="video-start-recording"]')?.textContent).toBe('Record')
         expect(document.querySelector('[data-tooltip-for="video-cancel-editing"]')?.textContent).toBe('Cancel')
         expect(screen.queryByText('15s')).toBeNull()
         expect(screen.queryByText('Duration')).toBeNull()

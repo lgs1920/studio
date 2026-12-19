@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -182,6 +182,7 @@ export const VideoRecordingSettingsToolbar = memo(({
     const dryRunEnabled = basicPreparation
         ? (video.dryRunSelection ?? getBasicReplaySettings(replaySettings)?.dryRun) === true
         : timelineSettings && video.replayExpertEditorActive === true && video.dryRunSelection === true
+    const recordingAction = dryRunEnabled ? UI_ACTIONS.replayDryRun : UI_ACTIONS.recordReplayVideo
     const linkedPlaybackActive = timelineSettings && isJourneyReplayDryRunActive(replay, video)
     const showVideoOptions = mode !== 'actions'
     const showActions = mode !== 'video-options'
@@ -523,22 +524,21 @@ export const VideoRecordingSettingsToolbar = memo(({
     }
 
     if (recordingActionOnly) {
-        const recordingLabel = dryRunEnabled ? 'Start Dry Run' : 'Start Record'
         return (
             <div className="replay-expert-editor__recording-action">
-                <WaTooltip for="replay-expert-start-recording" placement="bottom">{recordingLabel}</WaTooltip>
+                <WaTooltip for="replay-expert-start-recording" placement="bottom">{recordingAction.label}</WaTooltip>
                 <WaButton
                     id="replay-expert-start-recording"
                     size="s"
                     variant="brand"
                     appearance="filled"
                     className="video-recorder-start-recording"
-                    aria-label={recordingLabel}
+                    aria-label={recordingAction.label}
                     disabled={linkedPlaybackActive}
                     onClick={() => void handleReplayRecording()}
                 >
-                    <WaIcon name={dryRunEnabled ? 'bolt' : 'clapperboard-play'} variant="regular" label=""/>
-                    <span>{recordingLabel}</span>
+                    <WaIcon {...recordingAction.icon} label=""/>
+                    <span>{recordingAction.label}</span>
                 </WaButton>
             </div>
         )
@@ -561,12 +561,12 @@ export const VideoRecordingSettingsToolbar = memo(({
                         variant="brand"
                         appearance="filled"
                         className="basic-replay-settings-start-recording"
-                        aria-label={dryRunEnabled ? 'Start Dry Run' : 'Start Record'}
+                        aria-label={recordingAction.label}
                         disabled={linkedPlaybackActive}
                         onClick={() => void handleReplayRecording()}
                     >
-                        <WaIcon name={dryRunEnabled ? 'bolt' : 'clapperboard-play'} variant="regular" label=""/>
-                        <span>{dryRunEnabled ? 'Start Dry Run' : 'Start Record'}</span>
+                        <WaIcon {...recordingAction.icon} label=""/>
+                        <span>{recordingAction.label}</span>
                     </WaButton>
                 </div>
             </BasicReplaySettingsRow>
@@ -889,7 +889,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                 {showActions && compactReplaySettings ? (
                     <>
                         <WaTooltip for="video-start-recording" placement="top">
-                            {dryRunEnabled ? 'Start Dry run' : 'Start Record'}
+                            {recordingAction.label}
                         </WaTooltip>
                         <WaButton
                             id="video-start-recording"
@@ -897,14 +897,12 @@ export const VideoRecordingSettingsToolbar = memo(({
                             variant="brand"
                             appearance="plain"
                             className="video-recording-settings-action video-recorder-start-recording"
-                            aria-label={dryRunEnabled ? 'Run Dry run' : 'Record'}
+                            aria-label={recordingAction.label}
                             disabled={linkedPlaybackActive}
                             onClick={() => void handleReplayRecording()}
                         >
-                            <WaIcon name={dryRunEnabled ? 'bolt' : 'clapperboard-play'}
-                                    variant="regular"
-                                    label=""/>
-                            <span>{dryRunEnabled ? 'Dry run' : 'Record'}</span>
+                            <WaIcon {...recordingAction.icon} label=""/>
+                            <span>{recordingAction.label}</span>
                         </WaButton>
                     </>
                 ) : null}

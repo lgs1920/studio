@@ -992,7 +992,7 @@ const rebaseReplayTimelineClipEdits = ({
  * @param {boolean} [props.keyboardZoomActive=false] - Enables selected-widget keyboard zoom.
  * @param {boolean} [props.detached=false] - Waits for the external custom-element registry before applying state.
  * @param {React.ReactNode} [props.headerActions=null] - Application actions assigned to the timeline header.
- * @param {Function|null} [props.onSeekRangeChange=null] - Reports the seek bounds selected for Scene playback.
+ * @param {Function|null} [props.onSeekRangeChange=null] - Reports Scene seek bounds and Intro / Outro availability.
  * @param {boolean} [props.includeIntroOutroInSeek=false] - Includes configured intro/outro clips in Scene seek.
  * @param {boolean} [props.playbackOnly=false] - Shows only the native Timeline playback row.
  * @param {React.ReactNode} [props.playbackControls=null] - Content assigned to playback Timeline slots.
@@ -1228,6 +1228,9 @@ export const ReplayTimelinePreview = forwardRef(({
     const timelineDurationMillis = Number(preparedTimeline?.durationMillis) > 0
         ? Number(preparedTimeline.durationMillis)
         : projection.durationMillis
+    const hasIntroOutroPhases = projection.timeline?.phases?.some(phase => (
+        phase?.kind === REPLAY_CLIP_SLOT_PRE_REPLAY || phase?.kind === REPLAY_CLIP_SLOT_POST_REPLAY
+    )) === true
     const hasReplayPhaseSeekBounds = Number.isFinite(replayPhaseStartMillis)
         && Number.isFinite(replayPhaseEndMillis)
         && replayPhaseEndMillis >= replayPhaseStartMillis
@@ -1300,8 +1303,9 @@ export const ReplayTimelinePreview = forwardRef(({
         onSeekRangeChange({
             startMillis: playbackSeekStartMillis,
             endMillis: playbackSeekEndMillis,
+            hasIntroOutro: hasIntroOutroPhases,
         })
-    }, [hasReplayPhaseSeekBounds, includeIntroOutroInSeek, onSeekRangeChange, playbackOnly, playbackSeekEndMillis, playbackSeekStartMillis])
+    }, [hasIntroOutroPhases, hasReplayPhaseSeekBounds, includeIntroOutroInSeek, onSeekRangeChange, playbackOnly, playbackSeekEndMillis, playbackSeekStartMillis])
 
     const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
     const baseTracks = useMemo(() => restoreReplayTimelineTracks({

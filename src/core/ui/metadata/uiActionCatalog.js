@@ -108,6 +108,10 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Pause recording',
         icon: {name: 'pause'},
     },
+    recordReplayVideo: {
+        label: 'Record',
+        icon: iconProps('clapperboard-play'),
+    },
     resumeDryRun: {
         label: 'Resume Dry run',
         icon: {name: 'play'},

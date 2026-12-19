@@ -27,7 +27,7 @@ import {useEffect, useRef} from 'react'
  * @param {boolean} [props.detached=false] - Whether the content is rendered in an external window.
  * @param {boolean} [props.previewOnly=false] - Render the current Replay projection without requiring linked preparation.
  * @param {React.ReactNode} [props.headerActions=null] - Application actions assigned to the timeline header.
- * @param {Function|null} [props.onSeekRangeChange=null] - Reports the seek bounds selected for Scene playback.
+ * @param {Function|null} [props.onSeekRangeChange=null] - Reports Scene seek bounds and Intro / Outro availability.
  * @param {boolean} [props.includeIntroOutroInSeek=false] - Includes configured intro/outro clips in Scene seek.
  * @param {boolean} [props.playbackOnly=false] - Shows only the native Timeline playback row.
  * @param {React.ReactNode} [props.playbackControls=null] - Content assigned to playback Timeline slots.

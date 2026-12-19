@@ -358,15 +358,16 @@ export const ReplayExpertEditor = () => {
                 : '--',
         },
     ]
-    /** Keep the scene scrub range synchronized with the canonical Replay phase.
+    /** Keep scene seek bounds and Intro / Outro availability synchronized with Replay.
      *
-     * @param {{startMillis: number, endMillis: number}|null} range - Bounds selected by the Intro / Outro view switch.
+     * @param {{startMillis: number, endMillis: number, hasIntroOutro?: boolean}|null} range - Scene seek bounds and Intro / Outro availability.
      * @returns {void}
      */
     const handleSceneSeekRangeChange = useCallback(range => {
         if (!range
             || !Number.isFinite(Number(range.startMillis))
             || !Number.isFinite(Number(range.endMillis))) {
+            setIncludeIntroOutroInSceneSeek(false)
             setSceneSeekRange(null)
             return
         }
@@ -374,9 +375,14 @@ export const ReplayExpertEditor = () => {
         const nextRange = {
             startMillis: Number(range.startMillis),
             endMillis: Math.max(Number(range.startMillis), Number(range.endMillis)),
+            hasIntroOutro: range.hasIntroOutro === true,
+        }
+        if (!nextRange.hasIntroOutro) {
+            setIncludeIntroOutroInSceneSeek(false)
         }
         setSceneSeekRange(current => current?.startMillis === nextRange.startMillis
             && current?.endMillis === nextRange.endMillis
+            && current?.hasIntroOutro === nextRange.hasIntroOutro
             ? current
             : nextRange)
     }, [])
@@ -676,21 +682,6 @@ export const ReplayExpertEditor = () => {
                             </span>
                         )
                     })}
-                    {isPreviewFullscreen && (
-                        <WaSwitch
-                            className="replay-expert-editor__scene-intro-outro-switch"
-                            size="xs"
-                            label-at-start
-                            width-auto
-                            checked={includeIntroOutroInSceneSeek}
-                            aria-label="Include intro and outro in the scene seek"
-                            onChange={event => setIncludeIntroOutroInSceneSeek(Boolean(
-                                event.currentTarget?.checked ?? event.target?.checked,
-                            ))}
-                        >
-                            {UI_LABELS.introOutro}
-                        </WaSwitch>
-                    )}
                     <WaButton
                         id={videoInfoTriggerId}
                         className="replay-expert-editor__video-info-trigger"
@@ -745,6 +736,21 @@ export const ReplayExpertEditor = () => {
                 </div>
                 {isPreviewFullscreen && (
                     <div className="replay-expert-editor__scene-timeline">
+                        {sceneSeekRange?.hasIntroOutro && (
+                            <WaSwitch
+                                className="replay-expert-editor__scene-intro-outro-switch"
+                                size="xs"
+                                label-at-start
+                                width-auto
+                                checked={includeIntroOutroInSceneSeek}
+                                aria-label="Include intro and outro in the scene seek"
+                                onChange={event => setIncludeIntroOutroInSceneSeek(Boolean(
+                                    event.currentTarget?.checked ?? event.target?.checked,
+                                ))}
+                            >
+                                {UI_LABELS.introOutro}
+                            </WaSwitch>
+                        )}
                         <WaSlider
                             className="replay-expert-editor__scene-timeline-slider"
                             aria-label={UI_LABELS.replayTimelinePosition}
