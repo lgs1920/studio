@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -992,7 +992,8 @@ const rebaseReplayTimelineClipEdits = ({
  * @param {boolean} [props.keyboardZoomActive=false] - Enables selected-widget keyboard zoom.
  * @param {boolean} [props.detached=false] - Waits for the external custom-element registry before applying state.
  * @param {React.ReactNode} [props.headerActions=null] - Application actions assigned to the timeline header.
- * @param {Function|null} [props.onReplayPhaseRangeChange=null] - Reports canonical Replay phase seek bounds.
+ * @param {Function|null} [props.onSeekRangeChange=null] - Reports the seek bounds selected for Scene playback.
+ * @param {boolean} [props.includeIntroOutroInSeek=false] - Includes configured intro/outro clips in Scene seek.
  * @param {boolean} [props.playbackOnly=false] - Shows only the native Timeline playback row.
  * @param {React.ReactNode} [props.playbackControls=null] - Content assigned to playback Timeline slots.
  * @returns {JSX.Element|null} Preview surface or null outside linked preparation.
@@ -1002,7 +1003,8 @@ export const ReplayTimelinePreview = forwardRef(({
     detached = false,
     previewOnly = false,
     headerActions = null,
-    onReplayPhaseRangeChange = null,
+    onSeekRangeChange = null,
+    includeIntroOutroInSeek = false,
     playbackOnly = false,
     playbackControls = null,
 }, ref) => {
@@ -1121,24 +1123,6 @@ export const ReplayTimelinePreview = forwardRef(({
         ?? projection.timeline?.phases?.find(phase => phase.kind === 'replay')
     const replayPhaseStartMillis = Number(replayPhase?.startMillis)
     const replayPhaseEndMillis = Number(replayPhase?.endMillis)
-
-    useEffect(() => {
-        if (typeof onReplayPhaseRangeChange !== 'function') {
-            return
-        }
-
-        if (!Number.isFinite(replayPhaseStartMillis) || !Number.isFinite(replayPhaseEndMillis)) {
-            onReplayPhaseRangeChange(null)
-            return
-        }
-
-        // The phase end is exclusive, so keep the scrub endpoint inside Replay instead of entering the outro.
-        onReplayPhaseRangeChange({
-            startMillis: replayPhaseStartMillis,
-            endMillis: Math.max(replayPhaseStartMillis, replayPhaseEndMillis - 1),
-        })
-    }, [onReplayPhaseRangeChange, replayPhaseEndMillis, replayPhaseStartMillis])
-
     const timelineMarkers = useMemo(() => {
         return projection.markers.map(marker => {
             const timelineMarker = {...marker}
@@ -1241,11 +1225,36 @@ export const ReplayTimelinePreview = forwardRef(({
         syncJourneyExpertReplayTimelineZoom(DEFAULT_EXPERT_REPLAY_TIMELINE_ZOOM_PERCENT, journey)
     }, [hasJourneyZoom, journey, journeyOwnsExpertZoom])
 
+    const timelineDurationMillis = Number(preparedTimeline?.durationMillis) > 0
+        ? Number(preparedTimeline.durationMillis)
+        : projection.durationMillis
+    const hasReplayPhaseSeekBounds = Number.isFinite(replayPhaseStartMillis)
+        && Number.isFinite(replayPhaseEndMillis)
+        && replayPhaseEndMillis >= replayPhaseStartMillis
+    const lastSequenceMillis = Math.max(0, timelineDurationMillis - 1)
+    const replaySeekStartMillis = hasReplayPhaseSeekBounds
+        ? Math.max(0, Math.min(lastSequenceMillis, replayPhaseStartMillis))
+        : 0
+    const replaySeekEndMillis = hasReplayPhaseSeekBounds
+        ? Math.max(replaySeekStartMillis, Math.min(lastSequenceMillis, replayPhaseEndMillis - 1))
+        : 0
+    const sequenceSeekStartMillis = 0
+    const sequenceSeekEndMillis = lastSequenceMillis
+    const playbackSeekStartMillis = includeIntroOutroInSeek
+        ? sequenceSeekStartMillis
+        : replaySeekStartMillis
+    const playbackSeekEndMillis = includeIntroOutroInSeek
+        ? sequenceSeekEndMillis
+        : replaySeekEndMillis
+    const editorRangeStartMillis = Number.isFinite(Number(preparedTimeline?.rangeStartMillis))
+        ? Number(preparedTimeline.rangeStartMillis)
+        : 0
+    const editorRangeEndMillis = Number.isFinite(Number(preparedTimeline?.rangeEndMillis))
+        ? Number(preparedTimeline.rangeEndMillis)
+        : projection.durationMillis
     const timeline = useMemo(() => ({
         projectionRevision: projection.signature,
-        durationMillis: Number(preparedTimeline?.durationMillis) > 0
-            ? Number(preparedTimeline.durationMillis)
-            : projection.durationMillis,
+        durationMillis: timelineDurationMillis,
         fps: projection.fps,
         frameCount: projection.source.frameCount,
         frameIntervalMillis: projection.source.frameIntervalMs,
@@ -1258,12 +1267,12 @@ export const ReplayTimelinePreview = forwardRef(({
         legendMinWidth: REPLAY_TIMELINE_UI.legendMinWidth,
         legendWidth: REPLAY_TIMELINE_UI.legendWidth,
         legendMaxWidth: REPLAY_TIMELINE_UI.legendMaxWidth,
-        rangeStartMillis: Number.isFinite(Number(preparedTimeline?.rangeStartMillis))
-            ? Number(preparedTimeline.rangeStartMillis)
-            : 0,
-        rangeEndMillis: Number.isFinite(Number(preparedTimeline?.rangeEndMillis))
-            ? Number(preparedTimeline.rangeEndMillis)
-            : projection.durationMillis,
+        rangeStartMillis: playbackOnly
+            ? playbackSeekStartMillis
+            : editorRangeStartMillis,
+        rangeEndMillis: playbackOnly
+            ? playbackSeekEndMillis
+            : editorRangeEndMillis,
         editable: linkedPreparation && !playbackOnly,
         interactive: linkedPreparation,
         collisionPolicy: 'prevent',
@@ -1276,7 +1285,24 @@ export const ReplayTimelinePreview = forwardRef(({
         swatches: REPLAY_TIMELINE_COLOR_SWATCHES,
         hostInteraction: 'selectable',
         hostNoDragClass: 'lgs-widget-no-drag',
-    }), [hasEffectiveZoom, horizontalZoomPercent, keyboardZoomActive, linkedPreparation, playbackOnly, preparedTimeline, projection.signature, projection.durationMillis, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs])
+    }), [editorRangeEndMillis, editorRangeStartMillis, hasEffectiveZoom, horizontalZoomPercent, keyboardZoomActive, linkedPreparation, playbackOnly, playbackSeekEndMillis, playbackSeekStartMillis, projection.signature, projection.fps, projection.source.frameCount, projection.source.frameIntervalMs, timelineDurationMillis])
+
+    useEffect(() => {
+        if (typeof onSeekRangeChange !== 'function' || !playbackOnly) {
+            return
+        }
+
+        if (!includeIntroOutroInSeek && !hasReplayPhaseSeekBounds) {
+            onSeekRangeChange(null)
+            return
+        }
+
+        onSeekRangeChange({
+            startMillis: playbackSeekStartMillis,
+            endMillis: playbackSeekEndMillis,
+        })
+    }, [hasReplayPhaseSeekBounds, includeIntroOutroInSeek, onSeekRangeChange, playbackOnly, playbackSeekEndMillis, playbackSeekStartMillis])
+
     const projectedBaseTracks = useMemo(() => toDisplayTracks(projection.tracks), [projection])
     const baseTracks = useMemo(() => restoreReplayTimelineTracks({
         baseTracks: projectedBaseTracks,
@@ -1517,21 +1543,8 @@ export const ReplayTimelinePreview = forwardRef(({
     const sliderMaxMillis = Number.isFinite(Number(timeline.rangeEndMillis))
         ? Math.max(sliderMinMillis, Number(timeline.rangeEndMillis))
         : timeline.durationMillis
-    const timelineEndMillis = Math.max(0, Number(timeline.durationMillis) || 0)
-    const hasReplayPhaseSeekBounds = Number.isFinite(replayPhaseStartMillis)
-        && Number.isFinite(replayPhaseEndMillis)
-    const replayPhaseSliderMinMillis = hasReplayPhaseSeekBounds
-        ? Math.max(0, Math.min(timelineEndMillis, replayPhaseStartMillis))
-        : sliderMinMillis
-    const replayPhaseSliderMaxMillis = hasReplayPhaseSeekBounds
-        ? Math.max(replayPhaseSliderMinMillis, Math.min(timelineEndMillis, replayPhaseEndMillis - 1))
-        : sliderMaxMillis
-    const activeSliderMinMillis = playbackOnly && hasReplayPhaseSeekBounds
-        ? replayPhaseSliderMinMillis
-        : sliderMinMillis
-    const activeSliderMaxMillis = playbackOnly && hasReplayPhaseSeekBounds
-        ? replayPhaseSliderMaxMillis
-        : sliderMaxMillis
+    const activeSliderMinMillis = sliderMinMillis
+    const activeSliderMaxMillis = sliderMaxMillis
     // Keep the live frame out of render-time snapshot tracking. Playback updates
     // the slider imperatively through the subscription effect below.
     const journeyTimelineTimeMillis = Number(preparedTimeline?.currentTimeMillis)

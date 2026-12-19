@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -49,7 +49,7 @@ import {REPLAY_VIDEO_RESOLUTION_PROFILES} from '@Core/ui/replay/ReplayVideoRende
 import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
 import {traceReplayExpertPreparationStage} from '@Core/ui/replay/ReplayVideoTraceDebug'
-import {WaButton, WaIcon, WaPopover, WaSlider, WaSplitPanel, WaTooltip} from '@awesome.me/webawesome/dist/react'
+import {WaButton, WaIcon, WaPopover, WaSlider, WaSplitPanel, WaSwitch, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
 import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from 'react'
@@ -243,7 +243,8 @@ export const ReplayExpertEditor = () => {
     const _splitPositionSaveTimer = useRef(null)
     const _splitPositionSavePending = useRef(false)
     const [isPreviewFullscreen, setPreviewFullscreen] = useState(false)
-    const [sceneTimelineRange, setSceneTimelineRange] = useState(null)
+    const [sceneSeekRange, setSceneSeekRange] = useState(null)
+    const [includeIntroOutroInSceneSeek, setIncludeIntroOutroInSceneSeek] = useState(false)
     const [advancedCameraActionPortalTarget, setAdvancedCameraActionPortalTarget] = useState(null)
     const sceneVideoInfoTriggerId = `replay-expert-editor-video-info-${useId().replaceAll(':', '')}`
     const previewFormat = video.ratio ?? '0x0'
@@ -294,30 +295,30 @@ export const ReplayExpertEditor = () => {
     const timelineDurationMillis = Number(
         replay.preparationTimeline?.timeline?.durationMillis ?? replay.durationMillis,
     )
-    const sceneTimelineStartMillis = Number.isFinite(sceneTimelineRange?.startMillis)
-        ? sceneTimelineRange.startMillis
+    const sceneSeekStartMillis = Number.isFinite(sceneSeekRange?.startMillis)
+        ? sceneSeekRange.startMillis
         : 0
-    const sceneTimelineEndMillis = Number.isFinite(sceneTimelineRange?.endMillis)
-        ? Math.max(sceneTimelineStartMillis, sceneTimelineRange.endMillis)
-        : sceneTimelineStartMillis
-    const sceneTimelineDurationMillis = sceneTimelineEndMillis - sceneTimelineStartMillis
-    const sceneReplayDurationMillis = sceneTimelineRange
-        ? sceneTimelineDurationMillis + 1
+    const sceneSeekEndMillis = Number.isFinite(sceneSeekRange?.endMillis)
+        ? Math.max(sceneSeekStartMillis, sceneSeekRange.endMillis)
+        : sceneSeekStartMillis
+    const sceneSeekSpanMillis = sceneSeekEndMillis - sceneSeekStartMillis
+    const sceneSeekDurationMillis = sceneSeekRange
+        ? sceneSeekSpanMillis + 1
         : 0
     const replayTimelineTimeMillis = Number(
         replay.timeline?.currentTimeMillis ?? activePreparationTimeline?.currentTimeMillis ?? 0,
     )
-    const sceneTimelineTimeMillis = Number.isFinite(replayTimelineTimeMillis)
-        ? Math.max(0, Math.min(sceneTimelineDurationMillis, replayTimelineTimeMillis - sceneTimelineStartMillis))
+    const sceneSeekPositionMillis = Number.isFinite(replayTimelineTimeMillis)
+        ? Math.max(0, Math.min(sceneSeekSpanMillis, replayTimelineTimeMillis - sceneSeekStartMillis))
         : 0
-    /** Format the current scene position against the total Replay duration.
+    /** Format the current scene position against the selected seek range.
      *
-     * @param {number} positionMillis - Current position relative to the Replay start.
-     * @returns {string} Current and total Replay times.
+     * @param {number} positionMillis - Current position relative to the selected range start.
+     * @returns {string} Current and total times for the selected range.
      */
     const formatSceneTimelinePosition = useCallback(positionMillis => (
-        `${formatReplayPlaybackTime(positionMillis)} / ${formatReplayPlaybackTime(sceneReplayDurationMillis)}`
-    ), [sceneReplayDurationMillis])
+        `${formatReplayPlaybackTime(positionMillis)} / ${formatReplayPlaybackTime(sceneSeekDurationMillis)}`
+    ), [sceneSeekDurationMillis])
     const videoCaptureActive = video.preRecording === true
         || video.exporting === true
         || video.snapshot === true
@@ -359,14 +360,14 @@ export const ReplayExpertEditor = () => {
     ]
     /** Keep the scene scrub range synchronized with the canonical Replay phase.
      *
-     * @param {{startMillis: number, endMillis: number}|null} range - Seekable Replay phase bounds.
+     * @param {{startMillis: number, endMillis: number}|null} range - Bounds selected by the Intro / Outro view switch.
      * @returns {void}
      */
-    const handleSceneReplayPhaseRangeChange = useCallback(range => {
+    const handleSceneSeekRangeChange = useCallback(range => {
         if (!range
             || !Number.isFinite(Number(range.startMillis))
             || !Number.isFinite(Number(range.endMillis))) {
-            setSceneTimelineRange(null)
+            setSceneSeekRange(null)
             return
         }
 
@@ -374,7 +375,7 @@ export const ReplayExpertEditor = () => {
             startMillis: Number(range.startMillis),
             endMillis: Math.max(Number(range.startMillis), Number(range.endMillis)),
         }
-        setSceneTimelineRange(current => current?.startMillis === nextRange.startMillis
+        setSceneSeekRange(current => current?.startMillis === nextRange.startMillis
             && current?.endMillis === nextRange.endMillis
             ? current
             : nextRange)
@@ -388,9 +389,9 @@ export const ReplayExpertEditor = () => {
     const updateSceneTimelineTime = useCallback((event, settled) => {
         const positionMillis = Number(event.currentTarget?.value)
         if (Number.isFinite(positionMillis)) {
-            _timelinePreview.current?.seekToTime?.(sceneTimelineStartMillis + positionMillis, settled)
+            _timelinePreview.current?.seekToTime?.(sceneSeekStartMillis + positionMillis, settled)
         }
-    }, [sceneTimelineStartMillis])
+    }, [sceneSeekStartMillis])
     /** Request a non-final Replay seek while the slider is moving.
      *
      * @param {Event} event - Web Awesome slider input event.
@@ -635,8 +636,8 @@ export const ReplayExpertEditor = () => {
     )
     const scenePlaybackControls = (
         <>
-            <span slot="playback-current">{formatReplayPlaybackTime(sceneTimelineTimeMillis)}</span>
-            <span slot="playback-total">{formatReplayPlaybackTime(sceneReplayDurationMillis)}</span>
+            <span slot="playback-current">{formatReplayPlaybackTime(sceneSeekPositionMillis)}</span>
+            <span slot="playback-total">{formatReplayPlaybackTime(sceneSeekDurationMillis)}</span>
         </>
     )
     return (
@@ -677,6 +678,19 @@ export const ReplayExpertEditor = () => {
                     })}
                     {isPreviewFullscreen && (
                         <>
+                            <WaSwitch
+                                className="replay-expert-editor__scene-intro-outro-switch"
+                                size="xs"
+                                label-at-start
+                                width-auto
+                                checked={includeIntroOutroInSceneSeek}
+                                aria-label="Include intro and outro in the scene seek"
+                                onChange={event => setIncludeIntroOutroInSceneSeek(Boolean(
+                                    event.currentTarget?.checked ?? event.target?.checked,
+                                ))}
+                            >
+                                {UI_LABELS.introOutro}
+                            </WaSwitch>
                             <WaButton
                                 id={sceneVideoInfoTriggerId}
                                 className="replay-expert-editor__scene-video-info-trigger"
@@ -739,10 +753,10 @@ export const ReplayExpertEditor = () => {
                             size="s"
                             variant="brand"
                             min={0}
-                            max={Math.max(sceneTimelineDurationMillis, 1)}
+                            max={Math.max(sceneSeekSpanMillis, 1)}
                             step={1}
-                            value={sceneTimelineTimeMillis}
-                            disabled={!sceneTimelineRange || sceneTimelineDurationMillis <= 0 || videoCaptureActive}
+                            value={sceneSeekPositionMillis}
+                            disabled={!sceneSeekRange || sceneSeekSpanMillis <= 0 || videoCaptureActive}
                             withTooltip
                             valueFormatter={formatSceneTimelinePosition}
                             onInput={handleSceneTimelineInput}
@@ -750,7 +764,8 @@ export const ReplayExpertEditor = () => {
                         />
                         <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET}
                                                previewRef={_timelinePreview}
-                                               onReplayPhaseRangeChange={handleSceneReplayPhaseRangeChange}
+                                               onSeekRangeChange={handleSceneSeekRangeChange}
+                                               includeIntroOutroInSeek={includeIntroOutroInSceneSeek}
                                                playbackOnly
                                                playbackControls={scenePlaybackControls}/>
                     </div>
@@ -809,8 +824,7 @@ export const ReplayExpertEditor = () => {
                         </div>
                         <div slot="end" className="replay-expert-editor__timeline-host">
                             <ReplayTimelineContent id={REPLAY_TIMELINE_WIDGET}
-                                                   previewRef={_timelinePreview}
-                                                   onReplayPhaseRangeChange={handleSceneReplayPhaseRangeChange}/>
+                                                   previewRef={_timelinePreview}/>
                         </div>
                     </WaSplitPanel>
                 )}

@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-12-18
+Date: 2026-12-19
 
 ## Scope
 
@@ -276,6 +276,12 @@ angle metric are hidden during that dry run. Double-click navigation and the
 full canonical `journey.replay.timeline` domain model remain future work. The
 Web Component handles local controls, title editing, visibility actions, and
 track/clip drags, then emits public events for the host adapter.
+
+In the Expert Scene preview, a view-only Intro / Outro switch controls the
+banner seek range. With the switch off, seek is limited to the Replay phase;
+with it on, seek spans the full canonical sequence, including configured
+intro and outro clips. The switch does not change clip configuration or
+Journey persistence.
 
 Clip pointer movement and resizing snap the edited edge to the nearest major
 ruler unit inside an eight-pixel magnetic threshold. Holding `Shift` while

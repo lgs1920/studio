@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-10
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,7 +27,8 @@ import {useEffect, useRef} from 'react'
  * @param {boolean} [props.detached=false] - Whether the content is rendered in an external window.
  * @param {boolean} [props.previewOnly=false] - Render the current Replay projection without requiring linked preparation.
  * @param {React.ReactNode} [props.headerActions=null] - Application actions assigned to the timeline header.
- * @param {Function|null} [props.onReplayPhaseRangeChange=null] - Reports canonical Replay phase seek bounds.
+ * @param {Function|null} [props.onSeekRangeChange=null] - Reports the seek bounds selected for Scene playback.
+ * @param {boolean} [props.includeIntroOutroInSeek=false] - Includes configured intro/outro clips in Scene seek.
  * @param {boolean} [props.playbackOnly=false] - Shows only the native Timeline playback row.
  * @param {React.ReactNode} [props.playbackControls=null] - Content assigned to playback Timeline slots.
  * @returns {JSX.Element} Replay Timeline content.
@@ -38,7 +39,8 @@ export const ReplayTimelineContent = ({
     detached = false,
     previewOnly = false,
     headerActions = null,
-    onReplayPhaseRangeChange = null,
+    onSeekRangeChange = null,
+    includeIntroOutroInSeek = false,
     playbackOnly = false,
     playbackControls = null,
 }) => {
@@ -79,7 +81,8 @@ export const ReplayTimelineContent = ({
                                    detached={detached}
                                    previewOnly={previewOnly}
                                    headerActions={headerActions}
-                                   onReplayPhaseRangeChange={onReplayPhaseRangeChange}
+                                   onSeekRangeChange={onSeekRangeChange}
+                                   includeIntroOutroInSeek={includeIntroOutroInSeek}
                                    playbackOnly={playbackOnly}
                                    playbackControls={playbackControls}
                                    ref={timelinePreviewRef}/>
