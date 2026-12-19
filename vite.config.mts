@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-23
- * Last modified: 2026-09-14
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -249,6 +249,7 @@ export default defineConfig({
         /** Force WebStorm (WSL) as editor for the error overlay */
         // @ts-expect-error Vite accepts this editor integration option at runtime.
         launchEditor: 'webstorm',
+        // Keep 5173 fixed; scripts/start-dev.mjs prevents duplicate local launches.
         strictPort: true,
     },
 
