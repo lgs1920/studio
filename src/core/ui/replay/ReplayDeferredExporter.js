@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -75,6 +75,7 @@ import {
     updateReplayRecordingMonitor,
 }                              from '@Core/ui/replay/ReplayRecordingMonitor'
 import {
+    areReplaySceneTilesReady,
     createReplaySceneTileReadinessCoordinator,
     describeReplaySceneTileReadiness,
     prepareReplaySceneTileCache,
@@ -1730,7 +1731,7 @@ const installReplayExportRuntimeControls = ({plan = null, abortController = null
         runtime.exportPaused = false
         runtime.exportPausedAt = null
         runtime.exportUpdatedAt = now
-        updateReplayRecordingMonitor({paused: false, tileReadinessError: null})
+        updateReplayRecordingMonitor({paused: false})
     }
     /**
      * Finish the current encoded frame, then finalize the partial Replay video.
@@ -3105,6 +3106,7 @@ export const runReplayDeferredMp4Export = async ({
     let restoreVisibleViewerExportGpuBudget = null
     let previousReplayExportFrame = null
     let previousReplayExportSample = null
+    let tileReadinessNoticeActive = false
     const exportStartedAt = runtimeNow()
     const monitorMode = isDryRun ? 'dry-run' : 'export'
     const dryRunTimings = {cameraTraceMillis: 0, widgetStateMillis: 0, tileReadinessMillis: 0}
@@ -3591,6 +3593,20 @@ export const runReplayDeferredMp4Export = async ({
                             ?? globalThis.lgs?.scene
                             ?? globalThis.lgs?.viewer?.scene
                             ?? null
+                        const tileReadinessScene = selectedRenderHostMode === 'isolated'
+                            ? isolatedRenderHost?.renderTarget?.()?.scene ?? readinessScene
+                            : readinessScene
+                        let skipTileReadinessWait = false
+                        if (!isDryRun && !areReplaySceneTilesReady(tileReadinessScene)) {
+                            skipTileReadinessWait = true
+                            if (!tileReadinessNoticeActive) {
+                                tileReadinessNoticeActive = true
+                                updateReplayRecordingMonitor({
+                                    paused: plan.runtime.exportPaused === true,
+                                    tileReadinessError: 'Replay scene tiles are loading.',
+                                })
+                            }
+                        }
                         const prepareReadiness = () => replaySceneTileReadinessCoordinator
                             ? replaySceneTileReadinessCoordinator.prepareForCapture({
                                 maxMillis,
@@ -3617,75 +3633,93 @@ export const runReplayDeferredMp4Export = async ({
                             settled,
                             speedLevel,
                         })
-                        // Hold the positioned frame in place while the user decides whether to retry.
-                        while (true) {
-                            const readinessAttemptStartedAt = isFirstExportFrame ? runtimeNow() : null
-                            const readinessResult = isDryRun && (frame.isFirst || frame.isLast)
-                                ? await traceDryRunBoundaryReadiness({
-                                    scene: readinessScene, frame, phase, exportStartedAt, qualify,
-                                })
-                                : await qualify()
-                            if (readinessAttemptStartedAt !== null) {
-                                replayVideoTraceDebug('export.first-frame.tile-readiness.attempt', {
-                                    ...getReplayRecordingTraceContext(),
-                                    status: readinessResult.status,
-                                    elapsedMillis: runtimeNow() - readinessAttemptStartedAt,
-                                    attempts: readinessResult.attempts ?? 1,
-                                    timeoutCount: readinessResult.timeouts ?? 0,
-                                })
-                            }
-                            if (readinessResult.timeouts > 0) {
-                                recordingPerformance?.readinessOutcome('timeout', {
-                                    attempts: readinessResult.timeouts,
-                                })
-                            }
-                            if (readinessResult.status !== 'timeout') {
-                                recordingPerformance?.readinessOutcome(readinessResult.status)
-                            }
-                            if (readinessResult.status === 'ready') {
-                                break
-                            }
-                            if (readinessResult.status === 'cancelled') {
-                                throw readinessResult.error
-                            }
+                        if (skipTileReadinessWait && isolatedRenderHost) {
+                            // Keep the isolated source canvas current without holding this frame for tiles.
+                            isolatedRenderHost.renderTarget?.()?.viewer?.render?.()
+                        }
+                        // Capture MP4 frames with incomplete tiles while their loading continues in the scene.
+                        if (!skipTileReadinessWait) {
+                            while (true) {
+                                const readinessAttemptStartedAt = isFirstExportFrame ? runtimeNow() : null
+                                const readinessResult = isDryRun && (frame.isFirst || frame.isLast)
+                                    ? await traceDryRunBoundaryReadiness({
+                                        scene: readinessScene, frame, phase, exportStartedAt, qualify,
+                                    })
+                                    : await qualify()
+                                if (readinessAttemptStartedAt !== null) {
+                                    replayVideoTraceDebug('export.first-frame.tile-readiness.attempt', {
+                                        ...getReplayRecordingTraceContext(),
+                                        status: readinessResult.status,
+                                        elapsedMillis: runtimeNow() - readinessAttemptStartedAt,
+                                        attempts: readinessResult.attempts ?? 1,
+                                        timeoutCount: readinessResult.timeouts ?? 0,
+                                    })
+                                }
+                                if (readinessResult.timeouts > 0) {
+                                    recordingPerformance?.readinessOutcome('timeout', {
+                                        attempts: readinessResult.timeouts,
+                                    })
+                                }
+                                if (readinessResult.status !== 'timeout') {
+                                    recordingPerformance?.readinessOutcome(readinessResult.status)
+                                }
+                                if (readinessResult.status === 'ready') {
+                                    if (!isDryRun && tileReadinessNoticeActive) {
+                                        updateReplayRecordingMonitor({tileReadinessError: null})
+                                        tileReadinessNoticeActive = false
+                                    }
+                                    break
+                                }
+                                if (readinessResult.status === 'cancelled') {
+                                    throw readinessResult.error
+                                }
 
-                            const frameLabel = Number.isInteger(frame?.index) ? frame.index + 1 : 'unknown'
-                            const exportScene = selectedRenderHostMode === 'isolated'
-                                ? isolatedRenderHost?.renderTarget?.()?.scene ?? readinessScene
-                                : readinessScene
-                            const error = readinessResult.error ?? Object.assign(new Error(
-                                `Tile readiness timed out after ${readinessResult.attempts} attempt(s) at frame ${frameLabel}. `
-                                + describeReplaySceneTileReadiness(exportScene),
-                            ), {name: 'TimeoutError'})
-                            if (plan.runtime.exportStopRequested) {
-                                return SKIP_REPLAY_EXPORT_FRAME
-                            }
+                                const frameLabel = Number.isInteger(frame?.index) ? frame.index + 1 : 'unknown'
+                                const error = readinessResult.error ?? Object.assign(new Error(
+                                    `Tile readiness timed out after ${readinessResult.attempts} attempt(s) at frame ${frameLabel}. `
+                                    + describeReplaySceneTileReadiness(tileReadinessScene),
+                                ), {name: 'TimeoutError'})
+                                if (plan.runtime.exportStopRequested) {
+                                    return SKIP_REPLAY_EXPORT_FRAME
+                                }
 
-                            if (isDryRun) {
+                                if (!isDryRun) {
+                                    // Keep the notice visible while letting MP4 export continue past tile failures.
+                                    tileReadinessNoticeActive = true
+                                    updateReplayRecordingMonitor({
+                                        paused: plan.runtime.exportPaused === true,
+                                        tileReadinessError: error.message || String(error),
+                                    })
+                                    break
+                                }
+
                                 dryRunTimings.tileReadinessMillis += runtimeNow() - tileReadinessStartedAt
-                            }
-                            recordingPerformance?.record('sceneTileReadiness', tileReadinessStartedAt)
-                            tileReadinessStartedAt = null
-                            const pauseStartedAt = recordingPerformance?.now()
-                            plan.runtime.pauseExport()
-                            updateReplayRecordingMonitor({
-                                paused: true,
-                                tileReadinessError: error.message || String(error),
-                            })
-                            await waitForReplayExportResume({plan, signal})
-                            recordingPerformance?.record('pauseWait', pauseStartedAt)
-                            tileReadinessStartedAt = recordingPerformance?.now() ?? runtimeNow()
-                            if (signal?.aborted) {
-                                throw new DOMException('The Replay export was aborted.', 'AbortError')
-                            }
-                            if (plan.runtime.exportStopRequested) {
-                                return SKIP_REPLAY_EXPORT_FRAME
+                                recordingPerformance?.record('sceneTileReadiness', tileReadinessStartedAt)
+                                tileReadinessStartedAt = null
+                                const pauseStartedAt = recordingPerformance?.now()
+                                plan.runtime.pauseExport()
+                                updateReplayRecordingMonitor({
+                                    paused: true,
+                                    tileReadinessError: error.message || String(error),
+                                })
+                                await waitForReplayExportResume({plan, signal})
+                                recordingPerformance?.record('pauseWait', pauseStartedAt)
+                                tileReadinessStartedAt = recordingPerformance?.now() ?? runtimeNow()
+                                if (signal?.aborted) {
+                                    throw new DOMException('The Replay export was aborted.', 'AbortError')
+                                }
+                                if (plan.runtime.exportStopRequested) {
+                                    return SKIP_REPLAY_EXPORT_FRAME
+                                }
                             }
                         }
                     }
                 }
                 finally {
                     recordingPerformance?.record('sceneTileReadiness', tileReadinessStartedAt)
+                }
+                if (signal?.aborted) {
+                    throw new DOMException('The Replay export was aborted.', 'AbortError')
                 }
                 // Dry run checks key scene boundaries, then skips widget capture and image composition.
                 if (isDryRun) {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -222,13 +222,17 @@
     }
 
 }
-
-
 .replay-recording-pause-dialog {
     pointer-events: auto;
 
     & p {
         margin-block-start: 0;
+    }
+
+    & .replay-recording-tile-readiness-title {
+        margin-block: 0 var(--wa-space-s);
+        font-size: var(--wa-font-size-l);
+        font-weight: 700;
     }
 
     & .replay-recording-pause-details {
@@ -237,5 +241,11 @@
 
         font-size: var(--wa-font-size-s);
         overflow-wrap: anywhere;
+    }
+
+    & .replay-recording-tile-readiness-progress {
+        display: block;
+        width: 100%;
+        margin-block-start: var(--wa-space-s);
     }
 }
