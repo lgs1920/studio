@@ -7,8 +7,8 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-01-06
- * Last modified: 2026-01-06
+ * Created on: 2024-10-21
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -35,9 +35,9 @@ export class LayersUtils {
 
     void main() {
         vec4 color = texture2D(colorTexture, v_textureCoordinates);
-        // Détecter les zones vertes et les remplacer par du blanc
+        // Detect green areas and replace them with white
        // if (color.g > 0.4 && color.r < 0.3 && color.b < 0.3)
-            color = vec4(1.0, 0.0, 0.0, 1.0); // Remplacer par du blanc
+            color = vec4(1.0, 0.0, 0.0, 1.0); // Replace with white
        // }
         gl_FragColor = color;
     }

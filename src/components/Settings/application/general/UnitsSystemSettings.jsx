@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-26
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -44,7 +44,7 @@ export const UnitsSystemSettings = (props) => {
                 >
                     <label slot="label">{'Distances/Elevations:'}</label>
                     <WaRadio value={INTERNATIONAL.toString()}>{'Metric'}</WaRadio>
-                    <WaRadio value={IMPERIAL.toString()}>{'Impérial'}</WaRadio>
+                    <WaRadio value={IMPERIAL.toString()}>{'Imperial'}</WaRadio>
                 </WaRadioGroup>
             </div>
 

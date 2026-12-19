@@ -649,18 +649,18 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
                 <WaDialog
                     ref={focusPauseDialog}
                     open
-                    lang="fr"
-                    label="Enregistrement en Attente"
+                    lang="en"
+                    label="Recording Pending"
                     withoutHeader
                     onWaHide={event => event.preventDefault()}
                     className="wa-theme-lgs1920 replay-recording-pause-dialog"
                 >
-                    <h2 className="replay-recording-tile-readiness-title">{'Enregistrement en Attente'}</h2>
-                    <p>{'Certains éléments graphiques mettent du temps à se charger, merci de patienter.'}</p>
+                    <h2 className="replay-recording-tile-readiness-title">{'Recording Pending'}</h2>
+                    <p>{'Some graphics are taking a while to load. Please wait.'}</p>
                     <WaProgressBar
                         className="replay-recording-tile-readiness-progress"
                         indeterminate
-                        label="Chargement des éléments graphiques"
+                        label="Loading graphics"
                     />
                     <div slot="footer" className="buttons-bar">
                         <WaButton
@@ -676,16 +676,16 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
                 </WaDialog>
             )}
             {tileReadinessPaused && (
-                <WaDialog ref={focusPauseDialog} open lang="fr"
-                          label={isDryRun ? 'Dry run en pause' : 'Enregistrement en pause'}
+                <WaDialog ref={focusPauseDialog} open lang="en"
+                          label={isDryRun ? 'Dry run paused' : 'Recording paused'}
                           className="wa-theme-lgs1920 replay-recording-pause-dialog">
                     <p>
                         {isDryRun
-                            ? 'Le chargement des tuiles a interrompu le Dry run.'
-                            : 'Le chargement des tuiles a interrompu l’enregistrement.'}
-                        {' Vous pouvez reprendre à la même image.'}
+                            ? 'Loading map tiles paused the Dry run.'
+                            : 'Loading map tiles paused the recording.'}
+                        {' You can resume from the same frame.'}
                     </p>
-                    <WaDetails summary="En savoir plus" className="replay-recording-pause-details">
+                    <WaDetails summary="More information" className="replay-recording-pause-details">
                         <WaCallout variant="warning" size="s" lang="en">
                             {snapshot.tileReadinessError}
                         </WaCallout>
@@ -719,9 +719,9 @@ const dismissDryRunCompletion = () => {
 
 /** Render the completed Dry run notification outside the capture UI. */
 const DryRunCompletionDialog = () => createPortal(
-    <WaDialog open label="Dry run terminé" lang="fr" className="wa-theme-lgs1920 replay-recording-pause-dialog"
+    <WaDialog open label="Dry run complete" lang="en" className="wa-theme-lgs1920 replay-recording-pause-dialog"
               onWaAfterHide={dismissDryRunCompletion}>
-        <p>Le Dry run est terminé. Aucune vidéo n’a été créée.</p>
+        <p>The Dry run is complete. No video was created.</p>
         <div slot="footer" className="buttons-bar">
             <WaButton variant="brand" appearance="filled" data-dialog="close" autofocus>
                 {UI_ACTIONS.closeDryRunCompletion.label}

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -77,7 +77,7 @@ const renderBootstrapFailure = async error => {
 }
 
 /**
- * Patch pour Shoelace ResizeObserver bug
+ * Patch for the Shoelace ResizeObserver bug
  * https://github.com/shoelace-style/shoelace/issues/1690
  */
 const resizeObserverPrototype = globalThis.ResizeObserver?.prototype

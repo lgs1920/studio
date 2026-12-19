@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -1197,8 +1197,7 @@ body.mobile .orbit-widget-body {
     gap: var(--lgs-gutter-xs);
 }
 
-.welcome-hero-controls .lgs--theme-selector > wa-button::part(base),
-.welcome-language-trigger::part(base) {
+.welcome-hero-controls .lgs--theme-selector > wa-button::part(base) {
     min-width: 2rem;
     min-height: 2rem;
     padding: var(--lgs-gutter-xs);
@@ -1207,27 +1206,10 @@ body.mobile .orbit-widget-body {
     background: transparent;
 }
 
-.welcome-hero-controls .lgs--theme-selector > wa-button:hover::part(base),
-.welcome-language-trigger:hover::part(base) {
+.welcome-hero-controls .lgs--theme-selector > wa-button:hover::part(base) {
     color: var(--lgs-text-on-color);
     border-color: color-mix(in oklab, var(--lgs-text-on-color) 22%, transparent);
     background: color-mix(in oklab, var(--lgs-text-on-color) 12%, transparent);
-}
-
-.welcome-language-flag {
-    display: block;
-    width: auto;
-    height: .88rem;
-    aspect-ratio: 3 / 2;
-    border-radius: 0;
-    object-fit: cover;
-    box-shadow: none;
-}
-
-.welcome-language-option {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lgs-gutter-s);
 }
 
 .welcome-hero-shell {

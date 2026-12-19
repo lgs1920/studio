@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-14
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -53,13 +53,13 @@ export class WidgetDBManager {
     /**
      * Saves widget position and dimensions to the widgets DB.
      *
-     * MODIFICATION: Cette classe reste agnostique - elle ne fait QUE stocker les données.
-     * Les calculs de conversion pixels->ratios sont faits dans WidgetCore.preparePositionDataForStorage()
+     * UPDATE: This class remains storage-agnostic and only stores data.
+     * Pixel-to-ratio conversions are handled by WidgetCore.preparePositionDataForStorage().
      *
-     * Les données stockées contiennent maintenant:
-     * - leftRatio: Position left en pourcentage (%) par rapport au conteneur
-     * - topRatio: Position top en pourcentage (%) par rapport au conteneur
-     * - Au lieu de left/top en pixels comme avant
+     * Stored data now contains:
+     * - leftRatio: Left position as a percentage (%) of the container
+     * - topRatio: Top position as a percentage (%) of the container
+     * - Instead of left/top in pixels as before
      *
      * @param {string} widgetId - The widget ID
      * @param {Object} positionData - Position data to store (already formatted with ratios)

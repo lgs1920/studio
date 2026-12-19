@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-19
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,8 +22,8 @@ const COMMUNE_FIELDS = ['city', 'town', 'village', 'municipality', 'hamlet']
 const REVERSE_GEOCODING_RETRY_DELAY = 60_000
 const PHOTON_MAX_RESULTS = 50
 
-/** Resolve the browser language in the short form Photon accepts. */
-const getPhotonLanguage = () => normalizePlaceName(globalThis.navigator?.language).split('-')[0].toLowerCase() || 'en'
+/** Keep Photon search results in English. */
+const getPhotonLanguage = () => 'en'
 
 const finiteCoordinate = value => {
     const number = Number(value)

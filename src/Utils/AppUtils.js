@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -325,8 +325,8 @@ export class AppUtils {
      */
     static kebabCase = (string) => {
         return string
-            .replace(/([a-z0-9])([A-Z])/g, '$1-$2') // Insère un tiret entre une minuscule/chiffre et une majuscule
-            .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2') // Gère les acronymes (ex: AppURL -> app-url)
+            .replace(/([a-z0-9])([A-Z])/g, '$1-$2') // Insert a hyphen between a lowercase letter/digit and an uppercase letter
+            .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2') // Handle acronyms (e.g. AppURL -> app-url)
             .toLowerCase()
     }
     /**
@@ -566,7 +566,7 @@ export class AppUtils {
         let counter = 0
         let single = title
 
-        // Vérifie si la valeur existe déjà dans le tableau
+        // Check whether the value already exists in the list
         const list = available instanceof Map ? Array.from(available.values()) : available
         let valueExists = list.some(obj => obj.title === single)
         while (valueExists) {

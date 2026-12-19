@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-13
- * Last modified: 2026-11-10
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -386,7 +386,7 @@ export class POIManager {
     }
 
     index = (slug) => {
-        // Fallback pour éviter undefined si le set n'existe pas encore
+        // Fall back to an empty set when no index exists yet
         return this.#journeyIndex.get(slug) || new Set()
     }
 
@@ -1371,11 +1371,11 @@ export class POIManager {
                 await this.ensurePersistedDisplaySettings(data)
                 const poi = new MapPOI(data)
 
-                // On ajoute à la liste Valtio
+                // Add to the Valtio list
                 this.list.set(poi.id, poi)
 
-                // CRUCIAL : On force l'indexation manuelle car le subscribe
-                // peut ne pas se déclencher pendant le chargement initial.
+                // CRITICAL: Force manual indexing because the subscription
+                // may not fire during initial loading.
                 this.addToJourneyIndex(poi.id, poi)
             }
             if (ensureLocations) {

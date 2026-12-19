@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-05
- * Last modified: 2026-11-04
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -146,7 +146,7 @@ export class UIUtils {
         const minutesFloat = (coordinate - degrees) * 60
         const minutes = Math.floor(minutesFloat)
         const secondsFloat = (minutesFloat - minutes) * 60
-        // Utilisation de toFixed pour plus de précision sur les secondes
+        // Use toFixed for greater precision in seconds
         const seconds = parseFloat(secondsFloat.toFixed(6))
 
         return `${degrees}° ${minutes}' ${seconds}"`

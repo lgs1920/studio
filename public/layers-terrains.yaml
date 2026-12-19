@@ -412,7 +412,7 @@ providers:
         maximumLevel: 14
         doc: 'https://data.geopf.fr'
         type: base
-        credits: Crédits BNF - IGN
+        credits: 'Credits: BNF - IGN'
 
       ## IGN ETAT MAJOR
       - name: IGN Etat Major\(1820-1866)

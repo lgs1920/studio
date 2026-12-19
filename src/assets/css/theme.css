@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-16
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -2725,7 +2725,7 @@ hr {
     pointer-events: none;
     opacity: 0;
     background: radial-gradient(
-            circle at 50% 50%, /* lumière décalée */ rgba(255, 255, 150, 0.8),
+            circle at 50% 50%, /* Offset light */ rgba(255, 255, 150, 0.8),
             transparent 40%
     );
 }
@@ -2739,7 +2739,7 @@ hr {
     10% { opacity: 1; }
     /* pic lumineux */
     40% { opacity: 0.4; }
-    /* décroissance */
+    /* Fade out */
     100% { opacity: 0; }
 }
 

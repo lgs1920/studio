@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-09-30
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,70 +30,70 @@ export const bannerMediaCatalog = {
             desktopSrc:    '/assets/media/20260812-10548975-hd-3840x2160.mp4',
             fallbackImage: '/assets/media/20260812-10548975-hd-3840x2160.webp',
             id:            '20260812-10548975',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/10548975/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/10548975/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/20260812-15404528-3840x2160.mp4',
             fallbackImage: '/assets/media/20260812-15404528-3840x2160.webp',
             id:            '20260812-15404528',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/15404528/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/15404528/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/10713475-hd_1920_1080_24fps.mp4',
             fallbackImage: '/assets/media/10713475-hd_1920_1080_24fps.webp',
             id:            '10713475-hd-1920-1080-24fps',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/10713475/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/10713475/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/9733919-uhd_4096_2160_30fps.mp4',
             fallbackImage: '/assets/media/9733919-uhd_4096_2160_30fps.webp',
             id:            '9733919-uhd-4096-2160-30fps',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/9733919/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/9733919/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/11212807-hd_1920_1080_24fps.mp4',
             fallbackImage: '/assets/media/11212807-hd_1920_1080_24fps.webp',
             id:            '11212807-hd-1920-1080-24fps',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/11212807/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/11212807/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/12241795_3840_2160_25fps.mp4',
             fallbackImage: '/assets/media/12241795_3840_2160_25fps.webp',
             id:            '12241795-3840-2160-25fps',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/12241795/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/12241795/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/13574273_3840_2160_30fps.mp4',
             fallbackImage: '/assets/media/13574273_3840_2160_30fps.webp',
             id:            '13574273-3840-2160-30fps',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/13574273/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/13574273/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/13633344_3840_2160_60fps.mp4',
             fallbackImage: '/assets/media/13633344_3840_2160_60fps.webp',
             id:            '13633344-3840-2160-60fps',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/13633344/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/13633344/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/5837793-uhd_3840_2160_24fps.mp4',
             fallbackImage: '/assets/media/5837793-uhd_3840_2160_24fps.webp',
             id:            '5837793-uhd-3840-2160-24fps',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/5837793/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/5837793/'},
             type:          'video',
         },
         {
             desktopSrc:    '/assets/media/8557574-uhd_2560_1440_30fps.mp4',
             fallbackImage: '/assets/media/8557574-uhd_2560_1440_30fps.webp',
             id:            '8557574-uhd-2560-1440-30fps',
-            credit:        {label: 'Vidéo : Pexels', url: 'https://www.pexels.com/video/8557574/'},
+            credit:        {label: 'Video: Pexels', url: 'https://www.pexels.com/video/8557574/'},
             type:          'video',
         },
     ],

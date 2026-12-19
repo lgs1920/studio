@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-11
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -119,11 +119,11 @@ const ReplayMarkerTerrainCheck = ({journeySlug, cameraKey, editingInDrawer, expe
     )
 
     return (
-        <WaDialog open={warning.key === cameraKey && !warning.dismissed} label="Visibilité du marqueur" withoutHeader onWaHide={dismiss} onWaAfterHide={handleAfterHide}>
-            Attention, avec ces réglages, le marqueur ne sera pas visible par endroits.
+        <WaDialog open={warning.key === cameraKey && !warning.dismissed} label="Marker Visibility" lang="en" withoutHeader onWaHide={dismiss} onWaAfterHide={handleAfterHide}>
+            With these settings, the marker may not be visible in some areas.
             {expert ? (
                 <>
-                    <p>Vous pouvez gérer la détection automatique du relief dans les réglages du Replay.</p>
+                    <p>You can manage automatic terrain detection in Replay settings.</p>
                     <div slot="footer" className="wa-split">
                         <WaButton variant="brand" appearance="outlined" onClick={openSettings}>
                             <WaIcon slot="start" {...UI_ACTIONS.openReplayTerrainSettings.icon}/>

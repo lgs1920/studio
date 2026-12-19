@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-15
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -691,7 +691,7 @@ export class WidgetCore {
             if (allowAutoAdapt && !first && config.position && !config.isCropper) {
                 const leftRatio = config.savedRatios.leftRatio
                 const topRatio = config.savedRatios.topRatio
-                // Conversion ratio -> pixels basée sur la nouvelle taille du conteneur
+                // Convert ratios to pixels based on the new container size
                 const relativeLeft = (leftRatio / 100) * containerRect.width
                 const relativeTop = (topRatio / 100) * containerRect.height
 
@@ -715,8 +715,8 @@ export class WidgetCore {
             }
 
             // MODIFICATION: Adapt position to ensure widget stays within container bounds
-            // Vérifie si le widget dépasse les bords, sinon ajuste left/top
-            // Ceci s'applique au premier chargement ET aux resizes
+            // Check whether the widget exceeds the bounds and adjust left/top if needed
+            // This applies on first load and on resize
             let positionWasAdapted = false
             if (allowAutoAdapt && !config.isCropper) {
                 const adaptedPosition = this.adaptPositionToContainer(config, containerRect)
@@ -734,7 +734,7 @@ export class WidgetCore {
             }
 
             // MODIFICATION: Save to DB if position or scale was adapted
-            // Si le widget a été adapté (scale ou position modifié), on sauvegarde les nouvelles valeurs en ratios
+            // Save updated ratios when the widget scale or position changes
             if (allowAutoAdapt && !config.isCropper && (scaleWasAdapted || positionWasAdapted) && config.persist) {
                 const positionData = this.preparePositionDataForStorage(config.id, config)
                 this.#widgetDB.saveWidgetPosition(config.id, positionData)
@@ -1003,14 +1003,14 @@ export class WidgetCore {
 
                     // If we have ratios (new format), use them
                     if (savedWidget.leftRatio !== undefined && savedWidget.topRatio !== undefined) {
-                        // Conversion ratio -> pixels basée sur la taille actuelle du conteneur
+                        // Convert ratios to pixels based on the current container size
                         const relativeLeft = (leftRatio / 100) * containerRect.width
                         const relativeTop = (topRatio / 100) * containerRect.height
                         absoluteLeft = containerRect.left + relativeLeft
                         absoluteTop = containerRect.top + relativeTop
 
                         // Store ratios for use during resize
-                        // Ces ratios seront réutilisés dans monitorContainerResize lors du resize du conteneur
+                        // Reuse these ratios in monitorContainerResize when the container is resized
                         config.savedRatios = {
                             leftRatio: leftRatio,
                             topRatio:  topRatio,
@@ -1060,18 +1060,18 @@ export class WidgetCore {
     /**
      * MODIFICATION: Constrains position within container bounds
      *
-     * Vérifie si le widget dépasse les bords du conteneur et ajuste left/top si nécessaire
-     * Cette fonction est appelée:
-     * - Au premier chargement (dans monitorContainerResize avec first=true)
-     * - À chaque resize du conteneur (dans monitorContainerResize avec first=false)
+     * Checks whether the widget exceeds the container bounds and adjusts left/top if needed.
+     * This function is called:
+     * - On first load (in monitorContainerResize with first=true)
+     * - On every container resize (in monitorContainerResize with first=false)
      *
-     * Logique:
-     * - Si le widget dépasse à gauche ou en haut: on le remet au bord (container.left ou container.top)
-     * - Si le widget dépasse à droite ou en bas: on le recule pour qu'il rentre
+     * Logic:
+     * - If the widget extends past the left or top edge, move it back to that edge (container.left or container.top).
+     * - If it extends past the right or bottom edge, move it back inside the container.
      *
      * @param container{width,height} - Container dimensions (getBoundingClientRect)
      * @param config - Widget configuration
-     * @return {{left: number, top: number}} - Nouvelle position contrainte dans le conteneur
+     * @return {{left: number, top: number}} - Constrained position within the container
      */
     adaptPositionToContainer = (config, container) => {
         if (config.type === LGS_VISUAL_WIDGET) {
@@ -1118,7 +1118,7 @@ export class WidgetCore {
      *
      * @param {string} widgetId - The widget ID
      * @param {Object} config - Widget configuration
-     * @returns {Object} Position data formatted for storage avec leftRatio/topRatio au lieu de left/top
+     * @returns {Object} Position data formatted for storage with leftRatio/topRatio instead of left/top
      */
     preparePositionDataForStorage = (widgetId, config) => {
         const scale = config.scale

@@ -81,7 +81,7 @@ export const UI_ACTIONS = Object.freeze({
         icon: UI_ICONS.info,
     },
     closeReplayTerrainWarning: {
-        label: 'Fermer',
+        label: 'Close',
         icon: UI_ICONS.close,
     },
     resumeRecording: {
@@ -93,15 +93,15 @@ export const UI_ACTIONS = Object.freeze({
         icon: {name: 'stop'},
     },
     closeDryRunCompletion: {
-        label: 'Fermer',
+        label: 'Close',
         icon: UI_ICONS.close,
     },
     resumeRecordingAfterTileError: {
-        label: 'Reprendre',
+        label: 'Resume',
         icon: {name: 'play'},
     },
     stopRecordingAfterTileError: {
-        label: 'Arrêt',
+        label: 'Stop',
         icon: {name: 'stop'},
     },
     pauseRecording: {
@@ -397,11 +397,11 @@ export const UI_ACTIONS = Object.freeze({
         icon: iconProps('thumbtack-slash'),
     },
     showReplayExpertScene: {
-        label: 'Scène',
+        label: 'Scene',
         icon: UI_ICONS.panoramic,
     },
     openReplayExpertEditor: {
-        label: 'Édition',
+        label: 'Edit',
         icon: UI_ICONS.edit,
     },
     edit: {
