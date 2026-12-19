@@ -24,6 +24,7 @@ implementation documents. Implemented behavior and current architecture belong u
 
 - [Replay start camera editor and clip synchronization](CORE-REPLAY-START-CAMERA-EDITOR-SPEC.md)
 - [Replay track timeline editor](CORE-REPLAY-TRACK-TIMELINE-EDITOR-EVOLUTION.md)
+- [Replay video interludes with Mediabunny](CORE-REPLAY-MEDIABUNNY-VIDEO-INTERLUDES-SPEC.md)
 - [POI animation during replay](CORE-POI-ANIMATION-DURING-REPLAY-SPEC.md)
 - [Clip altitude alignment](CORE-CLIP-ALTITUDE-DATA-ALIGNMENT-SPEC.md)
 - [Replay video resolution profiles](REPLAY_VIDEO_RESOLUTION_PROFILES_SPEC.md)
