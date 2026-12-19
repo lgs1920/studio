@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -41,7 +41,7 @@ import {
 import { UI_ACTIONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import classNames from 'classnames'
 import {
-    clampJourneyReplayNumber, DEFAULT_REPLAY_CAMERA, DEFAULT_REPLAY_SCOPE, ensureJourneyReplaySettings, REPLAY_CAMERA_ALTITUDE_CONSTANT,
+    clampJourneyReplayNumber, DEFAULT_REPLAY_SCOPE, ensureJourneyReplaySettings, REPLAY_CAMERA_ALTITUDE_CONSTANT,
     REPLAY_CAMERA_ALTITUDE_GROUND_OFFSET, REPLAY_CAMERA_ANGLE_MAX, REPLAY_CAMERA_ANGLE_MIN,
     REPLAY_LABEL, REPLAY_MARKER_MODE_HYSTERESIS,
     REPLAY_MARKER_MODE_NAVIGATION, REPLAY_MARKER_MODE_TRACE, REPLAY_PROFILE_MARKER_BORDER_MAX_WIDTH,
@@ -54,7 +54,7 @@ import {
     REPLAY_HYSTERESIS_MARGIN_RATIO_MAX, REPLAY_HYSTERESIS_MARGIN_RATIO_MIN,
     REPLAY_CAMERA_SENSITIVITY_MAX, REPLAY_CAMERA_SENSITIVITY_MIN,
     REPLAY_CAMERA_TILE_PRELOAD_HORIZON_MIN_MS,
-    REPLAY_READINESS_POLICY_ADAPTIVE, REPLAY_READINESS_POLICY_OFF,
+    REPLAY_READINESS_POLICY_OFF,
     REPLAY_EFFECT_GLOW, REPLAY_EFFECT_NEON, REPLAY_EFFECT_NONE,
     REPLAY_SMOOTHING_MAX_STEP, REPLAY_SMOOTHING_MIN_STEP,
     getJourneyReplayCameraPresetKey, getJourneyReplayCameraPresetUpdates, getJourneyReplaySettings, normalizeJourneyReplayCamera, normalizeJourneyReplayMarker, normalizeJourneyReplayProfileInfo,
@@ -942,20 +942,17 @@ export const JourneyReplayDrawer = memo(({
         }
     }, [camera, isExpertMode, replayState.active, replayState.paused, replayState.playing, stopRotateIfNeeded])
 
+    /**
+     * Persist partial Replay readiness settings and refresh the scene when requested.
+     * @param {Object} updates - Partial readiness values.
+     * @param {Object} [options] - Optional update behavior.
+     * @param {boolean} [options.refresh=false] - Refresh Replay after persisting.
+     * @returns {void}
+     */
     const updateReadiness = useCallback((updates, {refresh = false} = {}) => {
         const currentReadiness = normalizeJourneyReplayReadiness(lgs.settings.ui.replay.readiness)
         const currentPreloadHorizon = Number(normalizeJourneyReplayCamera(lgs.settings.ui.replay.camera).playback.tilePreloadHorizonMs)
-        const enablingWithNoActivePolicy = updates.enabled === true
-            && currentReadiness.policy === REPLAY_READINESS_POLICY_OFF
-            && currentPreloadHorizon <= REPLAY_CAMERA_TILE_PRELOAD_HORIZON_MIN_MS
-        const requestedReadiness = enablingWithNoActivePolicy
-            ? {
-                ...updates,
-                enabled: true,
-                policy: REPLAY_READINESS_POLICY_ADAPTIVE,
-            }
-            : updates
-        const nextReadiness = mergeReadiness(currentReadiness, requestedReadiness)
+        const nextReadiness = mergeReadiness(currentReadiness, updates)
         if (updates.enabled !== true
             && nextReadiness.policy === REPLAY_READINESS_POLICY_OFF
             && currentPreloadHorizon <= REPLAY_CAMERA_TILE_PRELOAD_HORIZON_MIN_MS) {
@@ -963,17 +960,10 @@ export const JourneyReplayDrawer = memo(({
         }
         lgs.settings.ui.replay.readiness = nextReadiness
         lgs.stores.replay.readiness = nextReadiness
-        if (enablingWithNoActivePolicy) {
-            void updateCamera({
-                playback: {
-                    tilePreloadHorizonMs: DEFAULT_REPLAY_CAMERA.playback.tilePreloadHorizonMs,
-                },
-            }, {syncCamera: false})
-        }
         if (refresh) {
             refreshJourneyReplay(false)
         }
-    }, [refreshJourneyReplay, updateCamera])
+    }, [refreshJourneyReplay])
 
     const updateCameraTilePreloadHorizon = useCallback(event => {
         const nextHorizon = Number(event.target.value)
@@ -988,10 +978,6 @@ export const JourneyReplayDrawer = memo(({
             },
             }, {syncCamera: false})
     }, [updateCamera, updateReadiness])
-
-    const updateReadinessEnabled = useCallback(event => {
-        updateReadiness({enabled: getChecked(event)})
-    }, [updateReadiness])
 
     const updateDebugCamera = useCallback(event => {
         updateCamera({
@@ -1670,7 +1656,6 @@ export const JourneyReplayDrawer = memo(({
                                                             readiness={readiness}
                                                             tilePreloadHorizonMs={camera.playback.tilePreloadHorizonMs}
                                                             onReadinessChange={updateReadiness}
-                                                            onReadinessEnabledChange={updateReadinessEnabled}
                                                             onTilePreloadHorizonChange={updateCameraTilePreloadHorizon}
                                                         />
                                                         <WaDivider/>
@@ -1841,7 +1826,6 @@ export const JourneyReplayDrawer = memo(({
                                                             readiness={readiness}
                                                             tilePreloadHorizonMs={camera.playback.tilePreloadHorizonMs}
                                                             onReadinessChange={updateReadiness}
-                                                            onReadinessEnabledChange={updateReadinessEnabled}
                                                             onTilePreloadHorizonChange={updateCameraTilePreloadHorizon}
                                                         />}
                                                         <WaDivider/>

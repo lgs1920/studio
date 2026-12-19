@@ -558,27 +558,30 @@ Relevant settings path:
 
 ### Tile readiness and camera preloading
 
-Replay export can wait for visible terrain, imagery, and 3D Tiles before
-encoding a frame. The Replay drawer exposes this behavior under **Tile
-readiness**:
+Replay preparation exposes scene-readiness settings under **Tile readiness**:
 
-- **Wait for visible tiles** enables or disables the readiness gate;
-- **Readiness policy** selects `adaptive`, `strict`, `custom`, or `off`;
+- **Readiness policy** selects `adaptive`, `strict`, `custom`, or `off`; `off`
+  disables readiness waits in the interactive Replay scene;
 - custom readiness exposes separate maximum waits while the camera is moving
   and after it settles; and
 - **Camera tile preloading** selects a bounded look-ahead of `off`, `500 ms`,
-  `1 s`, `2 s`, or `3 s` for warming upcoming camera views before the first
-  output frame and as the export advances.
+  `1 s`, `2 s`, or `3 s` for warming upcoming camera views.
+
+Video export has a separate **Map loading** policy. It waits for visible terrain,
+imagery, and 3D Tiles before encoding each frame. `Balanced` uses one bounded
+readiness attempt; `Wait for details` allows up to two additional attempts after
+a timeout. The export path keeps the readiness gate enabled independently of
+the interactive Replay policy.
 
 Native HQ also renders its prepared camera during scene preparation, before
 widget preparation and the first output frame. This starts the first tile
 requests independently of the configured look-ahead. Turning look-ahead off
 disables warming future camera views, but not this initial render. Starting
-requests does not mean the tiles are ready; the selected readiness policy still
-controls how long the exporter waits and how many automatic attempts it makes.
+requests does not mean the tiles are ready; the selected **Map loading** policy
+still gates frame submission and controls automatic retries after a timeout.
 
-The normalized defaults keep readiness enabled with the `adaptive` policy, a
-1-second moving wait, a 5-second settled wait, and a 1-second camera preload
+Interactive Replay defaults keep readiness enabled with the `adaptive` policy,
+a 1-second moving wait, a 5-second settled wait, and a 1-second camera preload
 horizon.
 
 Basic Dry run uses a fixed profile of **Low** route sampling (512 points),

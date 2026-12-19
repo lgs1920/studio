@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,6 +21,7 @@ import {
     defaultJourneyReplaySettings, REPLAY_CAMERA_PRESET_ULTRA_SMOOTH, REPLAY_MARKER_MODE_HYSTERESIS,
     REPLAY_EFFECT_GLOW, REPLAY_EFFECT_NONE, REPLAY_EFFECT_NEON,
     REPLAY_MARKER_MODE_NAVIGATION, REPLAY_MARKER_MODE_TRACE, REPLAY_READINESS_POLICY_ADAPTIVE,
+    REPLAY_READINESS_POLICY_OFF,
     ensureJourneyReplaySettings, toGlobalReplayCameraSettings,
 } from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import { createJourneyReplayClipInstance }                          from '@Core/ui/replay/JourneyReplayClips'
@@ -704,10 +705,10 @@ describe('JourneyReplayDrawer', () => {
         expect(view.getByLabelText('Pitch (deg)')).toBeTruthy()
         expect(view.queryByLabelText('Heading (deg)')).toBeNull()
         expect(view.getByLabelText('Camera feel')).toBeTruthy()
-        expect(view.getByLabelText('Wait for visible tiles')).toBeTruthy()
         expect(view.getByLabelText('Readiness policy')).toBeTruthy()
         expect(view.getByLabelText('Camera tile preloading')).toBeTruthy()
-        const tileReadiness = view.getByLabelText('Wait for visible tiles').closest('.replay-tile-readiness')
+        expect(view.queryByLabelText('Wait for visible tiles')).toBeNull()
+        const tileReadiness = view.getByRole('region', {name: 'Replay tile readiness'})
         expect(tileReadiness).not.toBeNull()
         expect(view.getByTestId('replay-advanced-camera-popup').contains(tileReadiness)).toBe(false)
         expect(view.getByRole('heading', {name: 'Position', level: 4})).toBeTruthy()
@@ -743,9 +744,9 @@ describe('JourneyReplayDrawer', () => {
 
         const view = render(<JourneyReplayDrawer/>)
 
-        expect(view.queryByLabelText('Wait for visible tiles')).toBeNull()
+        expect(view.queryByLabelText('Readiness policy')).toBeNull()
         fireEvent.click(view.getByRole('button', {name: 'Advanced camera setup'}))
-        const tileReadiness = view.getByLabelText('Wait for visible tiles').closest('.replay-tile-readiness')
+        const tileReadiness = view.getByRole('region', {name: 'Replay tile readiness'})
 
         expect(tileReadiness).not.toBeNull()
         expect(view.getByTestId('replay-advanced-camera-popup').contains(tileReadiness)).toBe(true)
@@ -753,23 +754,12 @@ describe('JourneyReplayDrawer', () => {
 
     it('persists readiness and camera preloading controls', async () => {
         const view = render(<JourneyReplayDrawer/>)
-        const readinessSwitch = view.getByLabelText('Wait for visible tiles')
         const readinessPolicy = view.getByLabelText('Readiness policy')
         const tilePreloading = view.getByLabelText('Camera tile preloading')
+        expect(view.queryByLabelText('Wait for visible tiles')).toBeNull()
         expect(readinessPolicy.value).toBe(REPLAY_READINESS_POLICY_ADAPTIVE)
         expect(tilePreloading.value).toBe(String(defaultJourneyReplaySettings().camera.playback.tilePreloadHorizonMs))
 
-        fireEvent.click(readinessSwitch)
-        await waitFor(() => {
-            expect(view.queryByLabelText('Readiness policy')).toBeNull()
-            expect(view.queryByLabelText('Camera tile preloading')).toBeNull()
-        })
-
-        fireEvent.click(readinessSwitch)
-        await waitFor(() => {
-            expect(view.getByLabelText('Readiness policy')).toBeTruthy()
-            expect(view.getByLabelText('Camera tile preloading')).toBeTruthy()
-        })
         fireEvent.change(view.getByLabelText('Readiness policy'), {target: {value: 'strict'}})
         fireEvent.change(view.getByLabelText('Camera tile preloading'), {target: {value: '2000'}})
 
@@ -802,28 +792,26 @@ describe('JourneyReplayDrawer', () => {
         })
     })
 
-    it('turns the master switch off when both tile features are off and restores defaults when re-enabled', async () => {
+    it('uses the Off readiness policy to disable tile waiting independently from preloading', async () => {
         const view = render(<JourneyReplayDrawer/>)
-        const readinessSwitch = view.getByLabelText('Wait for visible tiles')
+        const readinessPolicy = view.getByLabelText('Readiness policy')
 
-        fireEvent.change(view.getByLabelText('Readiness policy'), {target: {value: 'off'}})
+        fireEvent.change(readinessPolicy, {target: {value: REPLAY_READINESS_POLICY_OFF}})
         fireEvent.change(view.getByLabelText('Camera tile preloading'), {target: {value: '0'}})
 
         await waitFor(() => {
             expect(globalThis.lgs.settings.ui.replay.readiness.enabled).toBe(false)
-            expect(readinessSwitch.checked).toBe(false)
+            expect(readinessPolicy.value).toBe(REPLAY_READINESS_POLICY_OFF)
         })
 
-        fireEvent.click(readinessSwitch)
+        fireEvent.change(readinessPolicy, {target: {value: REPLAY_READINESS_POLICY_ADAPTIVE}})
 
         await waitFor(() => {
             expect(globalThis.lgs.settings.ui.replay.readiness.enabled).toBe(true)
             expect(globalThis.lgs.settings.ui.replay.readiness.policy).toBe(REPLAY_READINESS_POLICY_ADAPTIVE)
-            expect(globalThis.lgs.settings.ui.replay.camera.playback.tilePreloadHorizonMs).toBe(1000)
+            expect(globalThis.lgs.settings.ui.replay.camera.playback.tilePreloadHorizonMs).toBe(0)
             expect(view.getByLabelText('Readiness policy').value).toBe(REPLAY_READINESS_POLICY_ADAPTIVE)
-            expect(view.getByLabelText('Camera tile preloading').value).toBe(String(
-                defaultJourneyReplaySettings().camera.playback.tilePreloadHorizonMs,
-            ))
+            expect(view.getByLabelText('Camera tile preloading').value).toBe('0')
         })
     })
 
