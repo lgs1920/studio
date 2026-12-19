@@ -246,7 +246,7 @@ export const ReplayExpertEditor = () => {
     const [sceneSeekRange, setSceneSeekRange] = useState(null)
     const [includeIntroOutroInSceneSeek, setIncludeIntroOutroInSceneSeek] = useState(false)
     const [advancedCameraActionPortalTarget, setAdvancedCameraActionPortalTarget] = useState(null)
-    const sceneVideoInfoTriggerId = `replay-expert-editor-video-info-${useId().replaceAll(':', '')}`
+    const videoInfoTriggerId = `replay-expert-editor-video-info-${useId().replaceAll(':', '')}`
     const previewFormat = video.ratio ?? '0x0'
     const trackLabel = main.theTrack?.title
         ?? main.theJourney?.title
@@ -644,7 +644,7 @@ export const ReplayExpertEditor = () => {
         <div className={`replay-expert-editor wa-theme-lgs1920${isPreviewFullscreen ? ' replay-expert-editor--scene-preview' : ''}`}
              data-capture-exclude="">
             {previewBackdropContainer && createPortal(<ReplayExpertPreviewBackdrop/>, previewBackdropContainer)}
-            <header className="replay-expert-editor__header">
+            <header className={`replay-expert-editor__header${isPreviewFullscreen ? ' replay-expert-editor__header--scene-preview' : ''}`}>
                 <div className="replay-expert-editor__brand">
                     <WaIcon {...UI_ICONS.journey} aria-hidden="true"/>
                     <strong id="replay-expert-editor-track-title">{trackLabel}</strong>
@@ -654,7 +654,7 @@ export const ReplayExpertEditor = () => {
                         {previewAction.label}
                     </WaButton>
                 </div>
-                <div className={`replay-expert-editor__video-summary${isPreviewFullscreen ? ' replay-expert-editor__scene-video-summary' : ''}`}
+                <div className={`replay-expert-editor__video-summary replay-expert-editor__responsive-video-summary${isPreviewFullscreen ? ' replay-expert-editor__scene-video-summary' : ''}`}
                      role="group"
                      aria-label="Video settings">
                     {videoSummaryItems.map(({key, icon, label, value, tooltip}) => {
@@ -677,51 +677,49 @@ export const ReplayExpertEditor = () => {
                         )
                     })}
                     {isPreviewFullscreen && (
-                        <>
-                            <WaSwitch
-                                className="replay-expert-editor__scene-intro-outro-switch"
-                                size="xs"
-                                label-at-start
-                                width-auto
-                                checked={includeIntroOutroInSceneSeek}
-                                aria-label="Include intro and outro in the scene seek"
-                                onChange={event => setIncludeIntroOutroInSceneSeek(Boolean(
-                                    event.currentTarget?.checked ?? event.target?.checked,
-                                ))}
-                            >
-                                {UI_LABELS.introOutro}
-                            </WaSwitch>
-                            <WaButton
-                                id={sceneVideoInfoTriggerId}
-                                className="replay-expert-editor__scene-video-info-trigger"
-                                size="s"
-                                appearance="plain"
-                                aria-label={UI_ACTIONS.openReplayVideoInfo.label}
-                            >
-                                <WaIcon {...UI_ACTIONS.openReplayVideoInfo.icon} aria-hidden="true"/>
-                            </WaButton>
-                            <WaTooltip for={sceneVideoInfoTriggerId} placement="top">
-                                {UI_ACTIONS.openReplayVideoInfo.label}
-                            </WaTooltip>
-                            <WaPopover
-                                className="replay-expert-editor__scene-video-info-popover"
-                                for={sceneVideoInfoTriggerId}
-                                placement="bottom"
-                                distance={4}
-                                withoutArrow
-                                aria-label={UI_ACTIONS.openReplayVideoInfo.label}
-                            >
-                                <dl className="replay-expert-editor__scene-video-info-list">
-                                    {videoSummaryItems.map(({key, label, value, tooltip}) => (
-                                        <div key={key} className="replay-expert-editor__scene-video-info-row">
-                                            <dt>{label}</dt>
-                                            <dd>{value ?? tooltip ?? '--'}</dd>
-                                        </div>
-                                    ))}
-                                </dl>
-                            </WaPopover>
-                        </>
+                        <WaSwitch
+                            className="replay-expert-editor__scene-intro-outro-switch"
+                            size="xs"
+                            label-at-start
+                            width-auto
+                            checked={includeIntroOutroInSceneSeek}
+                            aria-label="Include intro and outro in the scene seek"
+                            onChange={event => setIncludeIntroOutroInSceneSeek(Boolean(
+                                event.currentTarget?.checked ?? event.target?.checked,
+                            ))}
+                        >
+                            {UI_LABELS.introOutro}
+                        </WaSwitch>
                     )}
+                    <WaButton
+                        id={videoInfoTriggerId}
+                        className="replay-expert-editor__video-info-trigger"
+                        size="s"
+                        appearance="plain"
+                        aria-label={UI_ACTIONS.openReplayVideoInfo.label}
+                    >
+                        <WaIcon {...UI_ACTIONS.openReplayVideoInfo.icon} aria-hidden="true"/>
+                    </WaButton>
+                    <WaTooltip for={videoInfoTriggerId} placement="top">
+                        {UI_ACTIONS.openReplayVideoInfo.label}
+                    </WaTooltip>
+                    <WaPopover
+                        className="replay-expert-editor__video-info-popover"
+                        for={videoInfoTriggerId}
+                        placement="bottom"
+                        distance={4}
+                        withoutArrow
+                        aria-label={UI_ACTIONS.openReplayVideoInfo.label}
+                    >
+                        <dl className="replay-expert-editor__video-info-list">
+                            {videoSummaryItems.map(({key, label, value, tooltip}) => (
+                                <div key={key} className="replay-expert-editor__video-info-row">
+                                    <dt>{label}</dt>
+                                    <dd>{value ?? tooltip ?? '--'}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </WaPopover>
                 </div>
                 <div className="replay-expert-editor__actions">
                     <div className="replay-expert-editor__toolbar-controls" role="group" aria-label="Replay Expert toolbar controls">
