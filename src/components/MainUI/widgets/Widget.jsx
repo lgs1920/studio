@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -435,6 +435,7 @@ const WidgetHost = ({
     const _w2c = useRef(null)
     const _initialCropDimensionsApplied = useRef(false)
     const _initializedConfig = useRef(null)
+    const _resizeRefresh = useRef({frame: null, pending: null})
     const previewOnly = useContext(WidgetPreviewContext)
 
     // UI state
@@ -1401,13 +1402,60 @@ const WidgetHost = ({
         }
     }, [canScale])
 
+    const flushResizeRefresh = useCallback(() => {
+        const queued = _resizeRefresh.current
+        if (queued.frame !== null) {
+            cancelAnimationFrame(queued.frame)
+            queued.frame = null
+        }
+        const pending = queued.pending
+        queued.pending = null
+        if (!pending) {
+            return
+        }
+
+        pending.setPosition?.(pending.position)
+        pending.childRef?.current?.handleResize?.(pending.dimensions)
+        if (_moveable.current?.target === pending.target) {
+            _moveable.current.updateRect()
+        }
+    }, [])
+
+    const scheduleResizeRefresh = useCallback(update => {
+        const queued = _resizeRefresh.current
+        queued.pending = update
+        if (queued.frame !== null) {
+            return
+        }
+        if (typeof requestAnimationFrame !== 'function') {
+            flushResizeRefresh()
+            return
+        }
+        queued.frame = requestAnimationFrame(() => {
+            queued.frame = null
+            flushResizeRefresh()
+        })
+    }, [flushResizeRefresh])
+
+    useEffect(() => () => {
+        const queued = _resizeRefresh.current
+        if (queued.frame !== null) {
+            cancelAnimationFrame(queued.frame)
+        }
+        queued.frame = null
+        queued.pending = null
+    }, [])
+
     const handleResize = useCallback((event) => {
         if (!canResize) {
             return
         }
-        __.ui.widgetManager.onResize(event, {widget: _widget, child: _children}, setPosition)
-        requestAnimationFrame(() => _moveable.current?.updateRect())
-    }, [canResize])
+        __.ui.widgetManager.onResize(event, {
+            widget: _widget,
+            child: _children,
+            scheduleResizeUpdate: scheduleResizeRefresh,
+        }, setPosition)
+    }, [canResize, scheduleResizeRefresh, _children])
 
     const handleResizeStart = useCallback((event) => {
         if (!canResize) {
@@ -1421,12 +1469,14 @@ const WidgetHost = ({
         if (!canResize) {
             return
         }
+        flushResizeRefresh()
         _children.current?.onResizeEnd?.(event)
         await __.ui.widgetManager.onResizeEnd(event)
         if (_widget.current === event.target) {
             _moveable.current?.updateRect()
+            __.ui.widgetManager.manageControlBox(_moveable, setControlBox, _controlBoxTimer, true, true)
         }
-    }, [canResize])
+    }, [canResize, flushResizeRefresh, _children])
 
     const handleRotateStart = useCallback((event) => {
         if (!canRotate) {
@@ -1591,12 +1641,16 @@ const WidgetHost = ({
         let frameId = null
         /** Measure the final transformed target once per frame. */
         const refreshControls = () => {
+            // Resize events already refresh Moveable once per frame.
+            if (element.classList.contains('resizing')) {
+                return
+            }
             if (frameId !== null) {
                 return
             }
             frameId = requestAnimationFrame(() => {
                 frameId = null
-                if (_moveable.current?.target !== element || !element.isConnected) {
+                if (_moveable.current?.target !== element || !element.isConnected || element.classList.contains('resizing')) {
                     return
                 }
                 _moveable.current.updateRect()

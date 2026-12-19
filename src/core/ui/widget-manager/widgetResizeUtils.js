@@ -7,8 +7,8 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-09-13
- * Last modified: 2026-09-13
+ * Created on: 2026-08-29
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,17 +37,28 @@ export const resolveWidgetResizeLimits = (config, element = null) => {
     const resizeToContent = config?.constrainResizeToContent === false
         ? null
         : config?.resizeToContent
-    const content = resizeToContent && typeof resizeToContent === 'object' && resizeToContent.target
-        ? (typeof resizeToContent.target === 'string'
-            ? element?.querySelector?.(resizeToContent.target)
-            : resizeToContent.target)
-        : element?.firstElementChild
-    const contentWidth = Math.max(Number(content?.scrollWidth) || 0, Number(content?.getBoundingClientRect?.().width) || 0)
-    const contentHeight = Math.max(Number(content?.scrollHeight) || 0, Number(content?.getBoundingClientRect?.().height) || 0)
     const limitsContentWidth = resizeToContent === true || resizeToContent?.width === true
     const limitsContentHeight = resizeToContent === true || resizeToContent?.height === true
     const minimumContentWidth = resizeToContent?.minWidth === true || resizeToContent?.min?.width === true
     const minimumContentHeight = resizeToContent?.minHeight === true || resizeToContent?.min?.height === true
+    const needsContentWidth = limitsContentWidth || minimumContentWidth
+    const needsContentHeight = limitsContentHeight || minimumContentHeight
+    const content = needsContentWidth || needsContentHeight
+        ? resizeToContent && typeof resizeToContent === 'object' && resizeToContent.target
+            ? (typeof resizeToContent.target === 'string'
+                ? element?.querySelector?.(resizeToContent.target)
+                : resizeToContent.target)
+            : element?.firstElementChild
+        : null
+    const contentRect = content && (needsContentWidth || needsContentHeight)
+        ? content.getBoundingClientRect?.()
+        : null
+    const contentWidth = needsContentWidth
+        ? Math.max(Number(content?.scrollWidth) || 0, Number(contentRect?.width) || 0)
+        : 0
+    const contentHeight = needsContentHeight
+        ? Math.max(Number(content?.scrollHeight) || 0, Number(contentRect?.height) || 0)
+        : 0
     const staticMinWidth = Number.isFinite(minWidth) && minWidth > 0 ? minWidth : 1
     const staticMinHeight = Number.isFinite(minHeight) && minHeight > 0 ? minHeight : 1
     const resolvedMinWidth = minimumContentWidth && contentWidth > 0

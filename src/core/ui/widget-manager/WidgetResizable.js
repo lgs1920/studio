@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-12
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-19
  *
  *
  * Copyright © 2026 LGS1920
@@ -96,6 +96,19 @@ const resolveCurrentDimension = (target, config, dimension, renderedBounds, fall
     return fallback
 }
 
+/**
+ * Check whether a dimension can be resolved without measuring the rendered element.
+ * @param {HTMLElement} target - Widget element being resized.
+ * @param {Object} config - Runtime widget configuration.
+ * @param {'width'|'height'} dimension - Dimension to resolve.
+ * @returns {boolean} True when inline or configured dimensions are available.
+ */
+const hasCurrentDimension = (target, config, dimension) => {
+    const inlineDimension = __.app.parsePx(target.style[dimension] || '0')
+    const configuredDimension = Number(config.dimensions?.[dimension])
+    return inlineDimension > 0 || (Number.isFinite(configuredDimension) && configuredDimension > 0)
+}
+
 export class WidgetResizable {
     // Singleton instance
     static #instance = null
@@ -121,6 +134,7 @@ export class WidgetResizable {
     #resizeStartPosition = {left: 0, top: 0}
     #resizeStartDimensions = null
     #resizeStartCropDimensions = null
+    #resizeStartContainerRect = null
     #pendingCropUpdateFrame = null
     #pendingCropUpdateConfig = null
     /**
@@ -184,15 +198,15 @@ export class WidgetResizable {
      * @param {HTMLElement} target - Target element
      * @param {Function} setPosition - Function to set position
      * @param {Object} childRef - Child reference
+     * @param {Function} [scheduleResizeUpdate] - Queues UI refresh work for the next animation frame.
      */
-    #handleResize = (event, target, setPosition, childRef) => {
+    #handleResize = (event, target, setPosition, childRef, scheduleResizeUpdate) => {
         if (!target || !event) {
             return
         }
         this.#widgetManager.isResizing = true
         const config = this.#widgetManager.getWidgetConfig(this.#widgetManager.retrieveElementId(target))
         if (!config) {
-            this.#widgetManager.isResizing = false
             return
         }
 
@@ -201,7 +215,9 @@ export class WidgetResizable {
         const requestedHeight = Math.round(event.height)
         const baseLeft = __.app.parsePx(target.style.left || '0')
         const baseTop = __.app.parsePx(target.style.top || '0')
-        const renderedBounds = config.isCropper ? null : readWidgetLayoutRect(target)
+        const needsRenderedBounds = !config.isCropper
+            && (!hasCurrentDimension(target, config, 'width') || !hasCurrentDimension(target, config, 'height'))
+        const renderedBounds = needsRenderedBounds ? readWidgetLayoutRect(target) : null
         const currentWidth = config.isCropper
             ? config.cropDimensions?.width || requestedWidth
             : resolveCurrentDimension(target, config, 'width', renderedBounds, requestedWidth)
@@ -270,7 +286,7 @@ export class WidgetResizable {
         if (config?.resizeFromCenter) {
             finalLeft = Math.round(cropStart.left + ((cropStart.width - width) / 2))
             finalTop = Math.round(cropStart.top + ((cropStart.height - height) / 2))
-            const container = config.container.getBoundingClientRect()
+            const container = this.#resizeStartContainerRect ?? config.container.getBoundingClientRect()
             config.centerRatio = {
                 x: (finalLeft - container.left + width / 2) / container.width,
                 y: (finalTop - container.top + height / 2) / container.height,
@@ -335,14 +351,20 @@ export class WidgetResizable {
             config.dimensions = {width, height}
         }
 
-        // Avoid forcing a full Widget rerender on every crop frame.
-        if (!config.isCropper) {
-            setPosition({left: finalLeft, top: finalTop})
+        const resizeUpdate = {
+            target,
+            position:  {left: finalLeft, top: finalTop},
+            dimensions: {left: finalLeft, top: finalTop, width, height},
+            childRef,
+            setPosition: config.isCropper ? null : setPosition,
         }
-        if (childRef.current?.handleResize) {
-            childRef.current.handleResize({left: finalLeft, top: finalTop, width, height})
+        if (scheduleResizeUpdate) {
+            scheduleResizeUpdate(resizeUpdate)
         }
-        this.#widgetManager.isResizing = false
+        else {
+            resizeUpdate.setPosition?.(resizeUpdate.position)
+            resizeUpdate.childRef?.current?.handleResize?.(resizeUpdate.dimensions)
+        }
     }
 
     /**
@@ -353,12 +375,16 @@ export class WidgetResizable {
         this.#widgetManager.isResizing = true
         this.#clearPendingCropUpdate()
         this.#resizeDirection = event.direction
+        this.#resizeStartContainerRect = null
         this.#resizeStartPosition = {
             left: __.app.parsePx(event.target.style.left || '0'),
             top:  __.app.parsePx(event.target.style.top || '0'),
         }
         const config = this.#widgetManager.getWidgetConfig(this.#widgetManager.retrieveElementId(event.target))
         this.#resizeStartDimensions = config?.preserveGeometryOnBoundsChange ? {...config.dimensions} : null
+        this.#resizeStartContainerRect = config?.resizeFromCenter
+            ? config.container?.getBoundingClientRect?.() ?? null
+            : null
 
         if (config?.isCropper && config.id === VIDEO_CROP_ZONE) {
             const initialWidth = Number(config.cropDimensions?.width)
@@ -395,7 +421,7 @@ export class WidgetResizable {
      * @param {Function} setPosition - Function to set position
      */
     onResize = (event, refs, setPosition) => {
-        this.#handleResize(event, refs.widget.current, setPosition, refs.child)
+        this.#handleResize(event, refs.widget.current, setPosition, refs.child, refs.scheduleResizeUpdate)
     }
 
     /**
@@ -407,6 +433,7 @@ export class WidgetResizable {
         this.#resizeStartPosition = {left: 0, top: 0}
         const previousDimensions = this.#resizeStartDimensions
         this.#resizeStartDimensions = null
+        this.#resizeStartContainerRect = null
         const previousCrop = this.#resizeStartCropDimensions
         this.#resizeStartCropDimensions = null
         this.#flushPendingCropUpdate()
