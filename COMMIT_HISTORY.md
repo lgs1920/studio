@@ -5666,3 +5666,121 @@
 ## 2026-12-17 — [`fix: constrain Elevation Profile clips to Replay (#574)`](https://github.com/lgs1920/studio/commit/f832a077fca4b00ee4d35d54badf2982075a96f2)
 
 - Merge the Replay-bounded widget clip changes into feat/replay-expert-editor.
+
+## 2026-12-15 — [`chore: update frontend dependencies`](https://github.com/lgs1920/studio/commit/7266beb75790920af9b37177353d5cb9a00b564d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-15 — [`feat: add widget-aware Replay timeline editing`](https://github.com/lgs1920/studio/commit/6d9af49759e637c03cbe0aca51727e810da5070f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-15 — [`feat: align Expert widget controls with timeline state`](https://github.com/lgs1920/studio/commit/4af6932d0f99669832121e2bf4f1e3ec3a0f4686)
+
+- Recorded automatically from Git history.
+
+## 2026-12-15 — [`feat: streamline Replay Expert sampling settings`](https://github.com/lgs1920/studio/commit/34b411f01425a1cbb90f234c8a11793bc9956f9b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-16 — [`fix: stabilize widget layout and persistence`](https://github.com/lgs1920/studio/commit/84258014ee06cba74a82b5a53b35820bd3acd108)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor' into feat/replay-expert-editor`](https://github.com/lgs1920/studio/commit/7c41b4ff23c2c003852ad92e6cf021adf9bb3018)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: match Timeline POI markers to map pin shape`](https://github.com/lgs1920/studio/commit/d4a7fb754fa2232a6542819e8b4bbc986888c8a0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: preserve Replay timeline state when clips change`](https://github.com/lgs1920/studio/commit/5f51ade46430fc6c4bfb191e9e9a0901fc257d4d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`feat: clarify Replay intro and outro controls`](https://github.com/lgs1920/studio/commit/9f2f5fd0d4c5f8302929a14abec67a402fccae5e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: persist Expert Replay timeline zoom per Journey`](https://github.com/lgs1920/studio/commit/2ddb69dfd304e7296878a5e10083009d6d441b1a)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`chore: update dependencies`](https://github.com/lgs1920/studio/commit/1b97bd882a09fe53b4ec067be5e408fdd5bed919)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: improve Replay Timeline editing and playback`](https://github.com/lgs1920/studio/commit/5f68613b7debb519d61897f3737c0795b2cfdcb6)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`docs: refresh TODO backlog`](https://github.com/lgs1920/studio/commit/2ee244e8accee152815682021092804c4ad72c66)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`docs: sync dependency inventory`](https://github.com/lgs1920/studio/commit/f28d2f7e0c55a36bc5669248a7a6f652c58ae4af)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: preserve Replay timeline clip edits`](https://github.com/lgs1920/studio/commit/2fcc48347cbcd32a9bb5deaaf212ffe02c1f7df2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`feat: add editable Arrow widget`](https://github.com/lgs1920/studio/commit/549f33fc0e0d6eff679573e4671d9e01d14e1e87)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: synchronize Replay clip phases and timeline state`](https://github.com/lgs1920/studio/commit/01cce600da179ff26486fbf3c573468c2a9f5d15)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: keep Replay video widgets ready for capture`](https://github.com/lgs1920/studio/commit/cdad42d3386b6e22cea819ca6d832b5413fa14bc)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`chore: update timeline and parser dependencies`](https://github.com/lgs1920/studio/commit/97dad24363299b2dde99cf051f569eb14d2ce87d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`docs: clarify Replay follow-up notes`](https://github.com/lgs1920/studio/commit/6a1c180a1fe2d2cc2e54e166b44e57d35a9e8a57)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: shrink full-duration Replay widget clips`](https://github.com/lgs1920/studio/commit/9b899a8bf1e7d1c6efdc51ee04e78af6091c17c0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-17 — [`fix: hide Credits and Logo tracks on dense timelines`](https://github.com/lgs1920/studio/commit/daf1c47145f822dec947277bea82eab99fd656d1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`chore: update Timeline to 1.4.11`](https://github.com/lgs1920/studio/commit/f3ddcafe0a6e0bade1e87a3b83f322d8781a857d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`feat: expand editable Arrow geometry`](https://github.com/lgs1920/studio/commit/465e1f747a118f1b640a89a273248d9b1186198c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`feat: support editable Replay track labels`](https://github.com/lgs1920/studio/commit/e127f2de28350080d2b97d901d3885df2ec93877)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: synchronize Replay control refreshes`](https://github.com/lgs1920/studio/commit/2b741a6de2cc4a1f52a1725f14674cf74219a8ba)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`refactor: reduce repeated Replay visibility and POI work`](https://github.com/lgs1920/studio/commit/9e6f3e41e38e2355c3f68c965ffdac9a854e3ab4)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor' into feat/replay-expert-editor`](https://github.com/lgs1920/studio/commit/2427f4414896b0fc62f8be0647e5ef23ca21b118)
+
+- # Conflicts:
+- #	bun.lock
+- #	package.json
+- #	src/components/MainUI/video/ReplayTimelinePreview.jsx
+- #	src/core/ui/replay/ReplayPreparationTimeline.js
+- #	src/core/ui/replay/ReplayTimelinePersistence.js
+- #	tech-doc/specs/replay-video/CORE-REPLAY-TIMELINE-IMPLEMENTATION.md
