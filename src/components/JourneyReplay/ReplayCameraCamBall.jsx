@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {requestCameraTargetPivotCompletionAnimation} from '@Components/MainUI/CameraTarget'
 import {getMainSceneCameraPivot, pickMainSceneWorldPosition} from '@Core/ui/MainSceneCameraPivot'
+import {VIDEO_CROP_ZONE} from '@Core/constants'
 import {normalizeJourneyReplayCamera} from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {currentJourneyReplayCameraSettings, isJourneyReplayCameraActive} from '@Core/ui/replay/JourneyReplayRuntime'
 import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
@@ -52,7 +53,7 @@ const CAM_BALL_TERRAIN_SAMPLE_RADIUS = 0.30
 const CAM_BALL_TERRAIN_SMOOTHING_MS = 180
 /** Keep the last stable terrain orientation briefly while crossing an edge or horizon. */
 const CAM_BALL_TERRAIN_LOST_GRACE_MS = 400
-const CAM_BALL_VIEWPORT_MARGIN = 12
+const CAM_BALL_LAYOUT_MARGIN = 12
 const CAM_BALL_UI_GAP = 10
 const CAM_BALL_UI_OBSTACLE_SELECTOR = [
     '.lgs-card', '.lgs-one-line-card', '.lgs-toolbar', '.lgs-context-menu',
@@ -237,15 +238,6 @@ const advanceCamBallTerrainTilt = (state, measuredTilt, now) => {
 
 /** Resolve the screen-space bounds used by the selected preview. */
 const getCamBallViewerBounds = ({compactPreview = false} = {}) => {
-    if (compactPreview) {
-        const viewport = globalThis.visualViewport
-        const left = viewport?.offsetLeft ?? 0
-        const top = viewport?.offsetTop ?? 0
-        const width = viewport?.width ?? globalThis.window?.innerWidth ?? CAM_BALL_LAYOUT_SIZE
-        const height = viewport?.height ?? globalThis.window?.innerHeight ?? CAM_BALL_LAYOUT_SIZE
-        return {left, top, right: left + width, bottom: top + height}
-    }
-
     const expertPreview = globalThis.lgs?.stores?.ui?.video?.replayExpertEditorActive === true
         && typeof document !== 'undefined'
     let bounds = null
@@ -257,11 +249,46 @@ const getCamBallViewerBounds = ({compactPreview = false} = {}) => {
             right: Number.parseFloat(previewLayout?.getPropertyValue('--replay-expert-preview-visible-viewer-right')),
             bottom: Number.parseFloat(previewLayout?.getPropertyValue('--replay-expert-preview-visible-viewer-bottom')),
         }
-        if (Object.values(visibleViewerBounds).every(Number.isFinite)
+        const hasVisibleViewerBounds = Object.values(visibleViewerBounds).every(Number.isFinite)
             && visibleViewerBounds.right > visibleViewerBounds.left
-            && visibleViewerBounds.bottom > visibleViewerBounds.top) {
+            && visibleViewerBounds.bottom > visibleViewerBounds.top
+        const cropZone = document.querySelector(
+            `.lgs-widget-container[data-widget="${VIDEO_CROP_ZONE}"] .crop-zone`,
+        )
+        const cropZoneRect = cropZone?.getBoundingClientRect?.()
+        const hasCropZoneBounds = cropZoneRect?.width > 0 && cropZoneRect?.height > 0
+            && [cropZoneRect.left, cropZoneRect.top, cropZoneRect.right, cropZoneRect.bottom].every(Number.isFinite)
+
+        if (hasCropZoneBounds) {
+            bounds = hasVisibleViewerBounds
+                ? {
+                    left: Math.max(cropZoneRect.left, visibleViewerBounds.left),
+                    top: Math.max(cropZoneRect.top, visibleViewerBounds.top),
+                    right: Math.min(cropZoneRect.right, visibleViewerBounds.right),
+                    bottom: Math.min(cropZoneRect.bottom, visibleViewerBounds.bottom),
+                }
+                : {
+                    left: cropZoneRect.left,
+                    top: cropZoneRect.top,
+                    right: cropZoneRect.right,
+                    bottom: cropZoneRect.bottom,
+                }
+            if (!(bounds.right > bounds.left) || !(bounds.bottom > bounds.top)) {
+                bounds = {left: bounds.left, top: bounds.top, right: bounds.left, bottom: bounds.top}
+            }
+        }
+        else if (hasVisibleViewerBounds) {
             bounds = visibleViewerBounds
         }
+    }
+
+    if (!bounds && compactPreview) {
+        const viewport = globalThis.visualViewport
+        const left = viewport?.offsetLeft ?? 0
+        const top = viewport?.offsetTop ?? 0
+        const width = viewport?.width ?? globalThis.window?.innerWidth ?? CAM_BALL_LAYOUT_SIZE
+        const height = viewport?.height ?? globalThis.window?.innerHeight ?? CAM_BALL_LAYOUT_SIZE
+        return {left, top, right: left + width, bottom: top + height}
     }
 
     if (!bounds) {
@@ -303,6 +330,7 @@ const getCamBallUiObstacles = bounds => {
     if (typeof document === 'undefined') return {elements: [], obstacles: []}
     const elements = [...document.querySelectorAll(CAM_BALL_UI_OBSTACLE_SELECTOR)]
         .filter(element => !element.closest('.replay-camera-cam-ball-layer'))
+        .filter(element => !element.matches(`[data-widget="${VIDEO_CROP_ZONE}"]`))
         .flatMap(element => {
             let target = element
             if (element.localName === 'wa-dropdown') {
@@ -369,13 +397,18 @@ const findNearestCamBallPosition = (position, bounds, size, obstacles = []) => {
 /** Resolve placement bounds and the largest size that fits outside all visible UI. */
 const getCamBallLayout = (compactPreview = false) => {
     const viewerBounds = getCamBallViewerBounds({compactPreview})
-    if (!compactPreview) return {bounds: viewerBounds, obstacles: [], elements: [], size: CAM_BALL_LAYOUT_SIZE}
+    if (!compactPreview) {
+        const width = Math.max(0, viewerBounds.right - viewerBounds.left)
+        const height = Math.max(0, viewerBounds.bottom - viewerBounds.top)
+        const size = Math.floor(Math.min(CAM_BALL_LAYOUT_SIZE, width, height))
+        return {bounds: viewerBounds, obstacles: [], elements: [], size}
+    }
 
     const bounds = {
-        left: viewerBounds.left + CAM_BALL_VIEWPORT_MARGIN,
-        top: viewerBounds.top + CAM_BALL_VIEWPORT_MARGIN,
-        right: viewerBounds.right - CAM_BALL_VIEWPORT_MARGIN,
-        bottom: viewerBounds.bottom - CAM_BALL_VIEWPORT_MARGIN,
+        left: viewerBounds.left + CAM_BALL_LAYOUT_MARGIN,
+        top: viewerBounds.top + CAM_BALL_LAYOUT_MARGIN,
+        right: viewerBounds.right - CAM_BALL_LAYOUT_MARGIN,
+        bottom: viewerBounds.bottom - CAM_BALL_LAYOUT_MARGIN,
     }
     const width = Math.max(0, bounds.right - bounds.left)
     const height = Math.max(0, bounds.bottom - bounds.top)
@@ -399,7 +432,7 @@ const constrainCamBallPosition = (position, layout) => {
         ?? {left: layout.bounds.left, top: layout.bounds.top}
 }
 
-/** Start near the right side of the visible map, matching the former default anchor. */
+/** Start near the right side of the active placement area. */
 const getInitialCamBallPosition = (compactPreview = false, layout = getCamBallLayout(compactPreview)) => {
     const {bounds, size} = layout
     if (!(size > 0)) return {left: bounds.left, top: bounds.top}
@@ -1304,7 +1337,12 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
         let resizeObserver = null
         /** Observe each live UI obstacle so opening, resizing, or moving a panel repositions the CamBall. */
         const observeLayoutElements = () => {
-            const targets = [canvas, preview, ..._layout.current.elements].filter(Boolean)
+            const targets = [
+                canvas,
+                preview,
+                document.querySelector(`.lgs-widget-container[data-widget="${VIDEO_CROP_ZONE}"] .crop-zone`),
+                ..._layout.current.elements,
+            ].filter(Boolean)
             targets.forEach(element => {
                 if (observedElements.has(element)) return
                 observedElements.add(element)
@@ -1412,13 +1450,14 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
     const renderedSize = size > 0 ? Math.min(size, layout.size) : layout.size
     const renderedPosition = constrainCamBallPosition(position, {...layout, size: renderedSize})
     const scale = Math.floor((renderedSize / CAM_BALL_LAYOUT_SIZE) * 1_000_000) / 1_000_000
+    const shouldScale = compactPreview || renderedSize < CAM_BALL_LAYOUT_SIZE
     return (
         <div className={`replay-camera-cam-ball-layer${compactPreview ? ' is-compact-preview' : ''}`}
              style={{zIndex: 'var(--lgs-tools-ui-zindex)'}}>
             <div className="replay-camera-cam-ball-shell" style={{
                 left: `${renderedPosition.left}px`,
                 top: `${renderedPosition.top}px`,
-                ...(compactPreview ? {
+                ...(shouldScale ? {
                     transform: `scale(${scale})`,
                     transformOrigin: 'top left',
                     visibility: renderedSize > 0 ? 'visible' : 'hidden',

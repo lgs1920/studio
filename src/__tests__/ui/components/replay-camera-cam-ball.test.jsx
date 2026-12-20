@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -78,7 +78,9 @@ const pointer = (target, type, x, y, pointerId = 1, ctrlKey = false, pointerType
 afterEach(() => {
     cleanup()
     document.querySelectorAll('.replay-pivot-test-canvas-parent').forEach(element => element.remove())
-    document.querySelectorAll('.replay-expert-editor__preview-area, .cam-ball-test-obstacle').forEach(element => element.remove())
+    document.querySelectorAll(
+        '.replay-expert-editor__preview-area, .cam-ball-test-obstacle, .cam-ball-test-crop-zone',
+    ).forEach(element => element.remove())
     for (const property of [
         '--replay-expert-preview-visible-viewer-left',
         '--replay-expert-preview-visible-viewer-top',
@@ -286,9 +288,8 @@ describe('Replay camera CamBall', () => {
         expect(shell.style.top).toBe('80px')
     })
 
-    it('uses the expanded preview bounds for CamBall movement', () => {
+    it('uses the active video crop zone for CamBall movement in the full preview', () => {
         const {video} = install()
-        video.editing = false
         video.replayExpertEditorActive = true
         const canvas = document.createElement('canvas')
         canvas.getBoundingClientRect = () => ({left: 0, top: 0, right: 200, bottom: 160, width: 200, height: 160})
@@ -296,15 +297,25 @@ describe('Replay camera CamBall', () => {
         for (const [edge, value] of Object.entries({left: 300, top: 120, right: 1200, bottom: 780})) {
             document.body.style.setProperty(`--replay-expert-preview-visible-viewer-${edge}`, `${value}px`)
         }
+        const cropWidget = document.createElement('div')
+        cropWidget.className = 'lgs-widget-container cam-ball-test-crop-zone'
+        cropWidget.dataset.widget = 'video-crop-zone'
+        const cropZone = document.createElement('div')
+        cropZone.className = 'crop-zone'
+        cropZone.getBoundingClientRect = () => ({
+            left: 300, top: 120, right: 900, bottom: 780, width: 600, height: 660,
+        })
+        cropWidget.append(cropZone)
+        document.body.append(cropWidget)
 
-        const view = render(<ReplayCameraCamBall mainScene/>)
+        const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
         const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
         pointer(pad, 'pointerdown', 500, 400, 1, false, 'mouse', false, null)
         pointer(pad, 'pointermove', 3000, 3000, 1, false, 'mouse', false, null)
         pointer(pad, 'pointerup', 3000, 3000, 1, false, 'mouse', false, null)
 
-        expect(shell.style.left).toBe('1056px')
+        expect(shell.style.left).toBe('756px')
         expect(shell.style.top).toBe('636px')
 
         pointer(pad, 'pointerdown', 500, 400, 1, false, 'mouse', false, null)
@@ -315,11 +326,12 @@ describe('Replay camera CamBall', () => {
         expect(shell.style.top).toBe('120px')
     })
 
-    it('lets the CamBall leave the reduced preview while avoiding UI panels after dragging and resizing', async () => {
+    it('keeps the CamBall inside the active video crop zone after dragging and resizing', async () => {
         const {frame, video} = install()
         video.replayExpertEditorActive = true
-        let visibleBounds = {left: 300, top: 120, right: 500, bottom: 260}
-        let captionBounds = {left: 300, top: 235, right: 500, bottom: 260, width: 200, height: 25}
+        const visibleBounds = {left: 300, top: 120, right: 520, bottom: 380}
+        let cropBounds = {left: 320, top: 140, right: 520, bottom: 360}
+        let captionBounds = {left: 300, top: 370, right: 520, bottom: 380, width: 220, height: 10}
         let panelBounds = {left: 830, top: 0, right: 1000, bottom: 700}
         const viewport = {
             offsetLeft: 0, offsetTop: 0, width: 1000, height: 700,
@@ -332,6 +344,19 @@ describe('Replay camera CamBall', () => {
             }
         }
         setVisibleBounds()
+
+        const cropWidget = document.createElement('div')
+        cropWidget.className = 'lgs-widget-container cam-ball-test-crop-zone'
+        cropWidget.dataset.widget = 'video-crop-zone'
+        const cropZone = document.createElement('div')
+        cropZone.className = 'crop-zone'
+        cropZone.getBoundingClientRect = () => ({
+            ...cropBounds,
+            width: cropBounds.right - cropBounds.left,
+            height: cropBounds.bottom - cropBounds.top,
+        })
+        cropWidget.append(cropZone)
+        document.body.append(cropWidget)
 
         const preview = document.createElement('main')
         preview.className = 'replay-expert-editor__preview-area'
@@ -347,7 +372,7 @@ describe('Replay camera CamBall', () => {
         panel.getBoundingClientRect = () => ({...panelBounds, width: panelBounds.right - panelBounds.left,
             height: panelBounds.bottom - panelBounds.top})
         document.body.append(panel)
-        let cardBounds = {left: 400, top: 300, right: 600, bottom: 500}
+        let cardBounds = {left: 600, top: 400, right: 800, bottom: 600}
         const card = document.createElement('wa-card')
         card.className = 'cam-ball-test-obstacle'
         card.getBoundingClientRect = () => ({...cardBounds, width: cardBounds.right - cardBounds.left,
@@ -380,47 +405,51 @@ describe('Replay camera CamBall', () => {
             const size = 144 * scale
             return {left, top, right: left + size, bottom: top + size, size}
         }
-        const expectInsideViewport = box => {
-            expect(box.left).toBeGreaterThanOrEqual(12)
-            expect(box.top).toBeGreaterThanOrEqual(12)
-            expect(box.right).toBeLessThanOrEqual(viewport.width - 12)
-            expect(box.bottom).toBeLessThanOrEqual(viewport.height - 12)
+        const expectInsideCropZone = box => {
+            expect(box.left).toBeGreaterThanOrEqual(cropBounds.left + 12)
+            expect(box.top).toBeGreaterThanOrEqual(cropBounds.top + 12)
+            expect(box.right).toBeLessThanOrEqual(cropBounds.right - 12)
+            expect(box.bottom).toBeLessThanOrEqual(cropBounds.bottom - 12)
         }
         const expectClearOf = (box, rect) => {
             expect(box.right <= rect.left || box.left >= rect.right
                 || box.bottom <= rect.top || box.top >= rect.bottom).toBe(true)
         }
 
-        expectInsideViewport(readBox())
-        expect(readBox().left).toBeGreaterThan(visibleBounds.right)
+        expectInsideCropZone(readBox())
         expectClearOf(readBox(), captionBounds)
         expectClearOf(readBox(), panelBounds)
         expectClearOf(readBox(), cardBounds)
-        expect(readBox().size).toBe(144)
+        expect(readBox().size).toBeCloseTo(144, 2)
 
-        const initialBox = readBox()
-        pointer(pad, 'pointerdown', initialBox.left + 8, initialBox.top + 8, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointerdown', readBox().left + 8, readBox().top + 8, 1, false, 'mouse', false, null)
         pointer(pad, 'pointermove', 450, 350, 1, false, 'mouse', false, null)
         pointer(pad, 'pointerup', 450, 350, 1, false, 'mouse', false, null)
-        expectInsideViewport(readBox())
+        expectInsideCropZone(readBox())
+        expect(readBox().right).toBe(cropBounds.right - 12)
+        expect(readBox().bottom).toBe(cropBounds.bottom - 12)
         expectClearOf(readBox(), captionBounds)
         expectClearOf(readBox(), panelBounds)
         expectClearOf(readBox(), cardBounds)
 
-        visibleBounds = {left: 300, top: 120, right: 380, bottom: 200}
-        captionBounds = {left: 300, top: 174, right: 380, bottom: 199, width: 80, height: 25}
-        panelBounds = {left: 300, top: 0, right: 500, bottom: 450}
-        cardBounds = {left: 600, top: 350, right: 800, bottom: 600}
-        setVisibleBounds()
+        pointer(pad, 'pointerdown', readBox().left + 8, readBox().top + 8, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointermove', -3000, -3000, 1, false, 'mouse', false, null)
+        pointer(pad, 'pointerup', -3000, -3000, 1, false, 'mouse', false, null)
+        expectInsideCropZone(readBox())
+        expect(readBox().left).toBe(cropBounds.left + 12)
+        expect(readBox().top).toBe(cropBounds.top + 12)
+
+        cropBounds = {left: 340, top: 150, right: 420, bottom: 230}
+        captionBounds = {left: 300, top: 370, right: 520, bottom: 380, width: 220, height: 10}
         await act(async () => resizeObserverCallback())
         await frame(16)
 
         const resizedBox = readBox()
-        expectInsideViewport(resizedBox)
+        expectInsideCropZone(resizedBox)
         expectClearOf(resizedBox, captionBounds)
         expectClearOf(resizedBox, panelBounds)
         expectClearOf(resizedBox, cardBounds)
-        expect(resizedBox.size).toBe(144)
+        expect(resizedBox.size).toBeCloseTo(56, 2)
     })
 
     it('reduces the CamBall when visible UI panels leave only a smaller free area', () => {
