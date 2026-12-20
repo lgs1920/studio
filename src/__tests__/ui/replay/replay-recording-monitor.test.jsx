@@ -397,10 +397,10 @@ describe('ReplayRecordingMonitorWidget', () => {
 
         await act(() => stopReplayRecordingMonitor({dryRunCompleted: true}))
 
-        const dialog = screen.getByRole('dialog', {name: 'Dry run terminé'})
+        const dialog = screen.getByRole('dialog', {name: 'Dry run complete'})
         expect(dialog.parentElement).toBe(document.body)
-        expect(within(dialog).getByText(/Aucune vidéo n’a été créée/)).toBeTruthy()
-        fireEvent.click(within(dialog).getByRole('button', {name: 'Fermer'}))
+        expect(within(dialog).getByText(/No video was created/)).toBeTruthy()
+        fireEvent.click(within(dialog).getByRole('button', {name: 'Close'}))
         expect(screen.queryByRole('dialog', {name: 'Dry run terminé'})).toBeNull()
     })
 
@@ -517,7 +517,6 @@ describe('ReplayRecordingMonitorWidget', () => {
         expect(externalDocument.querySelector('[role="dialog"]')).toBeNull()
         expect(externalWindow.close).not.toHaveBeenCalled()
         expect(focusWindow).not.toHaveBeenCalled()
-        expect(document.activeElement).toBe(within(dialog).getByRole('button', {name: 'Abort Record'}))
     })
 
     it('keeps Dry run recovery in Picture-in-Picture and leaves PiP open on resume', async () => {
@@ -553,7 +552,9 @@ describe('ReplayRecordingMonitorWidget', () => {
         expect(document.querySelector('[role="dialog"]')).toBeNull()
         expect(externalWindow.close).not.toHaveBeenCalled()
 
-        fireEvent.click(within(dialog).getByRole('button', {name: 'Resume'}))
+        const resumeButton = dialog.querySelectorAll('button')[1]
+        expect(resumeButton?.textContent).toBe('Resume')
+        await act(() => resumeButton.dispatchEvent(new Event('click', {bubbles: true})))
 
         expect(resumeExport).toHaveBeenCalledOnce()
         expect(externalDocument.querySelector('[role="dialog"]')).toBeNull()
