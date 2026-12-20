@@ -139,25 +139,6 @@ export const formatDynamicDate = (timestamp, timeZone = UTC_TIME_ZONE, dateForma
 }
 
 /**
- * Returns localized date parts for styling the numeric day independently.
- * @param {number|string|null} timestamp - Epoch milliseconds to display.
- * @param {string} [timeZone='UTC'] - IANA time-zone identifier.
- * @param {'short'|'shortWeekday'|'long'|'longWeekday'} [dateFormat='long'] - Locale-aware date format.
- * @returns {Array<{type: string, value: string}>|null} Locale-ordered date parts, or null when invalid.
- */
-export const formatDynamicDateParts = (timestamp, timeZone = UTC_TIME_ZONE, dateFormat = 'long') => {
-    if (timestamp === null || timestamp === undefined || timestamp === '' || !Number.isFinite(Number(timestamp))) {
-        return null
-    }
-
-    const utcDateTime = DateTime.fromMillis(Number(timestamp), {zone: UTC_TIME_ZONE})
-    const zonedDateTime = utcDateTime.setZone(timeZone || UTC_TIME_ZONE)
-    const dateTime = zonedDateTime.isValid ? zonedDateTime : utcDateTime
-    const format = DYNAMIC_TIME_DATE_FORMATS[dateFormat] ?? DateTime.DATE_FULL
-    return dateTime.isValid ? dateTime.toLocaleParts(format) : null
-}
-
-/**
  * Resolve and retain the journey departure time zone for its displayed clock.
  * @param {Object} options - Journey identity and departure coordinates.
  * @param {string|null} options.journeySlug - Current journey identity.

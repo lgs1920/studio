@@ -204,7 +204,7 @@ describe('Dynamic Time widget', () => {
         expect(container.querySelector('.lgs-date-time-display')?.dataset.dateTimeStacked).toBe('false')
     })
 
-    it('renders a localized weekday date vertically with a separately sized day number', () => {
+    it('sizes the complete localized date vertically while keeping the clock at Text size', () => {
         installGlobals({date: true, dateAlignment: 'vertical', dateFormat: 'longWeekday', daySize: 28})
 
         const {container} = render(<DynamicTimeWidgetPreview entity={DYNAMIC_TIME_ID}/>)
@@ -214,9 +214,9 @@ describe('Dynamic Time widget', () => {
         expect(container.querySelector('.lgs-date-time-display-date')?.textContent).toBe(
             journeyDateLabel(JOURNEY_START, 'longWeekday'),
         )
+        expect(container.querySelector('.lgs-date-time-display-time')?.textContent).toBe(journeyTimeLabel(JOURNEY_START))
         expect(display?.dataset.dateTimeStacked).toBe('true')
-        expect(container.querySelector('.dynamic-time-widget-day')?.textContent).toBe('14')
-        expect(widget?.style.getPropertyValue('--dynamic-time-widget-day-size')).toBe('28px')
+        expect(widget?.style.getPropertyValue('--dynamic-time-widget-date-size')).toBe('28px')
         expect(widget?.style.fontSize).toBe('40px')
     })
 

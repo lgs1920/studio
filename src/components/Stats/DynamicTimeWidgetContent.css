@@ -17,10 +17,8 @@
 .dynamic-time-widget {
     & .dynamic-time-widget-date[data-date-time-stacked='true'] {
         & .lgs-date-time-display-date {
-            & .dynamic-time-widget-day {
-                /* Enlarges the localized day number while keeping the rest of the date unchanged. */
-                font-size: var(--dynamic-time-widget-day-size, inherit);
-            }
+            /* Sizes the complete date while leaving the clock text at Text size. */
+            font-size: var(--dynamic-time-widget-date-size, inherit);
         }
     }
 }

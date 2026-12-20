@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-20
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -84,9 +84,11 @@ export const ColorElement = ({
 
     return (
         <>
-            <div className="drawer-horizontal-line">
-                <span>{label}</span>
-            </div>
+            {label && (
+                <div className="drawer-horizontal-line">
+                    <span>{label}</span>
+                </div>
+            )}
 
             <div className="drawer-horizontal-line three-columns">
                 <div className="drawer-horizontal-element">

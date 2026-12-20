@@ -18,7 +18,6 @@ import { DynamicTimeWidgetContent } from '@Components/Stats/DynamicTimeWidgetCon
 import { DYNAMIC_TIME_WIDGET } from '@Core/constants'
 import {
     formatDynamicDate,
-    formatDynamicDateParts,
     formatDynamicTime,
     resolveDynamicTimeTimestamp,
     useJourneyTimeZone,
@@ -55,9 +54,6 @@ export const DynamicTimeWidgetPreview = ({entity}) => {
     const hourFormat = element.hourFormat === '12' ? '12' : '24'
     const timeText = formatDynamicTime(timestamp, hourFormat, timeZone)
     const dateText = formatDynamicDate(timestamp, timeZone, element.dateFormat)
-    const dateParts = element.dateAlignment === 'vertical'
-        ? formatDynamicDateParts(timestamp, timeZone, element.dateFormat)
-        : null
 
-    return <DynamicTimeWidgetContent element={element} timeText={timeText} dateText={dateText} dateParts={dateParts}/>
+    return <DynamicTimeWidgetContent element={element} timeText={timeText} dateText={dateText}/>
 }

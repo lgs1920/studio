@@ -189,7 +189,7 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
     }, [updateValue])
 
     /**
-     * Apply a day-number size no larger than the date's text size.
+     * Apply a complete date size no larger than the clock text size.
      * @param {Event} event - Native Web Awesome number input event.
      */
     const handleDaySizeChange = useCallback(event => {
@@ -243,6 +243,59 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
                     <WaOption value="24">24-hour</WaOption>
                     <WaOption value="12">12-hour (AM/PM)</WaOption>
                 </WaSelect>
+
+                <WaDivider/>
+
+                <RotationElement
+                    localRotation={localRotation}
+                    applyRotation={applyRotation}
+                    min={-180}
+                    max={180}
+                />
+
+                <WaDivider/>
+
+                <WaSelect
+                    appearance="filled"
+                    size="s"
+                    label="Font"
+                    label-at-start
+                    value={fontFamily.replace(/\s/g, '_')}
+                    onChange={handleFontChange}
+                >
+                    <WaIcon slot="start" variant="regular" name="font"/>
+                    {WIDGET_FONT_FAMILIES.map(font => (
+                        <WaOption key={font} value={font.replace(/\s/g, '_')}>
+                            <span style={{fontFamily: font === 'System' ? WIDGET_SYSTEM_FONT_STACK : font}}>Typeface</span>
+                        </WaOption>
+                    ))}
+                </WaSelect>
+
+                <WaNumberInput
+                    appearance="filled"
+                    label="Text size"
+                    label-at-start
+                    className="half-width"
+                    size="s"
+                    type="number"
+                    min={8}
+                    max={144}
+                    step={1}
+                    value={fontSize}
+                    onInput={handleSizeChange}
+                >
+                    <WaIcon slot="start" variant="regular" name="text-size"/>
+                </WaNumberInput>
+
+                <ColorElement
+                    path="text"
+                    part={element.text ?? {color: '#ffffff', opacity: 1}}
+                    swatches={swatches}
+                    getColor={getColor}
+                    updateValue={updateValue}
+                />
+
+                <WaDivider/>
 
                 {hasJourneyDate && (
                     <WaSwitch
@@ -302,58 +355,6 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
                         )}
                     </>
                 )}
-
-                <WaDivider/>
-
-                <RotationElement
-                    localRotation={localRotation}
-                    applyRotation={applyRotation}
-                    min={-180}
-                    max={180}
-                />
-
-                <WaDivider/>
-
-                <WaSelect
-                    appearance="filled"
-                    size="s"
-                    label="Font"
-                    label-at-start
-                    value={fontFamily.replace(/\s/g, '_')}
-                    onChange={handleFontChange}
-                >
-                    <WaIcon slot="start" variant="regular" name="font"/>
-                    {WIDGET_FONT_FAMILIES.map(font => (
-                        <WaOption key={font} value={font.replace(/\s/g, '_')}>
-                            <span style={{fontFamily: font === 'System' ? WIDGET_SYSTEM_FONT_STACK : font}}>Typeface</span>
-                        </WaOption>
-                    ))}
-                </WaSelect>
-
-                <WaNumberInput
-                    appearance="filled"
-                    label="Text size"
-                    label-at-start
-                    className="half-width"
-                    size="s"
-                    type="number"
-                    min={8}
-                    max={144}
-                    step={1}
-                    value={fontSize}
-                    onInput={handleSizeChange}
-                >
-                    <WaIcon slot="start" variant="regular" name="text-size"/>
-                </WaNumberInput>
-
-                <ColorElement
-                    label="Text color"
-                    path="text"
-                    part={element.text ?? {color: '#ffffff', opacity: 1}}
-                    swatches={swatches}
-                    getColor={getColor}
-                    updateValue={updateValue}
-                />
 
                 <WaDivider/>
 

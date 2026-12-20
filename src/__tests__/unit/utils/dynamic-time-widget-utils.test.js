@@ -18,7 +18,6 @@ import {DateTime, Settings} from 'luxon'
 import {describe, expect, it} from 'vitest'
 import {
     formatDynamicDate,
-    formatDynamicDateParts,
     resolveDynamicTimeTimestamp,
 } from '@Components/Stats/dynamicTimeWidgetUtils'
 
@@ -33,11 +32,8 @@ describe('dynamic time date formatting', () => {
         const replayTimestamp = resolveDynamicTimeTimestamp({sample: {time: timestamp}})
         const expectedDate = DateTime.fromMillis(timestamp, {zone: 'Europe/Paris'})
                               .toLocaleString(preset)
-        const parts = formatDynamicDateParts(replayTimestamp, 'Europe/Paris', format)
 
         expect(formatDynamicDate(replayTimestamp, 'Europe/Paris', format)).toBe(expectedDate)
-        expect(parts?.map(part => part.value).join('')).toBe(expectedDate)
-        expect(parts?.some(part => part.type === 'day')).toBe(true)
     })
 
     it('uses locale-specific numeric ordering and weekday wording', () => {
