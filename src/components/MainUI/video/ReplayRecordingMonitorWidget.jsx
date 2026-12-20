@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -246,14 +246,6 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
         setPictureInPictureWindow(null)
         externalWindow.close?.()
     }, [])
-
-    useLayoutEffect(() => {
-        if (tileReadinessNoticeActive) {
-            // Release the floating window before requesting focus in the modal owner.
-            closePictureInPicture()
-            window.focus()
-        }
-    }, [closePictureInPicture, tileReadinessNoticeActive])
 
     /** Focus the primary action after Web Awesome mounts the native modal. */
     const focusPauseDialog = useCallback(element => {
@@ -642,9 +634,8 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
         </Widget>
     )
 
-    const mainWindowContent = (
+    const dialogs = (
         <>
-            {widget}
             {tileReadinessWaitVisible && (
                 <WaDialog
                     ref={focusPauseDialog}
@@ -704,6 +695,10 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
             )}
         </>
     )
+    const dialogContainer = pictureInPictureWindow?.document?.body
+                           ?? (typeof document !== 'undefined' ? document.body : null)
+    const renderedDialogs = dialogContainer ? createPortal(dialogs, dialogContainer) : dialogs
+    const mainWindowContent = <>{widget}{renderedDialogs}</>
 
     return typeof document !== 'undefined' && document.body
            ? createPortal(mainWindowContent, document.body)

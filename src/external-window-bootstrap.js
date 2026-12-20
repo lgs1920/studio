@@ -8,15 +8,18 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-18
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import '@awesome.me/webawesome/dist/components/button/button.js'
+import '@awesome.me/webawesome/dist/components/callout/callout.js'
 import '@awesome.me/webawesome/dist/components/card/card.js'
 import '@awesome.me/webawesome/dist/components/divider/divider.js'
+import '@awesome.me/webawesome/dist/components/details/details.js'
+import '@awesome.me/webawesome/dist/components/dialog/dialog.js'
 import '@awesome.me/webawesome/dist/components/icon/icon.js'
 import '@awesome.me/webawesome/dist/components/progress-bar/progress-bar.js'
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js'
