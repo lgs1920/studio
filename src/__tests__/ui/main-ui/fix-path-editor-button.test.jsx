@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-20
- * Last modified: 2026-10-20
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -35,7 +35,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
             {children}
         </button>
     ),
-    WaIcon: ({name, variant, size}) => <span data-testid="fix-path-icon" data-icon={name} data-variant={variant} data-size={size}/>,
+    WaIcon: ({name, variant, size, slot}) => <span data-testid="fix-path-icon" data-icon={name} data-variant={variant} data-size={size} data-slot={slot}/>,
     WaTooltip: ({children, for: buttonId, placement}) => (
         <span data-testid="fix-path-tooltip" data-for={buttonId} data-placement={placement}>{children}</span>
     ),
@@ -83,6 +83,7 @@ describe('FixPathEditorButton', () => {
         expect(button.dataset.appearance).toBe('filled')
         expect(screen.getByTestId('fix-path-icon').dataset.icon).toBe('draw-polygon')
         expect(screen.getByTestId('fix-path-icon').dataset.variant).toBe('regular')
+        expect(screen.getByTestId('fix-path-icon').getAttribute('data-slot')).toBeNull()
         expect(screen.getByTestId('fix-path-tooltip').dataset.placement).toBe('left')
 
         fireEvent.click(button)
@@ -92,6 +93,13 @@ describe('FixPathEditorButton', () => {
         fireEvent.click(button)
 
         expect(lgs.stores.journeyEditor.fixPathEditorOpen).toBe(false)
+    })
+
+    it('places the icon in the start slot when the label is visible', () => {
+        render(<FixPathEditorButton id="launch-fix-path-editor" journey={{slug: 'journey-a'}} showLabel/>)
+
+        expect(screen.getByRole('button', {name: 'Fix Path'}).textContent).toContain('Fix Path')
+        expect(screen.getByTestId('fix-path-icon').getAttribute('data-slot')).toBe('start')
     })
 
     it('keeps the Journey Settings entry disabled until a Journey is available', () => {
