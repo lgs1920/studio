@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -97,6 +97,19 @@ export const createCartographicCache = ({
         accessSequence = Math.max(accessSequence, next.lastAccess)
     }
 
+    /** Persist an LRU touch before publishing it to the in-memory index. */
+    const touchRecord = (key, startedGeneration, keepAlive) => {
+        const lastAccess = nextAccess()
+        return trackBackground(serialize(async () => {
+            if (clearing || generation !== startedGeneration) return
+            const current = records.get(key)
+            if (!current || current.lastAccess >= lastAccess) return
+            const touched = {...current, lastAccess}
+            await saveRecord(touched)
+            if (records.get(key) === current) registerRecord(touched)
+        }).catch(() => { available = false }), keepAlive)
+    }
+
     /** Validate one metadata record before either hydration or a direct cold-start lookup. */
     const isValidRecord = (record, key) => {
         const resourcePrefix = `${origin}/__lgs_tile_cache__/resource/`
@@ -110,6 +123,24 @@ export const createCartographicCache = ({
             && validPartition && record.freshness
             && Number.isFinite(record.freshness.deadline) && Array.isArray(record.freshness.vary)
             && typeof record.ion === 'boolean'
+    }
+
+    /** Validate one persisted provider rule before request classification can use it. */
+    const isValidRule = rule => {
+        if (!rule || typeof rule !== 'object' || Array.isArray(rule)
+            || !['exclude', 'imagery', 'terrain', 'vector', 'tiles3d'].includes(rule.kind)
+            || typeof rule.origin !== 'string' || typeof rule.path !== 'string'
+            || !rule.path.startsWith('/') || /[?#]/.test(rule.path)) return false
+        try {
+            const url = new URL(rule.origin)
+            if (!['http:', 'https:'].includes(url.protocol) || url.origin !== rule.origin) return false
+        }
+        catch { return false }
+        if (rule.kind === 'exclude') return true
+        return typeof rule.provider === 'string' && Boolean(rule.provider)
+            && typeof rule.mode === 'string' && Boolean(rule.mode)
+            && (rule.layer === undefined || typeof rule.layer === 'string')
+            && (rule.matrixSet === undefined || typeof rule.matrixSet === 'string')
     }
 
     /** Read an exact resource's small metadata record without hydrating the complete tile index. */
@@ -130,8 +161,9 @@ export const createCartographicCache = ({
     /** Remove one resource and its accounting record together. */
     const remove = async record => {
         await dataCache.delete(record.key)
+        const current = records.get(record.key)
+        if (current && records.delete(record.key)) totalBytes -= current.size
         await metadataCache.delete(record.key)
-        if (records.delete(record.key)) totalBytes -= record.size
     }
 
     /** Delete resource batches with bounded CacheStorage concurrency. */
@@ -192,7 +224,9 @@ export const createCartographicCache = ({
                     const configuration = await saved.json()
                     const value = Number(configuration.maxBytes)
                     maxBytes = Number.isSafeInteger(value) && value > 0 && value <= 2 * 1024 ** 3 ? value : DEFAULT_TILE_CACHE_BYTES
-                    rules = Array.isArray(configuration.rules) ? configuration.rules : []
+                    rules = Array.isArray(configuration.rules) && configuration.rules.every(isValidRule)
+                        ? configuration.rules
+                        : []
                 }
                 catch { /* Use defaults when a configuration record is corrupt. */ }
             }
@@ -298,9 +332,15 @@ export const createCartographicCache = ({
     const configure = async configuration => {
         await openCaches()
         return serialize(async () => {
+            const nextRules = Array.isArray(configuration.rules)
+                ? configuration.rules
+                : rules
+            if (Array.isArray(configuration.rules) && !configuration.rules.every(isValidRule)) {
+                throw new TypeError('Invalid tile cache rules')
+            }
             const value = Number(configuration.maxBytes)
             maxBytes = Number.isSafeInteger(value) && value > 0 && value <= 2 * 1024 ** 3 ? value : DEFAULT_TILE_CACHE_BYTES
-            if (Array.isArray(configuration.rules)) rules = configuration.rules
+            rules = nextRules
             disabled = false
             pressureLimit = Infinity
             await metadataCache.put(configurationKey, new Response(JSON.stringify({maxBytes, rules})))
@@ -370,12 +410,7 @@ export const createCartographicCache = ({
                             }).catch(() => { available = false }), keepAlive)
                         }
                         if (response && record.expiresAt > now() && !['reload', 'no-cache'].includes(request.cache)) {
-                            record.lastAccess = nextAccess()
-                            const touch = trackBackground(serialize(async () => {
-                                if (!clearing && generation === startedGeneration && records.get(key) === record) {
-                                    await saveRecord(record)
-                                }
-                            }).catch(() => { available = false }), keepAlive)
+                            const touch = touchRecord(key, startedGeneration, keepAlive)
                             return {response, completion: touch}
                         }
                         stale = response
@@ -517,12 +552,7 @@ export const createCartographicCache = ({
                     else {
                         registerRecord(record)
                         if (record.expiresAt > now() && !['reload', 'no-cache'].includes(request.cache)) {
-                            const touched = {...record, lastAccess: nextAccess()}
-                            registerRecord(touched)
-                            void trackBackground(
-                                serialize(() => saveRecord(touched)).catch(() => { available = false }),
-                                keepAlive,
-                            )
+                            void touchRecord(key, startedGeneration, keepAlive)
                             return response.clone()
                         }
                     }
@@ -533,7 +563,7 @@ export const createCartographicCache = ({
                 knownMiss = true
             }
         }
-        const pendingKey = `${startedGeneration}:${key}`
+        const pendingKey = `${startedGeneration}:${request.cache}:${key}`
         if (!pending.has(pendingKey)) {
             const task = load(request, classification, key, partition, startedGeneration, keepAlive, knownMiss)
             pending.set(pendingKey, task)

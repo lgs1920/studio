@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -271,6 +271,43 @@ describe('persistent cartographic payload cache', () => {
         expect(network).toHaveBeenCalledTimes(1)
     })
 
+    it('does not publish an LRU touch when its metadata write fails', async () => {
+        const {engine, network, storage} = fixture()
+        const olderRequest = terrain('older')
+        const newerRequest = terrain('newer')
+        await engine.handle(olderRequest)
+        await engine.status()
+        await engine.handle(newerRequest)
+        await engine.status()
+
+        const metadataCache = storage.caches.get(TILE_CACHE_METADATA_NAME)
+        metadataCache.put.mockRejectedValueOnce(new Error('Metadata write failed'))
+        expect(await (await engine.handle(olderRequest)).text()).toBe('tile')
+        await engine.status()
+
+        await engine.configure({maxBytes: 4})
+        expect(await engine.status()).toMatchObject({usage: 4, entries: 1})
+        await engine.handle(newerRequest)
+        expect(network).toHaveBeenCalledTimes(2)
+        await engine.handle(olderRequest)
+        expect(network).toHaveBeenCalledTimes(3)
+    })
+
+    it('rejects malformed rules and ignores malformed rules restored from storage', async () => {
+        const storage = createStorage()
+        const metadataCache = await storage.open(TILE_CACHE_METADATA_NAME)
+        await metadataCache.put('https://studio.example/__lgs_tile_cache__/configuration', new Response(JSON.stringify({
+            maxBytes: 16,
+            rules: [null],
+        })))
+        const {engine, network} = fixture({storage})
+
+        await expect(engine.configure({rules: [null]})).rejects.toThrow('Invalid tile cache rules')
+        expect(await engine.status()).toMatchObject({maxBytes: 16})
+        expect(await (await engine.handle(terrain())).text()).toBe('tile')
+        expect(network).toHaveBeenCalledOnce()
+    })
+
     it('trims the least recently used response immediately when the budget decreases', async () => {
         const {engine, network} = fixture()
         await engine.configure({maxBytes: 12})
@@ -508,6 +545,29 @@ describe('persistent cartographic payload cache', () => {
         expect(network).toHaveBeenCalledTimes(1)
     })
 
+    it('does not coalesce requests with different cache modes', async () => {
+        const started = [deferred(), deferred()]
+        const responses = [deferred(), deferred()]
+        let calls = 0
+        const network = vi.fn(request => {
+            const index = calls++
+            started[index].resolve(request.cache)
+            return responses[index].promise
+        })
+        const {engine} = fixture({network})
+        const request = terrain()
+        const first = engine.handle(request)
+        await started[0].promise
+        const second = engine.handle(new Request(request, {cache: 'reload'}))
+        await started[1].promise
+
+        responses[0].resolve(tileResponse('default response'))
+        responses[1].resolve(tileResponse('reload response'))
+        const results = await Promise.all([first, second])
+        expect(await Promise.all(results.map(result => result.text()))).toEqual(['default response', 'reload response'])
+        expect(network).toHaveBeenCalledTimes(2)
+    })
+
     it('serializes concurrent writes against the shared byte limit', async () => {
         const {engine} = fixture()
         await engine.configure({maxBytes: 8})
@@ -529,6 +589,23 @@ describe('persistent cartographic payload cache', () => {
         response.resolve(tileResponse())
         expect(await (await loading).text()).toBe('tile')
         expect((await engine.status()).entries).toBe(0)
+    })
+
+    it('reconciles payload accounting when metadata deletion fails', async () => {
+        const {engine, storage} = fixture()
+        await engine.handle(terrain())
+        await engine.status()
+        const dataCache = storage.caches.get(TILE_CACHE_NAME)
+        const metadataCache = storage.caches.get(TILE_CACHE_METADATA_NAME)
+        metadataCache.delete.mockRejectedValueOnce(new Error('Metadata deletion failed'))
+
+        await expect(engine.clear('ion')).rejects.toThrow('Metadata deletion failed')
+        expect(dataCache.entries.size).toBe(0)
+        expect(await engine.status()).toMatchObject({usage: 0, entries: 0})
+
+        const restarted = fixture({storage})
+        expect(await restarted.engine.status()).toMatchObject({usage: 0, entries: 0})
+        expect(metadataCache.entries.size).toBe(0)
     })
 
     it('bypasses new requests while app-data deletion is waiting for storage removal', async () => {
