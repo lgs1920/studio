@@ -490,6 +490,7 @@ widgets:
     configuration:
       default:
         hourFormat: "24"
+        date: false
         fontFamily: "Roboto Condensed"
         size: 40
         weight: "bold"

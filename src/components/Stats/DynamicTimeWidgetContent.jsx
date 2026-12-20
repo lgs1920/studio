@@ -8,12 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import { DateTimeDisplay } from '@Components/DateTimeDisplay'
 import { WIDGET_RADIUS, WIDGET_SYSTEM_FONT_STACK } from '@Core/constants'
 import { useMemo } from 'react'
 
@@ -78,16 +79,21 @@ const resolveDynamicTimeStyle = (element, isVisible) => {
 
 /**
  * Render the shared clock surface used by the live widget and its editor preview.
- * @param {Object} props - Widget configuration and formatted clock text.
+ * @param {Object} props - Widget configuration and formatted date and clock text.
  * @param {Object} props.element - Resolved widget style configuration.
  * @param {string} props.timeText - Minute-resolution clock text.
+ * @param {string|null} [props.dateText=null] - Localized date for the same clock instant.
  * @param {boolean} [props.isVisible=true] - Whether Replay currently shows this widget.
  * @param {boolean} [props.isVideoBoard=false] - Whether to publish video visibility metadata.
  * @returns {import('react').ReactElement} Configured dynamic clock surface.
  */
-export const DynamicTimeWidgetContent = ({element, timeText, isVisible = true, isVideoBoard = false}) => {
+export const DynamicTimeWidgetContent = ({element, timeText, dateText = null, isVisible = true, isVideoBoard = false}) => {
     const style = useMemo(() => resolveDynamicTimeStyle(element, isVisible), [element, isVisible])
     const displayText = timeText || '--:--'
+    const showDate = element.date === true && Boolean(dateText)
+    const ariaLabel = showDate
+                      ? `Current journey date and time ${dateText}, ${displayText}`
+                      : `Current journey time ${displayText}`
 
     return (
         <div
@@ -96,8 +102,13 @@ export const DynamicTimeWidgetContent = ({element, timeText, isVisible = true, i
             aria-hidden={!isVisible}
             data-video-overlay-visible={isVideoBoard ? String(isVisible) : undefined}
         >
-            <span className="dynamic-widget-part" role="timer" aria-label={`Current journey time ${displayText}`}>
-                {displayText}
+            <span className="dynamic-widget-part" role="timer" aria-label={ariaLabel}>
+                {showDate
+                 ? <DateTimeDisplay
+                       className="dynamic-time-widget-date"
+                       items={[{date: dateText, time: displayText}]}
+                   />
+                 : displayText}
             </span>
         </div>
     )

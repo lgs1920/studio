@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,8 +21,9 @@ import { RotationElement } from '@Components/MainUI/widgets/editor/elements/Rota
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { DYNAMIC_TIME_WIDGET, WIDGET_FONT_FAMILIES, WIDGET_SYSTEM_FONT_STACK } from '@Core/constants'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
-import { WaCard, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect } from '@awesome.me/webawesome/dist/react'
+import { WaCard, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect, WaSwitch } from '@awesome.me/webawesome/dist/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSnapshot } from 'valtio'
 
 /**
  * Edit time formatting and visual styles for a Dynamic Time widget instance.
@@ -32,6 +33,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
  * @returns {import('react').ReactElement} Dynamic Time editor controls.
  */
 export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
+    const journey = lgs.theJourney
+    const $journeyMetrics = journey?.metrics ?? lgs.stores.main.components.journeyStats
+    const journeyMetrics = useSnapshot($journeyMetrics)
+    const journeyDate = useMemo(
+        () => journeyMetrics?.points ? journey?.getDate?.() ?? {} : {},
+        [journey, journeyMetrics?.points],
+    )
+    const hasJourneyDate = Boolean((journey?.hasTime ?? false) && journeyDate.start && journeyDate.stop)
     const $configuration = lgs.settings.widgets?.[DYNAMIC_TIME_WIDGET]?.configuration
     const configuration = useOptionalSnapshot($configuration, {default: {}, user: {}, elements: {}})
     const element = useMemo(() => (
@@ -196,6 +205,18 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
                     <WaOption value="24">24-hour</WaOption>
                     <WaOption value="12">12-hour (AM/PM)</WaOption>
                 </WaSelect>
+
+                {hasJourneyDate && (
+                    <WaSwitch
+                        label-at-start
+                        width-auto
+                        size="xs"
+                        checked={element.date ?? false}
+                        onInput={event => updateValue('date', event.target.checked)}
+                    >
+                        <span>Date-Time</span>
+                    </WaSwitch>
+                )}
 
                 <WaDivider/>
 

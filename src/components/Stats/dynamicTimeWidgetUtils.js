@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -111,6 +111,23 @@ export const formatDynamicTime = (timestamp, hourFormat = '24', timeZone = UTC_T
     const time = dateTime.toFormat(hourFormat === '12' ? 'hh:mm' : 'HH:mm')
 
     return hourFormat === '12' ? `${time} ${dateTime.hour < 12 ? 'AM' : 'PM'}` : time
+}
+
+/**
+ * Formats the journey date represented by the same instant as the dynamic clock.
+ * @param {number|string|null} timestamp - Epoch milliseconds to display.
+ * @param {string} [timeZone='UTC'] - IANA time-zone identifier.
+ * @returns {string|null} Localized full date, or null when the timestamp is invalid.
+ */
+export const formatDynamicDate = (timestamp, timeZone = UTC_TIME_ZONE) => {
+    if (timestamp === null || timestamp === undefined || timestamp === '' || !Number.isFinite(Number(timestamp))) {
+        return null
+    }
+
+    const utcDateTime = DateTime.fromMillis(Number(timestamp), {zone: UTC_TIME_ZONE})
+    const zonedDateTime = utcDateTime.setZone(timeZone || UTC_TIME_ZONE)
+    const dateTime = zonedDateTime.isValid ? zonedDateTime : utcDateTime
+    return dateTime.isValid ? dateTime.toLocaleString(DateTime.DATE_FULL) : null
 }
 
 /**

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,7 +24,12 @@ import {
 } from '@Core/ui/replay/ReplayOverlayResolver'
 import { registerReplayWidgetFrameRenderer } from '@Core/ui/replay/ReplayWidgetFrameRenderers'
 import { Widget2Canvas } from '@Core/ui/widget-manager/widget-2-canvas/Widget2Canvas'
-import { formatDynamicTime, resolveDynamicTimeTimestamp, useJourneyTimeZone } from '@Components/Stats/dynamicTimeWidgetUtils'
+import {
+    formatDynamicDate,
+    formatDynamicTime,
+    resolveDynamicTimeTimestamp,
+    useJourneyTimeZone,
+} from '@Components/Stats/dynamicTimeWidgetUtils'
 import { useOptionalSnapshot, useProxyValue } from '@Utils/ValtioUtils'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useSnapshot } from 'valtio'
@@ -106,6 +111,10 @@ export const DynamicTimeWidget = ({
         () => formatDynamicTime(timestamp, hourFormat, timeZone),
         [hourFormat, timeZone, timestamp],
     )
+    const dateText = useMemo(
+        () => formatDynamicDate(timestamp, timeZone),
+        [timeZone, timestamp],
+    )
     const timelineVisibility = useMemo(() => (
         isVideoBoard ? resolveReplayTimelineWidgetVisibility({widgetId: id, replay}) : null
     ), [id, isVideoBoard, replay])
@@ -178,7 +187,7 @@ export const DynamicTimeWidget = ({
                 refreshFrameRef.current = null
             }
         }
-    }, [element, id, isVideoBoard, refreshWidgetCanvas, timeText, video.exporting])
+    }, [dateText, element, id, isVideoBoard, refreshWidgetCanvas, timeText, video.exporting])
 
     useEffect(() => {
         if (!isVideoBoard || !id) {
@@ -205,6 +214,7 @@ export const DynamicTimeWidget = ({
             <DynamicTimeWidgetContent
                 element={element}
                 timeText={timeText}
+                dateText={dateText}
                 isVisible={contentVisible}
                 isVideoBoard={isVideoBoard}
             />

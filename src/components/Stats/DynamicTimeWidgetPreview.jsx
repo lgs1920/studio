@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,12 @@
 
 import { DynamicTimeWidgetContent } from '@Components/Stats/DynamicTimeWidgetContent'
 import { DYNAMIC_TIME_WIDGET } from '@Core/constants'
-import { formatDynamicTime, resolveDynamicTimeTimestamp, useJourneyTimeZone } from '@Components/Stats/dynamicTimeWidgetUtils'
+import {
+    formatDynamicDate,
+    formatDynamicTime,
+    resolveDynamicTimeTimestamp,
+    useJourneyTimeZone,
+} from '@Components/Stats/dynamicTimeWidgetUtils'
 import { useOptionalSnapshot, useProxyValue } from '@Utils/ValtioUtils'
 import { useMemo } from 'react'
 import { useSnapshot } from 'valtio'
@@ -48,6 +53,7 @@ export const DynamicTimeWidgetPreview = ({entity}) => {
     const timestamp = resolveDynamicTimeTimestamp({journeyDate, progress: 0})
     const hourFormat = element.hourFormat === '12' ? '12' : '24'
     const timeText = formatDynamicTime(timestamp, hourFormat, timeZone)
+    const dateText = formatDynamicDate(timestamp, timeZone)
 
-    return <DynamicTimeWidgetContent element={element} timeText={timeText}/>
+    return <DynamicTimeWidgetContent element={element} timeText={timeText} dateText={dateText}/>
 }
