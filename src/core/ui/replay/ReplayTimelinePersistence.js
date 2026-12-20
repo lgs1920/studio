@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -579,8 +579,8 @@ export const resolveReplayTimelineWidgetIds = tracks => {
 /**
  * Build the complete widget manifest from current rows and an earlier snapshot.
  *
- * The manifest retains IDs for rows removed from the timeline so Replay can
- * keep those widgets mounted and resolve their absence as hidden.
+ * The manifest retains known widget IDs so Replay can keep those widgets
+ * mounted and resolve their absence as hidden until the widget itself is deleted.
  *
  * @param {Array} widgetOrder - Current timeline widget rows.
  * @param {Array} previousIds - IDs retained by an earlier timeline snapshot.
@@ -610,9 +610,8 @@ export const resolveReplayTimelineWidgetManifest = (widgetOrder = [], previousId
 /**
  * Remove an explicitly deleted widget from a saved Replay timeline snapshot.
  *
- * Manifest IDs intentionally keep rows mounted when a user removes a row from
- * the timeline. This operation is for deleting the widget from the composition
- * itself, so it removes both its manifest identity and its saved row references.
+ * This operation removes both the manifest identity and saved row references
+ * when the associated widget is deleted from the composition.
  *
  * @param {Object|null} value - Journey-owned timeline snapshot.
  * @param {string} widgetId - Deleted widget instance ID.

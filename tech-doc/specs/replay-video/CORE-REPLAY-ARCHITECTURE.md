@@ -588,6 +588,10 @@ timeline instances resolve their registration group from the widget catalogue,
 including Journey-only Text, Profile, and Stats widgets. Registration refreshes do
 not clear live mount state or reset stacking order. The timeline keeps every known
 instance mounted and controls visibility independently of component loading.
+In Expert editing, removing a widget clip or widget track also removes its
+associated video-board widget instance. The canonical widget-removal event clears
+its saved manifest, track, and split-clip binding references, and the add-widget
+menu releases that instance's catalog limit.
 Before capture, the exporter registers and waits for the union of the saved
 manifest and current track references, including clips that start later.
 

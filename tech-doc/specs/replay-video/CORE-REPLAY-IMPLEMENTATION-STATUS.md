@@ -17,7 +17,9 @@ session, frame resolver, and camera/runtime. They do not select separate replay
 engines. Basic applies a restricted preparation and widget policy and uses the
 guided camera configuration; Expert exposes the additional camera, clip, and
 Replay controls. The linked preparation Timeline is available in Expert; Basic
-Replay has no Timeline. Both modes use the active mode's normalized
+Replay has no Timeline. In Expert editing, removing a widget clip or track
+removes its associated video-board widget instance and clears its saved timeline
+references. Both modes use the active mode's normalized
 camera settings for interactive preparation/playback and the same deterministic
 Replay export path. Pitch sets the viewing angle and configured camera height
 determines the target-relative range used as zoom. The single `cameraAngle` is
