@@ -5880,3 +5880,119 @@
 ## 2026-12-19 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor' into feat/replay-expert-editor`](https://github.com/lgs1920/studio/commit/08acf6b203566e24a8d5ad0a859d3717a1a0645f)
 
 - Recorded automatically from Git history.
+
+## 2026-12-19 — [`fix: prevent duplicate dev server starts`](https://github.com/lgs1920/studio/commit/9f6139e7abf870f357a65b0ce8f163533d1c2691)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`fix: refine Replay scene playback controls`](https://github.com/lgs1920/studio/commit/a6b3a37bd824af5f7c3f1c13c98bcd387d66b7bd)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: share replay preparation header across modes`](https://github.com/lgs1920/studio/commit/cfb06ac09cb22b2bd56b3505255c77df01eb3cbb)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: add date display to Dynamic Time widget`](https://github.com/lgs1920/studio/commit/a0f3a7b8ad47bf2e06a20fec348239b8824b53c2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: scale Replay overlay timeout for high-DPR output`](https://github.com/lgs1920/studio/commit/a7c0a9e51a5c9fea58f672e9d80cffb83ef55699)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: dismiss tile loading notice after first export frame`](https://github.com/lgs1920/studio/commit/d0c04ec8c68f8e7e2e2e8d4930effd2af8146951)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: remove Expert widgets when timeline items are deleted`](https://github.com/lgs1920/studio/commit/72caf155a820c31ddf968827983ef93b2a9c015e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: customize Dynamic Time date layout`](https://github.com/lgs1920/studio/commit/dce0c1b92ef7acf5fe3e8a68513784b6dd06270f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: show recording dialogs in PiP`](https://github.com/lgs1920/studio/commit/9bffa13e6b28a22ec687e0100e61de3d1ca8cf58)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: refresh Expert widget options after removal`](https://github.com/lgs1920/studio/commit/0e53d6d1b721eeacd48c26d5abb83e2e6f7c5b3e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`test: cover Replay monitor recovery dialogs in PiP`](https://github.com/lgs1920/studio/commit/f5f6c1ef7a295586ebb2f63fdba9ca00170be5ee)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: serialize widget list revision safely`](https://github.com/lgs1920/studio/commit/a350537e8202faa78453f124c98e9f04c5bd1d48)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`style: align labeled Web Awesome button icons`](https://github.com/lgs1920/studio/commit/bfba80c89ed01ce43758d18d6f0fc5dec777e694)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: refine Dynamic Time date formatting`](https://github.com/lgs1920/studio/commit/b92eb50ae4dfcdd4c4aea8ea751005cf50485297)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`test: align Replay monitor PiP coverage`](https://github.com/lgs1920/studio/commit/44d0283e491adc39663de71c65c3fd0231acd7bc)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`test: cover Web Awesome button icon slots`](https://github.com/lgs1920/studio/commit/d24c01f4ad2d9961e4f32194f35164c5b9aaa127)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`docs: clarify Replay readiness and PiP dialogs`](https://github.com/lgs1920/studio/commit/454a18eeb6fff5a818e966185cbb4ad144367a1b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`docs: clarify Replay widget deletion lifecycle`](https://github.com/lgs1920/studio/commit/c1e72533281d5ccd05d5b5b8672f12355978ad2b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`test: use Babel parser for icon slot checks`](https://github.com/lgs1920/studio/commit/ef15883509ac9155d739241d09215a6761246591)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`style: align video ratio button icon`](https://github.com/lgs1920/studio/commit/b96077c213faee39642a122ec5f59a477541569b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor' into feat/replay-expert-editor`](https://github.com/lgs1920/studio/commit/d1efd001bcb2fc6323ec9d04cb557ad4db1cd692)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: isolate speculative Replay tile prewarming`](https://github.com/lgs1920/studio/commit/44a6ac3642b865962ac2eac717d38fd098893372)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: constrain Replay CamBall to video crop`](https://github.com/lgs1920/studio/commit/ad9b5e751a74f75eb9777f17071631793109d0e6)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: reserve Basic Replay header space`](https://github.com/lgs1920/studio/commit/da6a83ac3bb0b466b12e8b6fefdd48145306da51)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: improve Dynamic Time editor controls`](https://github.com/lgs1920/studio/commit/2ac415dfe9af999fadc0c77ef89f6b43017592f1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`docs: clarify Replay CamBall crop bounds`](https://github.com/lgs1920/studio/commit/48d39396cee894dc7a1fec20de401745f5c9bdb1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`test: cover CamBall crop intersection bounds`](https://github.com/lgs1920/studio/commit/3d893780d9afd816b24e35fda062fc5deb257578)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: add Replay preparation header position toggle`](https://github.com/lgs1920/studio/commit/df297cc4a0d13c80fa1df460ad1b6fb7a614ea50)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: keep Replay header position across modes`](https://github.com/lgs1920/studio/commit/f2af49ec33f6b0e1398b128e700c19b32c36ab37)
+
+- Recorded automatically from Git history.
