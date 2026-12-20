@@ -8,13 +8,17 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {REPLAY_USER_MODE_EXPERT, resolveJourneyReplayUserMode} from '@Core/ui/replay/ReplayUserModeConstants'
+import {
+    REPLAY_USER_MODE_BASIC,
+    REPLAY_USER_MODE_EXPERT,
+    resolveJourneyReplayUserMode,
+} from '@Core/ui/replay/ReplayUserModeConstants'
 import {nextReplayWidgetGuidePosition, setReplayWidgetGuidePlacement} from '@Core/ui/replay/ReplayWidgetGuideUtils'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {useOptionalSnapshot} from '@Utils/ValtioUtils'
@@ -31,10 +35,14 @@ export const ReplayWidgetGuideDropdown = ({mode = 'dropdown'} = {}) => {
     const video = useSnapshot(lgs.stores.ui.video)
     const replay = useOptionalSnapshot(lgs.stores?.replay, {recordingSync: false, basicPreparationActive: false})
     const replaySettings = useOptionalSnapshot(lgs.settings?.ui?.replay, {userMode: 'basic'})
+    const userMode = resolveJourneyReplayUserMode({replay, settings: replaySettings})
     const canAddReplayGuide = video.editing === true
-        && replay.recordingSync === true
-        && replay.basicPreparationActive !== true
-        && resolveJourneyReplayUserMode({replay, settings: replaySettings}) === REPLAY_USER_MODE_EXPERT
+        && (
+            (replay.basicPreparationActive === true && userMode === REPLAY_USER_MODE_BASIC)
+            || (replay.basicPreparationActive !== true
+                && replay.recordingSync === true
+                && userMode === REPLAY_USER_MODE_EXPERT)
+        )
     const canAddHorizontalGuide = nextReplayWidgetGuidePosition('horizontal', replay.alignmentGuides) !== null
     const canAddVerticalGuide = nextReplayWidgetGuidePosition('vertical', replay.alignmentGuides) !== null
 
@@ -71,7 +79,7 @@ export const ReplayWidgetGuideDropdown = ({mode = 'dropdown'} = {}) => {
     if (mode === 'submenu') {
         return (
             <WaDropdown
-                className="replay-guide-dropdown replay-expert-display-menu__guide-submenu"
+                className="replay-guide-dropdown replay-display-menu__guide-submenu"
                 size="s"
                 placement="right-start"
                 distance={4}
@@ -79,7 +87,7 @@ export const ReplayWidgetGuideDropdown = ({mode = 'dropdown'} = {}) => {
             >
                 <WaButton
                     slot="trigger"
-                    className="replay-expert-display-menu__guide-trigger"
+                    className="replay-display-menu__guide-trigger"
                     size="s"
                     appearance="plain"
                     aria-haspopup="menu"

@@ -2,25 +2,25 @@
  *
  * This file is part of the LGS1920/studio project.
  *
- * File: ReplayExpertDisplayMenu.css
+ * File: ReplayDisplayMenu.css
  *
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-12-18
- * Last modified: 2026-12-18
+ * Created on: 2026-12-20
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-.replay-expert-display-menu {
+.replay-display-menu {
     display: flex;
     align-items: center;
     min-width: 0;
     font-size: var(--wa-font-size-s);
 
-    & .replay-expert-display-menu__content {
+    & .replay-display-menu__content {
         display: flex;
         flex-direction: column;
         min-width: min(12rem, calc(100vw - 2rem));
@@ -28,40 +28,40 @@
         font-size: var(--wa-font-size-s);
     }
 
-    & .replay-expert-display-menu__guide-submenu {
+    & .replay-display-menu__guide-submenu {
         display: block;
         width: 100%;
     }
 
-    & .replay-expert-display-menu__guide-trigger {
+    & .replay-display-menu__guide-trigger {
         display: block;
         width: 100%;
         min-width: 0;
         font-size: var(--wa-font-size-s);
     }
 
-    & .replay-expert-display-menu__guide-trigger::part(button) {
+    & .replay-display-menu__guide-trigger::part(button) {
         justify-content: flex-start;
     }
 
-    & .replay-expert-display-menu__guide-trigger::part(end) {
+    & .replay-display-menu__guide-trigger::part(end) {
         margin-inline-start: auto;
     }
 
-    & .replay-expert-display-menu__grid-controls {
+    & .replay-display-menu__grid-controls {
         display: flex;
         flex-direction: column;
         min-width: 0;
         gap: var(--wa-space-2xs, 0.25rem);
     }
 
-    & .replay-expert-display-menu__option-row {
+    & .replay-display-menu__option-row {
         display: flex;
         align-items: center;
         min-width: 0;
     }
 
-    & .replay-expert-display-menu__option-row .replay-expert-display-menu__action {
+    & .replay-display-menu__option-row .replay-display-menu__action {
         display: block;
         width: 100%;
         min-width: 0;
@@ -69,20 +69,26 @@
         font-size: var(--wa-font-size-s);
     }
 
-    & .replay-expert-display-menu__option-row .replay-expert-display-menu__action::part(button) {
+    & .replay-display-menu__option-row .replay-display-menu__action::part(button) {
         justify-content: flex-start;
         width: 100%;
     }
 
-    & .replay-expert-display-menu__action {
+    & .replay-display-menu__action {
         display: block;
         width: 100%;
         min-width: 0;
     }
 
-    & .replay-expert-display-menu__grid-size,
-    & .replay-expert-display-menu__grid-size-input {
+    & .replay-display-menu__grid-size,
+    & .replay-display-menu__grid-size-input {
         width: 100%;
         min-width: 0;
+    }
+}
+
+@container replay-video-preparation-header (max-width: 620px) {
+    .replay-display-menu__label {
+        display: none;
     }
 }

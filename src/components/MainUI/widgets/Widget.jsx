@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -719,9 +719,11 @@ const WidgetHost = ({
     const replayAlignmentGuidesActive = config.widgetsBoard === VIDEO_WIDGETS_BOARD
         && !config.isCropper
         && video.editing === true
-        && replay.recordingSync === true
-        && replay.basicPreparationActive !== true
-        && resolveJourneyReplayUserMode({replay, settings: lgs.settings?.ui?.replay}) === REPLAY_USER_MODE_EXPERT
+        && (replay.basicPreparationActive === true || (
+            replay.recordingSync === true
+            && replay.basicPreparationActive !== true
+            && resolveJourneyReplayUserMode({replay, settings: lgs.settings?.ui?.replay}) === REPLAY_USER_MODE_EXPERT
+        ))
     const guidelineTargetActive = isSelected || forceControlBox || isMouseOver
 
     const peerWidgets = useMemo(() => {

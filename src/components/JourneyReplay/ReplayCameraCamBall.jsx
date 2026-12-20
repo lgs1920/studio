@@ -784,6 +784,7 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
     const uiSettings = useOptionalSnapshot(lgs.settings?.ui)
     const camBall = uiSettings.camBall
     const followPitch = camBall?.followPitch === true
+    const replayCamPreviewVisible = uiSettings.replay?.camPreviewVisible !== false
     const _gesture = useRef(null)
     const [layout, setLayout] = useState(() => getCamBallLayout(compactPreview))
     const [size, setSize] = useState(layout.size)
@@ -834,6 +835,7 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
         setPosition(current => current.left === next.left && current.top === next.top ? current : next)
     }, [compactPreview])
     const available = camBall?.visible !== false
+        && (mainScene || replayCamPreviewVisible)
         && (mainScene ? !video.editing : video.editing === true && Boolean(journeySlug))
         && !video.preRecording && !video.exporting
         && !video.snapshot && !video.finalizing && !isJourneyReplayCameraActive(replay)

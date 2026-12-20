@@ -53,6 +53,7 @@ export const SETTING_EXCLUSIONS = [
     })
 
 export const SETTING_EXCLUSION_ALLOWLIST = [
+    'ui.replay.camPreviewVisible',
     'ui.replay.clips',
     'ui.replay.preparationHeaderPosition',
 ]

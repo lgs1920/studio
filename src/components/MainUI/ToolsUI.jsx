@@ -25,10 +25,12 @@ import { Cropper }           from '@Components/ToolsUI/cropper/Cropper'
 import { VideoRecordingScreenArea } from '@Components/MainUI/video/VideoRecordingScreenArea'
 import {VideoSceneWidgetsPortal} from '@Components/MainUI/video/VideoSceneWidgetsPortal'
 import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
+import {WidgetGridOverlay} from '@Components/MainUI/widgets/WidgetGridOverlay'
 import {BasicReplayVideoPreparationHeader} from '@Components/JourneyReplay/BasicReplayVideoPreparationHeader'
 import {ReplayExpertEditor} from '@Components/JourneyReplay/ReplayExpertEditor'
 import {
     JOURNEY_TOOLBAR_WIDGET,
+    VIDEO_WIDGETS_BOARD,
 } from '@Core/constants'
 import {isReplayExpertEditorOpen} from '@Core/ui/replay/ReplayUserModeConstants'
 import {
@@ -132,6 +134,7 @@ export const ToolsUI = () => {
                              renderRatioWidget={false}
                              options={{infoComponent: replay.basicPreparationActive === true ? null : <VideoSettingsInfo/>}}/>
                     <ReplayWidgetGuides/>
+                    {replay.basicPreparationActive === true && <WidgetGridOverlay widgetsBoard={VIDEO_WIDGETS_BOARD}/>}
                     {replay.basicPreparationActive === true && <BasicReplayVideoPreparationHeader/>}
                     {!(video.timelinePreviewActive === true && replay.recordingSync === true) && (
                         replay.basicPreparationActive !== true && (

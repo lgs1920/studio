@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-03
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -358,6 +358,7 @@ export const REPLAY_CAMERA_PRESETS = Object.freeze([
 
 export const defaultJourneyReplaySettings = () => ({
     userMode:   REPLAY_USER_MODE_BASIC,
+    camPreviewVisible: true,
     basic:      null,
     duration:    DEFAULT_REPLAY_DURATION,
     poiDistance: DEFAULT_REPLAY_POI_DISTANCE,
@@ -810,6 +811,7 @@ export const normalizeJourneyReplaySettings = (settings = {}) => {
 
     return {
         userMode,
+        camPreviewVisible: settings?.camPreviewVisible !== false,
         basic:      getBasicReplaySettings(settings)
                     ? JSON.parse(JSON.stringify(getBasicReplaySettings(settings)))
                     : null,

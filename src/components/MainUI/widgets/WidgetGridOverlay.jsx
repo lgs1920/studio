@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -67,7 +67,9 @@ const readBoardRect = (widgetsBoard, isReplayExpertEditorActive) => {
 export const WidgetGridOverlay = ({widgetsBoard}) => {
     const gridSnapshot = useOptionalSnapshot(lgs.settings?.ui?.widgets?.grid, DEFAULT_WIDGET_GRID_SETTINGS)
     const video = useSnapshot(lgs.stores.ui.video)
+    const replay = useSnapshot(lgs.stores.replay)
     const isReplayExpertEditorActive = video.replayExpertEditorActive === true
+    const isReplayPreparationActive = isReplayExpertEditorActive || replay.basicPreparationActive === true
     const grid = useMemo(
         () => getWidgetGridSettings(gridSnapshot),
         [gridSnapshot.enabled, gridSnapshot.size],
@@ -122,16 +124,17 @@ export const WidgetGridOverlay = ({widgetsBoard}) => {
         resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateRect) : null
         updateRect()
 
-        const cropperDomObserver = isReplayExpertEditorActive && typeof MutationObserver !== 'undefined'
+        const cropperDomObserver = isReplayPreparationActive && typeof MutationObserver !== 'undefined'
             ? new MutationObserver(updateRect)
             : null
         cropperDomObserver?.observe(document.body, {childList: true, subtree: true})
-        const previewLayoutObserver = isReplayExpertEditorActive && typeof MutationObserver !== 'undefined'
+        const previewLayoutObserver = isReplayPreparationActive && typeof MutationObserver !== 'undefined'
             ? new MutationObserver(updateRect)
             : null
-        previewLayoutObserver?.observe(document.body, {attributes: true, attributeFilter: ['style']})
+        previewLayoutObserver?.observe(document.body, {attributes: true, attributeFilter: ['class', 'style']})
         document.addEventListener('onCropUpdate', updateRect)
         window.addEventListener('resize', updateRect)
+        window.addEventListener('scroll', updateRect, true)
 
         return () => {
             if (frame !== null) {
@@ -142,8 +145,9 @@ export const WidgetGridOverlay = ({widgetsBoard}) => {
             previewLayoutObserver?.disconnect()
             document.removeEventListener('onCropUpdate', updateRect)
             window.removeEventListener('resize', updateRect)
+            window.removeEventListener('scroll', updateRect, true)
         }
-    }, [grid.enabled, isReplayExpertEditorActive, widgetsBoard])
+    }, [grid.enabled, isReplayExpertEditorActive, isReplayPreparationActive, widgetsBoard])
 
     const lineSizeX = grid.size * (isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD ? gridScale.x : 1)
     const lineSizeY = grid.size * (isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD ? gridScale.y : 1)

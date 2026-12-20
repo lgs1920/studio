@@ -16,6 +16,7 @@
 
 import {VideoRecordingSettingsToolbar} from '@Components/MainUI/video/toolbox/VideoRecordingSettingsToolbar'
 import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
+import {ReplayDisplayMenu} from '@Components/MainUI/widgets/ReplayDisplayMenu'
 import {resolveBasicReplayPreparationVideoSummary} from '@Core/ui/replay/ReplayVideoPreparationSummary'
 import {useOptionalSnapshot} from '@Utils/ValtioUtils'
 import {useLayoutEffect} from 'react'
@@ -89,12 +90,15 @@ export const BasicReplayVideoPreparationHeader = () => {
             position={headerPosition}
             summaryItems={summary.summaryItems}
             actions={(
-                <VideoRecordingSettingsToolbar
-                    mainTheme
-                    mode="actions"
-                    showReplaySummary={false}
-                    showActionLabels
-                />
+                <>
+                    <ReplayDisplayMenu placement={headerPosition === 'bottom' ? 'top-start' : 'bottom-start'}/>
+                    <VideoRecordingSettingsToolbar
+                        mainTheme
+                        mode="actions"
+                        showReplaySummary={false}
+                        showActionLabels
+                    />
+                </>
             )}
         />
     )

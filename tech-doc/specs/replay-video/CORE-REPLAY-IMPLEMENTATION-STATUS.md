@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-12-10
+Date: 2026-12-20
 
 ## Purpose
 
@@ -19,7 +19,11 @@ guided camera configuration; Expert exposes the additional camera, clip, and
 Replay controls. The linked preparation Timeline is available in Expert; Basic
 Replay has no Timeline. In Expert editing, removing a widget clip or track
 removes its associated video-board widget instance and clears its saved timeline
-references. Both modes use the active mode's normalized
+references. Both preparation headers expose a shared View menu for video-board
+grid visibility and size, grid snapping, crop-relative alignment guides, and a
+persistent Replay-only camera preview toggle.
+Basic preparation uses those guides for the same widget alignment snapping as
+Expert. Both modes use the active mode's normalized
 camera settings for interactive preparation/playback and the same deterministic
 Replay export path. Pitch sets the viewing angle and configured camera height
 determines the target-relative range used as zoom. The single `cameraAngle` is

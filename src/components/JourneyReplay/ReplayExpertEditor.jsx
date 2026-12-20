@@ -18,7 +18,7 @@ import {JourneyReplayDrawer} from './JourneyReplayDrawer'
 import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
 import {CameraAdjustmentOverlay} from '@Components/MainUI/CameraAdjustmentOverlay'
 import {ReplayExpertWidgetAddDropdown} from '@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown'
-import {ReplayExpertDisplayMenu} from '@Components/MainUI/widgets/ReplayExpertDisplayMenu'
+import {ReplayDisplayMenu} from '@Components/MainUI/widgets/ReplayDisplayMenu'
 import {VideoRecordingSettingsToolbar} from '@Components/MainUI/video/toolbox/VideoRecordingSettingsToolbar'
 import {ReplayExpertDryRunToggle} from '@Components/JourneyReplay/ReplayExpertBasicSections'
 import {ReplayCameraCamBall} from './ReplayCameraCamBall'
@@ -644,7 +644,7 @@ export const ReplayExpertEditor = () => {
                     <>
                         <div className="replay-expert-editor__toolbar-controls" role="group" aria-label="Replay Expert toolbar controls">
                             <ReplayExpertWidgetAddDropdown groups={WIDGET_GROUPS} triggerVariant="brand"/>
-                            <ReplayExpertDisplayMenu/>
+                            <ReplayDisplayMenu/>
                             <div className="replay-expert-editor__advanced-camera-action-slot" ref={setAdvancedCameraActionPortalTarget}/>
                         </div>
                         {video.replayExpertEditorActive === true && (

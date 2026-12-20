@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -58,12 +58,12 @@ export const ReplayExpertGridControls = () => {
     const snapAction = snapEnabled ? UI_ACTIONS.disableWidgetGridSnap : UI_ACTIONS.enableWidgetGridSnap
 
     return (
-        <div className="replay-expert-display-menu__grid-controls">
-            <div className="replay-expert-display-menu__option-row">
+        <div className="replay-display-menu__grid-controls">
+            <div className="replay-display-menu__option-row">
                 <WaTooltip for={GRID_TOGGLE_ID} placement="bottom">{gridAction.label}</WaTooltip>
                 <WaButton
                     id={GRID_TOGGLE_ID}
-                    className="replay-expert-display-menu__action"
+                    className="replay-display-menu__action"
                     size="s"
                     variant={grid.enabled ? 'brand' : 'neutral'}
                     appearance="plain"
@@ -80,23 +80,23 @@ export const ReplayExpertGridControls = () => {
             {grid.enabled && (
                 <div
                     id={GRID_SIZE_SETTINGS_ID}
-                    className="replay-expert-display-menu__grid-size"
+                    className="replay-display-menu__grid-size"
                     role="group"
                     aria-label="Grid size settings"
                 >
                     <WidgetGridSizeInput
-                        className="replay-expert-display-menu__grid-size-input"
+                        className="replay-display-menu__grid-size-input"
                         value={grid.size}
                         labelAtStart
                         onInput={updateGridSize}
                     />
                 </div>
             )}
-            <div className="replay-expert-display-menu__option-row">
+            <div className="replay-display-menu__option-row">
                 <WaTooltip for={GRID_SNAP_TOGGLE_ID} placement="bottom">{snapAction.label}</WaTooltip>
                 <WaButton
                     id={GRID_SNAP_TOGGLE_ID}
-                    className="replay-expert-display-menu__action"
+                    className="replay-display-menu__action"
                     size="s"
                     variant={snapEnabled ? 'brand' : 'neutral'}
                     appearance="plain"

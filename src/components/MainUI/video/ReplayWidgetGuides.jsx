@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-22
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -81,7 +81,7 @@ const createGuideId = () => globalThis.crypto?.randomUUID?.()
     ?? `guide-${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 /**
- * Renders and edits crop-relative alignment guides during Expert Replay preparation.
+ * Renders and edits crop-relative alignment guides during Basic and Expert Replay preparation.
  *
  * @returns {JSX.Element|null} The interactive guide overlay.
  */
@@ -95,10 +95,13 @@ export const ReplayWidgetGuides = () => {
         [gridSnapshot.enabled, gridSnapshot.size, gridSnapshot.snap],
     )
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
+    const isExpertPreview = video.replayExpertEditorActive === true
+    const basicReplay = replay.basicPreparationActive === true
     const isActive = video.editing === true
-        && replay.recordingSync === true
-        && replay.basicPreparationActive !== true
-        && resolveJourneyReplayUserMode({replay, settings: lgs.settings?.ui?.replay}) === REPLAY_USER_MODE_EXPERT
+        && (basicReplay || (
+            replay.recordingSync === true
+            && resolveJourneyReplayUserMode({replay, settings: lgs.settings?.ui?.replay}) === REPLAY_USER_MODE_EXPERT
+        ))
     const [rect, setRect] = useState(null)
     const [menu, setMenu] = useState(null)
     const [dragCursor, setDragCursor] = useState(null)
@@ -157,9 +160,16 @@ export const ReplayWidgetGuides = () => {
                 frame = null
                 const widgetManager = __.ui.widgetManager
                 const videoBoard = widgetManager.resolveWidgetsBoardContainer(VIDEO_WIDGETS_BOARD)
-                const cropZone = getReplayExpertCropZoneElement()
-                const cropperContent = document.querySelector('.replay-expert-editor__cropper-content')
-                const previewArea = document.querySelector('.replay-expert-editor__preview-area')
+                const cropZone = isExpertPreview
+                    ? getReplayExpertCropZoneElement()
+                    : widgetManager.resolveWidgetsBoardBoundsContainer?.(VIDEO_WIDGETS_BOARD)
+                        ?? widgetManager.resolveWidgetsBoardContainer(VIDEO_WIDGETS_BOARD)
+                const cropperContent = isExpertPreview
+                    ? document.querySelector('.replay-expert-editor__cropper-content')
+                    : document.querySelector('.crop-container')
+                const previewArea = isExpertPreview
+                    ? document.querySelector('.replay-expert-editor__preview-area')
+                    : null
                 if (videoBoard !== observedVideoBoard
                     || cropZone !== observedCropZone
                     || cropperContent !== observedCropperContent
@@ -184,7 +194,7 @@ export const ReplayWidgetGuides = () => {
         const mutationObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(updateRect)
         mutationObserver?.observe(document.body, {childList: true, subtree: true})
         const previewLayoutObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(updateRect)
-        previewLayoutObserver?.observe(document.body, {attributes: true, attributeFilter: ['style']})
+        previewLayoutObserver?.observe(document.body, {attributes: true, attributeFilter: ['class', 'style']})
         window.addEventListener('resize', updateRect)
         window.addEventListener('scroll', updateRect, true)
         document.addEventListener('onCropUpdate', updateRect)
@@ -200,7 +210,7 @@ export const ReplayWidgetGuides = () => {
             window.removeEventListener('scroll', updateRect, true)
             document.removeEventListener('onCropUpdate', updateRect)
         }
-    }, [isActive])
+    }, [isActive, isExpertPreview])
 
     useEffect(() => {
         if (menu) {
@@ -251,7 +261,7 @@ export const ReplayWidgetGuides = () => {
         }
         const boardWidgets = new Set(Array.from(widgetList.entries())
             .filter(([id, entry]) => entry?.widgetsBoard === VIDEO_WIDGETS_BOARD
-                && isReplayVideoWidgetAllowed(id, {basicReplay: false, entry}))
+                && isReplayVideoWidgetAllowed(id, {basicReplay, entry}))
             .map(([id]) => id))
         return Array.from(document.querySelectorAll('.lgs-widget-container[data-widget] .lgs-widget'))
             .flatMap(element => {
@@ -260,13 +270,13 @@ export const ReplayWidgetGuides = () => {
                 const entry = widgetId ? widgetList.get(widgetId) : null
                 if (!boardWidgets.has(widgetId)
                     && (config?.widgetsBoard !== VIDEO_WIDGETS_BOARD
-                        || !isReplayVideoWidgetAllowed(widgetId, {basicReplay: false, entry}))) {
+                        || !isReplayVideoWidgetAllowed(widgetId, {basicReplay, entry}))) {
                     return []
                 }
                 const widgetRect = element.getBoundingClientRect()
                 return widgetRect.width > 0 && widgetRect.height > 0 ? [widgetRect] : []
             })
-    }, [widgetList])
+    }, [basicReplay, widgetList])
 
     /**
      * Convert a pointer coordinate to a crop-relative position and apply guide snapping.
@@ -278,7 +288,7 @@ export const ReplayWidgetGuides = () => {
      */
     const resolvePosition = useCallback((orientation, clientCoordinate, sourceRect = rect) => {
         const position = replayWidgetGuidePositionFromPointer(orientation, clientCoordinate, sourceRect)
-        const cropScale = getReplayExpertCropZoneScale()
+        const cropScale = isExpertPreview ? getReplayExpertCropZoneScale() : {x: 1, y: 1}
         const scaledGridSize = {
             x: grid.size * cropScale.x,
             y: grid.size * cropScale.y,
@@ -298,7 +308,7 @@ export const ReplayWidgetGuides = () => {
             grid: {...grid, size: scaledGridSize},
             threshold: snapThreshold,
         })
-    }, [grid, readPeerWidgetRects, rect])
+    }, [grid, isExpertPreview, readPeerWidgetRects, rect])
 
     /** Preview the guide at the current pointer coordinate, snapping to nearby alignments. */
     const updatePlacementPreview = event => {
