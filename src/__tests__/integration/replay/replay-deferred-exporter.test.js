@@ -2610,7 +2610,7 @@ describe('ReplayDeferredExporter', () => {
         }
     })
 
-    it('retries the same Basic Replay frame after a timeout and a tile error', async () => {
+    it('captures Basic Replay frames without waiting for unfinished scene tiles', async () => {
         mediabunnyMocks.canvasAddCount = 0
         Output.instances.length = 0
         const sourceCanvas = document.createElement('canvas')
@@ -2689,16 +2689,11 @@ describe('ReplayDeferredExporter', () => {
             },
         }
 
-        const errors = []
+        const loadingNotices = []
         const unsubscribe = subscribeReplayRecordingMonitor(() => {
             const monitor = getReplayRecordingMonitorSnapshot()
-            if (monitor.paused && monitor.tileReadinessError) {
-                errors.push({
-                    message: monitor.tileReadinessError,
-                    submittedFrames: mediabunnyMocks.canvasAddCount,
-                    positionedFrames: replayMode.renderReplayExportFrame.mock.calls.length,
-                })
-                queueMicrotask(() => replay.deferredExportPlan.runtime.resumeExport())
+            if (monitor.tileReadinessError) {
+                loadingNotices.push({paused: monitor.paused, message: monitor.tileReadinessError})
             }
         })
         try {
@@ -2721,24 +2716,16 @@ describe('ReplayDeferredExporter', () => {
                 renderHostMode: 'visible',
             })
 
-            expect(errors).toEqual([
-                {
-                    message: expect.stringMatching(/timed out.*frame 2.*terrain\/imagery tile queue still pending/),
-                    submittedFrames: 1,
-                    positionedFrames: 2,
-                },
-                {
-                    message: 'Could not load terrain tiles',
-                    submittedFrames: 1,
-                    positionedFrames: 2,
-                },
-            ])
+            expect(loadingNotices.length).toBeGreaterThan(0)
+            expect(loadingNotices.every(({paused, message}) => (
+                paused === false && message === 'Replay scene tiles are loading.'
+            ))).toBe(true)
             expect(tileReadinessCoordinatorFactory).toHaveBeenCalledWith(mainScene, expect.objectContaining({
                 enabled: true,
                 policy: 'strict',
                 requirePostRender: false,
             }))
-            expect(prepareForCapture).toHaveBeenCalledTimes(result.frameCount + 2)
+            expect(prepareForCapture).not.toHaveBeenCalled()
             expect(replayMode.renderReplayExportFrame).toHaveBeenCalledTimes(result.frameCount)
             expect(mediabunnyMocks.canvasAddCount).toBe(result.frameCount)
             expect(Output.instances).toHaveLength(1)
@@ -2755,7 +2742,7 @@ describe('ReplayDeferredExporter', () => {
         }
     })
 
-    it.each(['cancel', 'stop'])('can %s Native HQ while paused after strict readiness retries', async action => {
+    it.each(['cancel', 'stop'])('continues Native HQ after strict readiness timeout and can %s while the next view loads', async action => {
         mediabunnyMocks.canvasAddCount = 0
         Output.instances.length = 0
         const sourceCanvas = document.createElement('canvas')
@@ -2796,11 +2783,36 @@ describe('ReplayDeferredExporter', () => {
             setRenderTarget: vi.fn(() => { activeScene = isolatedScene }),
             clearRenderTarget: vi.fn(() => { activeScene = mainScene }),
         }
+        const nextFrameReadiness = Promise.withResolvers()
+        const releaseNextFrameReadiness = Promise.withResolvers()
+        let readinessCallCount = 0
+        const prepareForCapture = vi.fn(({signal} = {}) => {
+            readinessCallCount += 1
+            if (readinessCallCount === 1) {
+                return Promise.resolve(true)
+            }
+            if (readinessCallCount !== 5) {
+                return Promise.resolve(false)
+            }
+
+            nextFrameReadiness.resolve()
+            return new Promise((resolve, reject) => {
+                const onAbort = () => reject(signal.reason ?? new DOMException('The export was aborted.', 'AbortError'))
+                signal?.addEventListener('abort', onAbort, {once: true})
+                releaseNextFrameReadiness.promise.then(value => {
+                    signal?.removeEventListener('abort', onAbort)
+                    resolve(value)
+                })
+                if (signal?.aborted) {
+                    onAbort()
+                }
+            })
+        })
         const isolatedRenderHost = {
             initialize: vi.fn(async () => undefined),
             renderTarget: vi.fn(() => target),
             canvas: vi.fn(() => isolatedCanvas),
-            prepareForCapture: vi.fn(async () => false).mockResolvedValueOnce(true),
+            prepareForCapture,
             destroy: vi.fn(),
         }
         const isolatedRenderHostFactory = vi.fn(() => isolatedRenderHost)
@@ -2843,11 +2855,11 @@ describe('ReplayDeferredExporter', () => {
         }
 
         const abortController = new AbortController()
-        const paused = Promise.withResolvers()
+        const tileReadinessTimedOut = Promise.withResolvers()
         const unsubscribe = subscribeReplayRecordingMonitor(() => {
             const monitor = getReplayRecordingMonitorSnapshot()
-            if (monitor.paused && monitor.tileReadinessError) {
-                paused.resolve(monitor)
+            if (!monitor.paused && monitor.tileReadinessError?.includes('frame 2')) {
+                tileReadinessTimedOut.resolve(monitor)
             }
         })
         const exportPromise = runReplayDeferredMp4Export({
@@ -2874,12 +2886,29 @@ describe('ReplayDeferredExporter', () => {
             renderHostMode: 'isolated',
             isolatedRenderHostFactory,
         })
-        // Surface early export failures instead of waiting for a pause that cannot happen.
         try {
-            const monitor = await Promise.race([paused.promise, exportPromise])
-            expect(monitor.tileReadinessError).toMatch(/timed out after 3 attempt\(s\) at frame 2/)
-            expect(isolatedRenderHost.prepareForCapture).toHaveBeenCalledTimes(4)
-            expect(mediabunnyMocks.canvasAddCount).toBe(1)
+            const monitor = await Promise.race([
+                tileReadinessTimedOut.promise,
+                exportPromise.then(() => {
+                    throw new Error('Native HQ export completed before reporting the frame 2 readiness timeout.')
+                }),
+            ])
+            expect(monitor).toMatchObject({
+                paused: false,
+                tileReadinessError: expect.stringMatching(/timed out after 3 attempt\(s\) at frame 2/),
+            })
+            await Promise.race([
+                nextFrameReadiness.promise,
+                exportPromise.then(() => {
+                    throw new Error('Native HQ export completed before starting the next frame readiness check.')
+                }),
+            ])
+            expect(prepareForCapture).toHaveBeenCalledTimes(5)
+            expect(mediabunnyMocks.canvasAddCount).toBe(2)
+            expect(getReplayRecordingMonitorSnapshot()).toMatchObject({
+                paused: false,
+                tileReadinessError: expect.stringMatching(/timed out after 3 attempt\(s\) at frame 2/),
+            })
             expect(isolatedRenderHost.destroy).not.toHaveBeenCalled()
 
             if (action === 'cancel') {
@@ -2889,15 +2918,20 @@ describe('ReplayDeferredExporter', () => {
             }
             else {
                 replay.deferredExportPlan.runtime.stopExport()
-                await expect(exportPromise).resolves.toMatchObject({frameCount: 1})
+                releaseNextFrameReadiness.resolve(false)
+                await expect(exportPromise).resolves.toMatchObject({frameCount: 2})
                 expect(Output.instances.at(-1).cancel).not.toHaveBeenCalled()
+                expect(prepareForCapture).toHaveBeenCalledTimes(7)
             }
-            expect(mediabunnyMocks.canvasAddCount).toBe(1)
+            expect(mediabunnyMocks.canvasAddCount).toBe(2)
+            const [[encoder]] = Output.instances[0].addVideoTrack.mock.calls
+            expect(encoder.add.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 0.5])
             expect(isolatedRenderHost.destroy).toHaveBeenCalledOnce()
             expect(replayMode.clearRenderTarget).toHaveBeenCalledOnce()
         }
         finally {
             unsubscribe()
+            releaseNextFrameReadiness.resolve(false)
             abortController.abort()
             await exportPromise.catch(() => undefined)
         }

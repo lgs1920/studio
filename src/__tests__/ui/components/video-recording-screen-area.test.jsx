@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,11 +21,13 @@ import {VideoRecordingScreenArea} from '@Components/MainUI/video/VideoRecordingS
 import {VideoDownloadAndShareDialog} from '@Components/MainUI/video/VideoDownloadAndShareDialog'
 import {getReplayVideoWidgetKeys} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {exportReplayDeferredDryRun, exportReplayDeferredMp4} from '@Core/ui/replay/ReplayDeferredExporter'
+import {restoreVideoCaptureUi} from '@Components/MainUI/video/videoEditingCleanup'
 import {
     REPLAY_DEFERRED_EXPORT_CANCEL_EVENT,
     REPLAY_DEFERRED_EXPORT_READY_EVENT,
     stopReplayRecordingMonitor,
 } from '@Core/ui/replay/ReplayRecordingMonitor'
+import {UIToast} from '@Utils/UIToast'
 
 vi.mock('@Components/MainUI/video/VideoSettingsInfo', () => ({VideoSettingsInfo: () => null}))
 vi.mock('@Components/ToolsUI/cropper/CropOverlay', () => ({CropOverlay: () => null}))
@@ -174,6 +176,32 @@ describe('Replay recording media handoff', () => {
         expect(readyListener.mock.calls[0][0].detail.mediaHandoffRevision).toBe(lgs.stores.ui.video.mediaHandoffRevision)
     })
 
+    it('reports an unexpected exporter abort and clears the capture editor state', async () => {
+        const interrupted = new DOMException('Native HQ rendering stopped.', 'AbortError')
+        exportReplayDeferredMp4.mockImplementationOnce(async options => {
+            options.onExportFailure?.(interrupted)
+            throw interrupted
+        })
+        vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        vi.spyOn(console, 'trace').mockImplementation(() => undefined)
+
+        render(<VideoRecordingScreenArea/>)
+        await waitFor(() => expect(UIToast.error).toHaveBeenCalledWith({
+            caption: 'Replay video',
+            text: 'Native HQ rendering stopped.',
+        }))
+
+        expect(lgs.stores.ui.video).toMatchObject({
+            preRecording: false,
+            exporting: false,
+            finalizing: false,
+            editing: false,
+        })
+        expect(readyListener).not.toHaveBeenCalled()
+        expect(restoreVideoCaptureUi).toHaveBeenCalledOnce()
+        expect(stopReplayRecordingMonitor).toHaveBeenCalledOnce()
+    })
+
     it('keeps the completed media dialog after the normal capture screen unmount', async () => {
         const recording = pendingExport()
         const restoration = pendingExport()
@@ -283,6 +311,26 @@ describe('Replay recording media handoff', () => {
         expect(exportReplayDeferredMp4.mock.calls[0][0].signal.aborted).toBe(true)
         await act(async () => recording.resolve(videoResult('cancelled.mp4')))
 
+        expect(readyListener).not.toHaveBeenCalled()
+    })
+
+    it('keeps an explicit exporter cancellation silent', async () => {
+        exportReplayDeferredMp4.mockImplementationOnce(options => new Promise((resolve, reject) => {
+            options.signal.addEventListener('abort', () => {
+                const error = new DOMException('The Replay export was aborted.', 'AbortError')
+                options.onExportFailure?.(error)
+                reject(error)
+            }, {once: true})
+        }))
+
+        render(<VideoRecordingScreenArea/>)
+        await waitFor(() => expect(exportReplayDeferredMp4).toHaveBeenCalledOnce())
+        await act(async () => window.dispatchEvent(new CustomEvent(REPLAY_DEFERRED_EXPORT_CANCEL_EVENT, {
+            detail: {returnToPreparation: true},
+        })))
+        await waitFor(() => expect(stopReplayRecordingMonitor).toHaveBeenCalledOnce())
+
+        expect(UIToast.error).not.toHaveBeenCalled()
         expect(readyListener).not.toHaveBeenCalled()
     })
 

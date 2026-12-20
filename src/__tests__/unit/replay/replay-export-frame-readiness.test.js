@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-07
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,6 +38,27 @@ describe('qualifyReplayExportFrameReadiness', () => {
             maxRetries: 2,
         })).resolves.toMatchObject({status: 'timeout', attempts: 3, timeouts: 3})
         expect(prepareForCapture).toHaveBeenCalledTimes(3)
+    })
+
+    it('shares the strict retry limit across the total frame wait budget', async () => {
+        let currentTime = 0
+        const attemptBudgets = []
+        const prepareForCapture = vi.fn(async ({maxMillis}) => {
+            attemptBudgets.push(maxMillis)
+            currentTime += maxMillis
+            return false
+        })
+
+        await expect(qualifyReplayExportFrameReadiness({
+            prepareForCapture,
+            policy: 'strict',
+            maxMillis: 300,
+            maxRetries: 2,
+            now: () => currentTime,
+        })).resolves.toMatchObject({status: 'timeout', attempts: 3, timeouts: 3})
+
+        expect(attemptBudgets).toEqual([100, 100, 100])
+        expect(attemptBudgets.reduce((total, budget) => total + budget, 0)).toBe(300)
     })
 
     it('returns ready only after a bounded retry succeeds', async () => {

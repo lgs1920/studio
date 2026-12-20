@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-17
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -916,9 +916,10 @@ export const prepareReplaySceneTilesForCapture = async ({
  * Create a short-lived readiness coordinator for one Replay export.
  *
  * The coordinator reuses successful camera footprints until Cesium reports
- * new pending work or cache eviction. It never changes Cesium's read-only
- * readiness properties and it still performs a render boundary before a
- * reused footprint is captured.
+ * new pending work or cache eviction. After a readiness attempt, it checks
+ * each rendered frame for new tile activity. If Cesium starts no tile work,
+ * the frame can proceed without waiting on requests that were already in
+ * flight. It never changes Cesium's read-only readiness properties.
  *
  * @param {object|null} scene - Cesium scene.
  * @param {object} [options] - Coordinator options.
@@ -935,7 +936,7 @@ export const createReplaySceneTileReadinessCoordinator = (
         newFootprintReadinessTimeoutMs = DEFAULT_NEW_FOOTPRINT_READINESS_TIMEOUT_MS,
         enabled = true,
         policy = REPLAY_TILE_READINESS_POLICY_ADAPTIVE,
-        movingTimeoutMs = undefined,
+        movingTimeoutMs,
         settledTimeoutMs = 5000,
         prewarmEnabled = true,
         renderNow = null,
@@ -948,6 +949,8 @@ export const createReplaySceneTileReadinessCoordinator = (
 
     let disposed = false
     let invalidationVersion = 0
+    let tileActivityVersion = 0
+    let lastAttemptedTileActivityVersion = null
     let sourceTilesets = []
     let sourcesInitialized = false
     let sourceGeneration = 0
@@ -979,6 +982,10 @@ export const createReplaySceneTileReadinessCoordinator = (
         invalidationVersion += 1
     }
 
+    const recordTileActivity = () => {
+        tileActivityVersion += 1
+    }
+
     const cleanupSources = () => {
         sourceCleanup.splice(0).forEach(removeListener => removeListener?.())
         sourceTilesets = []
@@ -998,6 +1005,7 @@ export const createReplaySceneTileReadinessCoordinator = (
         sourcesInitialized = true
         sourceGeneration += 1
         invalidate()
+        recordTileActivity()
 
         const addListener = (event, listener) => {
             const removeListener = subscribeToEvent(event, listener)
@@ -1008,6 +1016,7 @@ export const createReplaySceneTileReadinessCoordinator = (
 
         addListener(scene.globe?.tileLoadProgressEvent, queueLength => {
             sourceMetrics.terrainQueueEvents += 1
+            recordTileActivity()
             sourceMetrics.peakTerrainPendingRequests = Math.max(
                 sourceMetrics.peakTerrainPendingRequests,
                 Math.max(0, Number(queueLength) || 0),
@@ -1017,11 +1026,13 @@ export const createReplaySceneTileReadinessCoordinator = (
             }
         })
         addListener(scene.globe?.imageryLayersUpdatedEvent, () => {
+            recordTileActivity()
             invalidate()
         })
         tilesets.forEach(tileset => {
             addListener(tileset.loadProgress, (pendingRequests = 0, processing = 0) => {
                 sourceMetrics.tilesetLoadProgressEvents += 1
+                recordTileActivity()
                 sourceMetrics.peakTilesetPendingRequests = Math.max(
                     sourceMetrics.peakTilesetPendingRequests,
                     Math.max(0, Number(pendingRequests) || 0),
@@ -1034,16 +1045,45 @@ export const createReplaySceneTileReadinessCoordinator = (
                     invalidate()
                 }
             })
-            addListener(tileset.tileLoad, () => { sourceMetrics.tilesetLoadEvents += 1 })
+            addListener(tileset.tileLoad, () => {
+                sourceMetrics.tilesetLoadEvents += 1
+                recordTileActivity()
+            })
             addListener(tileset.tileUnload, () => {
                 sourceMetrics.tilesetUnloadEvents += 1
+                recordTileActivity()
                 invalidate()
             })
             addListener(tileset.tileFailed, () => {
                 sourceMetrics.tilesetFailureEvents += 1
+                recordTileActivity()
                 invalidate()
             })
         })
+    }
+
+    const waitForCaptureRenderBoundary = async (timeoutMs, signal) => {
+        const tilesetSettings = new Map()
+        const prepareTilesets = () => prepareReplayTilesetsForCapture(
+            getVisibleReplayTilesets(scene),
+            tilesetSettings,
+        )
+        const removePrepareListener = subscribeToEvent(scene.postRender, prepareTilesets)
+        prepareTilesets()
+        try {
+            return await waitForReplayPostRender(
+                scene,
+                timeoutMs,
+                signal,
+                renderNow,
+                getVisibleReplayTilesets(scene),
+                scene?.globe?.show === false ? null : scene?.globe?.terrainProvider,
+            )
+        }
+        finally {
+            removePrepareListener?.()
+            restoreReplayTilesetSettings(tilesetSettings)
+        }
     }
 
     const prepareForCapture = async ({
@@ -1064,6 +1104,9 @@ export const createReplaySceneTileReadinessCoordinator = (
         const footprintKey = replayCameraFootprintKey(scene)
         const knownVersion = footprintKey === null ? null : readyFootprints.get(footprintKey)
         const disableMovementRequestDeferral = preparedSourceGeneration !== sourceGeneration
+        const activityVersionAtStart = tileActivityVersion
+        const noTileActivitySincePreviousAttempt = lastAttemptedTileActivityVersion !== null
+            && lastAttemptedTileActivityVersion === activityVersionAtStart
         const safeKnownTimeout = readinessOptions.knownFootprintTimeoutMs
         const effectiveMaxMillis = resolveReplayTileReadinessBudget({
                                                                          options: readinessOptions,
@@ -1071,30 +1114,57 @@ export const createReplaySceneTileReadinessCoordinator = (
                                                                          settled,
                                                                          speedLevel,
                                                                      })
+        const deadline = Date.now() + effectiveMaxMillis
+        const remainingBudget = () => Math.max(0, deadline - Date.now())
+        const finishAttempt = ready => {
+            lastAttemptedTileActivityVersion = tileActivityVersion
+            return ready
+        }
         if (knownVersion === invalidationVersion) {
-            const rendered = await waitForReplayPostRender(
-                scene,
-                safeKnownTimeout,
+            const rendered = await waitForCaptureRenderBoundary(
+                Math.min(safeKnownTimeout, remainingBudget()),
                 signal,
-                renderNow,
-                getVisibleReplayTilesets(scene),
-                scene?.globe?.show === false ? null : scene?.globe?.terrainProvider,
             )
             refreshSources()
             const readySources = areReplaySceneTilesReady(scene)
             if (rendered && readySources
                 && replayCameraFootprintKey(scene) === footprintKey
                 && readyFootprints.get(footprintKey) === invalidationVersion) {
-                return true
+                return finishAttempt(true)
+            }
+            if (rendered && noTileActivitySincePreviousAttempt
+                && tileActivityVersion === activityVersionAtStart
+                && replayCameraFootprintKey(scene) === footprintKey) {
+                if (readySources && footprintKey !== null) {
+                    readyFootprints.set(footprintKey, invalidationVersion)
+                }
+                return finishAttempt(true)
             }
             if (requirePostRender === true && !rendered) {
-                return false
+                return finishAttempt(false)
+            }
+        }
+        else if (footprintKey !== null && noTileActivitySincePreviousAttempt) {
+            const rendered = await waitForCaptureRenderBoundary(
+                Math.min(safeKnownTimeout, remainingBudget()),
+                signal,
+            )
+            refreshSources()
+            if (rendered && tileActivityVersion === activityVersionAtStart
+                && replayCameraFootprintKey(scene) === footprintKey) {
+                if (areReplaySceneTilesReady(scene)) {
+                    readyFootprints.set(footprintKey, invalidationVersion)
+                }
+                return finishAttempt(true)
+            }
+            if (requirePostRender === true && !rendered) {
+                return finishAttempt(false)
             }
         }
 
         const ready = await prepareReplaySceneTilesForCapture({
             scene,
-            maxMillis: effectiveMaxMillis,
+            maxMillis: remainingBudget(),
             signal,
             disableMovementRequestDeferral,
             renderNow,
@@ -1111,7 +1181,7 @@ export const createReplaySceneTileReadinessCoordinator = (
                 readyFootprints.set(finalFootprintKey, invalidationVersion)
             }
         }
-        return ready
+        return finishAttempt(ready)
     }
 
     const dispose = () => {

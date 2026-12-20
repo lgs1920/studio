@@ -29,6 +29,7 @@ const OVERLAY_FLUSH_TIMEOUT_REFERENCE_DPR = 4
 const OVERLAY_FLUSH_TIMEOUT_REFERENCE_MS = 5000
 const OVERLAY_FLUSH_TIMEOUT_MAX_MS = 10000
 const OVERLAY_MIRROR_READY_POLL_MS = 16
+const stalePendingWidgetMirrors = new WeakSet()
 
 /** Scale strict capture deadlines with raster pixel cost while keeping a hard cap. */
 const resolveOverlayFlushTimeout = ({timeoutMs, outputDpr, capturePixelRatio} = {}) => {
@@ -281,6 +282,25 @@ export const flushReplayVideoOverlayCanvases = async ({
                             prepareMirror(mirror)
                         }
 
+                        if (strict && mirror && stalePendingWidgetMirrors.has(mirror)) {
+                            const mirrorDiagnostics = mirror?.getCaptureDiagnostics?.() ?? null
+                            const refreshPending = mirrorDiagnostics?.pendingRefresh === true
+                                || mirrorDiagnostics?.refreshing === true
+                            if (refreshPending) {
+                                const captureSurface = resolveWidgetCaptureSurface(widgetId)
+                                if (canReuseStaleWidgetCapture(captureSurface, mirrorDiagnostics)) {
+                                    return {
+                                        kind: 'pending-refresh-stale-surface',
+                                        result: false,
+                                        captureSurface,
+                                    }
+                                }
+                            }
+                            else {
+                                stalePendingWidgetMirrors.delete(mirror)
+                            }
+                        }
+
                         flushed = await Widget2Canvas.flush(widgetId, {onlyIfDirty: true})
                         if (captureCancelled) {
                             break
@@ -325,6 +345,9 @@ export const flushReplayVideoOverlayCanvases = async ({
                 }),
             ])
             const captureIsReady = outcome.result === true && outcome.captureSurface?.ready === true
+            if (captureIsReady && mirror) {
+                stalePendingWidgetMirrors.delete(mirror)
+            }
             if (strict && !captureIsReady) {
                 const registeredMirror = Widget2Canvas.get(widgetId)
                 const diagnosticMirror = registeredMirror ?? mirror
@@ -346,7 +369,25 @@ export const flushReplayVideoOverlayCanvases = async ({
                     captureSurface,
                     mirror: mirrorDiagnostics,
                 }
-                const error = new Error(`Replay widget capture did not complete: ${widgetId}`)
+                if (canReuseStaleWidgetCapture(captureSurface, mirrorDiagnostics)) {
+                    if (mirrorDiagnostics.pendingRefresh === true || mirrorDiagnostics.refreshing === true) {
+                        stalePendingWidgetMirrors.add(diagnosticMirror)
+                    }
+                    replayVideoTraceDebug('overlay-capture-stale-fallback', {
+                        ...captureDiagnostics,
+                        fallbackSource: 'previous-widget-canvas',
+                    })
+                    return
+                }
+
+                const failureReason = captureSurface?.reason
+                    ? `capture surface ${captureSurface.reason}`
+                    : hasUnusableSurface
+                        ? 'capture surface unavailable'
+                        : outcome.kind === 'timeout'
+                            ? `timed out after ${captureTimeoutMs} ms`
+                            : 'capture flush failed'
+                const error = new Error(`Replay widget capture did not complete (${failureReason}): ${widgetId}`)
                 error.captureDiagnostics = captureDiagnostics
                 if (mirrorDiagnostics.refreshError) {
                     error.cause = mirrorDiagnostics.refreshError
@@ -413,6 +454,17 @@ const resolveWidgetCaptureSurface = widgetId => {
         dirty: mirrorDiagnostics?.dirty ?? null,
     }
 }
+
+/** Use the last committed canvas when a new raster remains dirty but is blocked in a refresh. */
+const canReuseStaleWidgetCapture = (captureSurface, mirrorDiagnostics) => (
+    captureSurface?.reason === 'dirty'
+    && captureSurface.width > 0
+    && captureSurface.height > 0
+    && captureSurface.visible !== false
+    && mirrorDiagnostics?.registered === true
+    && mirrorDiagnostics?.destroyed !== true
+    && mirrorDiagnostics?.originalConnected !== false
+)
 
 const resolveMetrics = ({widgetId, widgetEl, metricsCache = null, metricsCacheTtlMs = DEFAULT_METRICS_CACHE_TTL_MS} = {}) => {
     if (!metricsCache?.get || !metricsCache?.set) {

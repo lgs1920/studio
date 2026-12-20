@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-30
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -201,10 +201,11 @@ export const VideoRecordingScreenArea = memo(() => {
     const exportJourneyReplayFrameByFrame = useCallback(async ({renderSpec, startToken, mediaHandoffRevision}) => {
         const abortController = new AbortController()
         _recordingAbortController.current = abortController
-        /** Only the live recording may publish a completed media result. */
-        const isCurrentRecording = () => startToken === _recordingStartToken.current
-            && !abortController.signal.aborted
+        /** The attempt can still own the screen while an exporter reports an unexpected abort. */
+        const ownsRecordingAttempt = () => startToken === _recordingStartToken.current
             && mediaHandoffRevision === $video.mediaHandoffRevision
+        /** Only the live recording may publish a completed media result. */
+        const isCurrentRecording = () => ownsRecordingAttempt() && !abortController.signal.aborted
         const dryRun = $video.dryRun === true
         const recordingDate = new Date()
         const journeyTitle = lgs.theJourney?.title?.trim() || ''
@@ -280,7 +281,7 @@ export const VideoRecordingScreenArea = memo(() => {
          * @returns {boolean} Whether this recording still owns the capture UI.
          */
         const releaseCaptureUiAfterFailure = error => {
-            if (!isCurrentRecording() || error?.name === 'AbortError') {
+            if (!ownsRecordingAttempt()) {
                 return false
             }
 
@@ -296,7 +297,7 @@ export const VideoRecordingScreenArea = memo(() => {
                 exporting: false,
                 finalizing: false,
                 paused: false,
-                editing: true,
+                editing: false,
                 dryRun: false,
             })
             restoreVideoCaptureUi()
@@ -355,13 +356,13 @@ export const VideoRecordingScreenArea = memo(() => {
         }
         catch (error) {
             finishReplayRecordingTrace({
-                status: error?.name === 'AbortError'
+                status: error?.name === 'AbortError' && !ownsRecordingAttempt()
                     ? 'cancelled-before-first-frame'
                     : 'export-failed-before-first-frame',
                 errorName: error?.name ?? null,
                 errorMessage: error?.message ?? String(error),
             })
-            if (isCurrentRecording() && error?.name !== 'AbortError') {
+            if (ownsRecordingAttempt()) {
                 console.error(
                     '[Replay video] Export failed before showing the error toast:',
                     error,
@@ -373,7 +374,9 @@ export const VideoRecordingScreenArea = memo(() => {
                 console.trace('[Replay video] Error toast emitted here')
                 UIToast.error({
                     caption: dryRun ? 'Replay dry run' : 'Replay video',
-                    text: error?.message ?? 'Replay video could not be generated.',
+                    text: error?.message || (error?.name === 'AbortError'
+                        ? 'Replay video export was interrupted.'
+                        : 'Replay video could not be generated.'),
                 })
             }
         }

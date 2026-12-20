@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-17
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -428,6 +428,114 @@ describe('ReplaySceneTileReadiness', () => {
         await expect(waitForReplaySceneTilesReady({scene, maxMillis: 10})).resolves.toBe(false)
     })
 
+    it('skips the tile wait for a new footprint when its render starts no new tile work', async () => {
+        vi.useFakeTimers()
+        const postRender = createEvent()
+        const scene = {
+            globe: {tilesLoaded: true, tileLoadProgressEvent: createEvent()},
+            mode: 3,
+            camera: {
+                positionWC: {x: 1000, y: 2000, z: 3000},
+                directionWC: {x: 0, y: 0, z: -1},
+                upWC: {x: 0, y: 1, z: 0},
+                frustum: {fov: 1, near: 1, far: 100000},
+            },
+            drawingBufferWidth: 640,
+            drawingBufferHeight: 360,
+            postRender,
+            primitives: createCollection([]),
+            requestRender: vi.fn(() => postRender.emit(scene)),
+        }
+        const coordinator = createReplaySceneTileReadinessCoordinator(scene, {
+            policy: 'strict',
+            requirePostRender: true,
+            knownFootprintRenderTimeoutMs: 10,
+        })
+
+        try {
+            const firstFrame = coordinator.prepareForCapture({maxMillis: 20})
+            await vi.advanceTimersByTimeAsync(0)
+            await expect(firstFrame).resolves.toBe(true)
+
+            scene.camera.positionWC.x += 100
+            scene.globe.tilesLoaded = false
+            const nextFrame = coordinator.prepareForCapture({maxMillis: 20})
+            await vi.advanceTimersByTimeAsync(0)
+
+            await expect(nextFrame).resolves.toBe(true)
+            expect(scene.requestRender).toHaveBeenCalledTimes(2)
+            expect(postRender.listenerCount()).toBe(0)
+            expect(vi.getTimerCount()).toBe(0)
+        }
+        finally {
+            coordinator.dispose()
+            vi.useRealTimers()
+        }
+    })
+
+    it('waits when a new footprint starts tile work, then skips a later idle footprint', async () => {
+        vi.useFakeTimers()
+        const postRender = createEvent()
+        const tileLoadProgressEvent = createEvent()
+        let startTileWorkOnNextRender = false
+        let renderPostRenderOnNextRequest = true
+        const scene = {
+            globe: {tilesLoaded: true, tileLoadProgressEvent},
+            mode: 3,
+            camera: {
+                positionWC: {x: 1000, y: 2000, z: 3000},
+                directionWC: {x: 0, y: 0, z: -1},
+                upWC: {x: 0, y: 1, z: 0},
+                frustum: {fov: 1, near: 1, far: 100000},
+            },
+            drawingBufferWidth: 640,
+            drawingBufferHeight: 360,
+            postRender,
+            primitives: createCollection([]),
+            requestRender: vi.fn(() => {
+                if (startTileWorkOnNextRender) {
+                    startTileWorkOnNextRender = false
+                    scene.globe.tilesLoaded = false
+                    tileLoadProgressEvent.emit(1)
+                }
+                if (renderPostRenderOnNextRequest) {
+                    renderPostRenderOnNextRequest = false
+                    postRender.emit(scene)
+                }
+            }),
+        }
+        const coordinator = createReplaySceneTileReadinessCoordinator(scene, {
+            policy: 'strict',
+            requirePostRender: true,
+            knownFootprintRenderTimeoutMs: 10,
+        })
+
+        try {
+            const firstFrame = coordinator.prepareForCapture({maxMillis: 20})
+            await vi.advanceTimersByTimeAsync(0)
+            await expect(firstFrame).resolves.toBe(true)
+
+            scene.camera.positionWC.x += 100
+            startTileWorkOnNextRender = true
+            renderPostRenderOnNextRequest = true
+            const loadingFrame = coordinator.prepareForCapture({maxMillis: 20})
+            await vi.advanceTimersByTimeAsync(20)
+            await expect(loadingFrame).resolves.toBe(false)
+
+            scene.camera.positionWC.x += 100
+            renderPostRenderOnNextRequest = true
+            const idleFrame = coordinator.prepareForCapture({maxMillis: 20})
+            await vi.advanceTimersByTimeAsync(0)
+            await expect(idleFrame).resolves.toBe(true)
+            expect(tileLoadProgressEvent.listenerCount()).toBe(1)
+        }
+        finally {
+            coordinator.dispose()
+            expect(tileLoadProgressEvent.listenerCount()).toBe(0)
+            vi.useRealTimers()
+        }
+    })
+
     it.each([false, true])('reuses a ready camera footprint until new tile work (direct rendering: %s)', async directRendering => {
         const postRender = createEvent()
         const tileLoadProgressEvent = createEvent()
@@ -673,7 +781,7 @@ describe('ReplaySceneTileReadiness', () => {
         }
     })
 
-    it('does not reuse incomplete imagery as ready for later frames at the same camera footprint', async () => {
+    it('continues a same-footprint frame after timeout when no new tile work starts', async () => {
         vi.useFakeTimers()
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
         const postRender = createEvent()
@@ -725,10 +833,9 @@ describe('ReplaySceneTileReadiness', () => {
 
             const nextFrame = coordinator.prepareForCapture({maxMillis: 32})
             await vi.advanceTimersByTimeAsync(0)
-            await vi.advanceTimersByTimeAsync(132)
-            await expect(nextFrame).resolves.toBe(false)
+            await expect(nextFrame).resolves.toBe(true)
             expect(renderNow).toHaveBeenCalledTimes(2)
-            expect(coordinator.getMetrics()).toMatchObject({incompleteImageryTimeouts: 2})
+            expect(coordinator.getMetrics()).toMatchObject({incompleteImageryTimeouts: 1})
             expect(warn).not.toHaveBeenCalled()
         }
         finally {

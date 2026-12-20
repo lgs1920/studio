@@ -721,7 +721,7 @@ describe('Replay widget frame capture', () => {
         vi.spyOn(Widget2Canvas, 'flush').mockReturnValue(new Promise(() => {}))
         const capture = flushReplayVideoOverlayCanvases({widgetKeys: ['custom-widget'], strict: true, timeoutMs: 100})
         const rejection = expect(capture).rejects.toMatchObject({
-            message: expect.stringContaining('custom-widget'),
+            message: expect.stringContaining('(capture surface missing): custom-widget'),
             captureDiagnostics: {
                 widgetId: 'custom-widget',
                 outcome: 'timeout',
@@ -733,6 +733,56 @@ describe('Replay widget frame capture', () => {
         await vi.advanceTimersByTimeAsync(100)
         await rejection
         expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('reuses a committed canvas after a stalled refresh and skips later waits while it remains pending', async () => {
+        vi.useFakeTimers()
+        const widgetId = 'dynamic-stats-widget#a2b68112-1f70-4504-87bb-e0c7fa193998'
+        const widgetElement = document.createElement('div')
+        const captureCanvas = document.createElement('canvas')
+        captureCanvas.className = 'lgs-widget-canvas'
+        captureCanvas.width = 800
+        captureCanvas.height = 600
+        widgetElement.append(captureCanvas)
+        __.ui.widgetManager.getElementById.mockReturnValue(widgetElement)
+        const mirror = {
+            getCapturePixelRatio: () => 1,
+            setFrameDriven: vi.fn(),
+            getCaptureDiagnostics: () => ({
+                widgetId,
+                registered: true,
+                destroyed: false,
+                originalConnected: true,
+                visible: true,
+                pendingRefresh: true,
+                refreshing: true,
+                dirty: true,
+            }),
+        }
+        vi.spyOn(Widget2Canvas, 'get').mockReturnValue(mirror)
+        const flush = vi.spyOn(Widget2Canvas, 'flush').mockReturnValue(new Promise(() => {}))
+
+        try {
+            const firstCapture = flushReplayVideoOverlayCanvases({
+                widgetKeys: [widgetId],
+                strict: true,
+                timeoutMs: 100,
+            })
+            await vi.advanceTimersByTimeAsync(100)
+            await expect(firstCapture).resolves.toEqual([widgetId])
+
+            await expect(flushReplayVideoOverlayCanvases({
+                widgetKeys: [widgetId],
+                strict: true,
+                timeoutMs: 100,
+            })).resolves.toEqual([widgetId])
+
+            expect(flush).toHaveBeenCalledOnce()
+            expect(vi.getTimerCount()).toBe(0)
+        }
+        finally {
+            vi.useRealTimers()
+        }
     })
 
     it('uses the mirror capture pixel ratio when setting the strict timeout', async () => {
@@ -834,7 +884,7 @@ describe('Replay widget frame capture', () => {
 
         const capture = flushReplayVideoOverlayCanvases({widgetKeys: ['dynamic-stats-widget'], strict: true, timeoutMs: 16})
         const rejection = expect(capture).rejects.toMatchObject({
-            message: expect.stringContaining('dynamic-stats-widget'),
+            message: expect.stringContaining('(capture surface missing): dynamic-stats-widget'),
             captureDiagnostics: {
                 widgetId: 'dynamic-stats-widget',
                 outcome: 'missing-surface',
