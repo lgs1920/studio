@@ -5996,3 +5996,27 @@
 ## 2026-12-20 — [`fix: keep Replay header position across modes`](https://github.com/lgs1920/studio/commit/f2af49ec33f6b0e1398b128e700c19b32c36ab37)
 
 - Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: share Replay display controls across modes`](https://github.com/lgs1920/studio/commit/6c76a55dbb3b9c8837a97e2666ddaa99b7af32e6)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor' into feat/replay-expert-editor`](https://github.com/lgs1920/studio/commit/731c0b98ca48daa4decf2f656183317ea80382ab)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: optimize camera adjustment canvas readback`](https://github.com/lgs1920/studio/commit/730a7894b0da984c046fcd58abb9ccdd281a66f1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: route enlarged drone preview input`](https://github.com/lgs1920/studio/commit/d29a31681b2757e63d2a1381bcd5aa34d594d5f2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`feat: add mode-specific Replay camera visibility controls`](https://github.com/lgs1920/studio/commit/4996a1264c8590f2457908f5ef29c4abde4f54e5)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: continue Replay Record after tile readiness timeout`](https://github.com/lgs1920/studio/commit/37417b08673a2e8a612b2bacb17cf7f3c79d0fb4)
+
+- Recorded automatically from Git history.
