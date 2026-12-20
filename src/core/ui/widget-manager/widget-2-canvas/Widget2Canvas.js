@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-11-14
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -506,12 +506,20 @@ export class Widget2Canvas {
         let shouldRescan = false
 
         for (const mutation of contentMutations) {
+            const marked = this.#findMarkedAncestor(mutation.target)
+
             if (mutation.type === 'childList') {
-                this.#markAllPartsDirty()
                 shouldRescan = true
+                if (marked) {
+                    // Refresh the containing part while preserving cached sibling bitmaps.
+                    this.#markPartDirty(marked)
+                }
+                else {
+                    this.#markAllPartsDirty()
+                }
+                continue
             }
 
-            const marked = this.#findMarkedAncestor(mutation.target)
             if (marked) {
                 this.#markPartDirty(marked)
                 continue

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-30
- * Last modified: 2026-09-30
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -85,10 +85,12 @@ describe('Stats widget dimensions', () => {
     it('uses a 50px minimum width for Journey Stats and Dynamic Stats', () => {
         const journeyView = render(<JourneyStatsWidget id="journey-stats-widget" widgetsBoard="scene"/>)
         expect(widgetMocks.config.min).toEqual({width: 50})
+        expect(widgetMocks.config.captureWholeWidget).toBe(true)
         journeyView.unmount()
 
         const dynamicView = render(<DynamicStatsWidget id="dynamic-stats-widget" widgetsBoard="scene"/>)
         expect(widgetMocks.config.min).toEqual({width: 50})
+        expect(widgetMocks.config.captureWholeWidget).toBe(false)
         dynamicView.unmount()
     })
 })

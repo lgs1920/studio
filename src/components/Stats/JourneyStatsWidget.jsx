@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-31
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -100,7 +100,7 @@ export const JourneyStatsWidget = ({
             mandatory:       false,
             stopPropagation: false,
             snap:            false,
-            captureWholeWidget: true,
+            captureWholeWidget: mode !== 'dynamic',
             // Dynamic Stats refreshes are scheduled by JourneyStats after its layout pass.
             refreshMode:     mode === 'dynamic' ? 'manual' : undefined,
             widgetsBoard:    widgetsBoard,

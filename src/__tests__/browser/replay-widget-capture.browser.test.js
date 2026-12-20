@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import {afterEach, expect, test, vi} from 'vitest'
 import {Cartesian3, CesiumWidget, Color, EllipsoidTerrainProvider, SceneMode} from 'cesium'
 import {snapdom} from '@zumer/snapdom'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
+import {DYNAMIC_WIDGET_PART, STATIC_WIDGET_PART} from '@Core/constants'
 import {Widget2Canvas} from '@Core/ui/widget-manager/widget-2-canvas/Widget2Canvas'
 import {CanvasOverlayComposer} from '@Core/ui/screen-media-recorder/composer/CanvasOverlayComposer'
 import {IsolatedReplayRenderHost} from '@Core/ui/replay/IsolatedReplayRenderHost'
@@ -25,6 +26,18 @@ import {prepareReplaySceneTilesForCapture} from '@Core/ui/replay/ReplaySceneTile
 import {ReplayDeferredExporter} from '@Core/ui/replay/ReplayDeferredExporter'
 
 const resources = []
+const snapdomCaptureCalls = vi.hoisted(() => ({elements: []}))
+
+vi.mock('@zumer/snapdom', async importOriginal => {
+    const original = await importOriginal()
+    const trackedSnapdom = (...args) => {
+        snapdomCaptureCalls.elements.push(args[0])
+        return original.snapdom(...args)
+    }
+    Object.assign(trackedSnapdom, original.snapdom)
+
+    return {...original, snapdom: trackedSnapdom}
+})
 
 /** Build a real DOM stats fixture with the same capture effects as a scene widget. */
 const createWidgetFixture = () => {
@@ -36,11 +49,71 @@ const createWidgetFixture = () => {
     return element
 }
 
+/** Build a stats-shaped widget whose marked children can be cached independently. */
+const createMarkedStatsFixture = () => {
+    const element = document.createElement('div')
+    element.style.cssText = 'box-sizing:border-box;width:320px;padding:12px;display:flex;flex-direction:column;gap:8px;font:24px sans-serif;color:white;background:rgba(0,0,0,0.7);border:2px solid white;border-radius:12px'
+
+    const summary = document.createElement('div')
+    summary.style.cssText = 'height:34px;display:flex;align-items:center;justify-content:space-between'
+    const label = document.createElement('span')
+    label.className = STATIC_WIDGET_PART
+    label.style.cssText = 'font:12px sans-serif;text-transform:uppercase'
+    label.textContent = 'Distance (km)'
+    const value = document.createElement('strong')
+    value.className = DYNAMIC_WIDGET_PART
+    value.style.cssText = 'font:24px sans-serif;letter-spacing:-0.04em'
+    value.textContent = '120.4'
+    summary.append(label, value)
+
+    const detail = document.createElement('div')
+    detail.style.cssText = 'height:22px;display:flex;align-items:center;justify-content:space-between'
+    const detailLabel = document.createElement('span')
+    detailLabel.className = STATIC_WIDGET_PART
+    detailLabel.style.cssText = 'font:12px sans-serif;text-transform:uppercase'
+    detailLabel.textContent = 'Elevation (m)'
+    const detailValue = document.createElement('span')
+    detailValue.className = DYNAMIC_WIDGET_PART
+    detailValue.style.cssText = 'font:16px sans-serif'
+    detailValue.textContent = '835'
+    detail.append(detailLabel, detailValue)
+
+    element.append(summary, detail)
+    document.body.append(element)
+    resources.push(() => element.remove())
+    return element
+}
+
 /** Read pixels to include completed raster work in the measured composition workload. */
 const readPixels = canvas => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
 
 /** Compare buffers without expanding every channel into assertion diagnostics. */
 const samePixels = (left, right) => left.length === right.length && left.every((channel, index) => channel === right[index])
+
+/** Summarize raster differences without returning large canvas buffers in failures. */
+const measurePixelDifferences = (left, right) => {
+    let differingPixels = 0
+    let maximumChannelDifference = 0
+    let totalChannelDifference = 0
+
+    for (let pixelIndex = 0; pixelIndex < Math.min(left.length, right.length); pixelIndex += 4) {
+        let pixelDiffers = false
+        for (let channelIndex = pixelIndex; channelIndex < pixelIndex + 4; channelIndex++) {
+            const difference = Math.abs(left[channelIndex] - right[channelIndex])
+            pixelDiffers ||= difference > 0
+            maximumChannelDifference = Math.max(maximumChannelDifference, difference)
+            totalChannelDifference += difference
+        }
+        differingPixels += Number(pixelDiffers)
+    }
+
+    return {
+        differingPixels,
+        maximumChannelDifference,
+        totalChannelDifference,
+        normalizedDifference: totalChannelDifference / (Math.max(left.length, right.length, 1) * 255),
+    }
+}
 
 afterEach(() => {
     resources.splice(0).reverse().forEach(dispose => dispose())
@@ -89,6 +162,58 @@ test('captures real widget changes and reuses unchanged or hidden frames', async
         }
         console.info('Replay widget benchmark (30 unchanged frames, warm SnapDOM)', JSON.stringify(samples))
     }
+}, 60000)
+
+test('matches whole-widget rendering while reusing unchanged stats parts', async () => {
+    snapdomCaptureCalls.elements.length = 0
+    const wholeWidget = createMarkedStatsFixture()
+    const perPartWidget = wholeWidget.cloneNode(true)
+    document.body.append(perPartWidget)
+    resources.push(() => perPartWidget.remove())
+
+    const wholeMirror = new Widget2Canvas(wholeWidget, {
+        refreshMode: 'manual', captureWholeWidget: true, scale: 1, dpr: 1,
+    })
+    const perPartMirror = new Widget2Canvas(perPartWidget, {
+        refreshMode: 'manual', captureWholeWidget: false, scale: 1, dpr: 1,
+    })
+    resources.push(() => wholeMirror.destroy(), () => perPartMirror.destroy())
+    await wholeMirror.init()
+    await perPartMirror.init()
+
+    const initialWholePixels = readPixels(wholeMirror.getCanvas())
+    const initialPerPartPixels = readPixels(perPartMirror.getCanvas())
+    expect({width: perPartMirror.getCanvas().width, height: perPartMirror.getCanvas().height}).toEqual({
+        width: wholeMirror.getCanvas().width,
+        height: wholeMirror.getCanvas().height,
+    })
+    expect({width: perPartMirror.getCaptureGeometry().width, height: perPartMirror.getCaptureGeometry().height}).toEqual({
+        width: wholeMirror.getCaptureGeometry().width,
+        height: wholeMirror.getCaptureGeometry().height,
+    })
+    const initialDifference = measurePixelDifferences(initialPerPartPixels, initialWholePixels)
+    // Keep tolerance for subpixel font and rounded-edge antialiasing while detecting visible layout differences.
+    expect(initialDifference.normalizedDifference).toBeLessThan(0.005)
+
+    const staticParts = Array.from(perPartWidget.querySelectorAll(`.${STATIC_WIDGET_PART}`))
+    const dynamicParts = Array.from(perPartWidget.querySelectorAll(`.${DYNAMIC_WIDGET_PART}`))
+    const capturedPartsBeforeUpdate = snapdomCaptureCalls.elements.length
+    wholeWidget.querySelector(`.${DYNAMIC_WIDGET_PART}`).textContent = '121.0'
+    perPartWidget.querySelector(`.${DYNAMIC_WIDGET_PART}`).textContent = '121.0'
+    await Promise.all([
+        wholeMirror.flush({onlyIfDirty: true}),
+        perPartMirror.flush({onlyIfDirty: true}),
+    ])
+
+    const updatedWholePixels = readPixels(wholeMirror.getCanvas())
+    const updatedPerPartPixels = readPixels(perPartMirror.getCanvas())
+    const updatedDifference = measurePixelDifferences(updatedPerPartPixels, updatedWholePixels)
+    expect(updatedDifference.normalizedDifference).toBeLessThan(0.005)
+    expect(samePixels(updatedPerPartPixels, initialPerPartPixels)).toBe(false)
+    expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).toContain(wholeWidget)
+    expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).toContain(dynamicParts[0])
+    expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).not.toContain(staticParts[0])
+    expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).not.toContain(staticParts[1])
 }, 60000)
 
 test('captures vector and text at the requested recording density and restores the base bitmap', async () => {

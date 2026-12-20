@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-09
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -268,7 +268,7 @@ describe('Widget2Canvas refresh modes', () => {
         expect(snapdomToCanvasMock.mock.calls[0][0].querySelector('.dynamic-widget-part')?.style.visibility).toBe('hidden')
         expect(snapdomToCanvasMock.mock.calls[1][0]).toBe(dynamicValue)
 
-        dynamicValue.firstChild.nodeValue = '1'
+        dynamicValue.textContent = '1'
         await flushMicrotasks()
 
         expect(rafCallbacks).toHaveLength(1)
