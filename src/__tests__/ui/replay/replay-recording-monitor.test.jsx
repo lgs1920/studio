@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -405,46 +405,43 @@ describe('ReplayRecordingMonitorWidget', () => {
     })
 
     it('opens a modal with collapsed tile diagnostics and focuses Resume before the first frame', async () => {
-        const focusWindow = vi.spyOn(window, 'focus').mockImplementation(() => undefined)
         const resumeExport = vi.fn(() => updateReplayRecordingMonitor({
             paused: false,
             tileReadinessError: null,
         }))
         globalThis.lgs.stores.replay.deferredExportPlan = {runtime: {resumeExport}}
-        startReplayRecordingMonitor({mode: 'export'})
+        startReplayRecordingMonitor({mode: 'dry-run'})
         updateReplayRecordingMonitor({paused: true, tileReadinessError: 'Tile readiness timed out.'})
 
         render(<ReplayRecordingMonitorWidget/>)
 
-        const dialog = screen.getByRole('dialog', {name: 'Enregistrement en pause'})
-        const details = within(dialog).getByText('En savoir plus').closest('details')
+        const dialog = screen.getByRole('dialog', {name: 'Dry run paused'})
+        const details = within(dialog).getByText('More information').closest('details')
         expect(details.open).toBe(false)
         expect(within(dialog).getByText('Tile readiness timed out.').dataset).toMatchObject({
             size: 's',
             variant: 'warning',
         })
         const [stop, resume] = within(dialog).getAllByRole('button')
-        expect(stop.textContent).toBe('Arrêt')
+        expect(stop.textContent).toBe('Stop')
         expect(stop.dataset).toMatchObject({appearance: 'outlined', variant: 'brand'})
-        expect(stop.disabled).toBe(true)
-        expect(resume.textContent).toBe('Reprendre')
+        expect(stop.disabled).toBe(false)
+        expect(resume.textContent).toBe('Resume')
         expect(resume.dataset).toMatchObject({appearance: 'filled', variant: 'brand'})
         expect(document.activeElement).toBe(resume)
-        expect(focusWindow).toHaveBeenCalledOnce()
 
         fireEvent.click(resume)
 
         expect(resumeExport).toHaveBeenCalledOnce()
         expect(screen.queryByRole('dialog')).toBeNull()
-        expect(screen.getByRole('button', {name: 'Pause recording'})).toBeTruthy()
+        expect(screen.getByRole('button', {name: 'Pause Dry run'})).toBeTruthy()
 
         await act(() => updateReplayRecordingMonitor({paused: true, tileReadinessError: 'Tiles still unavailable.'}))
-        expect(screen.getByText('En savoir plus').closest('details').open).toBe(false)
+        expect(screen.getByText('More information').closest('details').open).toBe(false)
         expect(screen.getByText('Tiles still unavailable.')).toBeTruthy()
     })
 
     it('uses the same recovery dialog for Dry run and stops before the first frame', async () => {
-        vi.spyOn(window, 'focus').mockImplementation(() => undefined)
         const resumeExport = vi.fn(() => updateReplayRecordingMonitor({
             paused: false,
             tileReadinessError: null,
@@ -457,15 +454,15 @@ describe('ReplayRecordingMonitorWidget', () => {
 
         render(<ReplayRecordingMonitorWidget/>)
 
-        const dialog = screen.getByRole('dialog', {name: 'Dry run en pause'})
-        const resume = within(dialog).getByRole('button', {name: 'Reprendre'})
+        const dialog = screen.getByRole('dialog', {name: 'Dry run paused'})
+        const resume = within(dialog).getByRole('button', {name: 'Resume'})
         expect(document.activeElement).toBe(resume)
         fireEvent.click(resume)
         expect(resumeExport).toHaveBeenCalledOnce()
         expect(screen.queryByRole('dialog')).toBeNull()
 
         await act(() => updateReplayRecordingMonitor({paused: true, tileReadinessError: 'Tile readiness timed out.'}))
-        const stop = screen.getByRole('button', {name: 'Arrêt'})
+        const stop = screen.getByRole('button', {name: 'Stop'})
         expect(stop.disabled).toBe(false)
         fireEvent.click(stop)
         expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({
@@ -476,24 +473,70 @@ describe('ReplayRecordingMonitorWidget', () => {
         expect(screen.queryByRole('dialog')).toBeNull()
     })
 
-    it('returns from Picture-in-Picture to the main window and stops with encoded frames', async () => {
+    it('keeps a Recording Pending dialog in Picture-in-Picture and restores it when PiP closes', async () => {
         const externalDocument = document.implementation.createHTMLDocument('Recording')
+        let pageHideHandler
         const externalWindow = {
             document: externalDocument,
             close: vi.fn(),
-            addEventListener: vi.fn(),
+            addEventListener: vi.fn((type, handler) => {
+                if (type === 'pagehide') {
+                    pageHideHandler = handler
+                }
+            }),
             removeEventListener: vi.fn(),
         }
         globalThis.documentPictureInPicture = {
             requestWindow: vi.fn().mockResolvedValue(externalWindow),
         }
         const focusWindow = vi.spyOn(window, 'focus').mockImplementation(() => undefined)
-        const stopExport = vi.fn(() => updateReplayRecordingMonitor({
+        startReplayRecordingMonitor({mode: 'export'})
+        render(<ReplayRecordingMonitorWidget/>)
+
+        fireEvent.click(screen.getByRole('button', {name: 'Open Recording window in Picture-in-Picture'}))
+        await waitFor(() => expect(externalDocument.querySelector('#replay-monitor-pip-close')).not.toBeNull())
+
+        await act(() => updateReplayRecordingMonitor({
+            tileReadinessError: 'Tile readiness timed out.',
+            processedFrames: 1,
+        }))
+
+        const pipDialog = externalDocument.querySelector('[role="dialog"]')
+        expect(pipDialog).not.toBeNull()
+        expect(pipDialog.textContent).toContain('Recording Pending')
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        expect(externalWindow.close).not.toHaveBeenCalled()
+        expect(focusWindow).not.toHaveBeenCalled()
+
+        await act(() => pageHideHandler?.())
+
+        const dialog = document.querySelector('[role="dialog"]')
+        expect(dialog).not.toBeNull()
+        expect(dialog.parentElement).toBe(document.body)
+        expect(dialog.textContent).toContain('Recording Pending')
+        expect(externalDocument.querySelector('[role="dialog"]')).toBeNull()
+        expect(externalWindow.close).not.toHaveBeenCalled()
+        expect(focusWindow).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(within(dialog).getByRole('button', {name: 'Abort Record'}))
+    })
+
+    it('keeps Dry run recovery in Picture-in-Picture and leaves PiP open on resume', async () => {
+        const externalDocument = document.implementation.createHTMLDocument('Dry run')
+        const externalWindow = {
+            document: externalDocument,
+            close: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        }
+        const resumeExport = vi.fn(() => updateReplayRecordingMonitor({
             paused: false,
             tileReadinessError: null,
         }))
-        globalThis.lgs.stores.replay.deferredExportPlan = {runtime: {stopExport}}
-        startReplayRecordingMonitor({mode: 'export'})
+        globalThis.lgs.stores.replay.deferredExportPlan = {runtime: {resumeExport}}
+        globalThis.documentPictureInPicture = {
+            requestWindow: vi.fn().mockResolvedValue(externalWindow),
+        }
+        startReplayRecordingMonitor({mode: 'dry-run'})
         render(<ReplayRecordingMonitorWidget/>)
 
         fireEvent.click(screen.getByRole('button', {name: 'Open Recording window in Picture-in-Picture'}))
@@ -502,18 +545,20 @@ describe('ReplayRecordingMonitorWidget', () => {
         await act(() => updateReplayRecordingMonitor({
             paused: true,
             tileReadinessError: 'Tile readiness timed out.',
-            processedFrames: 1,
         }))
 
-        const dialog = screen.getByRole('dialog', {name: 'Enregistrement en pause'})
-        expect(dialog.parentElement).toBe(document.body)
-        expect(externalDocument.querySelector('[role="dialog"]')).toBeNull()
-        expect(externalWindow.close).toHaveBeenCalledBefore(focusWindow)
-        fireEvent.click(within(dialog).getByRole('button', {name: 'Arrêt'}))
+        const dialog = externalDocument.querySelector('[role="dialog"]')
+        expect(dialog).not.toBeNull()
+        expect(dialog.getAttribute('aria-label')).toBe('Dry run paused')
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        expect(externalWindow.close).not.toHaveBeenCalled()
 
-        expect(stopExport).toHaveBeenCalledOnce()
-        expect(screen.queryByRole('dialog')).toBeNull()
-        expect(getReplayRecordingMonitorSnapshot().phase).toBe('finalizing')
+        fireEvent.click(within(dialog).getByRole('button', {name: 'Resume'}))
+
+        expect(resumeExport).toHaveBeenCalledOnce()
+        expect(externalDocument.querySelector('[role="dialog"]')).toBeNull()
+        expect(externalDocument.querySelector('#replay-monitor-pip-close')).not.toBeNull()
+        expect(externalWindow.close).not.toHaveBeenCalled()
     })
 
     it('keeps Replay export in Recording while the video store is finalizing', () => {
