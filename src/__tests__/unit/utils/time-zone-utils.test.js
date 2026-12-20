@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-23
- * Last modified: 2026-10-23
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -78,6 +78,40 @@ describe('TimeZoneUtils', () => {
         expect(await resolveTimeZone([2.3522, 48.8566])).toBe('Europe/Paris')
         expect(parseTimestampAsInstant('2026-01-15T12:00:00').toISO()).toBe('2026-01-15T12:00:00.000Z')
         expect(parseTimestampAsInstant('2026-01-15T12:00:00+02:00').toISO()).toBe('2026-01-15T10:00:00.000Z')
+    })
+
+    it('bounds coordinate-zone lookups with least-recently-used eviction', async () => {
+        vi.resetModules()
+        const getTimeZoneName = vi.fn(() => 'Europe/Paris')
+        const initializeWasm = vi.fn(async () => {})
+        class TestWasmFinder {
+            /** Resolve one test coordinate through the shared spy. */
+            get_tz_name = (longitude, latitude) => getTimeZoneName(longitude, latitude)
+        }
+        vi.doMock('tzf-wasm', () => ({default: initializeWasm, WasmFinder: TestWasmFinder}))
+
+        try {
+            const {resolveTimeZone: resolveFreshTimeZone} = await import('@Utils/TimeZoneUtils')
+            const firstCoordinate = {longitude: -179.123456, latitude: -89.123456}
+            /** Return a distinct valid coordinate for the cache-capacity check. */
+            const coordinateAt = index => ({longitude: -170 + index * 0.3, latitude: 0})
+
+            await resolveFreshTimeZone(firstCoordinate)
+            for (let index = 0; index < 1023; index++) {
+                await resolveFreshTimeZone(coordinateAt(index))
+            }
+            await resolveFreshTimeZone(firstCoordinate)
+            await resolveFreshTimeZone(coordinateAt(1023))
+            await resolveFreshTimeZone(firstCoordinate)
+            expect(getTimeZoneName).toHaveBeenCalledTimes(1025)
+
+            await resolveFreshTimeZone(coordinateAt(0))
+            expect(getTimeZoneName).toHaveBeenCalledTimes(1026)
+        }
+        finally {
+            vi.doUnmock('tzf-wasm')
+            vi.resetModules()
+        }
     })
 
     it('keeps exported journey dates in UTC regardless of the browser zone and track coordinates', () => {

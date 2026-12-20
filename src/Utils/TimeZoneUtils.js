@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-23
- * Last modified: 2026-10-23
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { DateTime } from 'luxon'
 
 const COORDINATE_PRECISION = 6
+const MAX_COORDINATE_ZONE_CACHE_ENTRIES = 1024
 const UTC_ZONE = 'UTC'
 
 let finderPromise = null
@@ -56,6 +57,21 @@ export const normalizeCoordinates = coordinates => {
 const coordinateKey = ({longitude, latitude}) =>
     `${longitude.toFixed(COORDINATE_PRECISION)},${latitude.toFixed(COORDINATE_PRECISION)}`
 
+/** Store one zone result while evicting the least recently used coordinate. */
+const cacheCoordinateZone = (key, timeZone) => {
+    if (coordinateZoneCache.has(key)) {
+        coordinateZoneCache.delete(key)
+    }
+    while (coordinateZoneCache.size >= MAX_COORDINATE_ZONE_CACHE_ENTRIES) {
+        const leastRecentlyUsedKey = coordinateZoneCache.keys().next().value
+        if (leastRecentlyUsedKey === undefined) {
+            break
+        }
+        coordinateZoneCache.delete(leastRecentlyUsedKey)
+    }
+    coordinateZoneCache.set(key, timeZone)
+}
+
 /** Initializes and reuses the WebAssembly time-zone finder. */
 const loadFinder = async () => {
     if (finderInstance) {
@@ -90,14 +106,17 @@ export const resolveTimeZone = async coordinates => {
 
     const key = coordinateKey(normalized)
     if (coordinateZoneCache.has(key)) {
-        return coordinateZoneCache.get(key)
+        const timeZone = coordinateZoneCache.get(key)
+        coordinateZoneCache.delete(key)
+        coordinateZoneCache.set(key, timeZone)
+        return timeZone
     }
 
     try {
         const finder = await loadFinder()
         const timeZone = finder.get_tz_name(normalized.longitude, normalized.latitude)
         const resolvedTimeZone = typeof timeZone === 'string' && timeZone.trim() ? timeZone : null
-        coordinateZoneCache.set(key, resolvedTimeZone)
+        cacheCoordinateZone(key, resolvedTimeZone)
         return resolvedTimeZone
     }
     catch {

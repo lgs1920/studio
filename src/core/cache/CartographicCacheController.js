@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-11-06
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -34,6 +34,7 @@ export class CartographicCacheController {
     #bridge
     #cleanup = null
     #version = 0
+    #configurationVersion = 0
     #rulesSignature = ''
 
     /** Create the lifecycle owner with an optional isolated worker bridge. */
@@ -65,11 +66,16 @@ export class CartographicCacheController {
         const rules = buildTileCacheRules(globalThis.lgs?.settings?.layers?.providers, globalThis.location?.origin)
         const signature = JSON.stringify(rules)
         if (!force && signature === this.#rulesSignature) return Promise.resolve(null)
-        this.#rulesSignature = signature
+        const configurationVersion = ++this.#configurationVersion
         return this.#update(() => this.#bridge.configure(
             normalizeTileCacheBudget(globalThis.lgs?.settings?.app?.tileCacheMaxBytes),
             rules,
-        ))
+        )).then(result => {
+            if (configurationVersion === this.#configurationVersion && result?.available === true) {
+                this.#rulesSignature = signature
+            }
+            return result
+        })
     }
 
     /** Attach one preference subscription and retry configuration after worker activation. */

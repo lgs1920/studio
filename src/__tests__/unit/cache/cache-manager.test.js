@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-11-06
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -159,6 +159,65 @@ describe('cartographic preference lifecycle', () => {
         }
         finally { controller.destroy() }
         expect(serviceWorker.removeEventListener).toHaveBeenCalledTimes(2)
+    })
+
+    it('retries the same provider rules after a failed worker acknowledgement', async () => {
+        const previousCacheState = {...$cartographicCache}
+        const bridge = new CacheManager()
+        const configured = vi.spyOn(bridge, 'configure')
+            .mockResolvedValueOnce({available: false})
+            .mockResolvedValueOnce({available: true})
+        vi.stubGlobal('lgs', {settings: {
+            app: proxy({tileCacheMaxBytes: 512 * 1024 ** 2}),
+            layers: proxy({providers: []}),
+        }})
+        const controller = new CartographicCacheController(bridge)
+
+        try {
+            await controller.configure()
+            await controller.configure()
+            expect(configured).toHaveBeenCalledTimes(2)
+        }
+        finally {
+            controller.destroy()
+            Object.assign($cartographicCache, previousCacheState)
+        }
+    })
+
+    it('does not let an older configuration acknowledgement replace newer rules', async () => {
+        const previousCacheState = {...$cartographicCache}
+        let resolveFirst
+        let resolveSecond
+        const firstAcknowledgement = new Promise(resolve => { resolveFirst = resolve })
+        const secondAcknowledgement = new Promise(resolve => { resolveSecond = resolve })
+        const bridge = new CacheManager()
+        const configured = vi.spyOn(bridge, 'configure')
+            .mockReturnValueOnce(firstAcknowledgement)
+            .mockReturnValueOnce(secondAcknowledgement)
+        vi.stubGlobal('lgs', {settings: {
+            app: proxy({tileCacheMaxBytes: 512 * 1024 ** 2}),
+            layers: proxy({providers: []}),
+        }})
+        const controller = new CartographicCacheController(bridge)
+
+        try {
+            const first = controller.configure(true)
+            lgs.settings.layers.providers = [{
+                id: 'public-provider',
+                layers: [{tile: 'slippy', url: 'https://tiles.example/'}],
+            }]
+            const second = controller.configure(true)
+            resolveSecond({available: true})
+            await second
+            resolveFirst({available: true})
+            await first
+            await controller.configure()
+            expect(configured).toHaveBeenCalledTimes(2)
+        }
+        finally {
+            controller.destroy()
+            Object.assign($cartographicCache, previousCacheState)
+        }
     })
 
     it('awaits complete cache deletion before publishing success', async () => {
