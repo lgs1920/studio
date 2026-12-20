@@ -43,8 +43,27 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaDivider: () => null,
     WaIcon: () => null,
     WaNumberInput: () => null,
-    WaOption: ({children}) => <div>{children}</div>,
-    WaSelect: ({children}) => <div>{children}</div>,
+    WaOption: ({children, value}) => <option value={value}>{children}</option>,
+    WaSelect: ({children, label, onChange, value}) => (
+        <label>
+            {label}
+            <select aria-label={label} value={value} onChange={onChange}>{children}</select>
+        </label>
+    ),
+    WaSlider: ({label, max, min, onInput, step, value}) => (
+        <label>
+            {label}
+            <input
+                type="range"
+                aria-label={label}
+                min={min}
+                max={max}
+                step={step}
+                value={value}
+                onChange={onInput}
+            />
+        </label>
+    ),
     WaSwitch: ({checked, children, onInput}) => (
         <label>
             <input
@@ -69,7 +88,7 @@ let originalCancelAnimationFrame
  */
 const installGlobals = () => {
     const configuration = proxy({
-        default: {date: false, hourFormat: '24', size: 40},
+        default: {date: false, dateAlignment: 'horizontal', dateFormat: 'long', hourFormat: '24', size: 40},
         user: null,
         elements: {},
     })
@@ -122,18 +141,41 @@ afterEach(() => {
 })
 
 describe('DynamicTimeWidgetEditor', () => {
-    it('persists the Date-Time switch on the selected widget instance', async () => {
+    it('persists date display, alignment, format, and vertical date size on the selected instance', async () => {
         const {configuration} = installGlobals()
         render(<DynamicTimeWidgetEditor entity="dynamic-time-widget#clock"/>)
 
-        const dateSwitch = screen.getByRole('checkbox', {name: 'Date-Time'})
+        const dateSwitch = screen.getByRole('checkbox', {name: 'Display date'})
         expect(dateSwitch.checked).toBe(false)
 
         await act(async () => {
             fireEvent.click(dateSwitch)
         })
 
-        expect(configuration.elements['dynamic-time-widget#clock'].date).toBe(true)
-        await waitFor(() => expect(screen.getByRole('checkbox', {name: 'Date-Time'}).checked).toBe(true))
+        const widgetConfiguration = configuration.elements['dynamic-time-widget#clock']
+        expect(widgetConfiguration.date).toBe(true)
+        await waitFor(() => expect(screen.getByRole('checkbox', {name: 'Display date'}).checked).toBe(true))
+
+        const alignmentSelect = screen.getByRole('combobox', {name: 'Alignment'})
+        const formatSelect = screen.getByRole('combobox', {name: 'Date format'})
+        expect(alignmentSelect.value).toBe('horizontal')
+        expect(formatSelect.value).toBe('long')
+        expect(screen.queryByRole('slider', {name: 'Date size'})).toBeNull()
+
+        await act(async () => {
+            fireEvent.change(alignmentSelect, {target: {value: 'vertical'}})
+        })
+
+        expect(widgetConfiguration.dateAlignment).toBe('vertical')
+        const dateSizeSlider = await screen.findByRole('slider', {name: 'Date size'})
+        expect(dateSizeSlider.value).toBe('40')
+
+        await act(async () => {
+            fireEvent.change(dateSizeSlider, {target: {value: '64'}})
+            fireEvent.change(formatSelect, {target: {value: 'weekday'}})
+        })
+
+        expect(widgetConfiguration.dateSize).toBe(64)
+        expect(widgetConfiguration.dateFormat).toBe('weekday')
     })
 })

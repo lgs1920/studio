@@ -53,7 +53,7 @@ export const DynamicTimeWidgetPreview = ({entity}) => {
     const timestamp = resolveDynamicTimeTimestamp({journeyDate, progress: 0})
     const hourFormat = element.hourFormat === '12' ? '12' : '24'
     const timeText = formatDynamicTime(timestamp, hourFormat, timeZone)
-    const dateText = formatDynamicDate(timestamp, timeZone)
+    const dateText = formatDynamicDate(timestamp, timeZone, element.dateFormat)
 
     return <DynamicTimeWidgetContent element={element} timeText={timeText} dateText={dateText}/>
 }

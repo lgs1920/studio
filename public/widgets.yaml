@@ -491,6 +491,8 @@ widgets:
       default:
         hourFormat: "24"
         date: false
+        dateAlignment: "horizontal"
+        dateFormat: "long"
         fontFamily: "Roboto Condensed"
         size: 40
         weight: "bold"

@@ -20,6 +20,12 @@ import { parseTimestampAsInstant, resolveTimeZone } from '@Utils/TimeZoneUtils'
 
 const UTC_TIME_ZONE = 'UTC'
 const MIN_ABSOLUTE_TIMESTAMP = 100_000_000_000
+const DYNAMIC_TIME_DATE_FORMATS = {
+    short:   DateTime.DATE_SHORT,
+    medium:  DateTime.DATE_MED,
+    long:    DateTime.DATE_FULL,
+    weekday: DateTime.DATE_HUGE,
+}
 
 /**
  * Converts a supported timestamp value to Unix milliseconds.
@@ -117,9 +123,10 @@ export const formatDynamicTime = (timestamp, hourFormat = '24', timeZone = UTC_T
  * Formats the journey date represented by the same instant as the dynamic clock.
  * @param {number|string|null} timestamp - Epoch milliseconds to display.
  * @param {string} [timeZone='UTC'] - IANA time-zone identifier.
+ * @param {'short'|'medium'|'long'|'weekday'} [dateFormat='long'] - Locale-aware date format.
  * @returns {string|null} Localized full date, or null when the timestamp is invalid.
  */
-export const formatDynamicDate = (timestamp, timeZone = UTC_TIME_ZONE) => {
+export const formatDynamicDate = (timestamp, timeZone = UTC_TIME_ZONE, dateFormat = 'long') => {
     if (timestamp === null || timestamp === undefined || timestamp === '' || !Number.isFinite(Number(timestamp))) {
         return null
     }
@@ -127,7 +134,8 @@ export const formatDynamicDate = (timestamp, timeZone = UTC_TIME_ZONE) => {
     const utcDateTime = DateTime.fromMillis(Number(timestamp), {zone: UTC_TIME_ZONE})
     const zonedDateTime = utcDateTime.setZone(timeZone || UTC_TIME_ZONE)
     const dateTime = zonedDateTime.isValid ? zonedDateTime : utcDateTime
-    return dateTime.isValid ? dateTime.toLocaleString(DateTime.DATE_FULL) : null
+    const format = DYNAMIC_TIME_DATE_FORMATS[dateFormat] ?? DateTime.DATE_FULL
+    return dateTime.isValid ? dateTime.toLocaleString(format) : null
 }
 
 /**

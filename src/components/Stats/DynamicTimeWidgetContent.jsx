@@ -17,6 +17,7 @@
 import { DateTimeDisplay } from '@Components/DateTimeDisplay'
 import { WIDGET_RADIUS, WIDGET_SYSTEM_FONT_STACK } from '@Core/constants'
 import { useMemo } from 'react'
+import './DynamicTimeWidgetContent.css'
 
 const DEFAULT_TEXT_SHADOW_SIZES = {
     small:  [0, 1, 2],
@@ -47,6 +48,7 @@ const resolveDynamicTimeStyle = (element, isVisible) => {
     const radius = WIDGET_RADIUS.get(element.border?.radius ?? 'none')?.value ?? '0'
     const fontFamily = element.fontFamily === 'System' ? WIDGET_SYSTEM_FONT_STACK : element.fontFamily
     const padding = element.padding ?? {}
+    const dateSize = Math.min(144, Math.max(8, finiteValue(element.dateSize, finiteValue(element.size, 40))))
 
     return {
         alignItems:     'center',
@@ -61,6 +63,9 @@ const resolveDynamicTimeStyle = (element, isVisible) => {
         boxSizing:      'border-box',
         color:          __.ui.ui.resolveItemColor(element.text, true),
         display:        'inline-flex',
+        ...(element.dateAlignment === 'vertical'
+            ? {'--dynamic-time-widget-date-size': `${dateSize}px`}
+            : {}),
         fontFamily:     fontFamily || WIDGET_SYSTEM_FONT_STACK,
         fontSize:       `${Math.min(144, Math.max(8, finiteValue(element.size, 40)))}px`,
         fontStyle:      element.style ?? 'normal',
@@ -91,6 +96,7 @@ export const DynamicTimeWidgetContent = ({element, timeText, dateText = null, is
     const style = useMemo(() => resolveDynamicTimeStyle(element, isVisible), [element, isVisible])
     const displayText = timeText || '--:--'
     const showDate = element.date === true && Boolean(dateText)
+    const dateAlignment = element.dateAlignment === 'vertical' ? 'vertical' : 'horizontal'
     const ariaLabel = showDate
                       ? `Current journey date and time ${dateText}, ${displayText}`
                       : `Current journey time ${displayText}`
@@ -107,6 +113,7 @@ export const DynamicTimeWidgetContent = ({element, timeText, dateText = null, is
                  ? <DateTimeDisplay
                        className="dynamic-time-widget-date"
                        items={[{date: dateText, time: displayText}]}
+                       stackDateTime={dateAlignment === 'vertical'}
                    />
                  : displayText}
             </span>

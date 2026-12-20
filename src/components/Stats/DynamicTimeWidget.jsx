@@ -112,8 +112,8 @@ export const DynamicTimeWidget = ({
         [hourFormat, timeZone, timestamp],
     )
     const dateText = useMemo(
-        () => formatDynamicDate(timestamp, timeZone),
-        [timeZone, timestamp],
+        () => formatDynamicDate(timestamp, timeZone, element.dateFormat),
+        [element.dateFormat, timeZone, timestamp],
     )
     const timelineVisibility = useMemo(() => (
         isVideoBoard ? resolveReplayTimelineWidgetVisibility({widgetId: id, replay}) : null

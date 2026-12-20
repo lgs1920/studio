@@ -21,9 +21,16 @@ import { RotationElement } from '@Components/MainUI/widgets/editor/elements/Rota
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { DYNAMIC_TIME_WIDGET, WIDGET_FONT_FAMILIES, WIDGET_SYSTEM_FONT_STACK } from '@Core/constants'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
-import { WaCard, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect, WaSwitch } from '@awesome.me/webawesome/dist/react'
+import { WaCard, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect, WaSlider, WaSwitch } from '@awesome.me/webawesome/dist/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
+
+const DYNAMIC_TIME_DATE_FORMAT_OPTIONS = [
+    {label: 'Short (numeric)', value: 'short'},
+    {label: 'Medium (abbreviated month)', value: 'medium'},
+    {label: 'Long (full month)', value: 'long'},
+    {label: 'Full with weekday', value: 'weekday'},
+]
 
 /**
  * Edit time formatting and visual styles for a Dynamic Time widget instance.
@@ -55,6 +62,11 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
         ? rotationOverride.value
         : positionRotation
     const hourFormat = element.hourFormat === '12' ? '12' : '24'
+    const dateAlignment = element.dateAlignment === 'vertical' ? 'vertical' : 'horizontal'
+    const dateFormat = DYNAMIC_TIME_DATE_FORMAT_OPTIONS.some(option => option.value === element.dateFormat)
+        ? element.dateFormat
+        : 'long'
+    const dateSize = Math.min(144, Math.max(8, Number(element.dateSize) || Number(element.size) || 40))
     const fontFamily = element.fontFamily ?? 'Roboto Condensed'
     const fontSize = Math.min(144, Math.max(8, Number(element.size) || 40))
 
@@ -130,7 +142,15 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
         })
         current[keys[keys.length - 1]] = value
 
-        const fitToContent = path === 'hourFormat' || path === 'fontFamily' || path === 'size'
+        const fitToContent = [
+            'date',
+            'dateAlignment',
+            'dateFormat',
+            'dateSize',
+            'fontFamily',
+            'hourFormat',
+            'size',
+        ].includes(path)
         scheduleBoundsRefresh(fitToContent, path === 'fontFamily')
     }, [$configuration, element, entity, scheduleBoundsRefresh])
 
@@ -158,6 +178,17 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
         const value = Number(event.target.value)
         if (Number.isFinite(value)) {
             updateValue('size', Math.min(144, Math.max(8, value)))
+        }
+    }, [updateValue])
+
+    /**
+     * Apply a bounded date font size from the Web Awesome slider.
+     * @param {Event} event - Native Web Awesome input event.
+     */
+    const handleDateSizeChange = useCallback(event => {
+        const value = Number(event.target.value)
+        if (Number.isFinite(value)) {
+            updateValue('dateSize', Math.min(144, Math.max(8, Math.round(value))))
         }
     }, [updateValue])
 
@@ -214,8 +245,52 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
                         checked={element.date ?? false}
                         onInput={event => updateValue('date', event.target.checked)}
                     >
-                        <span>Date-Time</span>
+                        <span>Display date</span>
                     </WaSwitch>
+                )}
+
+                {hasJourneyDate && element.date && (
+                    <>
+                        <WaSelect
+                            appearance="filled"
+                            size="s"
+                            label="Alignment"
+                            label-at-start
+                            value={dateAlignment}
+                            onChange={event => updateValue('dateAlignment', event.target.value)}
+                        >
+                            <WaOption value="horizontal">Horizontal</WaOption>
+                            <WaOption value="vertical">Vertical</WaOption>
+                        </WaSelect>
+
+                        <WaSelect
+                            appearance="filled"
+                            size="s"
+                            label="Date format"
+                            label-at-start
+                            value={dateFormat}
+                            onChange={event => updateValue('dateFormat', event.target.value)}
+                        >
+                            {DYNAMIC_TIME_DATE_FORMAT_OPTIONS.map(option => (
+                                <WaOption key={option.value} value={option.value}>{option.label}</WaOption>
+                            ))}
+                        </WaSelect>
+
+                        {dateAlignment === 'vertical' && (
+                            <WaSlider
+                                label="Date size"
+                                label-at-start
+                                size="s"
+                                min={8}
+                                max={144}
+                                step={1}
+                                value={dateSize}
+                                withTooltip
+                                valueFormatter={value => `${Math.round(value)} px`}
+                                onInput={handleDateSizeChange}
+                            />
+                        )}
+                    </>
                 )}
 
                 <WaDivider/>

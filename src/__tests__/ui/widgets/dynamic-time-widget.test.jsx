@@ -68,7 +68,14 @@ let nextFrameId
  * Installs a journey and widget configuration shared by the preview and live Replay tests.
  * @param {Object} [options={}] - Widget and video state overrides.
  */
-const installGlobals = ({date = true, editing = false, sampleTime = JOURNEY_START} = {}) => {
+const installGlobals = ({
+    date = true,
+    dateAlignment = 'horizontal',
+    dateFormat = 'long',
+    dateSize,
+    editing = false,
+    sampleTime = JOURNEY_START,
+} = {}) => {
     const metrics = proxy({points: [{time: JOURNEY_START}, {time: JOURNEY_STOP}]})
     const journey = {
         hasTime: true,
@@ -84,7 +91,7 @@ const installGlobals = ({date = true, editing = false, sampleTime = JOURNEY_STAR
         default: {date: false, hourFormat: '24', size: 40},
         user: null,
         elements: {
-            [DYNAMIC_TIME_ID]: {date, hourFormat: '24', size: 40},
+            [DYNAMIC_TIME_ID]: {date, dateAlignment, dateFormat, dateSize, hourFormat: '24', size: 40},
         },
     })
 
@@ -133,9 +140,18 @@ const installGlobals = ({date = true, editing = false, sampleTime = JOURNEY_STAR
  * @param {string} timestamp - ISO instant to format.
  * @returns {string} Localized date label.
  */
-const journeyDateLabel = timestamp => DateTime.fromISO(timestamp, {zone: 'UTC'})
-                                                   .setZone('Europe/Paris')
-                                                   .toLocaleString(DateTime.DATE_FULL)
+const journeyDateLabel = (timestamp, dateFormat = 'long') => {
+    const format = {
+        short: DateTime.DATE_SHORT,
+        medium: DateTime.DATE_MED,
+        long: DateTime.DATE_FULL,
+        weekday: DateTime.DATE_HUGE,
+    }[dateFormat]
+
+    return DateTime.fromISO(timestamp, {zone: 'UTC'})
+                   .setZone('Europe/Paris')
+                   .toLocaleString(format)
+}
 
 /**
  * Returns the localized clock shown for an instant in the journey time zone.
@@ -185,6 +201,22 @@ describe('Dynamic Time widget', () => {
 
         expect(container.querySelector('.lgs-date-time-display-date')?.textContent).toBe(journeyDateLabel(JOURNEY_START))
         expect(container.querySelector('.lgs-date-time-display-time')?.textContent).toBe(journeyTimeLabel(JOURNEY_START))
+        expect(container.querySelector('.lgs-date-time-display')?.dataset.dateTimeStacked).toBe('false')
+    })
+
+    it('renders a localized weekday date vertically with its own configured size', () => {
+        installGlobals({date: true, dateAlignment: 'vertical', dateFormat: 'weekday', dateSize: 28})
+
+        const {container} = render(<DynamicTimeWidgetPreview entity={DYNAMIC_TIME_ID}/>)
+        const widget = container.querySelector('.dynamic-time-widget')
+        const display = container.querySelector('.lgs-date-time-display')
+
+        expect(container.querySelector('.lgs-date-time-display-date')?.textContent).toBe(
+            journeyDateLabel(JOURNEY_START, 'weekday'),
+        )
+        expect(display?.dataset.dateTimeStacked).toBe('true')
+        expect(widget?.style.getPropertyValue('--dynamic-time-widget-date-size')).toBe('28px')
+        expect(widget?.style.fontSize).toBe('40px')
     })
 
     it('updates the displayed date and raster when the date changes but the clock time stays the same', async () => {

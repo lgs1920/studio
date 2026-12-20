@@ -19,13 +19,18 @@ import {describe, expect, it} from 'vitest'
 import {formatDynamicDate, resolveDynamicTimeTimestamp} from '@Components/Stats/dynamicTimeWidgetUtils'
 
 describe('dynamic time date formatting', () => {
-    it('formats the date of the current Replay timestamp in the journey time zone', () => {
+    it.each([
+        ['short', DateTime.DATE_SHORT],
+        ['medium', DateTime.DATE_MED],
+        ['long', DateTime.DATE_FULL],
+        ['weekday', DateTime.DATE_HUGE],
+    ])('formats the current Replay date with the %s locale preset', (format, preset) => {
         const timestamp = DateTime.fromISO('2026-01-14T23:30:00Z').toMillis()
         const replayTimestamp = resolveDynamicTimeTimestamp({sample: {time: timestamp}})
         const expectedDate = DateTime.fromMillis(timestamp, {zone: 'Europe/Paris'})
-                              .toLocaleString(DateTime.DATE_FULL)
+                              .toLocaleString(preset)
 
-        expect(formatDynamicDate(replayTimestamp, 'Europe/Paris')).toBe(expectedDate)
+        expect(formatDynamicDate(replayTimestamp, 'Europe/Paris', format)).toBe(expectedDate)
     })
 
     it('returns null when the timestamp cannot produce a date', () => {
