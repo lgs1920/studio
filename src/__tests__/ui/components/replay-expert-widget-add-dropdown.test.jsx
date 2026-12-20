@@ -16,7 +16,7 @@
 
 import {ReplayExpertWidgetAddDropdown} from '@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
-import {act, cleanup, render, screen} from '@testing-library/react'
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {proxyMap} from 'valtio/utils'
@@ -91,7 +91,7 @@ describe('ReplayExpertWidgetAddDropdown', () => {
         expect(screen.getByTestId('widget-dropdown').dataset.placement).toBe('bottom-end')
     })
 
-    it('re-enables an Expert widget after its cached instance is removed', () => {
+    it('re-enables an Expert widget after its cached instance is removed', async () => {
         widgetRendererMock.theGroups.mockReturnValue(new Map([
             ['journey-widgets', {
                 widgets: new Map([
@@ -104,14 +104,22 @@ describe('ReplayExpertWidgetAddDropdown', () => {
             widgetsBoard: 'video-crop-zone',
             replayMode: 'expert',
         })
+        lgs.stores.ui.widget.list.set(widgetId, {
+            widgetsBoard: 'video-crop-zone',
+            replayMode: 'expert',
+        })
 
         render(<ReplayExpertWidgetAddDropdown groups={['journey-widgets']}/>)
         const option = screen.getByRole('button', {name: 'Text'})
 
         expect(option.disabled).toBe(true)
 
-        act(() => lgs.stores.ui.widget.cache.delete(widgetId))
+        await act(async () => {
+            lgs.stores.ui.widget.cache.delete(widgetId)
+            lgs.stores.ui.widget.list.delete(widgetId)
+            await Promise.resolve()
+        })
 
-        expect(option.disabled).toBe(false)
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Text'}).disabled).toBe(false))
     })
 })

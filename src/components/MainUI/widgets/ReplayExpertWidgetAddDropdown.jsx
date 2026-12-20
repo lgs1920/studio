@@ -60,7 +60,9 @@ export const ReplayExpertWidgetAddDropdown = ({
     placement = 'bottom-end',
 }) => {
     const widgetDynamicRenderer = WidgetDynamicRenderer.instance
-    const widget = useSnapshot(lgs.stores.ui.widget)
+    const widgetCache = useSnapshot(lgs.stores.ui.widget.cache)
+    const widgetList = useSnapshot(lgs.stores.ui.widget.list)
+    const widgetListRevision = Array.from(widgetList.keys()).join('|')
     const main = useSnapshot(lgs.stores.main)
     const replay = useSnapshot(lgs.stores.replay)
     const availableGroups = useMemo(() => widgetDynamicRenderer.theGroups(groups), [groups, widgetDynamicRenderer])
@@ -79,7 +81,7 @@ export const ReplayExpertWidgetAddDropdown = ({
             const stats = getWidgetInstanceStats({
                 widgetId: widgetKey,
                 widgetDefinition,
-                widgetCache: widget.cache,
+                widgetCache,
                 widgetsBoard: VIDEO_WIDGETS_BOARD,
                 replayMode: REPLAY_VIDEO_MODE_EXPERT,
             })
@@ -101,7 +103,7 @@ export const ReplayExpertWidgetAddDropdown = ({
                     : '',
             }]
         })
-    )), [availableGroups, hasJourney, replay.recordingSync, widget.cache, widgetDynamicRenderer])
+    )), [availableGroups, hasJourney, replay.recordingSync, widgetCache, widgetDynamicRenderer, widgetListRevision])
 
     const nextWidgetZIndex = useCallback(() => {
         const currentMax = Array.from(lgs.stores.ui.widget.list.entries())
