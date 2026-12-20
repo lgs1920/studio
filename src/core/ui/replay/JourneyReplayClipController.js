@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -762,6 +762,7 @@ export const isReplayVideoLinked = () => {
  * @param {Object} mode - Replay session facade.
  * @param {Object} options - Clip, phase, and local timeline inputs.
  * @param {Object|null} [options.logicalFrame=null] - Current frame receiving the applied camera pose.
+ * @param {boolean} [options.tilePrewarm=false] - Whether to avoid committing speculative clip continuity.
  * @returns {Promise<Object|null>} Camera target sample for this clip frame.
  */
 export const renderReplayExportClipFrame = async (mode, {
@@ -774,6 +775,7 @@ export const renderReplayExportClipFrame = async (mode, {
                                               nextClip = null,
                                               nextElement = null,
                                               logicalFrame = null,
+                                              tilePrewarm = false,
                                           } = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
@@ -798,7 +800,7 @@ export const renderReplayExportClipFrame = async (mode, {
         }
 
         // The boundary timestamp already belongs to the following phase.
-        if (localProgress >= 1 || phase?.isLastPhaseFrame === true) {
+        if (tilePrewarm !== true && (localProgress >= 1 || phase?.isLastPhaseFrame === true)) {
             state.clipCameraContinuity = {
                 ...replayClipEndView(mode, plan),
             }

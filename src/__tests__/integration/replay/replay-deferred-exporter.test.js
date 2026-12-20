@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -1921,6 +1921,9 @@ describe('ReplayDeferredExporter', () => {
             / result.plan.manifest.frameCount
         let expectedFrameIndex = 0
         const dryRunFrameCalls = allReplayFrameCalls.slice(4).filter(([options]) => {
+            if (options.tilePrewarm === true) {
+                return false
+            }
             if (options.frame?.index !== expectedFrameIndex) {
                 return false
             }
@@ -1964,6 +1967,9 @@ describe('ReplayDeferredExporter', () => {
         expect(phases).toContain('replay')
         expect(phases).toContain('post-replay')
         expect(prewarmRenderCount).toBeGreaterThan(4)
+        const tilePrewarmFrameCalls = allReplayFrameCalls.filter(([options]) => options.tilePrewarm === true)
+        expect(tilePrewarmFrameCalls).toHaveLength(prewarmRenderCount)
+        expect(dryRunFrameCalls.every(([options]) => options.tilePrewarm !== true)).toBe(true)
         expect(tilePrewarmReadinessCalls.length).toBeGreaterThan(3)
         expect(dryRunFrameCalls).toHaveLength(result.plan.manifest.frameCount)
         expect(tileCoordinator.prepareForCapture.mock.calls.filter(([options]) => options.maxMillis === 250))

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,19 +24,22 @@ import {getBasicReplaySettings} from './ReplayModeSettings'
 import {fixPathRevisionKey} from '@Utils/cesium/fixPathCorrections'
 import {ensureMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
 
-/** Return the export renderer and the main-scene mirror while Native HQ is active. */
-const replayExportRenderersFor = mode => {
+/** Return the export renderer and, when allowed, its main-scene mirror. */
+const replayExportRenderersFor = (mode, {includeMainRenderer = true} = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const exportRenderer = replayRendererFor(mode)
+    if (includeMainRenderer !== true) {
+        return replayRenderTargetFor(mode) && exportRenderer ? [exportRenderer] : []
+    }
     const mainRenderer = replayRenderTargetFor(mode) ? state?.renderer : null
     return mainRenderer && mainRenderer !== exportRenderer
         ? [exportRenderer, mainRenderer].filter(Boolean)
         : [exportRenderer].filter(Boolean)
 }
 
-/** Apply one canonical export trace update to each active Replay rendering surface. */
-const updateReplayExportRenderers = (mode, options) => {
-    replayExportRenderersFor(mode).forEach(renderer => renderer.update(options))
+/** Apply one canonical export trace update to each selected Replay rendering surface. */
+const updateReplayExportRenderers = (mode, options, renderOptions = {}) => {
+    replayExportRenderersFor(mode, renderOptions).forEach(renderer => renderer.update(options))
 }
 
 
@@ -1446,6 +1449,7 @@ export const endReplayCameraExport = (mode, ) => {
  * @param {object|null} options.controller - Active export controller.
  * @param {object} options.resolvedSample - Sample resolved for this frame.
  * @param {boolean} options.dryRun - Whether to throttle trace geometry updates.
+ * @param {boolean} [options.tilePrewarm=false] - Whether this is a speculative isolated tile-prewarm frame.
  * @returns {Promise<object|null>} Resolved journey sample for the frame.
  */
 export const renderReplayExportFrame = async (mode, {
@@ -1454,11 +1458,13 @@ export const renderReplayExportFrame = async (mode, {
     controller = mode[JOURNEY_REPLAY_INTERNAL_STATE].controller,
     resolvedSample = undefined,
     dryRun = false,
+    tilePrewarm = false,
 } = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
         const activeController = controller ?? state.controller
         const replayPhase = phase?.kind === 'replay' || !phase?.clip
+        const isTilePrewarm = tilePrewarm === true
         const isDryRunBoundary = frame?.isFirst === true
                                  || frame?.isLast === true
                                  || phase?.isFinalSceneFrame === true
@@ -1466,15 +1472,27 @@ export const renderReplayExportFrame = async (mode, {
         const forceTraceGeometry = dryRun !== true || isDryRunBoundary
         const progress = clamp(finiteNumber(phase?.progress) ?? activeController?.progress ?? 0, 0, 1)
         const anchorProgress = clamp(finiteNumber(phase?.anchorProgress) ?? progress, 0, 1)
+        if (isTilePrewarm && !replayRenderTargetFor(mode)) {
+            const requestedProgress = replayPhase ? progress : anchorProgress
+            return resolvedSample
+                   ?? state.sampler?.atProgress?.(requestedProgress)
+                   ?? activeController?.currentSample?.()
+                   ?? null
+        }
 
         if (replayPhase) {
             state.renderingReplayExportFrame = true
             let sample = null
             try {
-                sample = activeController?.seek?.(progress, resolvedSample, {publish: false})
-                         ?? state.sampler?.atProgress?.(progress)
-                         ?? activeController?.currentSample?.()
-                         ?? null
+                sample = isTilePrewarm
+                    ? resolvedSample
+                      ?? state.sampler?.atProgress?.(progress)
+                      ?? activeController?.currentSample?.()
+                      ?? null
+                    : activeController?.seek?.(progress, resolvedSample, {publish: false})
+                      ?? state.sampler?.atProgress?.(progress)
+                      ?? activeController?.currentSample?.()
+                      ?? null
             }
             finally {
                 state.renderingReplayExportFrame = false
@@ -1489,8 +1507,10 @@ export const renderReplayExportFrame = async (mode, {
                     syncCursorToTrace: true,
                     hideTrace:     phase?.slot === REPLAY_CLIP_SLOT_START,
                     showTrace:     true,
-                })
-                state.cameraAutoTrackingIgnoreUntil = call.now() + 180
+                }, {includeMainRenderer: !isTilePrewarm})
+                if (!isTilePrewarm) {
+                    state.cameraAutoTrackingIgnoreUntil = call.now() + 180
+                }
                 const durationSeconds = finiteNumber(activeController?.duration ?? state.controller?.duration)
                 const logicalFrame = createJourneyReplayLogicalFrame({
                     sample,
@@ -1505,45 +1525,62 @@ export const renderReplayExportFrame = async (mode, {
                     phase,
                     source:          'replay-export',
                 })
-                call.updateCamera({
-                    sample,
-                    progress,
-                    source: 'replay-export',
-                    frameTimeMs: finiteNumber(frame?.frameTimeMs)
-                                 ?? finiteNumber(phase?.frameTimeMs)
-                                 ?? 0,
-                    frameIntervalMs: finiteNumber(frame?.frameIntervalMs)
-                                     ?? finiteNumber(phase?.frameIntervalMs)
-                                     ?? null,
-                    isFinalFrame: phase?.isFinalSceneFrame === true
-                                  || phase?.isLastPhaseFrame === true
-                                  || frame?.isLast === true,
-                    exportMode:   true,
-                    logicalCamera: true,
-                    logicalFrame,
-                })
-                call.recordReplayCameraAltitude()
-                await call.syncNearbyPOIsForSample(sample, {phase})
-                if (typeof call.currentReplayClipCameraState === 'function') {
-                    state.clipCameraContinuity = call.currentReplayClipCameraState({
+                const previousLogicalFrame = state.lastReplayLogicalFrame
+                try {
+                    call.updateCamera({
                         sample,
+                        progress,
+                        source: 'replay-export',
+                        frameTimeMs: finiteNumber(frame?.frameTimeMs)
+                                     ?? finiteNumber(phase?.frameTimeMs)
+                                     ?? 0,
+                        frameIntervalMs: finiteNumber(frame?.frameIntervalMs)
+                                         ?? finiteNumber(phase?.frameIntervalMs)
+                                         ?? null,
+                        isFinalFrame: phase?.isFinalSceneFrame === true
+                                      || phase?.isLastPhaseFrame === true
+                                      || frame?.isLast === true,
+                        exportMode:   true,
+                        logicalCamera: true,
+                        logicalFrame,
                     })
                 }
-                state.lastReplayLogicalFrame = logicalFrame
+                finally {
+                    if (isTilePrewarm) {
+                        state.lastReplayLogicalFrame = previousLogicalFrame
+                    }
+                }
+                if (!isTilePrewarm) {
+                    call.recordReplayCameraAltitude()
+                    await call.syncNearbyPOIsForSample(sample, {phase})
+                    if (typeof call.currentReplayClipCameraState === 'function') {
+                        state.clipCameraContinuity = call.currentReplayClipCameraState({
+                            sample,
+                        })
+                    }
+                    state.lastReplayLogicalFrame = logicalFrame
+                }
             }
             return sample
         }
 
         // Export phase changes do not emit the interactive end event that closes POIs.
-        await call.closeJourneyReplayOpenedPOIsBeforeStopClips?.()
-        call.applyJourneyReplayPOIVisibility?.()
+        if (!isTilePrewarm) {
+            await call.closeJourneyReplayOpenedPOIsBeforeStopClips?.()
+            call.applyJourneyReplayPOIVisibility?.()
+        }
         state.renderingReplayExportFrame = true
         let sample = null
         try {
-            sample = activeController?.seek?.(anchorProgress, resolvedSample, {publish: false})
-                     ?? state.sampler?.atProgress?.(anchorProgress)
-                     ?? activeController?.currentSample?.()
-                     ?? null
+            sample = isTilePrewarm
+                ? resolvedSample
+                  ?? state.sampler?.atProgress?.(anchorProgress)
+                  ?? activeController?.currentSample?.()
+                  ?? null
+                : activeController?.seek?.(anchorProgress, resolvedSample, {publish: false})
+                  ?? state.sampler?.atProgress?.(anchorProgress)
+                  ?? activeController?.currentSample?.()
+                  ?? null
         }
         finally {
             state.renderingReplayExportFrame = false
@@ -1587,7 +1624,7 @@ export const renderReplayExportFrame = async (mode, {
                 hideRemainingTrace:    stopClip,
                 staticCompletedTrace,
                 completedTraceMode:    staticCompletedTrace ? 'static' : (stopClip ? 'stop-dynamic' : 'dynamic'),
-            })
+            }, {includeMainRenderer: !isTilePrewarm})
         }
         const durationSeconds = finiteNumber(activeController?.duration ?? state.controller?.duration)
         const logicalFrame = createJourneyReplayLogicalFrame({
@@ -1607,10 +1644,13 @@ export const renderReplayExportFrame = async (mode, {
             localProgress: phase.localProgress,
             localMillis: phase.localMillis,
             logicalFrame,
+            tilePrewarm: isTilePrewarm,
         })
         // Clips own their camera pose too. Keeping the previous route frame here
         // would freeze camera-driven overlays throughout the rotating focus.
-        state.lastReplayLogicalFrame = logicalFrame
+        if (!isTilePrewarm) {
+            state.lastReplayLogicalFrame = logicalFrame
+        }
         if (staticCompletedTrace) {
             replayVideoTraceDebug('mode.export-frame.stop.after-camera', {
                 clipId: phase?.clip?.clipId ?? null,

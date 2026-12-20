@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-10
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -1701,6 +1701,14 @@ describe('Replay with the real Cesium camera', () => {
             expectPose(camera, normal)
             expect(globalThis.__.ui.cameraManager.stopRotate).not.toHaveBeenCalled()
             expect(Cartesian3.distance(isolated.positionWC, isolatedNormal.position)).toBeGreaterThan(1000)
+            const controllerProgress = mode[JOURNEY_REPLAY_INTERNAL_STATE].controller.progress
+            await mode.renderReplayExportFrame({
+                phase: {kind: 'replay', progress: 0.6},
+                frame: {frameTimeMs: 600, frameIntervalMs: 1000 / 30},
+                tilePrewarm: true,
+            })
+            expectPose(camera, normal)
+            expect(mode[JOURNEY_REPLAY_INTERNAL_STATE].controller.progress).toBe(controllerProgress)
             mode.stop({emit: false})
             await mode.waitForSceneRestore()
             expectPose(camera, normal)

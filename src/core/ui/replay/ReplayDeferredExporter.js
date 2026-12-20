@@ -522,6 +522,7 @@ const createReplaySceneTilePrewarmer = async ({
             replay,
             controller,
             dryRun,
+            tilePrewarm: true,
         })
         await coordinator.prepareForCapture({
             maxMillis: 100,
@@ -540,6 +541,7 @@ const createReplaySceneTilePrewarmer = async ({
             replay,
             controller,
             dryRun,
+            tilePrewarm: true,
         })
     }
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,9 +16,12 @@
 
 import {captureCameraState} from '@Core/ui/replay/JourneyReplaySessionSceneController'
 import {releaseReplayCameraOwnership} from '@Core/ui/replay/ReplayCameraOwnership'
+import {JOURNEY_REPLAY_INTERNAL_CALL, JOURNEY_REPLAY_INTERNAL_STATE} from '@Core/ui/replay/JourneyReplayInternal'
+import {renderReplayExportClipFrame} from '@Core/ui/replay/JourneyReplayClipController'
 import { JourneyReplayMode }          from '@Core/ui/replay/JourneyReplayMode'
 import { JourneyReplayPlaybackController } from '@Core/ui/replay/JourneyReplayPlaybackController'
 import { REPLAY_CLIP_SLOT_START, REPLAY_CLIP_SLOT_STOP } from '@Core/ui/replay/JourneyReplayClips'
+import {replayRendererFor} from '@Core/ui/replay/ReplayRenderTarget'
 import {
     defaultJourneyReplaySettings as defaultJourneyReplaySettingsBase,
     REPLAY_MARKER_MODE_HYSTERESIS,
@@ -211,6 +214,129 @@ afterEach(() => {
             hideCursor:    true,
             freezeDynamic: false,
         }))
+    })
+
+    it('keeps speculative tile-prewarm frames off the interactive renderer and playback clock', async () => {
+        const journey = makeJourney([
+            makeTrack({
+                slug:        'track#journey#gpx#main',
+                coordinates: [[2, 48, 120], [2.001, 48.001, 130]],
+            }),
+        ])
+        installReplayGlobals(journey)
+
+        const renderer = {
+            clear:      vi.fn(),
+            show:       vi.fn(),
+            update:     vi.fn(),
+            hideCursor: vi.fn(),
+        }
+        const controller = new JourneyReplayPlaybackController({
+            requestFrame: () => 1,
+            cancelFrame:  () => {},
+            now:          () => 0,
+        })
+        const mode = new JourneyReplayMode({controller, renderer})
+        mode.configure({duration: 1, progress: 0.2})
+        const originalProgress = controller.progress
+        const target = {
+            viewer: {camera: {}, dataSources: {values: []}},
+            scene: {requestRender: vi.fn()},
+            canvas: {width: 1000, height: 1000},
+        }
+        mode.setRenderTarget(target)
+
+        const exportRenderer = replayRendererFor(mode)
+        const exportRendererUpdate = vi.spyOn(exportRenderer, 'update').mockImplementation(() => {})
+        const seek = vi.spyOn(controller, 'seek')
+        const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
+        const replayState = mode[JOURNEY_REPLAY_INTERNAL_STATE]
+        const previousLogicalFrame = {source: 'interactive'}
+        replayState.lastReplayLogicalFrame = previousLogicalFrame
+        replayState.cameraAutoTrackingIgnoreUntil = 123
+        const updateCamera = vi.spyOn(call, 'updateCamera').mockImplementation(({logicalFrame}) => {
+            replayState.lastReplayLogicalFrame = logicalFrame
+        })
+        const recordAltitude = vi.spyOn(call, 'recordReplayCameraAltitude')
+        const syncNearbyPOIs = vi.spyOn(call, 'syncNearbyPOIsForSample')
+
+        try {
+            const sample = await mode.renderReplayExportFrame({
+                phase: {kind: 'replay', progress: 0.75},
+                frame: {frameTimeMs: 750},
+                tilePrewarm: true,
+            })
+
+            expect(sample?.progress).toBeCloseTo(0.75)
+            expect(controller.progress).toBe(originalProgress)
+            expect(seek).not.toHaveBeenCalled()
+            expect(exportRendererUpdate).toHaveBeenCalledOnce()
+            expect(renderer.update).not.toHaveBeenCalled()
+            expect(updateCamera).toHaveBeenCalledWith(expect.objectContaining({
+                progress: 0.75,
+                exportMode: true,
+            }))
+            expect(replayState.lastReplayLogicalFrame).toBe(previousLogicalFrame)
+            expect(replayState.cameraAutoTrackingIgnoreUntil).toBe(123)
+            expect(recordAltitude).not.toHaveBeenCalled()
+            expect(syncNearbyPOIs).not.toHaveBeenCalled()
+        }
+        finally {
+            mode.clearRenderTarget(target)
+        }
+    })
+
+    it('does not commit speculative clip continuity at a tile-prewarm boundary', async () => {
+        const clip = {id: 'zoom-in', clipId: 'zoom-in'}
+        const phase = {
+            kind: REPLAY_CLIP_SLOT_START,
+            slot: REPLAY_CLIP_SLOT_START,
+            startMillis: 0,
+            endMillis: 1000,
+            clip,
+            localProgress: 1,
+            localMillis: 1000,
+        }
+        const entrySample = {longitude: 2, latitude: 48, altitude: 100}
+        const endSample = {longitude: 2.001, latitude: 48.001, altitude: 200}
+        const plan = {
+            kind: 'zoom',
+            startView: {sample: entrySample, heading: 0, pitch: -0.8, roll: 0, height: 1000},
+            endView: {sample: endSample, heading: 1, pitch: -0.6, roll: 0, height: 1500},
+        }
+        const clipCameraContinuity = {sample: entrySample, heading: 0}
+        const mode = {
+            [JOURNEY_REPLAY_INTERNAL_STATE]: {
+                controller: {videoTimeline: {phases: []}},
+                clipCameraContinuity,
+            },
+            [JOURNEY_REPLAY_INTERNAL_CALL]: {
+                cesiumViewer: () => ({camera: {}}),
+                resolveJourneyReplayClipCameraPlan: vi.fn(async () => plan),
+                interpolateReplayExportSample: (start, end, ratio) => ({
+                    ...start,
+                    longitude: start.longitude + (end.longitude - start.longitude) * ratio,
+                    latitude: start.latitude + (end.latitude - start.latitude) * ratio,
+                    altitude: start.altitude + (end.altitude - start.altitude) * ratio,
+                }),
+                recenterCameraToSample: vi.fn(),
+                currentCameraFrame: () => ({heading: 1}),
+            },
+        }
+
+        await renderReplayExportClipFrame(mode, {
+            phase,
+            clip,
+            slot: REPLAY_CLIP_SLOT_START,
+            sample: entrySample,
+            localProgress: 1,
+            localMillis: 1000,
+            logicalFrame: {frameTimeMs: 1000},
+            tilePrewarm: true,
+        })
+
+        expect(mode[JOURNEY_REPLAY_INTERNAL_STATE].clipCameraContinuity).toBe(clipCameraContinuity)
+        expect(mode[JOURNEY_REPLAY_INTERNAL_CALL].recenterCameraToSample).toHaveBeenCalledOnce()
     })
 
     it('renders stop clip frames with the existing dynamic terrain trace and without the remaining trace layer', async () => {
