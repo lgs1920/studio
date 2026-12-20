@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -2698,7 +2698,6 @@ export const CameraAdjustmentCube = ({
         view.addEventListener(CAMERA_ADJUSTMENT_DRONE_SIZE_EVENT, handleDroneSizeMode)
         disposeInput = bindCameraAdjustmentInput({
             canvas,
-            interactionElement: widget,
             runtime,
             widgetId: CAMERA_CUBE_WIDGET,
             onCameraChange: updates => _onCameraChange.current?.(updates),

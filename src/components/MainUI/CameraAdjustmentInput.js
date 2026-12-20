@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -186,15 +186,6 @@ const isCanvasOnTop = (canvas, {clientX, clientY}) => {
     }
 }
 
-/** Keep Drone Pad gestures inside its visible widget bounds. */
-const isInsideInteractionBounds = (element, {clientX, clientY}) => {
-    if (!element?.isConnected) {
-        return false
-    }
-    const {left, top, right, bottom} = element.getBoundingClientRect()
-    return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
-}
-
 /** Move the logical widget to the bounded position for the current pointer. */
 const moveWidget = ({manager, config, element, left, top, startX, startY}, event) => {
     if (config.locked) {
@@ -232,7 +223,7 @@ const moveWidget = ({manager, config, element, left, top, startX, startY}, event
 
 /** Bind native input while keeping transparent preview pixels out of the browser hit test. */
 export const bindCameraAdjustmentInput = ({
-    canvas, interactionElement, runtime, widgetId, onCameraChange, onInteractionStart, onInteractionEnd,
+    canvas, runtime, widgetId, onCameraChange, onInteractionStart, onInteractionEnd,
 }) => {
     const window = canvas.ownerDocument.defaultView
     const context = runtime.renderer.getContext()
@@ -246,7 +237,6 @@ export const bindCameraAdjustmentInput = ({
 
     /** Claim a painted preview pixel when the canvas is the topmost visual layer. */
     const canClaim = event => runtime.hasRendered && canvas.isConnected
-        && isInsideInteractionBounds(interactionElement, event)
         && hasPaintedPixel(canvas, context, pixel, event) && isCanvasOnTop(canvas, event)
 
     /** Consume the original event before the underlying controls can act on it. */
@@ -261,10 +251,9 @@ export const bindCameraAdjustmentInput = ({
             return null
         }
 
-        const captureTarget = interactionElement?.setPointerCapture ? interactionElement : canvas
         try {
-            captureTarget.setPointerCapture(event.pointerId)
-            return captureTarget
+            canvas.setPointerCapture(event.pointerId)
+            return canvas
         }
         catch {
             // Window-level listeners still track the gesture if another layer owns the pointer.
@@ -507,10 +496,22 @@ export const bindCameraAdjustmentInput = ({
         finishGesture()
     }
 
+    /** Release gesture state when another input owner takes the captured pointer. */
+    const handleLostPointerCapture = event => {
+        if (pointer?.id !== event.pointerId) {
+            return
+        }
+
+        clickPointerId = null
+        contextMenuCandidate = null
+        finishGesture()
+    }
+
     window.addEventListener('pointerdown', handlePointerDown, capture)
     window.addEventListener('pointermove', handlePointerMove, capture)
     window.addEventListener('pointerup', handlePointerEnd, capture)
     window.addEventListener('pointercancel', handlePointerEnd, capture)
+    window.addEventListener('lostpointercapture', handleLostPointerCapture, capture)
     window.addEventListener('blur', handleWindowBlur)
     window.addEventListener('click', handleClick, capture)
     window.addEventListener('dblclick', handleDoubleClick, capture)
@@ -522,6 +523,7 @@ export const bindCameraAdjustmentInput = ({
         window.removeEventListener('pointermove', handlePointerMove, capture)
         window.removeEventListener('pointerup', handlePointerEnd, capture)
         window.removeEventListener('pointercancel', handlePointerEnd, capture)
+        window.removeEventListener('lostpointercapture', handleLostPointerCapture, capture)
         window.removeEventListener('blur', handleWindowBlur)
         window.removeEventListener('click', handleClick, capture)
         window.removeEventListener('dblclick', handleDoubleClick, capture)
