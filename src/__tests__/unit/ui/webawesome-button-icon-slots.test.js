@@ -16,10 +16,12 @@
 
 import {readdirSync, readFileSync} from 'node:fs'
 import {relative, resolve} from 'node:path'
-import * as ts from 'typescript'
+import {parse} from '@babel/parser'
 import {describe, expect, it} from 'vitest'
 
 const COMPONENT_SOURCE_ROOT = resolve('src/components')
+const BUTTON_TAG_NAMES = new Set(['WaButton', 'wa-button'])
+const ICON_TAG_NAMES = new Set(['WaIcon', 'wa-icon'])
 
 /**
  * Collect JavaScript and JSX source file paths below a directory.
@@ -37,157 +39,193 @@ const collectSourcePaths = directory => readdirSync(directory, {withFileTypes: t
 })
 
 /**
- * Return the tag name from a JSX opening or self-closing element.
+ * Return the tag name from a JSX opening element.
  *
- * @param {import('typescript').JsxOpeningElement | import('typescript').JsxSelfClosingElement} element - JSX element opening tag.
+ * @param {import('@babel/parser').ParseResult['program']['body'][number]} element - JSX opening element.
  * @returns {string} JSX tag name.
  */
-const getTagName = element => element.tagName.getText()
+const getJsxTagName = element => {
+    const name = element.name
+    if (name.type === 'JSXIdentifier') {
+        return name.name
+    }
+
+    return ''
+}
 
 /**
  * Determine whether a JSX element is a Web Awesome icon.
  *
- * @param {import('typescript').Node} node - JSX node to inspect.
+ * @param {import('@babel/parser').ParseResult['program']['body'][number]} node - JSX node to inspect.
  * @returns {boolean} Whether the node renders a Web Awesome icon.
  */
-const isWaIcon = node => {
-    if (ts.isJsxElement(node)) {
-        return ['WaIcon', 'wa-icon'].includes(getTagName(node.openingElement))
-    }
-
-    return ts.isJsxSelfClosingElement(node) && ['WaIcon', 'wa-icon'].includes(getTagName(node))
-}
+const isWaIcon = node => node.type === 'JSXElement' && ICON_TAG_NAMES.has(getJsxTagName(node.openingElement))
 
 /**
- * Detect visible label content in a JSX child or child expression.
+ * Determine whether a JSX element is a Web Awesome button.
  *
- * @param {import('typescript').Node} node - JSX child to inspect.
- * @returns {boolean} Whether the child can render label content.
+ * @param {import('@babel/parser').ParseResult['program']['body'][number]} node - JSX node to inspect.
+ * @returns {boolean} Whether the node renders a Web Awesome button.
  */
-const hasVisibleLabel = node => {
-    if (ts.isJsxText(node)) {
-        return node.text.trim().length > 0
-    }
-
-    if (ts.isJsxElement(node)) {
-        return !isWaIcon(node) && node.children.some(hasVisibleLabel)
-    }
-
-    if (ts.isJsxSelfClosingElement(node)) {
-        return !isWaIcon(node)
-    }
-
-    if (ts.isJsxFragment(node)) {
-        return node.children.some(hasVisibleLabel)
-    }
-
-    if (ts.isJsxExpression(node)) {
-        return node.expression ? hasVisibleExpression(node.expression) : false
-    }
-
-    return false
-}
+const isWaButton = node => node.type === 'JSXElement' && BUTTON_TAG_NAMES.has(getJsxTagName(node.openingElement))
 
 /**
  * Detect visible content that can be produced by a JSX expression.
  *
- * @param {import('typescript').Expression} expression - JSX child expression.
+ * @param {import('@babel/parser').ParseResult['program']['body'][number]} expression - JSX child expression.
  * @returns {boolean} Whether the expression can render label content.
  */
-const hasVisibleExpression = expression => {
-    if (
-        expression.kind === ts.SyntaxKind.FalseKeyword
-        || expression.kind === ts.SyntaxKind.TrueKeyword
-        || expression.kind === ts.SyntaxKind.NullKeyword
-        || (ts.isIdentifier(expression) && expression.text === 'undefined')
-    ) {
+const expressionHasVisibleLabel = expression => {
+    if (expression.type === 'BooleanLiteral' || expression.type === 'NullLiteral') {
         return false
     }
 
-    if (ts.isStringLiteralLike(expression)) {
-        return expression.text.trim().length > 0
+    if (expression.type === 'Identifier' && expression.name === 'undefined') {
+        return false
     }
 
-    if (ts.isJsxElement(expression) || ts.isJsxFragment(expression)) {
+    if (expression.type === 'StringLiteral') {
+        return expression.value.trim().length > 0
+    }
+
+    if (expression.type === 'JSXElement' || expression.type === 'JSXFragment') {
         return hasVisibleLabel(expression)
     }
 
-    if (ts.isParenthesizedExpression(expression)) {
-        return hasVisibleExpression(expression.expression)
+    if (expression.type === 'ConditionalExpression') {
+        return expressionHasVisibleLabel(expression.consequent) || expressionHasVisibleLabel(expression.alternate)
     }
 
-    if (ts.isConditionalExpression(expression)) {
-        return hasVisibleExpression(expression.whenTrue) || hasVisibleExpression(expression.whenFalse)
-    }
-
-    if (ts.isBinaryExpression(expression)) {
-        if (expression.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-            return hasVisibleExpression(expression.right)
+    if (expression.type === 'LogicalExpression') {
+        if (expression.operator === '&&') {
+            return expressionHasVisibleLabel(expression.right)
         }
 
-        if (
-            expression.operatorToken.kind === ts.SyntaxKind.BarBarToken
-            || expression.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
-        ) {
-            return hasVisibleExpression(expression.left) || hasVisibleExpression(expression.right)
-        }
+        return expressionHasVisibleLabel(expression.left) || expressionHasVisibleLabel(expression.right)
     }
 
-    if (ts.isArrayLiteralExpression(expression)) {
-        return expression.elements.some(hasVisibleExpression)
+    if (expression.type === 'ArrayExpression') {
+        return expression.elements.some(element => element && expressionHasVisibleLabel(element))
     }
 
     return true
 }
 
 /**
+ * Detect visible label content in a JSX child or child expression.
+ *
+ * @param {import('@babel/parser').ParseResult['program']['body'][number]} node - JSX child to inspect.
+ * @returns {boolean} Whether the child can render label content.
+ */
+const hasVisibleLabel = node => {
+    if (node.type === 'JSXText') {
+        return node.value.trim().length > 0
+    }
+
+    if (node.type === 'JSXElement') {
+        return !isWaIcon(node) && node.children.some(hasVisibleLabel)
+    }
+
+    if (node.type === 'JSXFragment') {
+        return node.children.some(hasVisibleLabel)
+    }
+
+    if (node.type === 'JSXExpressionContainer') {
+        return expressionHasVisibleLabel(node.expression)
+    }
+
+    return false
+}
+
+/**
  * Find Web Awesome icons nested in JSX children.
  *
- * @param {import('typescript').Node} node - JSX child subtree to search.
- * @param {import('typescript').Node[]} icons - Collected icon nodes.
+ * @param {import('@babel/parser').ParseResult['program']['body'][number]} node - JSX child subtree to search.
+ * @param {import('@babel/parser').ParseResult['program']['body'][number][]} icons - Collected icon nodes.
  */
 const collectIcons = (node, icons) => {
+    if (!node || typeof node !== 'object') {
+        return
+    }
+
     if (isWaIcon(node)) {
         icons.push(node)
         return
     }
 
-    ts.forEachChild(node, child => collectIcons(child, icons))
+    if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
+        node.children.forEach(child => collectIcons(child, icons))
+        return
+    }
+
+    if (node.type === 'JSXExpressionContainer') {
+        collectIcons(node.expression, icons)
+        return
+    }
+
+    for (const value of Object.values(node)) {
+        if (Array.isArray(value)) {
+            value.forEach(child => collectIcons(child, icons))
+        } else if (value && typeof value === 'object' && typeof value.type === 'string') {
+            collectIcons(value, icons)
+        }
+    }
+}
+
+/**
+ * Check whether a Web Awesome icon declares a valid button slot.
+ *
+ * @param {import('@babel/parser').ParseResult['program']['body'][number]} icon - Web Awesome icon node.
+ * @returns {boolean} Whether the icon has a valid start or end slot.
+ */
+const hasValidSlot = icon => {
+    const slot = icon.openingElement.attributes.find(attribute => (
+        attribute.type === 'JSXAttribute' && attribute.name.name === 'slot'
+    ))
+
+    if (!slot?.value) {
+        return false
+    }
+
+    if (slot.value.type === 'StringLiteral') {
+        return ['start', 'end'].includes(slot.value.value)
+    }
+
+    return slot.value.type === 'JSXExpressionContainer' && slot.value.expression.type !== 'JSXEmptyExpression'
 }
 
 /**
  * Find labeled Web Awesome buttons that contain icons without a valid slot.
  *
- * @param {import('typescript').Node} node - Source tree node to inspect.
- * @param {import('typescript').SourceFile} sourceFile - Parsed component source.
+ * @param {import('@babel/parser').ParseResult['program']['body'][number]} node - Source tree node to inspect.
  * @param {string} sourcePath - Component source path used in diagnostics.
  * @param {string[]} violations - Collected source locations with invalid slots.
  */
-const collectButtonSlotViolations = (node, sourceFile, sourcePath, violations) => {
-    if (ts.isJsxElement(node) && ['WaButton', 'wa-button'].includes(getTagName(node.openingElement))) {
+const collectButtonSlotViolations = (node, sourcePath, violations) => {
+    if (!node || typeof node !== 'object') {
+        return
+    }
+
+    if (isWaButton(node)) {
         const icons = []
         node.children.forEach(child => collectIcons(child, icons))
 
         if (icons.length && node.children.some(hasVisibleLabel)) {
             for (const icon of icons) {
-                const openingElement = ts.isJsxElement(icon) ? icon.openingElement : icon
-                const slot = openingElement.attributes.properties.find(attribute => (
-                    ts.isJsxAttribute(attribute) && attribute.name.getText() === 'slot'
-                ))
-                const staticSlot = slot?.initializer && ts.isStringLiteral(slot.initializer)
-                    ? slot.initializer.text
-                    : null
-                const hasDynamicSlot = slot?.initializer && ts.isJsxExpression(slot.initializer)
-
-                if (!slot || (!hasDynamicSlot && !['start', 'end'].includes(staticSlot))) {
-                    const line = sourceFile.getLineAndCharacterOfPosition(icon.getStart(sourceFile)).line + 1
-                    violations.push(`${relative(process.cwd(), sourcePath)}:${line}`)
+                if (!hasValidSlot(icon)) {
+                    violations.push(`${relative(process.cwd(), sourcePath)}:${icon.loc.start.line}`)
                 }
             }
         }
     }
 
-    ts.forEachChild(node, child => collectButtonSlotViolations(child, sourceFile, sourcePath, violations))
+    for (const value of Object.values(node)) {
+        if (Array.isArray(value)) {
+            value.forEach(child => collectButtonSlotViolations(child, sourcePath, violations))
+        } else if (value && typeof value === 'object' && typeof value.type === 'string') {
+            collectButtonSlotViolations(value, sourcePath, violations)
+        }
+    }
 }
 
 describe('Web Awesome button icon slots', () => {
@@ -196,8 +234,8 @@ describe('Web Awesome button icon slots', () => {
 
         for (const sourcePath of collectSourcePaths(COMPONENT_SOURCE_ROOT)) {
             const content = readFileSync(sourcePath, 'utf8')
-            const sourceFile = ts.createSourceFile(sourcePath, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-            collectButtonSlotViolations(sourceFile, sourceFile, sourcePath, violations)
+            const ast = parse(content, {sourceType: 'unambiguous', plugins: ['jsx', 'typescript']})
+            collectButtonSlotViolations(ast, sourcePath, violations)
         }
 
         expect(violations).toEqual([])
