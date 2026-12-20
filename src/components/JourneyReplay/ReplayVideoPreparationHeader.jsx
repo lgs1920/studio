@@ -17,7 +17,6 @@
 import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {WaButton, WaIcon, WaPopover, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {useId} from 'react'
-import {useSnapshot} from 'valtio'
 import './ReplayVideoPreparationHeader.css'
 
 /**
@@ -29,6 +28,7 @@ import './ReplayVideoPreparationHeader.css'
  * @param {import('react').ReactNode} [props.actions=null] - Mode-specific header actions.
  * @param {import('react').ReactNode} [props.secondaryContent=null] - Optional full-width second row.
  * @param {'flow'|'overlay'} [props.placement='flow'] - Whether the header participates in layout or overlays it.
+ * @param {'top'|'bottom'} [props.position='top'] - Persisted viewport edge occupied by the header.
  * @returns {JSX.Element} The accessible video preparation header.
  */
 export const ReplayVideoPreparationHeader = ({
@@ -38,10 +38,9 @@ export const ReplayVideoPreparationHeader = ({
     actions = null,
     secondaryContent = null,
     placement = 'flow',
+    position = 'top',
 }) => {
-    const $replaySettings = globalThis.lgs.settings.ui.replay
-    const replaySettings = useSnapshot($replaySettings)
-    const headerPosition = replaySettings.preparationHeaderPosition === 'bottom' ? 'bottom' : 'top'
+    const headerPosition = position === 'bottom' ? 'bottom' : 'top'
     const idPrefix = `replay-video-preparation-${useId().replaceAll(':', '')}`
     const titleId = `${idPrefix}-title`
     const infoTriggerId = `${idPrefix}-info`
@@ -60,7 +59,7 @@ export const ReplayVideoPreparationHeader = ({
 
     /** Move the shared preparation header to the opposite viewport edge. */
     const movePreparationHeader = () => {
-        $replaySettings.preparationHeaderPosition = headerPosition === 'top' ? 'bottom' : 'top'
+        globalThis.lgs.settings.ui.replay.preparationHeaderPosition = headerPosition === 'top' ? 'bottom' : 'top'
     }
 
     return (

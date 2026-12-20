@@ -218,6 +218,7 @@ export const ReplayExpertEditor = () => {
     const replay = useSnapshot(lgs.stores.replay)
     const replaySettings = useSnapshot(lgs.settings.ui.replay)
     const videoSettings = useSnapshot(lgs.settings.ui.video)
+    const preparationHeaderPosition = replaySettings.preparationHeaderPosition === 'bottom' ? 'bottom' : 'top'
     const {drawer: replayDrawerPlacement} = useSnapshot(lgs.editorSettingsProxy.menu)
     const expertPanelSlot = replayDrawerPlacement === END ? END : START
     const toolsPanelSlot = expertPanelSlot === START ? END : START
@@ -527,6 +528,7 @@ export const ReplayExpertEditor = () => {
         }
     }, [$video])
 
+    // Header edge changes can move the preview without resizing its bounds.
     useLayoutEffect(() => {
         document.getElementById('lgs1920-container')?.classList.toggle('lgs-replay-expert-editor-fullscreen', isPreviewFullscreen)
         const element = _previewArea.current
@@ -572,7 +574,7 @@ export const ReplayExpertEditor = () => {
                 cancelAnimationFrame(cameraReadoutFrame)
             }
         }
-    }, [isPreviewFullscreen, previewAspectRatio])
+    }, [isPreviewFullscreen, preparationHeaderPosition, previewAspectRatio])
 
     /** Commit the live crop before leaving Expert preparation. */
     const exitEditor = useCallback(async () => {
@@ -630,6 +632,7 @@ export const ReplayExpertEditor = () => {
             {previewBackdropContainer && createPortal(<ReplayExpertPreviewBackdrop/>, previewBackdropContainer)}
             <ReplayVideoPreparationHeader
                 title={trackLabel}
+                position={preparationHeaderPosition}
                 titleAction={(
                     <WaButton size="s" variant="brand" appearance="outlined" onClick={togglePreviewMode}>
                         <WaIcon slot="start" {...previewAction.icon} aria-hidden="true"/>

@@ -86,6 +86,7 @@ export const BasicReplayVideoPreparationHeader = () => {
         <ReplayVideoPreparationHeader
             title={title}
             placement="overlay"
+            position={headerPosition}
             summaryItems={summary.summaryItems}
             actions={(
                 <VideoRecordingSettingsToolbar
