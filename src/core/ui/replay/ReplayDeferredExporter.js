@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -3107,6 +3107,7 @@ export const runReplayDeferredMp4Export = async ({
     let previousReplayExportFrame = null
     let previousReplayExportSample = null
     let tileReadinessNoticeActive = false
+    let tileReadinessNoticeDismissed = false
     const exportStartedAt = runtimeNow()
     const monitorMode = isDryRun ? 'dry-run' : 'export'
     const dryRunTimings = {cameraTraceMillis: 0, widgetStateMillis: 0, tileReadinessMillis: 0}
@@ -3597,9 +3598,17 @@ export const runReplayDeferredMp4Export = async ({
                             ? isolatedRenderHost?.renderTarget?.()?.scene ?? readinessScene
                             : readinessScene
                         let skipTileReadinessWait = false
-                        if (!isDryRun && !areReplaySceneTilesReady(tileReadinessScene)) {
+                        const sceneTilesReady = areReplaySceneTilesReady(tileReadinessScene)
+                        if (!isDryRun && sceneTilesReady) {
+                            tileReadinessNoticeDismissed = true
+                            if (tileReadinessNoticeActive) {
+                                tileReadinessNoticeActive = false
+                                updateReplayRecordingMonitor({tileReadinessError: null})
+                            }
+                        }
+                        if (!isDryRun && !sceneTilesReady) {
                             skipTileReadinessWait = true
-                            if (!tileReadinessNoticeActive) {
+                            if (!tileReadinessNoticeDismissed && !tileReadinessNoticeActive) {
                                 tileReadinessNoticeActive = true
                                 updateReplayRecordingMonitor({
                                     paused: plan.runtime.exportPaused === true,
@@ -3684,12 +3693,19 @@ export const runReplayDeferredMp4Export = async ({
                                 }
 
                                 if (!isDryRun) {
-                                    // Keep the notice visible while letting MP4 export continue past tile failures.
-                                    tileReadinessNoticeActive = true
-                                    updateReplayRecordingMonitor({
-                                        paused: plan.runtime.exportPaused === true,
-                                        tileReadinessError: error.message || String(error),
-                                    })
+                                    // Keep the startup notice visible only until the initial view is ready.
+                                    if (!tileReadinessNoticeDismissed && !areReplaySceneTilesReady(tileReadinessScene)) {
+                                        tileReadinessNoticeActive = true
+                                        updateReplayRecordingMonitor({
+                                            paused: plan.runtime.exportPaused === true,
+                                            tileReadinessError: error.message || String(error),
+                                        })
+                                    }
+                                    else if (tileReadinessNoticeActive) {
+                                        tileReadinessNoticeDismissed = true
+                                        tileReadinessNoticeActive = false
+                                        updateReplayRecordingMonitor({tileReadinessError: null})
+                                    }
                                     break
                                 }
 
@@ -3887,6 +3903,14 @@ export const runReplayDeferredMp4Export = async ({
                     return
                 }
 
+                const processedFrames = (Number(frame?.index) || 0) + 1
+                const dismissReadinessNotice = !isDryRun
+                                               && !tileReadinessNoticeDismissed
+                                               && processedFrames > 0
+                if (dismissReadinessNotice) {
+                    tileReadinessNoticeDismissed = true
+                    tileReadinessNoticeActive = false
+                }
                 updateReplayRecordingMonitor({
                     mode: monitorMode,
                     phase: plan.runtime?.exportStopRequested === true
@@ -3898,10 +3922,11 @@ export const runReplayDeferredMp4Export = async ({
                     }) ?? exportRuntime?.exportProgress,
                     frameIndex: frame?.index,
                     frameCount: frame?.frameCount ?? plan.manifest?.frameCount,
-                    processedFrames: (Number(frame?.index) || 0) + 1,
+                    processedFrames,
                     elapsedMillis: exportRuntime?.exportElapsedMillis,
                     estimatedRemainingMillis: exportRuntime?.exportEstimatedRemainingMillis,
                     size: exportRuntime?.exportFileSize,
+                    ...(dismissReadinessNotice ? {tileReadinessError: null} : {}),
                     recordingPerformance,
                 })
             },

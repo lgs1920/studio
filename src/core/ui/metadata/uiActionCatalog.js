@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -90,7 +90,7 @@ export const UI_ACTIONS = Object.freeze({
     },
     abortRecord: {
         label: 'Abort Record',
-        icon: {name: 'stop'},
+        icon: iconProps('stop'),
     },
     closeDryRunCompletion: {
         label: 'Close',
