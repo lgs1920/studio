@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -731,6 +731,59 @@ describe('Replay widget frame capture', () => {
             },
         })
         await vi.advanceTimersByTimeAsync(100)
+        await rejection
+        expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('uses the mirror capture pixel ratio when setting the strict timeout', async () => {
+        vi.useFakeTimers()
+        const widgetElement = document.createElement('div')
+        const captureCanvas = document.createElement('canvas')
+        captureCanvas.className = 'lgs-widget-canvas'
+        captureCanvas.width = 1188
+        captureCanvas.height = 900
+        widgetElement.append(captureCanvas)
+        __.ui.widgetManager.getElementById.mockReturnValue(widgetElement)
+        const mirror = {
+            getCapturePixelRatio: () => 4,
+            getCaptureDiagnostics: () => ({visible: true, dirty: false, destroyed: false}),
+            setFrameDriven: vi.fn(),
+        }
+        vi.spyOn(Widget2Canvas, 'get').mockReturnValue(mirror)
+        vi.spyOn(Widget2Canvas, 'flush').mockImplementation(() => new Promise(resolve => {
+            setTimeout(() => resolve(true), 1500)
+        }))
+
+        const capture = flushReplayVideoOverlayCanvases({
+            widgetKeys: ['dynamic-stats-widget'],
+            outputDpr: 1,
+            captureMirrors: new Set(),
+            strict: true,
+        })
+
+        await vi.advanceTimersByTimeAsync(1500)
+        await expect(capture).resolves.toEqual(['dynamic-stats-widget'])
+        expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('caps the high-DPR capture deadline at ten seconds', async () => {
+        vi.useFakeTimers()
+        __.ui.widgetManager.getElementById.mockReturnValue(document.createElement('div'))
+        vi.spyOn(Widget2Canvas, 'flush').mockReturnValue(new Promise(() => {}))
+
+        const capture = flushReplayVideoOverlayCanvases({
+            widgetKeys: ['custom-widget'],
+            outputDpr: 100,
+            strict: true,
+        })
+        const rejection = expect(capture).rejects.toMatchObject({
+            captureDiagnostics: {
+                outcome: 'timeout',
+                timeoutMs: 10000,
+            },
+        })
+
+        await vi.advanceTimersByTimeAsync(10000)
         await rejection
         expect(vi.getTimerCount()).toBe(0)
     })

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,7 +25,32 @@ import { Widget2Canvas } from '@Core/ui/widget-manager/widget-2-canvas/Widget2Ca
 
 const DEFAULT_METRICS_CACHE_TTL_MS = 750
 const OVERLAY_FLUSH_TIMEOUT_MS = 1000
+const OVERLAY_FLUSH_TIMEOUT_REFERENCE_DPR = 4
+const OVERLAY_FLUSH_TIMEOUT_REFERENCE_MS = 5000
+const OVERLAY_FLUSH_TIMEOUT_MAX_MS = 10000
 const OVERLAY_MIRROR_READY_POLL_MS = 16
+
+/** Scale strict capture deadlines with raster pixel cost while keeping a hard cap. */
+const resolveOverlayFlushTimeout = ({timeoutMs, outputDpr, capturePixelRatio} = {}) => {
+    const requestedTimeoutMs = Number(timeoutMs)
+    const baseTimeoutMs = Number.isFinite(requestedTimeoutMs) && requestedTimeoutMs > 0
+        ? requestedTimeoutMs
+        : OVERLAY_FLUSH_TIMEOUT_MS
+    const requestedOutputDpr = Number(outputDpr)
+    const requestedCapturePixelRatio = Number(capturePixelRatio)
+    const normalizedDpr = Math.max(
+        Number.isFinite(requestedOutputDpr) && requestedOutputDpr > 0 ? requestedOutputDpr : 1,
+        Number.isFinite(requestedCapturePixelRatio) && requestedCapturePixelRatio > 0 ? requestedCapturePixelRatio : 1,
+    )
+    const dprScale = normalizedDpr / OVERLAY_FLUSH_TIMEOUT_REFERENCE_DPR
+    const scaledTimeoutMs = Math.ceil(
+        baseTimeoutMs
+        * (OVERLAY_FLUSH_TIMEOUT_REFERENCE_MS / OVERLAY_FLUSH_TIMEOUT_MS)
+        * dprScale ** 2,
+    )
+
+    return Math.min(OVERLAY_FLUSH_TIMEOUT_MAX_MS, Math.max(baseTimeoutMs, scaledTimeoutMs))
+}
 
 const getComputedStyleSafe = element => globalThis.getComputedStyle?.(element) ?? globalThis.window?.getComputedStyle?.(element) ?? null
 
@@ -178,6 +203,7 @@ export const getVisibleReplayVideoWidgetKeys = ({
  * @param {Set|null} [options.captureMirrors=null] - Mirrors owned by this export session.
  * @param {number} [options.outputDpr=1] - Physical output pixels per logical crop pixel.
  * @param {boolean} [options.strict=false] - Reject incomplete captures rather than reuse stale pixels.
+ * @param {number} [options.timeoutMs=1000] - Base capture deadline, scaled for strict high-DPR exports.
  * @param {AbortSignal|null} [options.signal=null] - Export cancellation signal.
  * @returns {Promise<string[]>} Visible widget IDs whose mirrors are ready to compose.
  * @throws {Error} When a strict capture is incomplete or export is cancelled.
@@ -205,6 +231,7 @@ export const flushReplayVideoOverlayCanvases = async ({
         const startedAt = Date.now()
         let captureCancelled = false
         let mirror = Widget2Canvas.get(widgetId)
+        let capturePixelRatio = Math.max(1, Number(outputDpr) || 1)
         let retryTimerId = null
         let finishRetryWait = null
         let lastFlushResult = null
@@ -226,6 +253,9 @@ export const flushReplayVideoOverlayCanvases = async ({
             }
 
             const effectivePixelRatio = Number(currentMirror.getCapturePixelRatio?.())
+            if (Number.isFinite(effectivePixelRatio) && effectivePixelRatio > 0) {
+                capturePixelRatio = Math.max(capturePixelRatio, effectivePixelRatio)
+            }
             if (captureMirrors && Number.isFinite(effectivePixelRatio) && effectivePixelRatio + 0.0001 < requiredPixelRatio) {
                 const supportedPixelRatio = Math.max(1, Number.isFinite(effectivePixelRatio) ? effectivePixelRatio : LGS_WIDGET_SCALE_BASE)
                 throw new RangeError(
@@ -235,10 +265,13 @@ export const flushReplayVideoOverlayCanvases = async ({
             }
         }
         prepareMirror(mirror)
+        const captureTimeoutMs = strict
+            ? resolveOverlayFlushTimeout({timeoutMs, outputDpr, capturePixelRatio})
+            : timeoutMs
         try {
             const outcome = await Promise.race([
                 (async () => {
-                    const deadline = startedAt + timeoutMs
+                    const deadline = startedAt + captureTimeoutMs
                     let flushed = false
                     let captureSurface = null
                     while (!captureCancelled && Date.now() < deadline) {
@@ -279,7 +312,7 @@ export const flushReplayVideoOverlayCanvases = async ({
                         kind: 'timeout',
                         result: lastFlushResult,
                         captureSurface: lastCaptureSurface,
-                    }), timeoutMs)
+                    }), captureTimeoutMs)
                 }),
                 new Promise((_, reject) => {
                     abort = () => reject(new DOMException('Replay widget capture was aborted.', 'AbortError'))
@@ -309,7 +342,7 @@ export const flushReplayVideoOverlayCanvases = async ({
                         : outcome.kind,
                     flushResult: outcome.result ?? null,
                     elapsedMs: Date.now() - startedAt,
-                    timeoutMs,
+                    timeoutMs: captureTimeoutMs,
                     captureSurface,
                     mirror: mirrorDiagnostics,
                 }
