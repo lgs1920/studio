@@ -731,7 +731,7 @@ export const VideoRecordingSettingsToolbar = memo(({
         <>
             <div className="basic-replay-settings-summary" aria-label="Current Replay settings">
                 <span className="basic-replay-settings-summary__item">
-                    <WaIcon slot="start" name="crop-simple" variant="regular" label=""/>
+                    <WaIcon name="crop-simple" variant="regular" label=""/>
                     <span>{currentRatio?.label ?? video.ratio}</span>
                 </span>
                 <span className="basic-replay-settings-summary__item">
@@ -771,7 +771,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     appearance={openPopup === RATIO_POPUP ? 'outlined' : 'plain'}
                     onClick={() => togglePopup(RATIO_POPUP)}
                 >
-                    <WaIcon name="crop-simple" variant="regular" label=""/>
+                    <WaIcon slot="start" name="crop-simple" variant="regular" label=""/>
                     <span>
                         <span className="video-recording-settings-ratio-prefix">{'Ratio:'}</span>
                         {` ${currentRatio?.label ?? video.ratio}`}
