@@ -62,7 +62,7 @@ export const ReplayExpertWidgetAddDropdown = ({
     const widgetDynamicRenderer = WidgetDynamicRenderer.instance
     const widgetCache = useSnapshot(lgs.stores.ui.widget.cache)
     const widgetList = useSnapshot(lgs.stores.ui.widget.list)
-    const widgetListRevision = Array.from(widgetList.keys()).join('|')
+    const widgetListRevision = JSON.stringify(Array.from(widgetList.keys()))
     const main = useSnapshot(lgs.stores.main)
     const replay = useSnapshot(lgs.stores.replay)
     const availableGroups = useMemo(() => widgetDynamicRenderer.theGroups(groups), [groups, widgetDynamicRenderer])
