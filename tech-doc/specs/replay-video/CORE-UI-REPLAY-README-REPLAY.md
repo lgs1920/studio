@@ -590,21 +590,26 @@ duration and the 250 ms budget per tile-readiness attempt. Turning off Dry run
 restores the Record controls and their saved sampling, frame rate, and render
 host.
 
-During Record and Dry run, a tile readiness error or a timeout after the
-configured attempts pauses Replay and opens a dialog in the main Studio
-window. A Picture-in-Picture monitor returns to the main window. The dialog
-focuses **Reprendre** (Resume). Expand **En savoir plus** (Learn more) to read
-the error. Resume retries the same frame and the dialog opens again if the
-retry fails.
+When Record starts while scene tiles are loading, a cancellable `Recording
+Pending` dialog appears in Studio or the active Picture-in-Picture window.
+Frame processing continues without waiting for tile readiness. The notice
+clears after the first frame is processed. If PiP closes while the notice is
+open, it returns to the main Studio window.
 
-During Record, Resume continues the same MP4. **Arrêt** (Stop) saves the
-completed portion once at least one frame has been encoded. Dismiss the
-dialog to return to the paused monitor, where **Cancel** discards the
-recording and returns to preparation. During Dry run, **Arrêt** returns to
-preparation even on the first frame. Dry run checks only its bounded
-checkpoints and creates no video. Once all frames have been checked and
-preparation has been restored, **Dry run terminé** opens in the main window.
-Select **Fermer** to dismiss it.
+During Dry run, a tile readiness error or a timeout after the configured
+attempts pauses Replay at the pending frame and opens a recovery dialog. When
+the monitor is in Picture-in-Picture, the dialog appears there and PiP stays
+open. The dialog focuses **Resume**. Expand **More information** to read the
+error. Resume retries the same frame and the dialog opens again if the retry
+fails. If PiP closes while the dialog is open, it returns to Studio and keeps
+its open state.
+
+During Record, **Stop** saves the completed portion once at least one frame has
+been encoded. **Cancel** discards the recording and returns to preparation.
+During Dry run, **Stop** returns to preparation even on the first frame. Dry run
+checks only its bounded checkpoints and creates no video. Once all frames have
+been checked and preparation has been restored, **Dry run complete** opens in
+the main window. Select **Close** to dismiss it.
 
 The detailed Cesium cache, invalidation, timeout, and pre-warming contract is
 documented in

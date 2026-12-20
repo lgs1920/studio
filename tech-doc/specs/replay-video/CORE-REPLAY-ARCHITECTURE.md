@@ -547,13 +547,17 @@ keeps adaptive bounded waits. Native HQ defaults to strict readiness and can be
 changed to Adaptive explicitly. Strict mode positions the deterministic frame,
 waits for visible terrain, imagery and 3D Tiles, and requires a completed
 `postRender` boundary before submission. A timeout is retried a bounded number
-of times. A tile readiness failure or exhausted timeout pauses Record or Dry run
-with the pending frame positioned. Record keeps its encoder open. The recovery dialog
-opens in the main window, bringing back the monitor if it was in
-Picture-in-Picture. Resume requalifies that same frame before composition or
-submission. In Record, Stop finalizes the frames already submitted, if any,
-and Cancel discards the in-progress recording. In Dry run, Stop cancels the
-traversal and returns to preparation.
+of times. Record does not gate frame submission on scene tile readiness. While
+the initial scene tiles load, it keeps processing frames and shows a cancellable
+`Recording Pending` dialog. The notice clears after the first frame is processed.
+Dry run pauses after a tile readiness failure or exhausted timeout, with the
+pending frame positioned. A pending or recovery dialog opens in the active
+Picture-in-Picture document when the monitor is detached. Closing that window
+restores the still-open dialog in Studio and focuses its primary action. In
+Dry run, Resume requalifies that same frame before composition. In Record, Stop
+finalizes the frames already submitted, if any, and Cancel discards the
+in-progress recording. In Dry run, Stop cancels the traversal and returns to
+preparation.
 Cancellation and errors outside frame readiness still follow the terminal
 cleanup path. A successful unchanged camera footprint reuses readiness information
 while still requiring a fresh render boundary. Dry run qualifies only its

@@ -161,17 +161,24 @@ narrow crop, and at least one high-resolution output profile.
   Cesium drawing buffer for a 16:9 crop. Verify portrait and custom crops retain
   their aspect ratio and that an unsupported drawing-buffer size fails before
   any lower-resolution pixels are submitted.
-- Strict readiness must await visible terrain, imagery and 3D Tiles plus a
-  completed post-render event. A bounded timeout or tile failure must prevent
-  the current frame from reaching `CanvasSource`. Force a timeout after an
-  encoded frame while the monitor is in Picture-in-Picture. Verify that it
-  returns to the main Studio window, the pause dialog focuses Resume, and its
-  details are collapsed. Expand them to check the error, then restore tile
-  availability and resume. Verify that only the pending frame is retried and
-  logical frame timestamps and order match the uninterrupted recording.
-  Repeat with a tile error and verify that another failure pauses again.
-  Stop during the pause to save the completed frames, or cancel to discard
-  them. Both paths must dispose the isolated host and context.
+- When Record starts before visible scene tiles are ready, verify frame
+  processing continues and the cancellable `Recording Pending` dialog appears.
+  Verify that the notice clears after the first processed frame and that output
+  timestamps and order remain unchanged. Repeat with the monitor in
+  Picture-in-Picture; the notice must appear there and return to Studio if PiP
+  closes while it is open.
+- Dry run readiness must await visible terrain, imagery and 3D Tiles plus a
+  completed post-render event. A bounded timeout or tile failure must leave the
+  pending dry-run frame positioned. Force a timeout with the monitor in
+  Picture-in-Picture. Verify that PiP remains open and the recovery dialog
+  appears there with Resume focused and its details collapsed. Close PiP while
+  the dialog is open and verify the dialog returns to Studio with Resume
+  focused. Expand the details to check the error, then restore tile availability
+  and resume. Verify that only the pending frame is retried and logical frame
+  timestamps and order remain unchanged. Repeat with a tile error and verify
+  that another failure pauses again. Stop during the pause and verify the Dry
+  run returns to preparation. The cancellation path must dispose the isolated
+  host and context.
 - Verify Native HQ reports an explicit compatibility limitation for extra
   scene primitives/tilesets, external data sources/entities, or unsupported
   environment resources instead of omitting them from the export.
