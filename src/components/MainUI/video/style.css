@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-10
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -140,9 +140,21 @@
     display: none;
 }
 
+.video-recording-settings-toolbar--show-action-labels .video-recorder-start-recording > span,
+.video-recording-settings-toolbar--show-action-labels .video-recording-settings-replay > span,
+.video-recording-settings-toolbar--show-action-labels #video-cancel-editing > span {
+    display: inline;
+}
+
 .video-recording-settings-menu .video-recording-settings-cancel::part(base) {
     justify-content: center;
     padding-block: 0;
+    padding-inline: var(--lgs-gutter-xs);
+}
+
+.video-recording-settings-toolbar--show-action-labels .video-recording-settings-action::part(base),
+.video-recording-settings-toolbar--show-action-labels .video-recording-settings-cancel::part(base) {
+    gap: var(--lgs-gutter-xxs);
     padding-inline: var(--lgs-gutter-xs);
 }
 

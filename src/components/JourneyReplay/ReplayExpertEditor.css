@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -46,8 +46,6 @@ body.lgs-replay-expert-editor-active {
     --bottom: 0px;
     /* Keep the editor shell flush with the left edge. */
     --left: 0px;
-    /* Keep the editor shell aligned to the full application window. */
-    --replay-expert-editor-header-height: 3rem;
     /* Keep crop handles above widgets so their edges remain reachable. */
     --replay-expert-preview-crop-zindex: calc(var(--lgs-video-widgets-zindex) + 1);
 
@@ -157,43 +155,8 @@ body.lgs-replay-expert-editor-active #drawer-root {
     inset: 0;
     display: flex;
     flex-direction: column;
-    container-name: replay-expert-editor;
-    container-type: inline-size;
     color: var(--wa-color-text-normal);
     pointer-events: none;
-
-    & .replay-expert-editor__header {
-        position: relative;
-        z-index: 1;
-        flex: 0 0 var(--replay-expert-editor-header-height);
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
-        align-items: center;
-        gap: var(--wa-space-m, 1rem);
-        padding-inline: var(--wa-space-m, 1rem);
-        border-bottom: 1px solid var(--wa-color-surface-border);
-        background: var(--wa-color-surface-raised);
-        box-shadow: var(--wa-shadow-m);
-        font-size: var(--wa-font-size-s);
-        pointer-events: auto;
-    }
-
-    &.replay-expert-editor--scene-preview .replay-expert-editor__header {
-        /* Reserve a dedicated second row for scene Replay playback controls. */
-        --replay-expert-editor-header-height: 5rem;
-        grid-template-rows: 3rem 2rem;
-        row-gap: 0;
-    }
-
-    &.replay-expert-editor--scene-preview .replay-expert-editor__header::after {
-        /* Separate the playback row from the controls across the full banner. */
-        position: absolute;
-        inset-block-start: 3rem;
-        inset-inline: 0;
-        border-block-start: 1px solid var(--wa-color-surface-border);
-        content: '';
-        pointer-events: none;
-    }
 
     & .replay-expert-editor__layout {
         flex: 1 1 auto;
@@ -264,61 +227,6 @@ body.lgs-replay-expert-editor-active #drawer-root {
         pointer-events: none;
     }
 
-    & .replay-expert-editor__brand,
-    & .replay-expert-editor__actions {
-        display: flex;
-        align-items: center;
-        min-width: 0;
-    }
-
-    & .replay-expert-editor__brand {
-        gap: var(--wa-space-s, 0.75rem);
-
-        & > wa-icon {
-            color: var(--wa-color-brand-on-normal);
-            font-size: 1.4rem;
-        }
-
-        & strong {
-            min-width: 0;
-            max-width: 20rem;
-            overflow: hidden;
-            font-size: var(--wa-font-size-s);
-            line-height: 1.1;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-    }
-
-    & .replay-expert-editor__actions {
-        justify-content: flex-end;
-        justify-self: end;
-        gap: var(--wa-space-xs, 0.5rem);
-
-        & wa-button::part(button) {
-            white-space: nowrap;
-        }
-    }
-
-    & .replay-expert-editor__video-summary {
-        display: flex;
-        align-items: center;
-        justify-self: center;
-        min-width: 0;
-        max-width: 100%;
-        gap: var(--wa-space-xs, 0.5rem);
-    }
-
-    & .replay-expert-editor__video-info-trigger {
-        display: none;
-        flex: 0 0 auto;
-    }
-
-    & .replay-expert-editor__video-info-popover {
-        /* Keep the information panel within the editor's available width. */
-        --max-width: min(25rem, calc(100cqw - var(--wa-space-m, 1rem) * 2));
-    }
-
     & .replay-expert-editor__scene-intro-outro-switch {
         flex: 0 0 auto;
         margin-inline-end: var(--wa-space-m, 1rem);
@@ -329,34 +237,7 @@ body.lgs-replay-expert-editor-active #drawer-root {
         font-size: var(--wa-font-size-s);
     }
 
-    & .replay-expert-editor__video-info-list {
-        display: grid;
-        min-width: min(20rem, calc(100cqw - var(--wa-space-l, 1.5rem) * 2));
-        margin: 0;
-        gap: var(--wa-space-xs, 0.5rem);
-        font-size: var(--wa-font-size-s);
-    }
-
-    & .replay-expert-editor__video-info-row {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: var(--wa-space-l, 1.5rem);
-
-        & dt {
-            color: var(--wa-color-text-quiet);
-        }
-
-        & dd {
-            margin: 0;
-            overflow-wrap: anywhere;
-            text-align: end;
-        }
-    }
-
     & .replay-expert-editor__scene-timeline {
-        grid-column: 1 / -1;
-        grid-row: 2;
         display: flex;
         justify-content: center;
         align-items: center;
@@ -386,33 +267,6 @@ body.lgs-replay-expert-editor-active #drawer-root {
         height: 100%;
         min-width: 0;
         min-height: 0;
-    }
-
-    & .replay-expert-editor__video-summary-item {
-        display: inline-flex;
-        align-items: center;
-        min-width: 0;
-        gap: var(--wa-space-2xs, 0.25rem);
-        white-space: nowrap;
-    }
-
-    & .replay-expert-editor__video-summary-item > span[role="img"] {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--wa-space-2xs, 0.25rem);
-    }
-
-    & .replay-expert-editor__video-summary-value {
-        min-width: 0;
-        overflow: hidden;
-        font-size: var(--wa-font-size-s);
-        line-height: 1.15;
-        text-overflow: ellipsis;
-    }
-
-    & .replay-expert-editor__video-summary-item > wa-icon {
-        flex: 0 0 auto;
-        color: var(--wa-color-text-quiet);
     }
 
     & .replay-expert-editor__toolbar-controls,
@@ -749,20 +603,6 @@ body.lgs-replay-expert-editor-active #drawer-root {
         pointer-events: none;
     }
 
-    & .replay-expert-editor__preview-caption {
-        position: absolute;
-        z-index: 2;
-        right: var(--wa-space-m, 1rem);
-        bottom: var(--wa-space-m, 1rem);
-        left: var(--wa-space-m, 1rem);
-        display: flex;
-        justify-content: space-between;
-        gap: var(--wa-space-s, 0.75rem);
-        color: var(--wa-color-text-quiet);
-        font-size: var(--wa-font-size-2xs);
-        pointer-events: none;
-    }
-
     & .replay-expert-editor__right-panel {
         & .replay-expert-editor__widget-section + .replay-expert-editor__widget-section {
             padding-top: var(--wa-space-s, 0.75rem);
@@ -871,169 +711,14 @@ body.lgs-replay-expert-editor-active #drawer-root {
 }
 
 #lgs1920-container.lgs-replay-expert-editor-fullscreen {
-    & .replay-expert-editor__header {
+    & .replay-video-preparation-header {
         background: color-mix(in oklab, var(--wa-color-surface-raised) 90%, transparent);
     }
 }
 
-@media (max-width: 1200px) {
-    .replay-expert-editor {
-        & .replay-expert-editor__header {
-            grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
-        }
-    }
-}
-
-@media (max-width: 620px) {
-    #lgs1920-container.lgs-replay-expert-editor-active {
-        /* Reserve a second centered row for the compact video summary. */
-        --replay-expert-editor-header-height: 5.5rem;
-    }
-
-    .replay-expert-editor {
-        & .replay-expert-editor__header {
-            grid-template-columns: minmax(0, 1fr) auto;
-            grid-template-rows: auto auto;
-            row-gap: 0;
-            column-gap: var(--wa-space-xs, 0.5rem);
-            padding-inline: var(--wa-space-s, 0.75rem);
-        }
-
-        & .replay-expert-editor__brand {
-            grid-column: 1;
-            grid-row: 1;
-        }
-
-        & .replay-expert-editor__video-summary {
-            grid-column: 1 / -1;
-            grid-row: 2;
-            flex-wrap: wrap;
-            width: 100%;
-            justify-content: center;
-            column-gap: var(--wa-space-xs, 0.5rem);
-            row-gap: var(--wa-space-2xs, 0.25rem);
-        }
-
-        & .replay-expert-editor__actions {
-            grid-column: 2;
-            grid-row: 1;
-        }
-
-        &.replay-expert-editor--scene-preview .replay-expert-editor__header {
-            --replay-expert-editor-header-height: 7rem;
-            grid-template-rows: 3rem 2rem 2rem;
-        }
-
-        &.replay-expert-editor--scene-preview .replay-expert-editor__header::after {
-            inset-block-start: 5rem;
-        }
-
-        &.replay-expert-editor--scene-preview .replay-expert-editor__scene-video-summary {
-            grid-column: 1 / -1;
-            grid-row: 2;
-            flex-wrap: nowrap;
-            width: auto;
-        }
-
-        &.replay-expert-editor--scene-preview .replay-expert-editor__scene-timeline {
-            grid-row: 3;
-        }
-
-        & .replay-expert-editor__actions .replay-expert-editor__exit-button {
-            display: none;
-        }
-
-        & .replay-expert-editor__recording-action > wa-button > span {
-            display: none;
-        }
-    }
-}
-
-@container replay-expert-editor (max-width: 1440px) {
-    .replay-expert-editor__responsive-video-summary .replay-expert-editor__video-summary-item {
+@container replay-video-preparation-header (max-width: 620px) {
+    .replay-video-preparation-header__actions .replay-expert-editor__exit-button,
+    .replay-video-preparation-header__actions .video-recording-settings-toolbar--show-action-labels .video-recorder-start-recording > span {
         display: none;
-    }
-
-    .replay-expert-editor__responsive-video-summary .replay-expert-editor__video-info-trigger {
-        display: inline-flex;
-    }
-}
-
-@container replay-expert-editor (max-width: 620px) {
-    .replay-expert-editor__header:not(.replay-expert-editor__header--scene-preview) {
-        --replay-expert-editor-header-height: 5.5rem;
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-rows: auto auto;
-        row-gap: 0;
-        column-gap: var(--wa-space-xs, 0.5rem);
-        padding-inline: var(--wa-space-s, 0.75rem);
-    }
-
-    .replay-expert-editor__header:not(.replay-expert-editor__header--scene-preview) .replay-expert-editor__brand {
-        grid-column: 1;
-        grid-row: 1;
-    }
-
-    .replay-expert-editor__header:not(.replay-expert-editor__header--scene-preview) .replay-expert-editor__actions {
-        grid-column: 2;
-        grid-row: 1;
-    }
-
-    .replay-expert-editor__header:not(.replay-expert-editor__header--scene-preview) .replay-expert-editor__responsive-video-summary {
-        grid-column: 1 / -1;
-        grid-row: 2;
-        flex-wrap: wrap;
-        width: 100%;
-        justify-content: center;
-    }
-
-    .replay-expert-editor__header:not(.replay-expert-editor__header--scene-preview) .replay-expert-editor__exit-button {
-        display: none;
-    }
-
-    .replay-expert-editor__header:not(.replay-expert-editor__header--scene-preview) .replay-expert-editor__recording-action > wa-button > span {
-        display: none;
-    }
-
-    .replay-expert-editor__header--scene-preview {
-        --replay-expert-editor-header-height: 7rem;
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-rows: 3rem 2rem 2rem;
-        row-gap: 0;
-        column-gap: var(--wa-space-xs, 0.5rem);
-        padding-inline: var(--wa-space-s, 0.75rem);
-    }
-
-    .replay-expert-editor__header--scene-preview .replay-expert-editor__brand {
-        grid-column: 1;
-        grid-row: 1;
-    }
-
-    .replay-expert-editor__header--scene-preview .replay-expert-editor__actions {
-        grid-column: 2;
-        grid-row: 1;
-    }
-
-    .replay-expert-editor__header--scene-preview .replay-expert-editor__scene-video-summary {
-        grid-column: 1 / -1;
-        grid-row: 2;
-        flex-wrap: nowrap;
-        width: auto;
-    }
-
-    .replay-expert-editor__header--scene-preview .replay-expert-editor__scene-timeline {
-        grid-row: 3;
-    }
-
-    .replay-expert-editor__header--scene-preview .replay-expert-editor__exit-button {
-        display: none;
-    }
-
-    .replay-expert-editor__header--scene-preview .replay-expert-editor__recording-action > wa-button > span {
-        display: none;
-    }
-
-    .replay-expert-editor__header--scene-preview::after {
-        inset-block-start: 5rem;
     }
 }

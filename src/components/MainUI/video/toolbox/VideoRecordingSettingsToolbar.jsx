@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -41,8 +41,6 @@ import {
 import {
     getBasicReplaySettings,
     normalizeBasicReplayEndFocus,
-    REPLAY_SAMPLE_COUNT_OPTIONS,
-    REPLAY_SAMPLE_OPTIONS,
     writeBasicReplaySettings,
 } from '@Core/ui/replay/ReplayModeSettings'
 import {isJourneyReplayDryRunActive} from '@Core/ui/replay/JourneyReplayRuntime'
@@ -51,8 +49,7 @@ import {
     finishReplayRecordingTrace,
     traceReplayRecordingStage,
 } from '@Core/ui/replay/ReplayVideoTraceDebug'
-import {createReplayPOISpeedProfile} from '@Core/ui/replay/ReplayPOISpeedProfile'
-import {getBasicReplayWidgetVisibility} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
+import {resolveBasicReplayPreparationVideoSummary} from '@Core/ui/replay/ReplayVideoPreparationSummary'
 import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
 import {
     normalizeBasicReplaySettings,
@@ -147,6 +144,8 @@ const formatBasicReplayDuration = seconds => {
  * @param {'all'|'actions'|'video-options'} [props.mode='all'] - Controls rendered by the toolbar.
  * @param {boolean} [props.timelineSettings=false] - Render linked Replay timeline actions and its video settings summary.
  * @param {boolean} [props.recordingActionOnly=false] - Render only the linked Replay recording action for the page header.
+ * @param {boolean} [props.showReplaySummary=true] - Render the compact Replay settings summary.
+ * @param {boolean} [props.showActionLabels=false] - Keep Settings, Record, and Exit labels visible in a preparation header.
  * @component
  */
 export const VideoRecordingSettingsToolbar = memo(({
@@ -155,12 +154,15 @@ export const VideoRecordingSettingsToolbar = memo(({
     mode = 'all',
     timelineSettings = false,
     recordingActionOnly = false,
+    showReplaySummary = true,
+    showActionLabels = false,
 } = {}) => {
     const $video = lgs.stores.ui.video
     const $cropper = $video.cropper
     const $replay = lgs.stores.replay
     const replay = useSnapshot(lgs.stores.replay)
     const replaySettings = useSnapshot(lgs.settings.ui.replay)
+    const videoSettings = useOptionalSnapshot(lgs.settings.ui.video)
     const drawers = useSnapshot(lgs.stores.ui.drawers)
     const drawerPlacement = useSnapshot(lgs.editorSettingsProxy.menu).drawer
     const main = useOptionalSnapshot(lgs.stores.main)
@@ -179,10 +181,21 @@ export const VideoRecordingSettingsToolbar = memo(({
     const basicPreparation = replay.basicPreparationActive === true
     const basicSettingsDrawerOpen = drawers.open === BASIC_REPLAY_SETTINGS_DRAWER
     const compactReplaySettings = basicPreparation || timelineSettings
+    const basicJourney = main?.theJourney ?? currentReplayJourney()
+    const basicSummary = resolveBasicReplayPreparationVideoSummary({
+        journey: basicJourney,
+        replay,
+        video,
+        videoSettings,
+        replaySettings,
+        videoFormats: lgs.configuration.videoFormats,
+    })
     const dryRunEnabled = basicPreparation
-        ? (video.dryRunSelection ?? getBasicReplaySettings(replaySettings)?.dryRun) === true
+        ? basicSummary.dryRunEnabled
         : timelineSettings && video.replayExpertEditorActive === true && video.dryRunSelection === true
     const recordingAction = dryRunEnabled ? UI_ACTIONS.replayDryRun : UI_ACTIONS.recordReplayVideo
+    const settingsActionLabel = showActionLabels ? 'Settings' : 'Replay settings'
+    const exitAction = showActionLabels ? UI_ACTIONS.exit : UI_ACTIONS.cancel
     const linkedPlaybackActive = timelineSettings && isJourneyReplayDryRunActive(replay, video)
     const showVideoOptions = mode !== 'actions'
     const showActions = mode !== 'video-options'
@@ -193,41 +206,13 @@ export const VideoRecordingSettingsToolbar = memo(({
         ? ['Med', 'High', 'Ultra'][video.quality] ?? fullQualityName
         : fullQualityName
     const currentFPS = REPLAY_VIDEO_FPS[video.fps] ?? REPLAY_VIDEO_FPS[DEFAULT_REPLAY_VIDEO_FPS_INDEX]
-    const basicJourney = main?.theJourney ?? currentReplayJourney()
-    const resolvedBasicSettings = resolveBasicReplaySettings({
-        user: getBasicReplaySettings(replaySettings),
-        journey: getBasicReplaySettings(basicJourney?.replay),
-    })
-    const basicWidgetVisibility = getBasicReplayWidgetVisibility(basicJourney)
-    const basicDuration = resolvedBasicSettings.duration
-    const basicSamplingValue = resolvedBasicSettings.sampleIntervalSeconds === null
-        ? String(resolvedBasicSettings.sampleCount)
-        : `interval-${resolvedBasicSettings.sampleIntervalSeconds}`
-    const basicEndFocus = resolvedBasicSettings.endFocus
-    const runtimePOISpeedProfile = replay.poiPlaybackProfile
-    const hasCurrentRuntimePOISpeedProfile = runtimePOISpeedProfile?.journeySlug === basicJourney?.slug
-        && runtimePOISpeedProfile.routeDurationMillis === basicDuration * 1000
-        && runtimePOISpeedProfile.direction === (Number(replay.direction) < 0 ? -1 : 1)
-        && runtimePOISpeedProfile.shouldSlowdown === (
-            basicPreparation && resolvedBasicSettings.animatePoisDuringJourneyReplay
-        )
-    const basicPOISpeedProfile = hasCurrentRuntimePOISpeedProfile
-        ? runtimePOISpeedProfile
-        : createReplayPOISpeedProfile({
-            entries: replay.nearbyPois ?? [],
-            totalDistance: replay.totalDistance,
-            replayDurationMillis: basicDuration * 1000,
-            direction: replay.direction,
-            basicSettings: resolvedBasicSettings,
-            enabled: basicPreparation,
-        })
-    const basicTotalDuration = basicPOISpeedProfile.playbackDurationMillis / 1000
-                            + (basicEndFocus.enabled ? basicEndFocus.duration : 0)
-    const basicSampleOption = dryRunEnabled
-        ? REPLAY_SAMPLE_COUNT_OPTIONS.find(option => option.value === REPLAY_DRY_RUN_PROFILE.sampleCount)
-            ?? REPLAY_SAMPLE_COUNT_OPTIONS[0]
-        : REPLAY_SAMPLE_OPTIONS.find(option => option.value === basicSamplingValue)
-            ?? REPLAY_SAMPLE_OPTIONS[0]
+    const {
+        basicDuration,
+        basicEndFocus,
+        basicSampleOption,
+        basicTotalDuration,
+        basicWidgetVisibility,
+    } = basicSummary
 
     /**
      * Persists the live crop before leaving the video editor or starting capture.
@@ -537,7 +522,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     disabled={linkedPlaybackActive}
                     onClick={() => void handleReplayRecording()}
                 >
-                    <WaIcon {...recordingAction.icon} label=""/>
+                    <WaIcon slot="start" {...recordingAction.icon} label=""/>
                     <span>{recordingAction.label}</span>
                 </WaButton>
             </div>
@@ -778,7 +763,7 @@ export const VideoRecordingSettingsToolbar = memo(({
 
     return (
         <>
-        <div className={`video-recording-settings-toolbar lgs-toolbar-content lgs-toolbar lgs-toolbar-horizontal ${mainTheme ? 'wa-theme-lgs1920' : 'wa-theme-lgs1920-on-map'}${layout === 'timeline-drawer' ? ' video-recording-settings-toolbar--timeline-drawer' : ''}`}>
+        <div className={`video-recording-settings-toolbar lgs-toolbar-content lgs-toolbar lgs-toolbar-horizontal ${mainTheme ? 'wa-theme-lgs1920' : 'wa-theme-lgs1920-on-map'}${layout === 'timeline-drawer' ? ' video-recording-settings-toolbar--timeline-drawer' : ''}${showActionLabels ? ' video-recording-settings-toolbar--show-action-labels' : ''}`}>
             <div className="video-recording-settings-menu" role="toolbar" aria-label="Video recording settings">
                 {showVideoOptions && !basicPreparation ? <WaButton
                     id="video-ratio-settings-trigger"
@@ -841,7 +826,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     </div>
                 </LGSPopup> : null}
 
-                {showActions ? replaySettingsSummary : null}
+                {showActions && showReplaySummary ? replaySettingsSummary : null}
 
                 {showActions && compactReplaySettings ? (
                     <span className="video-recording-settings-separator" aria-hidden="true"/>
@@ -869,7 +854,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                 {showActions && basicPreparation ? (
                     <>
                         <WaTooltip for="basic-replay-open-settings-toolbar" placement="top">
-                            {'Replay settings'}
+                            {settingsActionLabel}
                         </WaTooltip>
                         <WaButton
                             id="basic-replay-open-settings-toolbar"
@@ -877,11 +862,12 @@ export const VideoRecordingSettingsToolbar = memo(({
                             variant="brand"
                             appearance="plain"
                             className="video-recording-settings-action video-recording-settings-replay"
-                            aria-label="Replay settings"
+                            aria-label={settingsActionLabel}
                             aria-expanded={basicSettingsDrawerOpen}
                             onClick={() => __.ui.drawerManager.toggle(BASIC_REPLAY_SETTINGS_DRAWER)}
                         >
-                            <WaIcon name="sliders" variant="regular" label=""/>
+                            <WaIcon slot="start" name="sliders" variant="regular" label=""/>
+                            {showActionLabels && <span>{settingsActionLabel}</span>}
                         </WaButton>
                     </>
                 ) : null}
@@ -895,13 +881,13 @@ export const VideoRecordingSettingsToolbar = memo(({
                             id="video-start-recording"
                             size="s"
                             variant="brand"
-                            appearance="plain"
+                            appearance={showActionLabels ? 'filled' : 'plain'}
                             className="video-recording-settings-action video-recorder-start-recording"
                             aria-label={recordingAction.label}
                             disabled={linkedPlaybackActive}
                             onClick={() => void handleReplayRecording()}
                         >
-                            <WaIcon {...recordingAction.icon} label=""/>
+                            <WaIcon slot="start" {...recordingAction.icon} label=""/>
                             <span>{recordingAction.label}</span>
                         </WaButton>
                     </>
@@ -911,17 +897,17 @@ export const VideoRecordingSettingsToolbar = memo(({
 
                 {showActions ? (
                     <>
-                        <WaTooltip for="video-cancel-editing" placement="top">{UI_ACTIONS.cancel.label}</WaTooltip>
+                        <WaTooltip for="video-cancel-editing" placement="top">{exitAction.label}</WaTooltip>
                         <WaButton
                             id="video-cancel-editing"
                             size="s"
-                            appearance="plain"
+                            appearance={showActionLabels ? 'outlined' : 'plain'}
                             className="video-recording-settings-cancel"
-                            aria-label={UI_ACTIONS.cancel.label}
+                            aria-label={exitAction.label}
                             onClick={() => void handleCancel()}
                         >
-                            <WaIcon {...UI_ACTIONS.cancel.icon} label=""/>
-                            <span>{UI_ACTIONS.cancel.label}</span>
+                            <WaIcon slot="start" {...exitAction.icon} label=""/>
+                            <span>{exitAction.label}</span>
                         </WaButton>
                     </>
                 ) : null}

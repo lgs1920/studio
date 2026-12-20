@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,7 +31,7 @@ import {createPortal} from 'react-dom'
 import {ReplayTimelineContent} from '@Components/MainUI/widgets/list/ReplayTimelineContent'
 import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
 import {ReplayExpertPreviewBackdrop} from './ReplayExpertPreviewBackdrop'
-import {UI_ACTIONS, UI_ICONS, UI_LABELS} from '@Core/ui/metadata/uiActionCatalog'
+import {UI_ACTIONS, UI_LABELS} from '@Core/ui/metadata/uiActionCatalog'
 import {
     DEFAULT_REPLAY_SAMPLE_COUNT,
     getBasicReplaySettings,
@@ -49,30 +49,16 @@ import {REPLAY_VIDEO_RESOLUTION_PROFILES} from '@Core/ui/replay/ReplayVideoRende
 import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
 import {traceReplayExpertPreparationStage} from '@Core/ui/replay/ReplayVideoTraceDebug'
-import {WaButton, WaIcon, WaPopover, WaSlider, WaSplitPanel, WaSwitch, WaTooltip} from '@awesome.me/webawesome/dist/react'
+import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
+import {formatReplayVideoSummaryDuration} from '@Core/ui/replay/ReplayVideoPreparationSummary'
+import {WaButton, WaIcon, WaSlider, WaSplitPanel, WaSwitch} from '@awesome.me/webawesome/dist/react'
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
-import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {useSnapshot} from 'valtio'
 import './ReplayExpertEditor.css'
 
 const WIDGET_GROUPS = [MULTI_PURPOSE_WIDGETS, JOURNEY_WIDGETS]
-
-/** Format the total Replay timeline duration for the Expert editor header. */
-const formatReplayEditorDuration = durationMillis => {
-    const totalSeconds = Math.max(0, Math.round(Number(durationMillis) / 1000))
-    const hours = Math.floor(totalSeconds / 3600)
-    const minutes = Math.floor((totalSeconds % 3600) / 60)
-    const seconds = totalSeconds % 60
-
-    if (hours > 0) {
-        return `${hours}h ${minutes}m`
-    }
-    if (minutes > 0) {
-        return seconds > 0 ? `${minutes} min ${seconds} s` : `${minutes} min`
-    }
-    return `${seconds} s`
-}
 
 /** Format an elapsed Replay position as minutes and seconds. */
 const formatReplayPlaybackTime = timeMillis => {
@@ -246,7 +232,6 @@ export const ReplayExpertEditor = () => {
     const [sceneSeekRange, setSceneSeekRange] = useState(null)
     const [includeIntroOutroInSceneSeek, setIncludeIntroOutroInSceneSeek] = useState(false)
     const [advancedCameraActionPortalTarget, setAdvancedCameraActionPortalTarget] = useState(null)
-    const videoInfoTriggerId = `replay-expert-editor-video-info-${useId().replaceAll(':', '')}`
     const previewFormat = video.ratio ?? '0x0'
     const trackLabel = main.theTrack?.title
         ?? main.theJourney?.title
@@ -354,7 +339,7 @@ export const ReplayExpertEditor = () => {
             icon: 'clock',
             label: 'Total duration',
             value: Number.isFinite(timelineDurationMillis) && timelineDurationMillis > 0
-                ? formatReplayEditorDuration(timelineDurationMillis)
+                ? formatReplayVideoSummaryDuration(timelineDurationMillis)
                 : '--',
         },
     ]
@@ -604,14 +589,7 @@ export const ReplayExpertEditor = () => {
               className="replay-expert-editor__preview-area"
               ref={_previewArea}
               style={{pointerEvents: 'none'}}
-              aria-label="Video preview">
-            {!isPreviewFullscreen && (
-                <div className="replay-expert-editor__preview-caption">
-                    <span>{'Full output frame'}</span>
-                    <span>{'Canvas resizes to the available monitor area'}</span>
-                </div>
-            )}
-        </main>
+              aria-label="Video preview"/>
     )
     const widgetPanelContent = (
         <>
@@ -650,91 +628,41 @@ export const ReplayExpertEditor = () => {
         <div className={`replay-expert-editor wa-theme-lgs1920${isPreviewFullscreen ? ' replay-expert-editor--scene-preview' : ''}`}
              data-capture-exclude="">
             {previewBackdropContainer && createPortal(<ReplayExpertPreviewBackdrop/>, previewBackdropContainer)}
-            <header className={`replay-expert-editor__header${isPreviewFullscreen ? ' replay-expert-editor__header--scene-preview' : ''}`}>
-                <div className="replay-expert-editor__brand">
-                    <WaIcon {...UI_ICONS.journey} aria-hidden="true"/>
-                    <strong id="replay-expert-editor-track-title">{trackLabel}</strong>
-                    <WaTooltip for="replay-expert-editor-track-title" placement="top">{trackLabel}</WaTooltip>
-                    <WaButton size="s" appearance="outlined" onClick={togglePreviewMode}>
-                        <WaIcon {...previewAction.icon} aria-hidden="true"/>
+            <ReplayVideoPreparationHeader
+                title={trackLabel}
+                titleAction={(
+                    <WaButton size="s" variant="brand" appearance="outlined" onClick={togglePreviewMode}>
+                        <WaIcon slot="start" {...previewAction.icon} aria-hidden="true"/>
                         {previewAction.label}
                     </WaButton>
-                </div>
-                <div className={`replay-expert-editor__video-summary replay-expert-editor__responsive-video-summary${isPreviewFullscreen ? ' replay-expert-editor__scene-video-summary' : ''}`}
-                     role="group"
-                     aria-label="Video settings">
-                    {videoSummaryItems.map(({key, icon, label, value, tooltip}) => {
-                        const samplingTargetId = key === 'sampling' ? 'replay-expert-editor-sampling' : null
-
-                        return (
-                            <span key={key} className="replay-expert-editor__video-summary-item">
-                                {tooltip && (
-                                    <WaTooltip for={samplingTargetId} placement="top">{tooltip}</WaTooltip>
-                                )}
-                                <span id={samplingTargetId ?? undefined}
-                                      role="img"
-                                      aria-label={`${label}: ${value ?? tooltip}`}>
-                                    {icon && <WaIcon name={icon} variant="regular" label=""/>}
-                                    {value && (
-                                        <strong className="replay-expert-editor__video-summary-value">{value}</strong>
-                                    )}
-                                </span>
-                            </span>
-                        )
-                    })}
-                    <WaButton
-                        id={videoInfoTriggerId}
-                        className="replay-expert-editor__video-info-trigger"
-                        size="s"
-                        appearance="plain"
-                        aria-label={UI_ACTIONS.openReplayVideoInfo.label}
-                    >
-                        <WaIcon {...UI_ACTIONS.openReplayVideoInfo.icon} aria-hidden="true"/>
-                    </WaButton>
-                    <WaTooltip for={videoInfoTriggerId} placement="top">
-                        {UI_ACTIONS.openReplayVideoInfo.label}
-                    </WaTooltip>
-                    <WaPopover
-                        className="replay-expert-editor__video-info-popover"
-                        for={videoInfoTriggerId}
-                        placement="bottom"
-                        distance={4}
-                        withoutArrow
-                        aria-label={UI_ACTIONS.openReplayVideoInfo.label}
-                    >
-                        <dl className="replay-expert-editor__video-info-list">
-                            {videoSummaryItems.map(({key, label, value, tooltip}) => (
-                                <div key={key} className="replay-expert-editor__video-info-row">
-                                    <dt>{label}</dt>
-                                    <dd>{value ?? tooltip ?? '--'}</dd>
-                                </div>
-                            ))}
-                        </dl>
-                    </WaPopover>
-                </div>
-                <div className="replay-expert-editor__actions">
-                    <div className="replay-expert-editor__toolbar-controls" role="group" aria-label="Replay Expert toolbar controls">
-                        <ReplayExpertWidgetAddDropdown groups={WIDGET_GROUPS}/>
-                        <ReplayExpertDisplayMenu/>
-                        <div className="replay-expert-editor__advanced-camera-action-slot" ref={setAdvancedCameraActionPortalTarget}/>
-                    </div>
-                    {video.replayExpertEditorActive === true && (
-                        <div className="replay-expert-editor__recording-controls" role="group" aria-label="Replay recording controls">
-                            <ReplayExpertDryRunToggle/>
-                            <VideoRecordingSettingsToolbar
-                                mainTheme
-                                mode="actions"
-                                timelineSettings
-                                recordingActionOnly
-                            />
+                )}
+                summaryItems={videoSummaryItems}
+                actions={(
+                    <>
+                        <div className="replay-expert-editor__toolbar-controls" role="group" aria-label="Replay Expert toolbar controls">
+                            <ReplayExpertWidgetAddDropdown groups={WIDGET_GROUPS} triggerVariant="brand"/>
+                            <ReplayExpertDisplayMenu/>
+                            <div className="replay-expert-editor__advanced-camera-action-slot" ref={setAdvancedCameraActionPortalTarget}/>
                         </div>
-                    )}
-                    <WaButton className="replay-expert-editor__exit-button" size="s" appearance="plain" onClick={exitEditor}>
-                        <WaIcon {...UI_ACTIONS.exit.icon} aria-hidden="true"/>
-                        {UI_ACTIONS.exit.label}
-                    </WaButton>
-                </div>
-                {isPreviewFullscreen && (
+                        {video.replayExpertEditorActive === true && (
+                            <div className="replay-expert-editor__recording-controls" role="group" aria-label="Replay recording controls">
+                                <ReplayExpertDryRunToggle/>
+                                <VideoRecordingSettingsToolbar
+                                    mainTheme
+                                    mode="actions"
+                                    timelineSettings
+                                    recordingActionOnly
+                                    showActionLabels
+                                />
+                            </div>
+                        )}
+                        <WaButton className="replay-expert-editor__exit-button" size="s" appearance="outlined" onClick={exitEditor}>
+                            <WaIcon slot="start" {...UI_ACTIONS.exit.icon} aria-hidden="true"/>
+                            {UI_ACTIONS.exit.label}
+                        </WaButton>
+                    </>
+                )}
+                secondaryContent={isPreviewFullscreen && (
                     <div className="replay-expert-editor__scene-timeline">
                         {sceneSeekRange?.hasIntroOutro && (
                             <WaSwitch
@@ -774,7 +702,7 @@ export const ReplayExpertEditor = () => {
                                                playbackControls={scenePlaybackControls}/>
                     </div>
                 )}
-            </header>
+            />
 
             <ReplayExpertPreviewCropZone key={main.theJourney?.slug} context={$cropper}/>
             <ReplayWidgetGuides/>

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -47,6 +47,7 @@ const EXCLUDED_WIDGETS = new Set([CREDITS_WIDGET, LOGO_WIDGET])
  * @param {Object} props
  * @param {Iterable<string>} [props.groups=DEFAULT_GROUPS] - Widget catalog groups to include.
  * @param {Object} [props.triggerAction=UI_ACTIONS.addReplayExpertWidgets] - Trigger label and icon.
+ * @param {'brand'|'neutral'|'success'|'warning'|'danger'} [props.triggerVariant] - Optional trigger button variant.
  * @param {'plain'|'filled'} [props.triggerAppearance='plain'] - Trigger button appearance.
  * @param {'bottom-end'|'right-start'} [props.placement='bottom-end'] - Preferred menu placement.
  * @returns {JSX.Element}
@@ -54,6 +55,7 @@ const EXCLUDED_WIDGETS = new Set([CREDITS_WIDGET, LOGO_WIDGET])
 export const ReplayExpertWidgetAddDropdown = ({
     groups = DEFAULT_GROUPS,
     triggerAction = UI_ACTIONS.addReplayExpertWidgets,
+    triggerVariant,
     triggerAppearance = 'plain',
     placement = 'bottom-end',
 }) => {
@@ -172,7 +174,7 @@ export const ReplayExpertWidgetAddDropdown = ({
             distance={4}
             onWaSelect={handleWidgetSelection}
         >
-            <WaButton slot="trigger" size="s" appearance={triggerAppearance} aria-haspopup="menu" withCaret>
+            <WaButton slot="trigger" size="s" variant={triggerVariant} appearance={triggerAppearance} aria-haspopup="menu" withCaret>
                 <WaIcon slot="start" {...triggerAction.icon} aria-hidden="true"/>
                 {triggerAction.label}
             </WaButton>

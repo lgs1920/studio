@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,6 +25,7 @@ import { Cropper }           from '@Components/ToolsUI/cropper/Cropper'
 import { VideoRecordingScreenArea } from '@Components/MainUI/video/VideoRecordingScreenArea'
 import {VideoSceneWidgetsPortal} from '@Components/MainUI/video/VideoSceneWidgetsPortal'
 import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
+import {BasicReplayVideoPreparationHeader} from '@Components/JourneyReplay/BasicReplayVideoPreparationHeader'
 import {ReplayExpertEditor} from '@Components/JourneyReplay/ReplayExpertEditor'
 import {
     JOURNEY_TOOLBAR_WIDGET,
@@ -129,10 +130,13 @@ export const ToolsUI = () => {
                              hideWidgetPanel={replay.basicPreparationActive === true}
                              basicPreparationActive={replay.basicPreparationActive === true}
                              renderRatioWidget={false}
-                             options={{infoComponent: <VideoSettingsInfo/>}}/>
+                             options={{infoComponent: replay.basicPreparationActive === true ? null : <VideoSettingsInfo/>}}/>
                     <ReplayWidgetGuides/>
+                    {replay.basicPreparationActive === true && <BasicReplayVideoPreparationHeader/>}
                     {!(video.timelinePreviewActive === true && replay.recordingSync === true) && (
-                        <VideoRecordingSettingsWidget id="video-recording-settings-widget"/>
+                        replay.basicPreparationActive !== true && (
+                            <VideoRecordingSettingsWidget id="video-recording-settings-widget"/>
+                        )
                     )}
                     <WidgetContextMenu/>
                 </>

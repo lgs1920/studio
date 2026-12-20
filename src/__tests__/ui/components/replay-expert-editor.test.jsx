@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -70,15 +70,17 @@ vi.mock('@Components/JourneyReplay/JourneyReplayDrawer', () => ({
 vi.mock('@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown', () => ({
     ReplayExpertWidgetAddDropdown: ({
         triggerAction = {label: 'Widgets', icon: {name: 'box'}},
+        triggerVariant,
         triggerAppearance = 'plain',
         placement = 'bottom-end',
     }) => (
         <button
             className="replay-expert-widget-add-dropdown"
+            data-variant={triggerVariant}
             data-appearance={triggerAppearance}
-            data-icon={triggerAction.icon.name}
             data-placement={placement}
         >
+            <span data-icon={triggerAction.icon.name} data-slot="start" aria-hidden="true"/>
             {triggerAction.label}
         </button>
     ),
@@ -99,7 +101,9 @@ vi.mock('@Components/JourneyReplay/ReplayExpertBasicSections', () => ({
 }))
 
 vi.mock('@Components/MainUI/video/toolbox/VideoRecordingSettingsToolbar', () => ({
-    VideoRecordingSettingsToolbar: () => null,
+    VideoRecordingSettingsToolbar: ({showActionLabels}) => (
+        <span data-testid="expert-recording-action-labels" data-visible={String(showActionLabels)}/>
+    ),
 }))
 
 vi.mock('@Components/MainUI/widgets/WidgetContextMenu', () => ({
@@ -126,11 +130,23 @@ vi.mock('@Components/MainUI/CameraAdjustmentOverlay', () => ({
 }))
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
-    WaButton: ({children, onClick, disabled}) => <button disabled={disabled} onClick={onClick}>{children}</button>,
-    WaIcon: () => null,
+    WaButton: ({children, onClick, disabled, appearance, variant, className, id}) => (
+        <button id={id}
+                className={className}
+                data-appearance={appearance}
+                data-variant={variant}
+                disabled={disabled}
+                onClick={onClick}>
+            {children}
+        </button>
+    ),
+    WaIcon: ({name, slot, 'aria-hidden': ariaHidden}) => (
+        <span data-icon={name} data-slot={slot} aria-hidden={ariaHidden}/>
+    ),
     WaOption: ({children, value}) => <option value={value}>{children}</option>,
     WaSelect: ({children, value, onChange, label}) => <select aria-label={label} value={value} onChange={onChange}>{children}</select>,
     WaSplitPanel: ({children, ...props}) => <div {...props}>{children}</div>,
+    WaPopover: () => null,
     WaTooltip: () => null,
 }))
 
@@ -285,6 +301,34 @@ describe('Replay Expert editor preview', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Reduce'}))
         expect(camBall.dataset.compactPreview).toBe('true')
         unmount()
+    })
+
+    it('renders the Expert video summary in the shared preparation header', () => {
+        render(<ReplayExpertEditor/>, {container: root})
+
+        const header = screen.getByRole('banner')
+        expect(header.classList.contains('replay-video-preparation-header')).toBe(true)
+        expect(header.getAttribute('data-capture-exclude')).toBe('')
+        expect(within(header).getByRole('group', {name: 'Video settings'})).not.toBeNull()
+        expect(within(header).getByRole('img', {name: 'Format: Free'})).not.toBeNull()
+        expect(within(header).getByRole('img', {name: 'Frame rate: 30 FPS'})).not.toBeNull()
+
+        const sceneButton = within(header).getByRole('button', {name: 'Scene'})
+        expect(sceneButton.dataset).toMatchObject({appearance: 'outlined', variant: 'brand'})
+        expect(sceneButton.querySelector('[data-icon="panorama"][data-slot="start"]')?.parentElement).toBe(sceneButton)
+
+        const widgetsButton = within(header).getByRole('button', {name: 'Widgets'})
+        expect(widgetsButton.dataset).toMatchObject({appearance: 'plain', variant: 'brand'})
+        expect(widgetsButton.querySelector('[data-icon="box"][data-slot="start"]')?.parentElement).toBe(widgetsButton)
+
+        const viewButton = within(header).getByRole('button', {name: 'View'})
+        expect(viewButton.querySelector('[data-icon="frame"][data-slot="start"]')?.parentElement).toBe(viewButton)
+        expect(viewButton.querySelector('[data-icon="chevron-down"][data-slot="end"]')?.parentElement).toBe(viewButton)
+
+        const exitButton = within(header).getByRole('button', {name: 'Exit'})
+        expect(exitButton.dataset.appearance).toBe('outlined')
+        expect(exitButton.querySelector('[data-icon="xmark"][data-slot="start"]')?.parentElement).toBe(exitButton)
+        expect(within(header).getByTestId('expert-recording-action-labels').dataset.visible).toBe('true')
     })
 
     it('connects disabled widget activation to the mounted Expert timeline', () => {

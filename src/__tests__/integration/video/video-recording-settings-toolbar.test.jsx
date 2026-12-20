@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -45,7 +45,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaDivider: props => <hr {...props}/>,
     WaDropdown: ({children, className}) => <div className={className}>{children}</div>,
     WaDropdownItem: ({children, value}) => <div data-value={value}>{children}</div>,
-    WaIcon: ({name, variant, id}) => <span id={id} data-icon={name} data-variant={variant}/>,
+    WaIcon: ({name, variant, id, slot}) => <span id={id} data-icon={name} data-variant={variant} data-slot={slot}/>,
     WaColorPicker: ({id, value, onInput, disabled, 'aria-label': ariaLabel}) => (
         <input id={id} aria-label={ariaLabel} value={value} onInput={onInput} disabled={disabled} readOnly/>
     ),
@@ -249,6 +249,45 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(screen.queryByRole('button', {name: 'Journey Replay Settings'})).toBeNull()
         expect(screen.queryByRole('button', {name: 'Create Replay video'})).toBeNull()
         expect(screen.getByRole('button', {name: 'Cancel'})).not.toBeNull()
+    })
+
+    it('shows Settings, Record, and Exit labels for the Basic preparation header', () => {
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+
+        render(<VideoRecordingSettingsToolbar mainTheme mode="actions" showActionLabels/>)
+
+        const settingsButton = screen.getByRole('button', {name: 'Settings'})
+        const recordButton = screen.getByRole('button', {name: 'Record'})
+        const exitButton = screen.getByRole('button', {name: 'Exit'})
+        expect(settingsButton.textContent).toContain('Settings')
+        expect(recordButton.textContent).toContain('Record')
+        expect(exitButton.textContent).toContain('Exit')
+        expect(settingsButton.getAttribute('appearance')).toBe('plain')
+        expect(recordButton.getAttribute('appearance')).toBe('filled')
+        expect(exitButton.getAttribute('appearance')).toBe('outlined')
+        expect(settingsButton.querySelector('[data-icon="sliders"][data-slot="start"]')?.parentElement).toBe(settingsButton)
+        expect(recordButton.querySelector('[data-icon="clapperboard-play"][data-slot="start"]')?.parentElement).toBe(recordButton)
+        expect(exitButton.querySelector('[data-icon="xmark"][data-slot="start"]')?.parentElement).toBe(exitButton)
+        expect(document.querySelector('.video-recording-settings-toolbar--show-action-labels')).not.toBeNull()
+    })
+
+    it('uses filled appearance for Expert Record and Dry run actions', () => {
+        globalThis.lgs.stores.ui.video.replayExpertEditorActive = true
+        globalThis.lgs.stores.ui.video.dryRunSelection = true
+
+        render(<VideoRecordingSettingsToolbar
+            mainTheme
+            mode="actions"
+            timelineSettings
+            recordingActionOnly
+            showActionLabels
+        />)
+
+        const button = screen.getByRole('button', {name: 'Dry run'})
+        expect(button.getAttribute('appearance')).toBe('filled')
+        expect(button.getAttribute('variant')).toBe('brand')
+        expect(button.textContent).toContain('Dry run')
+        expect(button.querySelector('[data-icon="bolt"][data-slot="start"]')?.parentElement).toBe(button)
     })
 
     it('opens Ratio and Quality/FPS popups at the bottom end of their triggers', () => {

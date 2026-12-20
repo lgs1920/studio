@@ -1,0 +1,73 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: BasicReplayVideoPreparationHeader.jsx
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-20
+ * Last modified: 2026-12-20
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+import {VideoRecordingSettingsToolbar} from '@Components/MainUI/video/toolbox/VideoRecordingSettingsToolbar'
+import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
+import {resolveBasicReplayPreparationVideoSummary} from '@Core/ui/replay/ReplayVideoPreparationSummary'
+import {useOptionalSnapshot} from '@Utils/ValtioUtils'
+
+/**
+ * Render the shared preparation header with the active Basic Replay settings and actions.
+ * @returns {import('react').ReactElement|null} The Basic Replay preparation header when preparation is active.
+ */
+export const BasicReplayVideoPreparationHeader = () => {
+    const app = globalThis.lgs
+    const main = useOptionalSnapshot(app?.stores?.main)
+    const replay = useOptionalSnapshot(app?.stores?.replay)
+    const video = useOptionalSnapshot(app?.stores?.ui?.video)
+    const replaySettings = useOptionalSnapshot(app?.settings?.ui?.replay)
+    const videoSettings = useOptionalSnapshot(app?.settings?.ui?.video)
+
+    const videoCaptureActive = video.preRecording === true
+        || video.exporting === true
+        || video.snapshot === true
+        || video.finalizing === true
+
+    if (video.editing !== true || replay.basicPreparationActive !== true || videoCaptureActive) {
+        return null
+    }
+
+    const journey = main.theJourney ?? app?.theJourney ?? null
+    const title = main.theTrack?.title
+        ?? journey?.title
+        ?? journey?.name
+        ?? journey?.slug
+        ?? 'Journey preview'
+    const summary = resolveBasicReplayPreparationVideoSummary({
+        journey,
+        replay,
+        video,
+        videoSettings,
+        replaySettings,
+        videoFormats: app?.configuration?.videoFormats ?? [],
+    })
+
+    return (
+        <ReplayVideoPreparationHeader
+            title={title}
+            placement="overlay"
+            summaryItems={summary.summaryItems}
+            actions={(
+                <VideoRecordingSettingsToolbar
+                    mainTheme
+                    mode="actions"
+                    showReplaySummary={false}
+                    showActionLabels
+                />
+            )}
+        />
+    )
+}

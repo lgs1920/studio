@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-18
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,12 +29,13 @@ export const ReplayExpertDisplayMenu = () => (
             id={DISPLAY_MENU_TRIGGER_ID}
             className="replay-expert-display-menu__trigger"
             size="s"
+            variant="brand"
             appearance="plain"
             aria-label={UI_ACTIONS.openReplayDisplayMenu.label}
         >
-            <WaIcon {...UI_ACTIONS.openReplayDisplayMenu.icon} aria-hidden="true"/>
+            <WaIcon slot="start" {...UI_ACTIONS.openReplayDisplayMenu.icon} aria-hidden="true"/>
             {UI_ACTIONS.openReplayDisplayMenu.label}
-            <WaIcon name="chevron-down" variant="regular" aria-hidden="true"/>
+            <WaIcon slot="end" name="chevron-down" variant="regular" aria-hidden="true"/>
         </WaButton>
         <WaPopover
             className="replay-expert-display-menu__popover"
