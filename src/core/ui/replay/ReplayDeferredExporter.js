@@ -3599,8 +3599,12 @@ export const runReplayDeferredMp4Export = async ({
                         const tileReadinessScene = selectedRenderHostMode === 'isolated'
                             ? isolatedRenderHost?.renderTarget?.()?.scene ?? readinessScene
                             : readinessScene
-                        let skipTileReadinessWait = false
                         const sceneTilesReady = areReplaySceneTilesReady(tileReadinessScene)
+                        // Standard remains best effort. Native HQ qualifies each isolated view
+                        // with its bounded readiness policy.
+                        const skipTileReadinessWait = !isDryRun
+                            && selectedRenderHostMode !== 'isolated'
+                            && !sceneTilesReady
                         if (!isDryRun && sceneTilesReady) {
                             tileReadinessNoticeDismissed = true
                             if (tileReadinessNoticeActive) {
@@ -3609,7 +3613,6 @@ export const runReplayDeferredMp4Export = async ({
                             }
                         }
                         if (!isDryRun && !sceneTilesReady) {
-                            skipTileReadinessWait = true
                             if (!tileReadinessNoticeDismissed && !tileReadinessNoticeActive) {
                                 tileReadinessNoticeActive = true
                                 updateReplayRecordingMonitor({
@@ -3906,13 +3909,6 @@ export const runReplayDeferredMp4Export = async ({
                 }
 
                 const processedFrames = (Number(frame?.index) || 0) + 1
-                const dismissReadinessNotice = !isDryRun
-                                               && !tileReadinessNoticeDismissed
-                                               && processedFrames > 0
-                if (dismissReadinessNotice) {
-                    tileReadinessNoticeDismissed = true
-                    tileReadinessNoticeActive = false
-                }
                 updateReplayRecordingMonitor({
                     mode: monitorMode,
                     phase: plan.runtime?.exportStopRequested === true
@@ -3928,7 +3924,6 @@ export const runReplayDeferredMp4Export = async ({
                     elapsedMillis: exportRuntime?.exportElapsedMillis,
                     estimatedRemainingMillis: exportRuntime?.exportEstimatedRemainingMillis,
                     size: exportRuntime?.exportFileSize,
-                    ...(dismissReadinessNotice ? {tileReadinessError: null} : {}),
                     recordingPerformance,
                 })
             },

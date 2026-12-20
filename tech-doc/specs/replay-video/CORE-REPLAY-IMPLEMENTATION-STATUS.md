@@ -210,13 +210,15 @@ Basic/Expert support is present but incomplete:
   supported atmosphere and lighting values, visible background tracks, eligible
   POIs, and target-owned Replay trace/marker entities. Unsupported active scene
   content fails with a compatibility explanation.
-- Native HQ defaults to strict readiness: visible tile resources and a completed
-  Cesium `postRender` boundary are required before a frame is submitted. Strict
-  timeout, failure, and cancellation outcomes are separate and retry counts are
-  bounded. The prepared isolated camera is explicitly rendered before widget
-  preparation so its initial tile requests begin before the first export frame,
-  independently of the optional future-camera look-ahead; readiness still gates
-  frame submission. The existing adaptive Standard behavior remains available.
+- Native HQ defaults to strict readiness for every exported frame: visible tile
+  resources and a completed Cesium `postRender` boundary are checked on the
+  isolated viewer, which has its own tile requests and cache. The prepared
+  isolated camera is explicitly rendered before widget preparation so those
+  requests begin early. After a bounded readiness timeout or tile failure,
+  Record continues with the available frame instead of ending or pausing. The
+  cancellable `Recording Pending` dialog stays visible while initial tiles load
+  and clears when the scene first reports ready. Standard keeps its existing
+  best-effort cadence and adaptive readiness settings.
 - The existing performance report now identifies export mode, requested and
   actual render/composition resolution, codec, FPS, LOD, readiness outcomes,
   tile events, stage percentiles, total export wall time, and sampled heap use

@@ -2,7 +2,7 @@
 
 Status: current implementation inventory; see the implementation status for known gaps
 
-Date: 2026-12-10
+Date: 2026-12-20
 
 ## Purpose
 
@@ -542,17 +542,20 @@ Transient slider requests apply immediately and coalesce to the latest request.
 A settled request uses `ReplaySceneFrameQualifier`, supports cancellation, and
 waits within bounded readiness budgets.
 
-Export scene readiness belongs to the active render target. Standard export
-keeps adaptive bounded waits. Native HQ defaults to strict readiness and can be
-changed to Adaptive explicitly. Strict mode positions the deterministic frame,
-waits for visible terrain, imagery and 3D Tiles, and requires a completed
-`postRender` boundary before submission. A timeout is retried a bounded number
-of times. Record does not gate frame submission on scene tile readiness. While
-the initial scene tiles load, it keeps processing frames and shows a cancellable
-`Recording Pending` dialog. The notice clears after the first frame is processed.
-Dry run pauses after a tile readiness failure or exhausted timeout, with the
-pending frame positioned. A pending or recovery dialog opens in the active
-Picture-in-Picture document when the monitor is detached. Closing that window
+Export scene readiness belongs to the active render target. Standard Record
+keeps its best-effort frame cadence and shows a cancellable `Recording Pending`
+dialog while the initial scene tiles load. Native HQ defaults to strict
+readiness and can be changed to Adaptive explicitly. Its isolated viewer gets
+a bounded readiness qualification for each frame's visible terrain, imagery,
+3D Tiles, and completed `postRender` boundary. If a qualification times out or
+fails, Record continues with the available frame instead of ending or pausing
+the export. The cancellable `Recording Pending` dialog remains visible while
+the initial tile set is pending, and clears when the scene first reports ready.
+Camera motion and logical frame timestamps continue to follow the export
+timeline while Cesium loads. Dry run pauses after a tile readiness failure or
+exhausted timeout, with the pending frame positioned. A pending or recovery
+dialog opens in the active Picture-in-Picture document when the monitor is
+detached. Closing that window
 restores the still-open dialog in Studio and focuses its primary action. In
 Dry run, Resume requalifies that same frame before composition. In Record, Stop
 finalizes the frames already submitted, if any, and Cancel discards the

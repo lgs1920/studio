@@ -3,7 +3,7 @@
 Status: validation contract for interactive Replay and deterministic Replay
 video export
 
-Date: 2026-12-10
+Date: 2026-12-20
 
 ## Purpose
 
@@ -156,17 +156,23 @@ narrow crop, and at least one high-resolution output profile.
   isolated target while the interactive camera remains byte-for-byte unchanged.
 - After preparing the isolated camera, Native HQ issues an explicit render before
   widget preparation and the first output frame. Verify this order so initial
-  tile requests start early; readiness still gates frame submission.
+  tile requests start early. Verify each bounded readiness check uses the
+  isolated scene, not the loaded central preview. When a check times out, confirm
+  Record continues with the available frame without pausing or failing,
+  preserves output timestamps, and keeps the cancellable `Recording Pending`
+  dialog visible while initial tiles load. Verify later checks also continue
+  after their bounded deadline and that the notice appears in Picture-in-Picture
+  when the monitor is detached.
 - A 4K UHD export on a Full HD display must report and render a 3840 × 2160
   Cesium drawing buffer for a 16:9 crop. Verify portrait and custom crops retain
   their aspect ratio and that an unsupported drawing-buffer size fails before
   any lower-resolution pixels are submitted.
 - When Record starts before visible scene tiles are ready, verify frame
   processing continues and the cancellable `Recording Pending` dialog appears.
-  Verify that the notice clears after the first processed frame and that output
-  timestamps and order remain unchanged. Repeat with the monitor in
-  Picture-in-Picture; the notice must appear there and return to Studio if PiP
-  closes while it is open.
+  Verify that the notice clears when the initial visible scene becomes ready
+  and that output timestamps and order remain unchanged. Repeat with the monitor
+  in Picture-in-Picture; the notice must appear there and return to Studio if
+  PiP closes while it is open.
 - Dry run readiness must await visible terrain, imagery and 3D Tiles plus a
   completed post-render event. A bounded timeout or tile failure must leave the
   pending dry-run frame positioned. Force a timeout with the monitor in
