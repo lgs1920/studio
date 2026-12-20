@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-28
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -176,7 +176,7 @@ describe('POIManager interactive creation defaults', () => {
             bgColor:         POI_DEFAULT_BACKGROUND,
             category:        POI_STANDARD_TYPE,
             color:           POI_DEFAULT,
-            description:     'Paris - France',
+            description:     'Paris',
             latitude:        48.8566,
             longitude:       2.3522,
             simulatedHeight: 128,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-22
- * Last modified: 2026-10-23
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -100,7 +100,7 @@ describe('ReplayWidgetGuides', () => {
 
         await waitFor(() => expect(screen.getByRole('button', {name: 'Vertical guide'})).not.toBeNull())
         expect(journey.replay.expert.alignmentGuides).toEqual([
-            expect.objectContaining({orientation: 'vertical', position: 0.1, blocked: false}),
+            expect.objectContaining({orientation: 'vertical', position: 0.2, blocked: false}),
         ])
         expect(journey.persistToDatabase).toHaveBeenCalledOnce()
 

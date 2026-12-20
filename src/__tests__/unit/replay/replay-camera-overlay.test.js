@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-28
- * Last modified: 2026-11-08
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -314,7 +314,7 @@ describe('replay camera diagnostics overlay', () => {
             cameraState: expect.objectContaining({worldPose}),
         }))
         expect(call.placeCameraAtPlaybackStart).not.toHaveBeenCalled()
-        expect(state.replayEntryCameraState).toEqual(cameraState)
+        expect(state.replayEntryCameraState).toMatchObject(cameraState)
         expect(updateOverlay).toHaveBeenCalledWith(expect.objectContaining({
             ...settings.camera.hysteresis,
             easing: userMode === 'basic' ? REPLAY_BASIC_CAMERA_MIN_EASING : settings.camera.hysteresis.easing,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-24
- * Last modified: 2026-11-05
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -40,11 +40,13 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
             {children}
         </select>
     ),
-    WaSwitch: ({'aria-label': ariaLabel, checked, children, disabled, onInput}) => (
+    WaSwitch: ({'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy, checked, children, disabled, id, onInput}) => (
         <label>
             <input
+                id={id}
                 type="checkbox"
                 aria-label={ariaLabel ?? children}
+                aria-labelledby={ariaLabelledBy}
                 checked={checked}
                 disabled={disabled}
                 onChange={event => onInput({currentTarget: {checked: event.target.checked}})}

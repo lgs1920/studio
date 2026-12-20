@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-30
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -54,6 +54,7 @@ vi.mock('@Utils/UnitUtils', () => ({
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, ...props}) => <button {...props}>{children}</button>,
+    WaCopyButton: ({children, className}) => <div className={className}>{children}</div>,
     WaDivider: () => <hr/>,
     WaIcon: ({name}) => <span data-icon={name}/>,
 }))

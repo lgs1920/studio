@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-19
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -535,6 +535,7 @@ describe('FixPathEditor map input ownership', () => {
         globalThis.__.ui.widgetManager = {
             getElementById: vi.fn(() => widgetElement),
             getWidgetConfig: vi.fn(() => widgetConfig),
+            isWidgetManagedInActiveReplayMode: vi.fn(() => false),
             applyPosition: applyWidgetPosition,
             setConfig: vi.fn(),
             getMoveable: vi.fn(() => null),

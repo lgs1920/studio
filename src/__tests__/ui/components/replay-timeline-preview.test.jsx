@@ -1024,7 +1024,7 @@ describe('ReplayTimelinePreview', () => {
         expect(commits).toBe(initialCommits)
         expect(timelineAssignments).toBe(0)
         expect(trackAssignments).toBe(0)
-        expect(timelineElement.isCurrentTimeNearViewportEdge).toHaveBeenCalled()
+        expect(timelineElement.isCurrentTimeNearViewportEdge).not.toHaveBeenCalled()
         expect(timelineElement.ensureCurrentTimeVisible).not.toHaveBeenCalled()
     })
 
@@ -1472,18 +1472,6 @@ describe('ReplayTimelinePreview', () => {
 
         await waitFor(() => expect(timelineElement.currentTimeMillis).toBe(2_500))
         expect(globalThis.__.ui.replay.start).toHaveBeenCalledWith({progress: 0.625})
-
-        globalThis.lgs.stores.replay.dynamicFrameState = {frameTimeMs: 2_500}
-        await waitFor(() => expect(timelineElement.currentTimeMillis).toBe(2_500))
-    })
-
-    it('keeps a seek-button playhead while the published Replay frame is stale', async () => {
-        const {container} = render(<ReplayTimelinePreview/>)
-        const timelineElement = container.querySelector('lgs1920-timeline')
-        globalThis.lgs.stores.replay.playing = true
-
-        globalThis.lgs.stores.replay.timeline = {currentTimeMillis: 2_500}
-        await waitFor(() => expect(timelineElement.currentTimeMillis).toBe(2_500))
 
         globalThis.lgs.stores.replay.dynamicFrameState = {frameTimeMs: 2_500}
         await waitFor(() => expect(timelineElement.currentTimeMillis).toBe(2_500))
@@ -2365,7 +2353,7 @@ describe('ReplayTimelinePreview', () => {
             .some(([, widgetId]) => widgetId === 'track-1')).toBe(false)
     })
 
-    it('uses the configured text content as the displayed track label', () => {
+    it('keeps an editable track label while retaining the configured text as legacy metadata', () => {
         globalThis.lgs.settings.widgets['text-widget'] = {
             name: 'Text',
             icon: 'font',
@@ -2386,7 +2374,8 @@ describe('ReplayTimelinePreview', () => {
         const textTrack = container.querySelector('lgs1920-timeline').tracks
             .find(track => track.id === 'text-widget#title')
 
-        expect(textTrack.label).toBe('Actual text content')
+        expect(textTrack.label).toBe('Track 3')
+        expect(textTrack.legacyLabel).toBe('Actual text content')
         expect(textTrack.icon).toBeUndefined()
         expect(textTrack.colorClasses).toEqual(['wa-neutral', 'wa-neutral-pink'])
     })

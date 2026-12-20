@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-30
- * Last modified: 2026-11-05
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -155,7 +155,7 @@ describe('MapPOIEditPreview', () => {
         })
 
         await waitFor(() => {
-            expect(container.querySelector('.map-poi-edit-preview-background').style.backgroundSize).toBe('1440px')
+            expect(container.querySelector('.map-poi-edit-preview-background').style.backgroundSize).toBe('1440px auto')
         })
         expect(container.querySelector('.map-poi-edit-preview-background').style.backgroundImage)
             .toContain('blob:captured-map')

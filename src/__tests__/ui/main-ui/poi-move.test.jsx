@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -276,6 +276,11 @@ const mockMovePreviewBounds = () => {
 describe('POI move interaction', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        for (const method of ['setPointerCapture', 'hasPointerCapture', 'releasePointerCapture']) {
+            if (typeof HTMLElement.prototype[method] === 'function') {
+                vi.spyOn(HTMLElement.prototype, method).mockImplementation(() => method === 'hasPointerCapture' ? false : undefined)
+            }
+        }
         vi.stubGlobal('PointerEvent', class extends MouseEvent {
             constructor(type, options = {}) {
                 super(type, options)
@@ -397,7 +402,7 @@ describe('POI move interaction', () => {
         fireEvent.pointerUp(window, {...pointer, pointerId: 8, buttons: 0})
         expect($poiMove.session?.poiId).toBe(poi.id)
         fireEvent.pointerMove(canvas, {...pointer, clientX: 145, clientY: 70, shiftKey: false})
-        expect(screen.getByText('coordinate-45.6789')).toBeTruthy()
+        expect(screen.getByText('45.67890, 5.12340')).toBeTruthy()
         await act(async () => {
             fireEvent.pointerUp(canvas, {...pointer, buttons: 0, clientX: 145, clientY: 70, shiftKey: false})
         })
@@ -534,8 +539,7 @@ describe('POI move interaction', () => {
             .toBe('var(--wa-color-brand-fill-normal)')
         expect(entity.show).toBe(false)
         expect(entity.billboard.show).toBe(false)
-        expect(screen.getByText('coordinate-48.2000')).toBeTruthy()
-        expect(screen.getByText('coordinate-2.3000')).toBeTruthy()
+        expect(screen.getByText('48.20000, 2.30000')).toBeTruthy()
         expect(screen.getByText('95 m')).toBeTruthy()
 
         fireEvent.pointerDown(marker, {pointerId: 1, clientX: 125, clientY: 60, button: 0})
@@ -554,12 +558,11 @@ describe('POI move interaction', () => {
         expect(marker.style.left).toBe('101px')
         expect(marker.style.top).toBe('34px')
         expect(document.body.classList.contains('poi-move-hiding-system-cursor')).toBe(true)
-        fireEvent.pointerMove(marker, {pointerId: 1, clientX: 125, clientY: 60})
+        fireEvent.pointerMove(marker, {pointerId: 1, buttons: 1, clientX: 125, clientY: 60})
         expect(marker.querySelector('.poi-move-preview')).toBe(clonedPOI)
         expect(camera.getPickRay).toHaveBeenLastCalledWith(expect.objectContaining({x: 105, y: 50}))
-        fireEvent.pointerMove(marker, {pointerId: 1, clientX: -300, clientY: -300})
-        expect(screen.getByText('coordinate-45.6789')).toBeTruthy()
-        expect(screen.getByText('coordinate-5.1234')).toBeTruthy()
+        fireEvent.pointerMove(marker, {pointerId: 1, buttons: 1, clientX: -300, clientY: -300})
+        expect(screen.getByText('45.67890, 5.12340')).toBeTruthy()
         expect(screen.getByText('345 m')).toBeTruthy()
         await act(async () => {
             fireEvent.pointerUp(marker, {pointerId: 1, clientX: -300, clientY: -300})

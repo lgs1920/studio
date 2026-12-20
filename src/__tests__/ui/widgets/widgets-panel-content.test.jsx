@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-18
- * Last modified: 2026-10-22
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -44,7 +44,7 @@ vi.mock('@Components/MainUI/widgets/openWidgetManagementDrawer', () => ({
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaDivider:     props => <hr {...props}/>,
     WaDropdown:    ({children, className, onWaSelect, placement}) => {
-        const childList = Array.isArray(children) ? children : [children]
+        const childList = (Array.isArray(children) ? children : [children]).flat(Infinity)
         const trigger = childList.find(child => child?.props?.slot === 'trigger')
         const options = childList.filter(child => child?.props?.value)
 
@@ -268,7 +268,7 @@ describe('WidgetsPanelContent', () => {
         const guideDropdown = await screen.findByTestId('replay-guide-dropdown')
         expect(guideDropdown.getAttribute('data-placement')).toBe('right-start')
         expect(guideDropdown.open).toBe(false)
-        fireEvent.click(screen.getByText('Add Guide'))
+        fireEvent.click(screen.getByText('Guides'))
         expect(guideDropdown.open).toBe(true)
         expect(screen.getByText('Horizontal')).not.toBeNull()
         expect(guideDropdown.querySelector('[data-icon="grip-lines"]')).not.toBeNull()
@@ -279,7 +279,7 @@ describe('WidgetsPanelContent', () => {
         expect(guideDropdown.open).toBe(false)
 
         lgs.settings.ui.replay.userMode = 'basic'
-        await waitFor(() => expect(screen.queryByText('Add Guide')).toBeNull())
+        await waitFor(() => expect(screen.queryByText('Guides')).toBeNull())
     })
 
     it('disables an orientation when it already has twenty guides', async () => {
@@ -296,7 +296,7 @@ describe('WidgetsPanelContent', () => {
         render(<WidgetsPanelContent groups={[]}/>)
 
         await screen.findByTestId('replay-guide-dropdown')
-        fireEvent.click(screen.getByText('Add Guide'))
+        fireEvent.click(screen.getByText('Guides'))
 
         expect(screen.getByText('Horizontal').closest('button').disabled).toBe(true)
         expect(screen.getByText('Vertical').closest('button').disabled).toBe(false)

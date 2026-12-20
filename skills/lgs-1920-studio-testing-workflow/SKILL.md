@@ -9,6 +9,16 @@ Use this skill whenever a feature or bug fix changes behavior. Read neighboring 
 
 When a change affects behavior or an exported API, search for every relevant test contract before editing: module mocks, mock classes, spies, fixture builders, static guardrail allowlists, snapshots, and source-based CSS assertions. Keep mocks and fixtures aligned with the real implementation's API and semantics, and update all affected contracts instead of stopping after the reported test passes.
 
+## Reconcile tests after implementation changes
+
+Treat a failing test as evidence to check against the intended behavior, not as proof that either the product or the test is wrong. Compare the failure with the approved request, the changed implementation, and neighboring consumers before editing either side.
+
+- If the implementation violates the intended behavior, fix the implementation and keep the regression assertion.
+- If the behavior or API deliberately changed, update every affected contract, including assertions, mocks, fixtures, and helpers, while preserving coverage of the new observable behavior.
+- If the failure is unrelated, pre-existing, environment-specific, or caused by test isolation, reproduce and classify it separately. Do not weaken or delete its assertion to make the current change pass.
+
+After the final implementation or test edit, rerun the focused tests and the affected Vitest project against the final working tree. A targeted pass does not establish that the affected project passes. For a broad run that fails, save the complete output and report exact pass/fail counts, affected files, unhandled errors, and the known status of each failure group.
+
 Before any real-browser test, visual check, or screenshot, apply
 [Reliable Studio Browser Tests](../lgs-1920-studio-browser-webgl/SKILL.md). Require its WebGL 2 render preflight
 before loading Studio. A separate Playwright or Vitest browser must pass the same check in its own browser

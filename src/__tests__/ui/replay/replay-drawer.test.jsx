@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -107,7 +107,7 @@ vi.mock('@Components/WaDrawerNonModal', () => ({
 
 vi.mock('@awesome.me/webawesome/dist/react', () => {
     const WaTab = ({children}) => <>{children}</>
-    const WaTabPanel = ({children}) => <>{children}</>
+    const WaTabPanel = ({active, children}) => active ? <div>{children}</div> : null
     const WaBadge = ({children, ...props}) => <span {...props}>{children}</span>
     const WaButton = ({children, ...props}) => <button {...props}>{children}</button>
     const WaCard = ({children, ...props}) => <div {...props}>{children}</div>
@@ -122,6 +122,10 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         </label>
     )
     const WaOption = ({children, value}) => <option value={value}>{children}</option>
+    const WaRadio = ({children, ...props}) => <button type="button" {...props}>{children}</button>
+    const WaRadioGroup = ({children, label: _label, onChange: _onChange, orientation: _orientation, size: _size, value: _value, ...props}) => (
+        <div {...props}>{children}</div>
+    )
     const WaSelect = ({children, label, onChange, value, ...props}) => (
         <label>
             {label}
@@ -147,12 +151,10 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
             ? flattenTabChildren(child.props.children)
             : [child])
     }
-    const WaTabGroup = ({children, active: controlledActive, onWaTabShow}) => {
+    const WaTabGroup = ({children, onWaTabShow}) => {
         const childrenArray = flattenTabChildren(children)
         const tabs = childrenArray.filter(child => child?.type === WaTab)
-        const panels = childrenArray.filter(child => child?.type === WaTabPanel)
-        const [selectedTab, setSelectedTab] = useState(controlledActive ?? tabs[0]?.props?.panel)
-        const active = controlledActive ?? selectedTab
+        const panelContent = childrenArray.filter(child => child?.type !== WaTab)
 
         return (
             <div>
@@ -162,7 +164,6 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
                             key={tab.props.panel}
                             type="button"
                             onClick={() => {
-                                setSelectedTab(tab.props.panel)
                                 tab.props.onClick?.()
                                 onWaTabShow?.({detail: {name: tab.props.panel}})
                             }}
@@ -171,9 +172,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
                         </button>
                     ))}
                 </div>
-                {panels.map(panel => (
-                    panel.props.name === active ? <div key={panel.props.name}>{panel.props.children}</div> : null
-                ))}
+                {panelContent}
             </div>
         )
     }
@@ -195,6 +194,8 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         WaIcon,
         WaNumberInput,
         WaOption,
+        WaRadio,
+        WaRadioGroup,
         WaSelect,
         WaSlider,
         WaSwitch,
@@ -479,22 +480,24 @@ describe('JourneyReplayDrawer', () => {
         expect(view.getByRole('button', {name: 'Playback'})).not.toBeNull()
     })
 
-    it('keeps only the overview pinned and places Show in Style', () => {
+    it('keeps only journey visibility pinned and places Show in Style', () => {
         const view = render(<JourneyReplayDrawer/>)
         const drawer = document.body.querySelector('.replay-drawer')
         const pinnedControls = document.body.querySelector('.replay-drawer-pinned-controls')
 
         expect(drawer?.getAttribute('data-resize')).toBe('true')
         expect(pinnedControls?.querySelector('.replay-hide-other-journeys-switch')).not.toBeNull()
-        expect(pinnedControls?.querySelector('.replay-total-duration-row')).not.toBeNull()
+        expect(pinnedControls?.querySelector('.replay-total-duration-row')).toBeNull()
         expect(pinnedControls?.querySelectorAll('.replay-progression-select, .replay-marker-select')).toHaveLength(0)
         expect(view.getByLabelText('Tracking')).not.toBeNull()
-        expect(view.getByLabelText('Duration (s)').classList.contains('half-width')).toBe(false)
-        expect(view.getByLabelText('Nearby POIs (m)').classList.contains('half-width')).toBe(false)
-        expect(document.body.querySelector('.replay-fieldset--two-column')).not.toBeNull()
+        expect(view.getByLabelText('Duration (s)').classList.contains('half-width')).toBe(true)
+        expect(document.body.querySelector('.replay-fieldset')).not.toBeNull()
 
         fireEvent.click(view.getByRole('button', {name: 'Style'}))
         expect(view.getByLabelText('Show')).not.toBeNull()
+
+        fireEvent.click(view.getByRole('button', {name: /POIs/}))
+        expect(view.getByLabelText('Nearby POIs (m)').classList.contains('half-width')).toBe(true)
     })
 
     it('keeps normal Cesium rotation independent while editing the prepared pitch', async () => {
@@ -973,7 +976,7 @@ describe('JourneyReplayDrawer', () => {
         })
         expect(angleSlider.value).toBe('35')
         expect(globalThis.__.ui.replay.refreshCamera).toHaveBeenCalledOnce()
-        expect(globalThis.__.ui.replay.refresh).toHaveBeenLastCalledWith({camera: true})
+        expect(globalThis.__.ui.replay.refresh).not.toHaveBeenCalled()
 
         act(() => {
             cameraGuideHarness.mount.mock.calls.at(-1)[3].onCameraChange({cameraAngle: -25})
@@ -1169,7 +1172,7 @@ describe('JourneyReplayDrawer', () => {
             expect(globalThis.lgs.stores.replay.camera.altitude).toBe(1500)
         })
 
-        expect(globalThis.__.ui.replay.refresh).toHaveBeenLastCalledWith({camera: false})
+        expect(globalThis.__.ui.replay.refresh).not.toHaveBeenCalled()
         expect(globalThis.__.ui.replay.refreshCamera).not.toHaveBeenCalled()
     })
 
@@ -1192,7 +1195,7 @@ describe('JourneyReplayDrawer', () => {
             expect(globalThis.lgs.stores.replay.camera.altitude).toBe(1000)
         })
 
-        expect(globalThis.__.ui.replay.refresh).toHaveBeenLastCalledWith({camera: false})
+        expect(globalThis.__.ui.replay.refresh).not.toHaveBeenCalled()
         expect(globalThis.__.ui.replay.refreshCamera).not.toHaveBeenCalled()
     })
 
@@ -1300,48 +1303,11 @@ describe('JourneyReplayDrawer', () => {
         expect(view.queryByLabelText('Hide other journeys')).toBeNull()
     })
 
-    it('shows the total video duration above the tabs', () => {
-        const replay = globalThis.lgs.settings.ui.replay
-        replay.duration = 60
-        replay.clips = {
-            catalog: {
-                'take-off': {
-                    id:       'take-off',
-                    label:    'TakeOff',
-                    slots:    ['start'],
-                    defaults: {duration: 2},
-                    fields:   [],
-                },
-                landing: {
-                    id:       'landing',
-                    label:    'Landing',
-                    slots:    ['stop'],
-                    defaults: {duration: 3},
-                    fields:   [],
-                },
-            },
-            start: [],
-            stop:  [],
-        }
-
-        const currentJourney = globalThis.lgs.stores.main.theJourney
-        currentJourney.replay = {
-            start: [
-                createJourneyReplayClipInstance(replay.clips.catalog['take-off'], 'start', {
-                    params: {duration: 2},
-                }),
-            ],
-            stop: [
-                createJourneyReplayClipInstance(replay.clips.catalog.landing, 'stop', {
-                    params: {duration: 3},
-                }),
-            ],
-        }
-
+    it('keeps the video duration summary out of the replay drawer', () => {
         const view = render(<JourneyReplayDrawer/>)
 
-        expect(view.getByText('Total duration (s)')).toBeTruthy()
-        expect(view.getByText('65')).toBeTruthy()
+        expect(view.queryByText('Total duration (s)')).toBeNull()
+        expect(view.container.querySelector('.replay-total-duration-row')).toBeNull()
     })
 
     it('loads nearby poi candidates when the POIs tab opens', async () => {
@@ -1363,6 +1329,8 @@ describe('JourneyReplayDrawer', () => {
 
     it('updates the nearby poi distance from the drawer', async () => {
         const view = render(<JourneyReplayDrawer/>)
+
+        fireEvent.click(view.getByRole('button', {name: /POIs/}))
         const distanceInput = view.getByLabelText('Nearby POIs (m)')
 
         fireEvent.input(distanceInput, {target: {value: '2500'}})

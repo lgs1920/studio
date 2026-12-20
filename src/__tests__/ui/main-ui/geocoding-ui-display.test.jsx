@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-07
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -97,6 +97,7 @@ describe('GeocodingUI location display', () => {
             limit: 10,
             search: vi.fn(async () => new Map()),
             getCoordinateLocationDetails: vi.fn(async () => ({location: null})),
+            getReverseGeocodingFeature: vi.fn(async () => null),
         }
         cameraManager = {stopRotate: vi.fn(async () => {})}
         focus = vi.fn((poi, options) => {
@@ -185,7 +186,7 @@ describe('GeocodingUI location display', () => {
             target: {value: 'Paris'},
         })
         fireEvent.submit(searchInput.closest('form'))
-        fireEvent.click(await screen.findByText('Paris, France'))
+        fireEvent.click(await screen.findByText('Paris'))
 
         await waitFor(() => expect(focus).toHaveBeenCalledOnce())
         expect(focus).toHaveBeenCalledWith(expect.objectContaining({height: 125}), expect.any(Object))
@@ -241,7 +242,7 @@ describe('GeocodingUI location display', () => {
         const input = screen.getByPlaceholderText('Address or coordinates (lat,lon)')
         fireEvent.input(input, {target: {value: 'Paris'}})
         fireEvent.submit(input.closest('form'))
-        fireEvent.click(await screen.findByText('Paris, France'))
+        fireEvent.click(await screen.findByText('Paris'))
 
         await waitFor(() => expect(toastError).toHaveBeenCalledWith({
             caption: 'Location display failed.',
@@ -263,7 +264,7 @@ describe('GeocodingUI location display', () => {
         const input = screen.getByPlaceholderText('Address or coordinates (lat,lon)')
         fireEvent.input(input, {target: {value: 'Paris'}})
         fireEvent.submit(input.closest('form'))
-        fireEvent.click(await screen.findByText('Paris, France'))
+        fireEvent.click(await screen.findByText('Paris'))
 
         await waitFor(() => expect(toastError).toHaveBeenCalledWith({
             caption: 'Location display failed.',
@@ -310,14 +311,14 @@ describe('GeocodingUI location display', () => {
 
         fireEvent.input(input, {target: {value: 'Paris'}})
         fireEvent.submit(input.closest('form'))
-        fireEvent.click(await screen.findByText('Paris, France'))
+        fireEvent.click(await screen.findByText('Paris'))
         await waitFor(() => expect(focus).toHaveBeenCalledTimes(1))
         const firstMarker = Array.from(poiList.values())[0]
 
         geocoderStore.dialog.visible = true
         fireEvent.input(input, {target: {value: 'Lyon'}})
         fireEvent.submit(input.closest('form'))
-        fireEvent.click(await screen.findByText('Lyon, France'))
+        fireEvent.click(await screen.findByText('Lyon'))
         await waitFor(() => expect(focus).toHaveBeenCalledTimes(2))
 
         const markers = Array.from(poiList.values())
@@ -361,7 +362,7 @@ describe('GeocodingUI location display', () => {
         const searchInput = screen.getByPlaceholderText('Address or coordinates (lat,lon)')
         fireEvent.input(searchInput, {target: {value: 'Paris'}})
         fireEvent.submit(searchInput.closest('form'))
-        fireEvent.click(await screen.findByText('Paris, France'))
+        fireEvent.click(await screen.findByText('Paris'))
 
         await waitFor(() => expect(showPOICreationDuplicateToast).toHaveBeenCalledWith(nearbyPOI))
         expect(poiManager.add).toHaveBeenCalledWith(expect.objectContaining({

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-24
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -210,7 +210,7 @@ describe('MapPOIContent display settings', () => {
         expect(screen.getByText('Riverside')).toBeTruthy()
         expect(screen.getByText('standard')).toBeTruthy()
         expect(screen.getByText('Altitude: 125')).toBeTruthy()
-        expect(screen.getByText('48.2, 2.3')).toBeTruthy()
+        expect(screen.getByText('48.20000, 2.30000')).toBeTruthy()
         expect(screen.getByTestId('poi-date-time').textContent).toBe('2026-10-24T10:00:00Z')
     })
 
@@ -452,7 +452,7 @@ describe('MapPOIContent display settings', () => {
         expect(screen.getByText('standard')).toBeTruthy()
         expect(screen.queryByText('Riverside')).toBeNull()
         expect(screen.queryByText('Altitude: 125')).toBeNull()
-        expect(screen.queryByText('48.2, 2.3')).toBeNull()
+        expect(screen.queryByText('48.20000, 2.30000')).toBeNull()
         expect(screen.queryByTestId('poi-date-time')).toBeNull()
     })
 

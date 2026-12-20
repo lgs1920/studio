@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-11
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -69,10 +69,10 @@ it('scans the final camera pose after release and lets the user dismiss a terrai
         journeySlug: 'route', camera: expect.objectContaining({pitch: -40}),
     }))
     expect(screen.getByRole('dialog').textContent).toContain(
-        'Attention, avec ces réglages, le marqueur ne sera pas visible par endroits.',
+        'With these settings, the marker may not be visible in some areas.',
     )
     expect(screen.queryByRole('button', {name: 'Settings'})).toBeNull()
-    fireEvent.click(screen.getByRole('button', {name: 'Fermer'}))
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}))
     expect(screen.queryByRole('dialog')).toBeNull()
 })
 
@@ -94,13 +94,13 @@ it('offers a branded outlined shortcut to terrain correction in Expert Replay', 
     })
     await act(async () => vi.advanceTimersByTimeAsync(500))
 
-    expect(screen.getByText('Vous pouvez gérer la détection automatique du relief dans les réglages du Replay.')).toBeTruthy()
+    expect(screen.getByText('You can manage automatic terrain detection in Replay settings.')).toBeTruthy()
     const [settings, close] = screen.getAllByRole('button')
     expect(settings.textContent).toBe('Settings')
     expect(settings.dataset.variant).toBe('brand')
     expect(settings.dataset.appearance).toBe('outlined')
     expect(settings.querySelector('[data-icon="gear"]')).toBeTruthy()
-    expect(close.textContent).toBe('Fermer')
+    expect(close.textContent).toBe('Close')
 
     fireEvent.click(settings)
 
