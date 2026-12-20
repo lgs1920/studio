@@ -644,7 +644,7 @@ export const ReplayExpertEditor = () => {
                     <>
                         <div className="replay-expert-editor__toolbar-controls" role="group" aria-label="Replay Expert toolbar controls">
                             <ReplayExpertWidgetAddDropdown groups={WIDGET_GROUPS} triggerVariant="brand"/>
-                            <ReplayDisplayMenu/>
+                            <ReplayDisplayMenu showCamPreview={isPreviewFullscreen}/>
                             <div className="replay-expert-editor__advanced-camera-action-slot" ref={setAdvancedCameraActionPortalTarget}/>
                         </div>
                         {video.replayExpertEditorActive === true && (

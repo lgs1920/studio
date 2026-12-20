@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -237,6 +237,7 @@ export const CameraAdjustmentOverlay = memo(({
 }) => {
     const replay = useOptionalSnapshot(lgs.stores?.replay, DEFAULT_REPLAY_OVERLAY_STATE)
     const video = useOptionalSnapshot(lgs.stores?.ui?.video, DEFAULT_VIDEO_OVERLAY_STATE)
+    const replaySettings = useOptionalSnapshot(lgs.settings?.ui?.replay, {})
     const {current: unitSystem} = useOptionalSnapshot(lgs.settings?.unitSystem)
     const replayCamera = replay.camera ?? {}
     const dryRunActive = isJourneyReplayDryRunActive(replay, video)
@@ -374,7 +375,9 @@ export const CameraAdjustmentOverlay = memo(({
         ? '—'
         : formatCameraHeight(heightAboveGround, unitSystem)
     const displayedVisible = visible || cameraChange !== null
+    const replayCamPreviewVisible = replaySettings.camPreviewVisible !== false
     const replayCameraCubeVisible = hasReplayCameraAngle && !replaying && !videoCaptureActive
+        && replayCamPreviewVisible
 
     return (
         <>

@@ -332,6 +332,10 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Cam preview',
         icon: UI_ICONS.drone,
     },
+    replayCamBall: {
+        label: 'CamBall',
+        icon: iconProps('circle-dot', 'regular'),
+    },
     camBallFollowPitch: {
         label: 'Follow camera pitch',
         icon: UI_ICONS.orbit,

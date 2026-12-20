@@ -21,6 +21,7 @@ import {VIDEO_CROP_ZONE} from '@Core/constants'
 import {normalizeJourneyReplayCamera} from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {currentJourneyReplayCameraSettings, isJourneyReplayCameraActive} from '@Core/ui/replay/JourneyReplayRuntime'
 import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
+import {resolveJourneyReplayUserMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
 import {WaIcon} from '@awesome.me/webawesome/dist/react'
 import {
@@ -784,7 +785,8 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
     const uiSettings = useOptionalSnapshot(lgs.settings?.ui)
     const camBall = uiSettings.camBall
     const followPitch = camBall?.followPitch === true
-    const replayCamPreviewVisible = uiSettings.replay?.camPreviewVisible !== false
+    const replayUserMode = resolveJourneyReplayUserMode({settings: uiSettings.replay, replay})
+    const replayCamBallVisible = uiSettings.replay?.camBallVisibility?.[replayUserMode] !== false
     const _gesture = useRef(null)
     const [layout, setLayout] = useState(() => getCamBallLayout(compactPreview))
     const [size, setSize] = useState(layout.size)
@@ -834,8 +836,7 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
         _position.current = next
         setPosition(current => current.left === next.left && current.top === next.top ? current : next)
     }, [compactPreview])
-    const available = camBall?.visible !== false
-        && (mainScene || replayCamPreviewVisible)
+    const available = (mainScene ? camBall?.visible !== false : replayCamBallVisible)
         && (mainScene ? !video.editing : video.editing === true && Boolean(journeySlug))
         && !video.preRecording && !video.exporting
         && !video.snapshot && !video.finalizing && !isJourneyReplayCameraActive(replay)

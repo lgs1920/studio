@@ -21,7 +21,8 @@ Replay has no Timeline. In Expert editing, removing a widget clip or track
 removes its associated video-board widget instance and clears its saved timeline
 references. Both preparation headers expose a shared View menu for video-board
 grid visibility and size, grid snapping, crop-relative alignment guides, and a
-persistent Replay-only camera preview toggle.
+persistent Replay-only camera preview toggle independent of the normal map
+CamBall preference.
 Basic preparation uses those guides for the same widget alignment snapping as
 Expert. Both modes use the active mode's normalized
 camera settings for interactive preparation/playback and the same deterministic

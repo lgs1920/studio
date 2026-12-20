@@ -358,7 +358,6 @@ export const REPLAY_CAMERA_PRESETS = Object.freeze([
 
 export const defaultJourneyReplaySettings = () => ({
     userMode:   REPLAY_USER_MODE_BASIC,
-    camPreviewVisible: true,
     basic:      null,
     duration:    DEFAULT_REPLAY_DURATION,
     poiDistance: DEFAULT_REPLAY_POI_DISTANCE,
@@ -808,10 +807,21 @@ export const normalizeJourneyReplaySettings = (settings = {}) => {
     const timelineSettings = settings?.timeline && typeof settings.timeline === 'object'
         ? settings.timeline
         : null
+    const camBallVisibility = {
+        ...(typeof settings?.camBallVisibility?.basic === 'boolean'
+            ? {basic: settings.camBallVisibility.basic}
+            : {}),
+        ...(typeof settings?.camBallVisibility?.expert === 'boolean'
+            ? {expert: settings.camBallVisibility.expert}
+            : {}),
+    }
 
     return {
         userMode,
-        camPreviewVisible: settings?.camPreviewVisible !== false,
+        ...(Object.keys(camBallVisibility).length > 0 ? {camBallVisibility} : {}),
+        ...(typeof settings?.camPreviewVisible === 'boolean'
+            ? {camPreviewVisible: settings.camPreviewVisible}
+            : {}),
         basic:      getBasicReplaySettings(settings)
                     ? JSON.parse(JSON.stringify(getBasicReplaySettings(settings)))
                     : null,

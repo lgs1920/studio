@@ -87,7 +87,6 @@ export const ReplayExpertGridControls = () => {
                     <WidgetGridSizeInput
                         className="replay-display-menu__grid-size-input"
                         value={grid.size}
-                        labelAtStart
                         onInput={updateGridSize}
                     />
                 </div>
