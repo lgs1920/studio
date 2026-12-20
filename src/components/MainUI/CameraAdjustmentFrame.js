@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -147,7 +147,7 @@ export const createCameraAdjustmentMapSideLabels = (document, providerLabels, pl
         const canvas = document.createElement('canvas')
         canvas.width = INSCRIPTION_CANVAS_WIDTH
         canvas.height = INSCRIPTION_CANVAS_HEIGHT
-        const context = canvas.getContext('2d')
+        const context = canvas.getContext('2d', {willReadFrequently: true})
         if (!context) {
             return
         }

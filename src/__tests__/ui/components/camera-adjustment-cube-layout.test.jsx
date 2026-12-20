@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -213,7 +213,7 @@ it('marks all four map faces with the pictogram, provider and right-aligned loca
             return logoImage
         }
     })
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context)
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context)
 
     const labels = createCameraAdjustmentMapSideLabels(
         document,
@@ -228,6 +228,16 @@ it('marks all four map faces with the pictogram, provider and right-aligned loca
     })
 
     expect(logoImage.src).toBe('/assets/logo/logo.svg')
+    expect(getContext.mock.calls.map(([, options]) => options)).toEqual([
+        {willReadFrequently: true},
+        undefined,
+        {willReadFrequently: true},
+        undefined,
+        {willReadFrequently: true},
+        undefined,
+        {willReadFrequently: true},
+        undefined,
+    ])
     expect(labels.group.children.map(label => label.name)).toEqual([
         'replay-map-side-north-inscription',
         'replay-map-side-south-inscription',
