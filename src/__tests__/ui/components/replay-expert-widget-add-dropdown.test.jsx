@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-14
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,12 +16,14 @@
 
 import {ReplayExpertWidgetAddDropdown} from '@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
-import {cleanup, render, screen} from '@testing-library/react'
+import {act, cleanup, render, screen} from '@testing-library/react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
+import {proxyMap} from 'valtio/utils'
 
 const widgetRendererMock = vi.hoisted(() => ({
     theGroups: vi.fn(() => new Map()),
+    canRenderWidget: vi.fn(() => ({canRender: true})),
 }))
 
 vi.mock('@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender', () => ({
@@ -44,18 +46,19 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
             {children}
         </div>
     ),
-    WaDropdownItem: ({children, ...props}) => <div {...props}>{children}</div>,
+    WaDropdownItem: ({children, ...props}) => <button type="button" {...props}>{children}</button>,
     WaIcon: ({name, ...props}) => <span data-icon={name} {...props}/>,
 }))
 
 describe('ReplayExpertWidgetAddDropdown', () => {
     beforeEach(() => {
-        widgetRendererMock.theGroups.mockClear()
+        widgetRendererMock.theGroups.mockReset().mockReturnValue(new Map())
+        widgetRendererMock.canRenderWidget.mockReset().mockReturnValue({canRender: true})
         globalThis.lgs = {
             stores: {
                 main: proxy({theJourney: null}),
                 replay: proxy({recordingSync: false}),
-                ui: {widget: proxy({list: new Map(), cache: new Map()})},
+                ui: {widget: proxy({list: proxyMap(), cache: proxyMap()})},
             },
         }
     })
@@ -86,5 +89,29 @@ describe('ReplayExpertWidgetAddDropdown', () => {
 
         expect(screen.getByRole('button', {name: 'Widgets'})).not.toBeNull()
         expect(screen.getByTestId('widget-dropdown').dataset.placement).toBe('bottom-end')
+    })
+
+    it('re-enables an Expert widget after its cached instance is removed', () => {
+        widgetRendererMock.theGroups.mockReturnValue(new Map([
+            ['journey-widgets', {
+                widgets: new Map([
+                    ['text-widget', {name: 'Text', icon: 'font', max: 1}],
+                ]),
+            }],
+        ]))
+        const widgetId = 'text-widget#deleted-clip'
+        lgs.stores.ui.widget.cache.set(widgetId, {
+            widgetsBoard: 'video-crop-zone',
+            replayMode: 'expert',
+        })
+
+        render(<ReplayExpertWidgetAddDropdown groups={['journey-widgets']}/>)
+        const option = screen.getByRole('button', {name: 'Text'})
+
+        expect(option.disabled).toBe(true)
+
+        act(() => lgs.stores.ui.widget.cache.delete(widgetId))
+
+        expect(option.disabled).toBe(false)
     })
 })

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -739,6 +739,43 @@ const normalizeReplayTrackTitle = label => String(label ?? '').trim().replace(/\
  */
 const resolveReplayWidgetEntry = widgetId => globalThis.lgs?.stores?.ui?.widget?.list?.get?.(widgetId)
     ?? globalThis.__?.ui?.widgetCache?.get?.(widgetId)
+
+/**
+ * Resolve Expert widget instances owned by a user-removed widget clip or track.
+ * @param {CustomEvent} event - Timeline removal event.
+ * @param {Object|null} timelineState - Previous preparation timeline state.
+ * @returns {string[]} Widget instances to remove from the video composition.
+ */
+const resolveRemovedExpertWidgetIds = (event, timelineState) => {
+    const detail = event?.detail ?? {}
+
+    if (event?.type === 'lgs1920-timeline-remove-clip') {
+        if (String(detail.trackId ?? '') === 'replay') {
+            return []
+        }
+
+        const clip = detail.clip
+        const clipId = String(clip?.id ?? detail.clipId ?? '')
+        const widgetId = timelineState?.widgetClipBindings?.[clipId]
+            ?? clip?.widgetId
+            ?? clip?.metadata?.widgetId
+
+        return typeof widgetId === 'string' && widgetId.trim() !== '' ? [widgetId] : []
+    }
+
+    if (event?.type === 'lgs1920-timeline-remove-track') {
+        const trackId = String(detail.trackId ?? detail.track?.id ?? '')
+        const track = detail.track
+            ?? timelineState?.tracks?.find(candidate => String(candidate?.id) === trackId)
+        if (trackId === 'replay' || track?.kind === 'replay') {
+            return []
+        }
+
+        return resolveReplayTimelineWidgetIds(track ? [track] : [])
+    }
+
+    return []
+}
 
 /**
  * Convert the video widget store into canonical bottom-to-top track order.
@@ -2287,6 +2324,10 @@ export const ReplayTimelinePreview = forwardRef(({
                 ? currentTimelineState
                 : savedStateBelongsToJourney ? savedTimelineState : null
             const widgetClipBindings = {...(previousTimelineState?.widgetClipBindings ?? {})}
+            const removedWidgetIds = video.replayExpertEditorActive === true
+                && replay.basicPreparationActive !== true
+                ? resolveRemovedExpertWidgetIds(event, previousTimelineState)
+                : []
             const editState = buildReplayTimelineEditState(event, element, projection, {
                 journeySlug: projectionJourney.slug,
                 widgetManifest: resolveReplayTimelineWidgetManifest(widgetOrder, [
@@ -2345,6 +2386,22 @@ export const ReplayTimelinePreview = forwardRef(({
             lgs.stores.replay.preparationTimeline = rebasedEditState
             persistJourneyReplayVideoTimeline(journey, rebasedEditState)
 
+            // Commit the timeline edit before the canonical widget removal event updates saved references.
+            const widgetManager = globalThis.__?.ui?.widgetManager
+            if (typeof widgetManager?.removeWidget === 'function') {
+                for (const widgetId of removedWidgetIds) {
+                    const entry = resolveReplayWidgetEntry(widgetId)
+                    if (entry?.widgetsBoard !== VIDEO_WIDGETS_BOARD
+                        || !isReplayVideoWidgetAllowed(widgetId, {basicReplay: false, entry})) {
+                        continue
+                    }
+
+                    Promise.resolve(widgetManager.removeWidget(widgetId)).catch(error => {
+                        console.error(`[LGS1920][ReplayTimeline] Failed to remove ${widgetId}.`, error)
+                    })
+                }
+            }
+
             if (cloneRequest) {
                 void cloneReplayTimelineWidgetInstance({
                     request: cloneRequest,
@@ -2375,7 +2432,7 @@ export const ReplayTimelinePreview = forwardRef(({
             removeMarkerAdditionGuard()
             _pendingWidgetCutClones.current.clear()
         }
-    }, [applyReplayTimelineClipEdits, journey, linkedPreparation, projection, projectionJourney.slug, widgetManifest, widgetOrder])
+    }, [applyReplayTimelineClipEdits, journey, linkedPreparation, projection, projectionJourney.slug, replay.basicPreparationActive, video.replayExpertEditorActive, widgetManifest, widgetOrder])
 
     useEffect(() => {
         if (!linkedPreparation) {

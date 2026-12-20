@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -199,6 +199,7 @@ describe('ReplayTimelinePreview', () => {
                 },
                 widgetManager: {
                     getWidgetConfig: vi.fn(() => null),
+                    removeWidget: vi.fn(async () => true),
                     updateWidgetGroups: vi.fn(),
                     reorderWidgets: vi.fn(),
                 },
@@ -240,6 +241,7 @@ describe('ReplayTimelinePreview', () => {
                             ['dynamic-stats-widget', {widgetsBoard: 'video-crop-zone', zIndex: 4001}],
                             ['journey-stats-widget', {widgetsBoard: 'video-crop-zone', zIndex: 4000}],
                         ]),
+                        cache: proxyMap(),
                     },
                     video: proxy({
                         editing: true,
@@ -581,6 +583,146 @@ describe('ReplayTimelinePreview', () => {
         expect(lgs.stores.replay.preparationTimeline.tracks.map(track => track.id)).toEqual(remainingTrackIds)
         expect(journey.persistToDatabase).toHaveBeenCalled()
         expect(container.querySelector('lgs1920-timeline').tracks.map(track => track.id)).toEqual(remainingTrackIds)
+    })
+
+    it('deletes the Expert widget and its timeline references when its clip is removed', async () => {
+        const widgetId = 'text-widget#deleted-clip'
+        const journey = setCurrentJourney()
+        globalThis.lgs.settings.widgets['text-widget'] = {
+            name: 'Text',
+            icon: 'font',
+        }
+        globalThis.lgs.stores.ui.video.replayExpertEditorActive = true
+        globalThis.lgs.stores.ui.widget.list.set(widgetId, {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode: 'expert',
+            zIndex: 4003,
+        })
+        globalThis.lgs.stores.ui.widget.cache.set(widgetId, {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode: 'expert',
+        })
+        globalThis.__.ui.widgetManager.removeWidget.mockImplementation(async removedWidgetId => {
+            const entry = lgs.stores.ui.widget.list.get(removedWidgetId)
+            lgs.stores.ui.widget.list.delete(removedWidgetId)
+            lgs.stores.ui.widget.cache.delete(removedWidgetId)
+            window.dispatchEvent(new CustomEvent(WIDGET_REMOVED_EVENT, {
+                detail: {
+                    widgetId: removedWidgetId,
+                    widgetsBoard: VIDEO_WIDGETS_BOARD,
+                    expertReplay: true,
+                    widgetGroup: entry?.widgetGroup ?? null,
+                },
+            }))
+            return true
+        })
+
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+        await waitFor(() => expect(timelineElement.tracks.some(track => track.id === widgetId)).toBe(true))
+
+        const widgetTrack = timelineElement.tracks.find(track => track.id === widgetId)
+        const clip = widgetTrack.clips[0]
+        const tracks = JSON.parse(JSON.stringify(timelineElement.tracks)).map(track => (
+            track.id === widgetId
+                ? {...track, clips: track.clips.filter(candidate => candidate.id !== clip.id)}
+                : track
+        ))
+
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-remove-clip', {
+                bubbles: true,
+                detail: {
+                    clip,
+                    clipId: clip.id,
+                    trackId: widgetId,
+                    tracks,
+                    data: {timeline: timelineElement.timeline, tracks},
+                },
+            }))
+            await Promise.resolve()
+        })
+
+        await waitFor(() => expect(globalThis.__.ui.widgetManager.removeWidget).toHaveBeenCalledWith(widgetId))
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline.widgetManifest).not.toContain(widgetId))
+        expect(lgs.stores.ui.widget.list.has(widgetId)).toBe(false)
+        expect(lgs.stores.ui.widget.cache.has(widgetId)).toBe(false)
+        expect(resolveReplayTimelineWidgetIds(lgs.stores.replay.preparationTimeline.tracks)).not.toContain(widgetId)
+        expect(journey.replay.videoTimeline.widgetManifest).not.toContain(widgetId)
+        await waitFor(() => expect(timelineElement.tracks.some(track => track.id === widgetId)).toBe(false))
+    })
+
+    it('deletes Expert widgets when their empty timeline track is removed', async () => {
+        const widgetId = 'text-widget#deleted-track'
+        const journey = setCurrentJourney()
+        globalThis.lgs.settings.widgets['text-widget'] = {
+            name: 'Text',
+            icon: 'font',
+        }
+        globalThis.lgs.stores.ui.video.replayExpertEditorActive = true
+        globalThis.lgs.stores.ui.widget.list.set(widgetId, {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode: 'expert',
+            zIndex: 4003,
+        })
+        globalThis.lgs.stores.ui.widget.cache.set(widgetId, {
+            widgetsBoard: VIDEO_WIDGETS_BOARD,
+            replayMode: 'expert',
+        })
+        globalThis.__.ui.widgetManager.removeWidget.mockImplementation(async removedWidgetId => {
+            const entry = lgs.stores.ui.widget.list.get(removedWidgetId)
+            lgs.stores.ui.widget.list.delete(removedWidgetId)
+            lgs.stores.ui.widget.cache.delete(removedWidgetId)
+            window.dispatchEvent(new CustomEvent(WIDGET_REMOVED_EVENT, {
+                detail: {
+                    widgetId: removedWidgetId,
+                    widgetsBoard: VIDEO_WIDGETS_BOARD,
+                    expertReplay: true,
+                    widgetGroup: entry?.widgetGroup ?? null,
+                },
+            }))
+            return true
+        })
+
+        const {container} = render(<ReplayTimelinePreview/>)
+        const timelineElement = container.querySelector('lgs1920-timeline')
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.sourceSignature).toBeTruthy())
+
+        const currentTimeline = lgs.stores.replay.preparationTimeline
+        const widgetTrack = currentTimeline.tracks.find(track => track.id === widgetId)
+        const emptyWidgetTrack = {...widgetTrack, clips: []}
+        const emptyTimeline = {
+            ...currentTimeline,
+            widgetManifest: [widgetId],
+            tracks: currentTimeline.tracks.map(track => track.id === widgetId ? emptyWidgetTrack : track),
+        }
+        await act(async () => {
+            lgs.stores.replay.preparationTimeline = emptyTimeline
+            journey.replay.videoTimeline = emptyTimeline
+        })
+        await waitFor(() => expect(timelineElement.tracks.find(track => track.id === widgetId)?.clips).toEqual([]))
+
+        const tracks = timelineElement.tracks.filter(track => track.id !== widgetId)
+        await act(async () => {
+            timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-remove-track', {
+                bubbles: true,
+                detail: {
+                    trackId: widgetId,
+                    track: emptyWidgetTrack,
+                    tracks,
+                    data: {timeline: timelineElement.timeline, tracks},
+                },
+            }))
+            await Promise.resolve()
+        })
+
+        await waitFor(() => expect(globalThis.__.ui.widgetManager.removeWidget).toHaveBeenCalledWith(widgetId))
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline.widgetManifest).not.toContain(widgetId))
+        expect(lgs.stores.ui.widget.list.has(widgetId)).toBe(false)
+        expect(lgs.stores.ui.widget.cache.has(widgetId)).toBe(false)
+        expect(resolveReplayTimelineWidgetIds(lgs.stores.replay.preparationTimeline.tracks)).not.toContain(widgetId)
+        expect(journey.replay.videoTimeline.widgetManifest).not.toContain(widgetId)
+        await waitFor(() => expect(timelineElement.tracks.some(track => track.id === widgetId)).toBe(false))
     })
 
     it('keeps registered mandatory widgets intact when another widget changes', async () => {
