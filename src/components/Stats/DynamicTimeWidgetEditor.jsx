@@ -21,15 +21,15 @@ import { RotationElement } from '@Components/MainUI/widgets/editor/elements/Rota
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { DYNAMIC_TIME_WIDGET, WIDGET_FONT_FAMILIES, WIDGET_SYSTEM_FONT_STACK } from '@Core/constants'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
-import { WaCard, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect, WaSlider, WaSwitch } from '@awesome.me/webawesome/dist/react'
+import { WaCard, WaDivider, WaIcon, WaNumberInput, WaOption, WaSelect, WaSwitch } from '@awesome.me/webawesome/dist/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 
 const DYNAMIC_TIME_DATE_FORMAT_OPTIONS = [
-    {label: 'Short (numeric)', value: 'short'},
-    {label: 'Medium (abbreviated month)', value: 'medium'},
-    {label: 'Long (full month)', value: 'long'},
-    {label: 'Full with weekday', value: 'weekday'},
+    {label: 'Short', value: 'short'},
+    {label: 'Short with weekday', value: 'shortWeekday'},
+    {label: 'Long', value: 'long'},
+    {label: 'Long with weekday', value: 'longWeekday'},
 ]
 
 /**
@@ -66,9 +66,9 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
     const dateFormat = DYNAMIC_TIME_DATE_FORMAT_OPTIONS.some(option => option.value === element.dateFormat)
         ? element.dateFormat
         : 'long'
-    const dateSize = Math.min(144, Math.max(8, Number(element.dateSize) || Number(element.size) || 40))
     const fontFamily = element.fontFamily ?? 'Roboto Condensed'
     const fontSize = Math.min(144, Math.max(8, Number(element.size) || 40))
+    const daySize = Math.min(fontSize, Math.max(8, Number(element.daySize) || fontSize))
 
     /**
      * Refit the widget to content changes and refresh its Moveable handles after layout.
@@ -142,17 +142,24 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
         })
         current[keys[keys.length - 1]] = value
 
+        if (path === 'size' && Number(current.daySize) > value) {
+            current.daySize = value
+        }
+        if (path === 'daySize') {
+            current.daySize = Math.min(fontSize, Math.max(8, Number(value)))
+        }
+
         const fitToContent = [
             'date',
             'dateAlignment',
             'dateFormat',
-            'dateSize',
+            'daySize',
             'fontFamily',
             'hourFormat',
             'size',
         ].includes(path)
         scheduleBoundsRefresh(fitToContent, path === 'fontFamily')
-    }, [$configuration, element, entity, scheduleBoundsRefresh])
+    }, [$configuration, element, entity, fontSize, scheduleBoundsRefresh])
 
     /**
      * Resolve configured colors through Studio's shared widget color handling.
@@ -182,15 +189,15 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
     }, [updateValue])
 
     /**
-     * Apply a bounded date font size from the Web Awesome slider.
-     * @param {Event} event - Native Web Awesome input event.
+     * Apply a day-number size no larger than the date's text size.
+     * @param {Event} event - Native Web Awesome number input event.
      */
-    const handleDateSizeChange = useCallback(event => {
+    const handleDaySizeChange = useCallback(event => {
         const value = Number(event.target.value)
         if (Number.isFinite(value)) {
-            updateValue('dateSize', Math.min(144, Math.max(8, Math.round(value))))
+            updateValue('daySize', Math.min(fontSize, Math.max(8, Math.round(value))))
         }
-    }, [updateValue])
+    }, [fontSize, updateValue])
 
     /**
      * Apply host rotation and persist the widget position when enabled.
@@ -277,18 +284,21 @@ export const DynamicTimeWidgetEditor = ({entity, position = null}) => {
                         </WaSelect>
 
                         {dateAlignment === 'vertical' && (
-                            <WaSlider
-                                label="Date size"
+                            <WaNumberInput
+                                appearance="filled"
+                                label="Day size"
                                 label-at-start
+                                className="half-width"
                                 size="s"
+                                type="number"
                                 min={8}
-                                max={144}
+                                max={fontSize}
                                 step={1}
-                                value={dateSize}
-                                withTooltip
-                                valueFormatter={value => `${Math.round(value)} px`}
-                                onInput={handleDateSizeChange}
-                            />
+                                value={daySize}
+                                onInput={handleDaySizeChange}
+                            >
+                                <WaIcon slot="start" variant="regular" name="text-size"/>
+                            </WaNumberInput>
                         )}
                     </>
                 )}

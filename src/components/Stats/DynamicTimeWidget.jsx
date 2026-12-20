@@ -26,6 +26,7 @@ import { registerReplayWidgetFrameRenderer } from '@Core/ui/replay/ReplayWidgetF
 import { Widget2Canvas } from '@Core/ui/widget-manager/widget-2-canvas/Widget2Canvas'
 import {
     formatDynamicDate,
+    formatDynamicDateParts,
     formatDynamicTime,
     resolveDynamicTimeTimestamp,
     useJourneyTimeZone,
@@ -115,6 +116,12 @@ export const DynamicTimeWidget = ({
         () => formatDynamicDate(timestamp, timeZone, element.dateFormat),
         [element.dateFormat, timeZone, timestamp],
     )
+    const dateParts = useMemo(
+        () => element.dateAlignment === 'vertical'
+            ? formatDynamicDateParts(timestamp, timeZone, element.dateFormat)
+            : null,
+        [element.dateAlignment, element.dateFormat, timeZone, timestamp],
+    )
     const timelineVisibility = useMemo(() => (
         isVideoBoard ? resolveReplayTimelineWidgetVisibility({widgetId: id, replay}) : null
     ), [id, isVideoBoard, replay])
@@ -187,7 +194,7 @@ export const DynamicTimeWidget = ({
                 refreshFrameRef.current = null
             }
         }
-    }, [dateText, element, id, isVideoBoard, refreshWidgetCanvas, timeText, video.exporting])
+    }, [dateParts, dateText, element, id, isVideoBoard, refreshWidgetCanvas, timeText, video.exporting])
 
     useEffect(() => {
         if (!isVideoBoard || !id) {
@@ -215,6 +222,7 @@ export const DynamicTimeWidget = ({
                 element={element}
                 timeText={timeText}
                 dateText={dateText}
+                dateParts={dateParts}
                 isVisible={contentVisible}
                 isVideoBoard={isVideoBoard}
             />

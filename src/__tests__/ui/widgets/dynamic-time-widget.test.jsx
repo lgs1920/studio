@@ -72,7 +72,7 @@ const installGlobals = ({
     date = true,
     dateAlignment = 'horizontal',
     dateFormat = 'long',
-    dateSize,
+    daySize,
     editing = false,
     sampleTime = JOURNEY_START,
 } = {}) => {
@@ -91,7 +91,7 @@ const installGlobals = ({
         default: {date: false, hourFormat: '24', size: 40},
         user: null,
         elements: {
-            [DYNAMIC_TIME_ID]: {date, dateAlignment, dateFormat, dateSize, hourFormat: '24', size: 40},
+            [DYNAMIC_TIME_ID]: {date, dateAlignment, dateFormat, daySize, hourFormat: '24', size: 40},
         },
     })
 
@@ -143,9 +143,9 @@ const installGlobals = ({
 const journeyDateLabel = (timestamp, dateFormat = 'long') => {
     const format = {
         short: DateTime.DATE_SHORT,
-        medium: DateTime.DATE_MED,
+        shortWeekday: {...DateTime.DATE_SHORT, weekday: 'short'},
         long: DateTime.DATE_FULL,
-        weekday: DateTime.DATE_HUGE,
+        longWeekday: DateTime.DATE_HUGE,
     }[dateFormat]
 
     return DateTime.fromISO(timestamp, {zone: 'UTC'})
@@ -204,18 +204,19 @@ describe('Dynamic Time widget', () => {
         expect(container.querySelector('.lgs-date-time-display')?.dataset.dateTimeStacked).toBe('false')
     })
 
-    it('renders a localized weekday date vertically with its own configured size', () => {
-        installGlobals({date: true, dateAlignment: 'vertical', dateFormat: 'weekday', dateSize: 28})
+    it('renders a localized weekday date vertically with a separately sized day number', () => {
+        installGlobals({date: true, dateAlignment: 'vertical', dateFormat: 'longWeekday', daySize: 28})
 
         const {container} = render(<DynamicTimeWidgetPreview entity={DYNAMIC_TIME_ID}/>)
         const widget = container.querySelector('.dynamic-time-widget')
         const display = container.querySelector('.lgs-date-time-display')
 
         expect(container.querySelector('.lgs-date-time-display-date')?.textContent).toBe(
-            journeyDateLabel(JOURNEY_START, 'weekday'),
+            journeyDateLabel(JOURNEY_START, 'longWeekday'),
         )
         expect(display?.dataset.dateTimeStacked).toBe('true')
-        expect(widget?.style.getPropertyValue('--dynamic-time-widget-date-size')).toBe('28px')
+        expect(container.querySelector('.dynamic-time-widget-day')?.textContent).toBe('14')
+        expect(widget?.style.getPropertyValue('--dynamic-time-widget-day-size')).toBe('28px')
         expect(widget?.style.fontSize).toBe('40px')
     })
 

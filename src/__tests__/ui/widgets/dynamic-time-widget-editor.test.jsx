@@ -42,26 +42,26 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaCard: ({children}) => <section>{children}</section>,
     WaDivider: () => null,
     WaIcon: () => null,
-    WaNumberInput: () => null,
-    WaOption: ({children, value}) => <option value={value}>{children}</option>,
-    WaSelect: ({children, label, onChange, value}) => (
-        <label>
-            {label}
-            <select aria-label={label} value={value} onChange={onChange}>{children}</select>
-        </label>
-    ),
-    WaSlider: ({label, max, min, onInput, step, value}) => (
+    WaNumberInput: ({children, label, max, min, onInput, step, value}) => (
         <label>
             {label}
             <input
-                type="range"
+                type="number"
                 aria-label={label}
                 min={min}
                 max={max}
                 step={step}
                 value={value}
-                onChange={onInput}
+                onInput={onInput}
             />
+            {children}
+        </label>
+    ),
+    WaOption: ({children, value}) => <option value={value}>{children}</option>,
+    WaSelect: ({children, label, onChange, value}) => (
+        <label>
+            {label}
+            <select aria-label={label} value={value} onChange={onChange}>{children}</select>
         </label>
     ),
     WaSwitch: ({checked, children, onInput}) => (
@@ -141,7 +141,7 @@ afterEach(() => {
 })
 
 describe('DynamicTimeWidgetEditor', () => {
-    it('persists date display, alignment, format, and vertical date size on the selected instance', async () => {
+    it('persists date display, alignment, format, and bounded vertical day size on the selected instance', async () => {
         const {configuration} = installGlobals()
         render(<DynamicTimeWidgetEditor entity="dynamic-time-widget#clock"/>)
 
@@ -160,22 +160,35 @@ describe('DynamicTimeWidgetEditor', () => {
         const formatSelect = screen.getByRole('combobox', {name: 'Date format'})
         expect(alignmentSelect.value).toBe('horizontal')
         expect(formatSelect.value).toBe('long')
-        expect(screen.queryByRole('slider', {name: 'Date size'})).toBeNull()
+        expect(screen.queryByRole('spinbutton', {name: 'Day size'})).toBeNull()
 
         await act(async () => {
             fireEvent.change(alignmentSelect, {target: {value: 'vertical'}})
         })
 
         expect(widgetConfiguration.dateAlignment).toBe('vertical')
-        const dateSizeSlider = await screen.findByRole('slider', {name: 'Date size'})
-        expect(dateSizeSlider.value).toBe('40')
+        const daySizeInput = await screen.findByRole('spinbutton', {name: 'Day size'})
+        const textSizeInput = screen.getByRole('spinbutton', {name: 'Text size'})
+        expect(daySizeInput.value).toBe('40')
+        expect(daySizeInput.max).toBe('40')
 
         await act(async () => {
-            fireEvent.change(dateSizeSlider, {target: {value: '64'}})
-            fireEvent.change(formatSelect, {target: {value: 'weekday'}})
+            fireEvent.input(daySizeInput, {target: {value: '32'}})
+            fireEvent.change(formatSelect, {target: {value: 'shortWeekday'}})
         })
 
-        expect(widgetConfiguration.dateSize).toBe(64)
-        expect(widgetConfiguration.dateFormat).toBe('weekday')
+        expect(widgetConfiguration.daySize).toBe(32)
+        expect(widgetConfiguration.dateFormat).toBe('shortWeekday')
+
+        await act(async () => {
+            fireEvent.input(textSizeInput, {target: {value: '24'}})
+        })
+
+        await waitFor(() => {
+            expect(widgetConfiguration.size).toBe(24)
+            expect(widgetConfiguration.daySize).toBe(24)
+            expect(screen.getByRole('spinbutton', {name: 'Day size'}).max).toBe('24')
+            expect(screen.getByRole('spinbutton', {name: 'Day size'}).value).toBe('24')
+        })
     })
 })
