@@ -208,6 +208,18 @@
     }
 }
 
+#lgs1920-container.lgs-basic-replay-preparation-active {
+    /* Reserve the header row above the Cesium viewer during Basic Replay preparation. */
+    --top: calc(max(env(safe-area-inset-top), var(--lgs-gutter-xs)) + 3rem);
+}
+
+@media (max-width: 620px) {
+    #lgs1920-container.lgs-basic-replay-preparation-active {
+        /* Match the taller two-row header on narrow screens. */
+        --top: calc(max(env(safe-area-inset-top), var(--lgs-gutter-xs)) + 5.5rem);
+    }
+}
+
 @container replay-video-preparation-header (max-width: 1440px) {
     .replay-video-preparation-header__responsive-summary .replay-video-preparation-header__summary-item {
         display: none;

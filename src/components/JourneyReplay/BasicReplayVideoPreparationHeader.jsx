@@ -18,6 +18,7 @@ import {VideoRecordingSettingsToolbar} from '@Components/MainUI/video/toolbox/Vi
 import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
 import {resolveBasicReplayPreparationVideoSummary} from '@Core/ui/replay/ReplayVideoPreparationSummary'
 import {useOptionalSnapshot} from '@Utils/ValtioUtils'
+import {useLayoutEffect} from 'react'
 
 /**
  * Render the shared preparation header with the active Basic Replay settings and actions.
@@ -35,8 +36,26 @@ export const BasicReplayVideoPreparationHeader = () => {
         || video.exporting === true
         || video.snapshot === true
         || video.finalizing === true
+    const preparationHeaderVisible = video.editing === true
+        && replay.basicPreparationActive === true
+        && !videoCaptureActive
 
-    if (video.editing !== true || replay.basicPreparationActive !== true || videoCaptureActive) {
+    useLayoutEffect(() => {
+        if (!preparationHeaderVisible) {
+            return undefined
+        }
+
+        const appContainer = document.getElementById('lgs1920-container')
+        if (!appContainer) {
+            return undefined
+        }
+
+        appContainer.classList.add('lgs-basic-replay-preparation-active')
+
+        return () => appContainer.classList.remove('lgs-basic-replay-preparation-active')
+    }, [preparationHeaderVisible])
+
+    if (!preparationHeaderVisible) {
         return null
     }
 
