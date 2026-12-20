@@ -5784,3 +5784,99 @@
 - #	src/core/ui/replay/ReplayPreparationTimeline.js
 - #	src/core/ui/replay/ReplayTimelinePersistence.js
 - #	tech-doc/specs/replay-video/CORE-REPLAY-TIMELINE-IMPLEMENTATION.md
+
+## 2026-12-18 — [`feat: add widget cloning`](https://github.com/lgs1920/studio/commit/c68ff168a8726493669795ea724010385427e9fd)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`feat: add editable arrows and experimental status`](https://github.com/lgs1920/studio/commit/9b3a16927685012047261cf41bcbbc970fa1562d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: handle Replay POIs without prepared windows`](https://github.com/lgs1920/studio/commit/481ce278cb0f36900d1f60b543d2ecf2d5f5f338)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: remove duplicate Replay profile resolver`](https://github.com/lgs1920/studio/commit/7076b8f3e2d4dfbc2a702c5ca53711a437ba3f9a)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`feat: shade Replay intro and outro clips in timeline`](https://github.com/lgs1920/studio/commit/fe944ee169a8142da6c5ab0757589ed809279594)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`feat: improve widget management indicators and previews`](https://github.com/lgs1920/studio/commit/bf7af0d692ada973db33375ab14c30374040076b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`chore: trace Replay preparation and recording startup`](https://github.com/lgs1920/studio/commit/29b8e5c192d9680dfac17e951d0cef390c2b7591)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: restore Replay Expert guides button`](https://github.com/lgs1920/studio/commit/068c5e8202071f3864843bae76b18ac9fcf0f86e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`feat: group replay display controls`](https://github.com/lgs1920/studio/commit/c9001c3713bbc4a1ed5898b6f03995ed2a19f3e2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: refine replay display menu`](https://github.com/lgs1920/studio/commit/0eea10ea89de7a9c5d0d28ff6634553141e9accd)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: align replay display action icons`](https://github.com/lgs1920/studio/commit/f71a620dd1d29f21646d579c0114605085377f68)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: clarify replay display menu icon`](https://github.com/lgs1920/studio/commit/d655edd1b3aa7a112012625e22ffbdd48606559c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`feat: add scene replay seek controls`](https://github.com/lgs1920/studio/commit/9ab56bc92b39e83a230ed84353c5dac148196c38)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: limit Replay clip shading to linked widget tracks`](https://github.com/lgs1920/studio/commit/7b457a1301e26389535c3d266797cd74b2b9ad8a)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`fix: bundle experimental widget flask locally`](https://github.com/lgs1920/studio/commit/775dbefacd96cd302ca26b4f53fd61b047068e20)
+
+- Recorded automatically from Git history.
+
+## 2026-12-18 — [`feat: add fullscreen Replay video settings popover`](https://github.com/lgs1920/studio/commit/6ba38e0bfd4d11adc9b85fd7147abdaa4bf8aac8)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`fix: bound scene replay seek and compact switches`](https://github.com/lgs1920/studio/commit/22c2fe50b6afc4f9ab15253415c5dfe358602ac1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`fix: smooth widget resize interactions`](https://github.com/lgs1920/studio/commit/6ba24a251e3e0ff245ec6ca7493ec8778a737a1d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`fix: consolidate Replay tile readiness controls`](https://github.com/lgs1920/studio/commit/eff4c430a28ec0fe60f8f8f5fc60d37f690a9bb8)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`feat: continue Replay export while scene tiles load`](https://github.com/lgs1920/studio/commit/38a7595f1f9531288b08013a000bfe4602f7f80f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`feat: adapt Replay editor controls to narrow layouts`](https://github.com/lgs1920/studio/commit/85fa543a2c551ea0685b577edb253a780741fdfc)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`docs: specify Replay video interlude integration`](https://github.com/lgs1920/studio/commit/97ff2b2f4da6bfef45a0ca1dc5d0636751fa568d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`fix: keep app UI in English`](https://github.com/lgs1920/studio/commit/cc44c4fa48845804e39090948f96e408a9cc51cb)
+
+- Recorded automatically from Git history.
+
+## 2026-12-19 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor' into feat/replay-expert-editor`](https://github.com/lgs1920/studio/commit/08acf6b203566e24a8d5ad0a859d3717a1a0645f)
+
+- Recorded automatically from Git history.
