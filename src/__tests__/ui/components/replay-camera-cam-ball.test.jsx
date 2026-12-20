@@ -330,7 +330,7 @@ describe('Replay camera CamBall', () => {
         const {frame, video} = install()
         video.replayExpertEditorActive = true
         const visibleBounds = {left: 300, top: 120, right: 520, bottom: 380}
-        let cropBounds = {left: 320, top: 140, right: 520, bottom: 360}
+        let cropBounds = {left: 320, top: 100, right: 550, bottom: 390}
         let captionBounds = {left: 300, top: 370, right: 520, bottom: 380, width: 220, height: 10}
         let panelBounds = {left: 830, top: 0, right: 1000, bottom: 700}
         const viewport = {
@@ -406,10 +406,16 @@ describe('Replay camera CamBall', () => {
             return {left, top, right: left + size, bottom: top + size, size}
         }
         const expectInsideCropZone = box => {
-            expect(box.left).toBeGreaterThanOrEqual(cropBounds.left + 12)
-            expect(box.top).toBeGreaterThanOrEqual(cropBounds.top + 12)
-            expect(box.right).toBeLessThanOrEqual(cropBounds.right - 12)
-            expect(box.bottom).toBeLessThanOrEqual(cropBounds.bottom - 12)
+            const visibleCropBounds = {
+                left: Math.max(cropBounds.left, visibleBounds.left),
+                top: Math.max(cropBounds.top, visibleBounds.top),
+                right: Math.min(cropBounds.right, visibleBounds.right),
+                bottom: Math.min(cropBounds.bottom, visibleBounds.bottom),
+            }
+            expect(box.left).toBeGreaterThanOrEqual(visibleCropBounds.left + 12)
+            expect(box.top).toBeGreaterThanOrEqual(visibleCropBounds.top + 12)
+            expect(box.right).toBeLessThanOrEqual(visibleCropBounds.right - 12)
+            expect(box.bottom).toBeLessThanOrEqual(visibleCropBounds.bottom - 12)
         }
         const expectClearOf = (box, rect) => {
             expect(box.right <= rect.left || box.left >= rect.right
@@ -426,8 +432,8 @@ describe('Replay camera CamBall', () => {
         pointer(pad, 'pointermove', 450, 350, 1, false, 'mouse', false, null)
         pointer(pad, 'pointerup', 450, 350, 1, false, 'mouse', false, null)
         expectInsideCropZone(readBox())
-        expect(readBox().right).toBe(cropBounds.right - 12)
-        expect(readBox().bottom).toBe(cropBounds.bottom - 12)
+        expect(readBox().right).toBe(visibleBounds.right - 12)
+        expect(readBox().bottom).toBe(visibleBounds.bottom - 12)
         expectClearOf(readBox(), captionBounds)
         expectClearOf(readBox(), panelBounds)
         expectClearOf(readBox(), cardBounds)
@@ -437,7 +443,7 @@ describe('Replay camera CamBall', () => {
         pointer(pad, 'pointerup', -3000, -3000, 1, false, 'mouse', false, null)
         expectInsideCropZone(readBox())
         expect(readBox().left).toBe(cropBounds.left + 12)
-        expect(readBox().top).toBe(cropBounds.top + 12)
+        expect(readBox().top).toBe(visibleBounds.top + 12)
 
         cropBounds = {left: 340, top: 150, right: 420, bottom: 230}
         captionBounds = {left: 300, top: 370, right: 520, bottom: 380, width: 220, height: 10}
