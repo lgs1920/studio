@@ -236,7 +236,7 @@ const advanceCamBallTerrainTilt = (state, measuredTilt, now) => {
     return state
 }
 
-/** Resolve the screen-space bounds used by the selected preview. */
+/** Resolve the active preview or Expert crop zone in screen coordinates. */
 const getCamBallViewerBounds = ({compactPreview = false} = {}) => {
     const expertPreview = globalThis.lgs?.stores?.ui?.video?.replayExpertEditorActive === true
         && typeof document !== 'undefined'
@@ -394,7 +394,7 @@ const findNearestCamBallPosition = (position, bounds, size, obstacles = []) => {
     })) ?? null
 }
 
-/** Resolve placement bounds and the largest size that fits outside all visible UI. */
+/** Resolve placement bounds and the largest size that fits the active area. */
 const getCamBallLayout = (compactPreview = false) => {
     const viewerBounds = getCamBallViewerBounds({compactPreview})
     if (!compactPreview) {

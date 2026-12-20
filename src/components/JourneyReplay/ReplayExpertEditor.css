@@ -109,7 +109,7 @@ body.lgs-replay-expert-editor-active {
     }
 
     & .replay-camera-cam-ball-layer.is-compact-preview {
-        /* Compact mode places the CamBall around the preview while avoiding UI rectangles. */
+        /* Compact mode keeps the CamBall inside the active video crop zone. */
         clip-path: none;
     }
 
