@@ -550,7 +550,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                         disabled={linkedPlaybackActive}
                         onClick={() => void handleReplayRecording()}
                     >
-                        <WaIcon {...recordingAction.icon} label=""/>
+                        <WaIcon slot="start" {...recordingAction.icon} label=""/>
                         <span>{recordingAction.label}</span>
                     </WaButton>
                 </div>
@@ -731,7 +731,7 @@ export const VideoRecordingSettingsToolbar = memo(({
         <>
             <div className="basic-replay-settings-summary" aria-label="Current Replay settings">
                 <span className="basic-replay-settings-summary__item">
-                    <WaIcon name="crop-simple" variant="regular" label=""/>
+                    <WaIcon slot="start" name="crop-simple" variant="regular" label=""/>
                     <span>{currentRatio?.label ?? video.ratio}</span>
                 </span>
                 <span className="basic-replay-settings-summary__item">
@@ -801,7 +801,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                     appearance={openPopup === VIDEO_PRESET_POPUP ? 'outlined' : 'plain'}
                     onClick={() => togglePopup(VIDEO_PRESET_POPUP)}
                 >
-                    <WaIcon name="ranking-star" variant="regular" label=""/>
+                    <WaIcon slot="start" name="ranking-star" variant="regular" label=""/>
                     <span>
                         {`${currentQuality} · ${currentFPS} FPS`}
                     </span>
@@ -866,7 +866,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                             aria-expanded={basicSettingsDrawerOpen}
                             onClick={() => __.ui.drawerManager.toggle(BASIC_REPLAY_SETTINGS_DRAWER)}
                         >
-                            <WaIcon slot="start" name="sliders" variant="regular" label=""/>
+                            <WaIcon slot={showActionLabels ? 'start' : undefined} name="sliders" variant="regular" label=""/>
                             {showActionLabels && <span>{settingsActionLabel}</span>}
                         </WaButton>
                     </>

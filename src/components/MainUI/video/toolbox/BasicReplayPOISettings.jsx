@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-24
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -197,7 +197,7 @@ export const BasicReplayPOISettings = () => {
                         variant="brand"
                         onClick={openPOIEditor}
                     >
-                        <WaIcon {...UI_ACTIONS.managePOIs.icon} size="s"/>
+                        <WaIcon slot="start" {...UI_ACTIONS.managePOIs.icon} size="s"/>
                         {UI_ACTIONS.managePOIs.label}
                     </WaButton>
                 </div>

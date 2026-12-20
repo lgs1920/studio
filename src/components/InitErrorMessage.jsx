@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-08-11
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -80,10 +80,10 @@ export const InitErrorMessage = ({error}) => {
 
             <div slot="footer" className="buttons-bar">
                 <WaButton variant="neutral" appearance="plain" href={backendSupportMailto}>
-                    <WaIcon {...UI_ACTIONS.contactSupport.icon}/>{UI_ACTIONS.contactSupport.label}
+                    <WaIcon slot="start" {...UI_ACTIONS.contactSupport.icon}/>{UI_ACTIONS.contactSupport.label}
                 </WaButton>
                 <WaButton variant="brand" onClick={() => window.location.reload()}>
-                    <WaIcon {...UI_ACTIONS.retry.icon}/>{UI_ACTIONS.retry.label}
+                    <WaIcon slot="start" {...UI_ACTIONS.retry.icon}/>{UI_ACTIONS.retry.label}
                 </WaButton>
             </div>
         </WaDialog>

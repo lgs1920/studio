@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-09
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -191,11 +191,11 @@ export const RemoveJourney = (props) => {
                     <div slot="footer">
                         <div className="lgs--popup-in-drawer-footer">
                     <WaButton variant="neutral" appearance="outlined" size={'s'} onClick={hideRemoveDialog}>
-                                <WaIcon {...UI_ACTIONS.cancel.icon}/> {'No'}
+                                <WaIcon slot="start" {...UI_ACTIONS.cancel.icon}/> {'No'}
                             </WaButton>
                     <WaButton variant="danger" appearance="filled-outlined" size={'s'}
                                       onClick={removeJourney}>
-                                <WaIcon {...UI_ACTIONS.delete.icon}/> {'Yes'}
+                                <WaIcon slot="start" {...UI_ACTIONS.delete.icon}/> {'Yes'}
                             </WaButton>
                         </div>
                     </div>

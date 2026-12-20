@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-07
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -507,7 +507,7 @@ const ClipList = ({
                             onAdd({slot, anchorId: addAnchorIdPrefix})
                         }}
                     >
-                        <WaIcon {...UI_ACTIONS.addReplayAnimation.icon}/>
+                        <WaIcon slot="start" {...UI_ACTIONS.addReplayAnimation.icon}/>
                         {UI_ACTIONS.addReplayAnimation.label}
                     </WaButton>
                 </div>

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-27
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -369,7 +369,7 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
                                 appearance="plain"
                                 variant="neutral"
                             >
-                                <WaIcon {...UI_ACTIONS.copyMapPointCoordinates.icon}/>
+                                <WaIcon slot="start" {...UI_ACTIONS.copyMapPointCoordinates.icon}/>
                                 {UI_ACTIONS.copyMapPointCoordinates.label}
                             </WaButton>
                         </WaCopyButton>

@@ -660,7 +660,7 @@ const ReplayRecordingMonitorSurface = ({snapshot}) => {
                             appearance="filled"
                             onClick={cancelRecording}
                         >
-                            <WaIcon {...UI_ACTIONS.abortRecord.icon} label=""/>
+                            <WaIcon slot="start" {...UI_ACTIONS.abortRecord.icon} label=""/>
                             {UI_ACTIONS.abortRecord.label}
                         </WaButton>
                     </div>

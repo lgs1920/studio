@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-03-08
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -35,7 +35,7 @@ const PanelActions = ({stackedPanel = false, onBack = null, children}) => {
                     appearance="plain"
                     {...backButtonProps}
                 >
-                    <WaIcon name="chevrons-left" variant="regular"/>{'Back'}
+                    <WaIcon slot="start" name="chevrons-left" variant="regular"/>{'Back'}
                 </WaButton>
             }
         </div>

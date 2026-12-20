@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-07
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -187,7 +187,7 @@ export const GeocodingPOIAddOverlay = () => {
                             void addPOIToLibrary(overlay.poiId)
                         }}
                     >
-                        <WaIcon {...UI_ACTIONS.addPOIToLibrary.icon}/>
+                        <WaIcon slot="start" {...UI_ACTIONS.addPOIToLibrary.icon}/>
                         {UI_ACTIONS.addPOIToLibrary.label}
                     </WaButton>
                 </MapOverlaySurface>

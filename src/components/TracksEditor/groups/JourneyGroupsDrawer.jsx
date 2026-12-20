@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-06
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -469,7 +469,7 @@ const JourneyGroupEditorPanel = ({
                                 appearance="filled"
                                 onClick={closeEditPopup}
                             >
-                                <WaIcon {...UI_ACTIONS.close.icon}/>
+                                <WaIcon slot="start" {...UI_ACTIONS.close.icon}/>
                                 {UI_ACTIONS.close.label}
                             </WaButton>
                         </div>

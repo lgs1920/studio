@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-20
- * Last modified: 2026-10-20
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -69,7 +69,7 @@ export const FixPathEditorButton = ({
             aria-pressed={isOpen}
             onClick={toggleFixPathEditor}
         >
-            <WaIcon name="draw-polygon" variant="regular" size={showLabel ? 's' : undefined}/>
+            <WaIcon slot={showLabel ? 'start' : undefined} name="draw-polygon" variant="regular" size={showLabel ? 's' : undefined}/>
             {showLabel && 'Fix Path'}
         </WaButton>
     )

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-07
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -53,7 +53,7 @@ export const TemporaryPOIWarning = ({poiId}) => {
                     appearance="outlined"
                     onClick={addTemporaryPOI}
                 >
-                    <WaIcon {...UI_ACTIONS.addPOIToLibraryFromEditor.icon}/>
+                    <WaIcon slot="start" {...UI_ACTIONS.addPOIToLibraryFromEditor.icon}/>
                     {UI_ACTIONS.addPOIToLibraryFromEditor.label}
                 </WaButton>
             </div>

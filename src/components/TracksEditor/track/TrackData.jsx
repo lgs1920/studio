@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-04-26
- * Last modified: 2026-11-02
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -788,7 +788,7 @@ export const TrackData = memo(({compactAfterProfile = false, showWidgetControls 
                     aria-pressed={isActive}
                     disabled={!points.length}
                     onClick={() => showStatsPOIs({id, label, value, units, format, points})}>
-                    <WaIcon variant="regular" name={icon}/>
+                    <WaIcon slot="start" variant="regular" name={icon}/>
                     <span className="screen-reader-only">{visibleText}</span>
                     <NameValueUnit value={value} units={units} format={format}/>
                 </WaButton>
