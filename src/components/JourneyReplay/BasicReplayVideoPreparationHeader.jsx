@@ -39,6 +39,7 @@ export const BasicReplayVideoPreparationHeader = () => {
     const preparationHeaderVisible = video.editing === true
         && replay.basicPreparationActive === true
         && !videoCaptureActive
+    const headerPosition = replaySettings?.preparationHeaderPosition === 'bottom' ? 'bottom' : 'top'
 
     useLayoutEffect(() => {
         if (!preparationHeaderVisible) {
@@ -51,9 +52,16 @@ export const BasicReplayVideoPreparationHeader = () => {
         }
 
         appContainer.classList.add('lgs-basic-replay-preparation-active')
+        appContainer.classList.toggle(
+            'lgs-basic-replay-preparation-header-bottom',
+            headerPosition === 'bottom',
+        )
 
-        return () => appContainer.classList.remove('lgs-basic-replay-preparation-active')
-    }, [preparationHeaderVisible])
+        return () => {
+            appContainer.classList.remove('lgs-basic-replay-preparation-active')
+            appContainer.classList.remove('lgs-basic-replay-preparation-header-bottom')
+        }
+    }, [headerPosition, preparationHeaderVisible])
 
     if (!preparationHeaderVisible) {
         return null

@@ -17,6 +17,7 @@
 import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {WaButton, WaIcon, WaPopover, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {useId} from 'react'
+import {useSnapshot} from 'valtio'
 import './ReplayVideoPreparationHeader.css'
 
 /**
@@ -38,19 +39,47 @@ export const ReplayVideoPreparationHeader = ({
     secondaryContent = null,
     placement = 'flow',
 }) => {
+    const $replaySettings = globalThis.lgs.settings.ui.replay
+    const replaySettings = useSnapshot($replaySettings)
+    const headerPosition = replaySettings.preparationHeaderPosition === 'bottom' ? 'bottom' : 'top'
     const idPrefix = `replay-video-preparation-${useId().replaceAll(':', '')}`
     const titleId = `${idPrefix}-title`
     const infoTriggerId = `${idPrefix}-info`
+    const positionButtonId = `${idPrefix}-position`
+    const positionAction = headerPosition === 'top'
+        ? UI_ACTIONS.moveReplayPreparationHeaderToBottom
+        : UI_ACTIONS.moveReplayPreparationHeaderToTop
+    const positionTooltipPlacement = headerPosition === 'top' ? 'bottom' : 'top'
     const headerClassName = [
         'replay-video-preparation-header',
         'wa-theme-lgs1920',
         `replay-video-preparation-header--${placement}`,
+        `replay-video-preparation-header--position-${headerPosition}`,
         secondaryContent ? 'replay-video-preparation-header--with-secondary-row' : '',
     ].filter(Boolean).join(' ')
+
+    /** Move the shared preparation header to the opposite viewport edge. */
+    const movePreparationHeader = () => {
+        $replaySettings.preparationHeaderPosition = headerPosition === 'top' ? 'bottom' : 'top'
+    }
 
     return (
         <header className={headerClassName} data-capture-exclude="">
             <div className="replay-video-preparation-header__brand">
+                <WaButton
+                    id={positionButtonId}
+                    className="replay-video-preparation-header__position-toggle"
+                    size="s"
+                    variant="neutral"
+                    appearance="plain"
+                    aria-label={positionAction.label}
+                    onClick={movePreparationHeader}
+                >
+                    <WaIcon {...positionAction.icon} aria-hidden="true"/>
+                </WaButton>
+                <WaTooltip for={positionButtonId} placement={positionTooltipPlacement}>
+                    {positionAction.label}
+                </WaTooltip>
                 <WaIcon {...UI_ICONS.journey} aria-hidden="true"/>
                 <strong id={titleId}>{title}</strong>
                 <WaTooltip for={titleId} placement="top">{title}</WaTooltip>

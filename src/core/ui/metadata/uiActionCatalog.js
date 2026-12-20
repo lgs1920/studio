@@ -80,6 +80,14 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Video settings',
         icon: UI_ICONS.info,
     },
+    moveReplayPreparationHeaderToBottom: {
+        label: 'Move Replay preparation header to bottom',
+        icon: iconProps('chevron-down', 'solid'),
+    },
+    moveReplayPreparationHeaderToTop: {
+        label: 'Move Replay preparation header to top',
+        icon: iconProps('chevron-up', 'solid'),
+    },
     closeReplayTerrainWarning: {
         label: 'Close',
         icon: UI_ICONS.close,

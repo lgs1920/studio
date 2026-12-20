@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-21
- * Last modified: 2026-11-28
+ * Last modified: 2026-12-20
  *
  *
  * Copyright © 2026 LGS1920
@@ -54,6 +54,7 @@ export const SETTING_EXCLUSIONS = [
 
 export const SETTING_EXCLUSION_ALLOWLIST = [
     'ui.replay.clips',
+    'ui.replay.preparationHeaderPosition',
 ]
 
 const isPathMatch = (path, rule) => path === rule || path.startsWith(`${rule}.`)

@@ -36,11 +36,25 @@
     container-name: replay-video-preparation-header;
     container-type: inline-size;
 
+    &.replay-video-preparation-header--position-bottom {
+        border-top: 1px solid var(--wa-color-surface-border);
+        border-bottom: 0;
+    }
+
     &.replay-video-preparation-header--overlay {
         position: absolute;
         inset-block-start: 0;
         inset-inline: 0;
         z-index: var(--lgs-video-recording-settings-toolbar-zindex);
+
+        &.replay-video-preparation-header--position-bottom {
+            inset-block-start: auto;
+            inset-block-end: 0;
+        }
+    }
+
+    &.replay-video-preparation-header--flow.replay-video-preparation-header--position-bottom {
+        order: 1;
     }
 
     &.replay-video-preparation-header--with-secondary-row {
@@ -69,6 +83,10 @@
         grid-column: 1;
         grid-row: 1;
         gap: var(--wa-space-s, 0.75rem);
+
+        & .replay-video-preparation-header__position-toggle {
+            flex: 0 0 auto;
+        }
 
         & > wa-icon {
             flex: 0 0 auto;
@@ -208,15 +226,25 @@
     }
 }
 
-#lgs1920-container.lgs-basic-replay-preparation-active {
+#lgs1920-container.lgs-basic-replay-preparation-active:not(.lgs-basic-replay-preparation-header-bottom) {
     /* Reserve the header row above the Cesium viewer during Basic Replay preparation. */
     --top: calc(max(env(safe-area-inset-top), var(--lgs-gutter-xs)) + 3rem);
 }
 
+#lgs1920-container.lgs-basic-replay-preparation-active.lgs-basic-replay-preparation-header-bottom {
+    /* Reserve the header row below the Cesium viewer during Basic Replay preparation. */
+    --bottom: calc(max(env(safe-area-inset-bottom), var(--lgs-gutter-xs)) + 3rem);
+}
+
 @media (max-width: 620px) {
-    #lgs1920-container.lgs-basic-replay-preparation-active {
+    #lgs1920-container.lgs-basic-replay-preparation-active:not(.lgs-basic-replay-preparation-header-bottom) {
         /* Match the taller two-row header on narrow screens. */
         --top: calc(max(env(safe-area-inset-top), var(--lgs-gutter-xs)) + 5.5rem);
+    }
+
+    #lgs1920-container.lgs-basic-replay-preparation-active.lgs-basic-replay-preparation-header-bottom {
+        /* Reserve the taller two-row header below the viewer on narrow screens. */
+        --bottom: calc(max(env(safe-area-inset-bottom), var(--lgs-gutter-xs)) + 5.5rem);
     }
 }
 
