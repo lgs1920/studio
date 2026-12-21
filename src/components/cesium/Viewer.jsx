@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-11
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -231,9 +231,6 @@ const scheduleViewerRecovery = (viewer, {countAttempt = true} = {}) => {
         lifecycle.renderPausedForZeroSize = false
         viewer.forceResize?.()
         requestSceneRender(viewer.scene)
-        console.warn('[LGS1920][Cesium] Render loop recovery requested.', {
-            attempt: countAttempt ? lifecycle.renderRecoveryAttempts : 'context-restored',
-        })
     }, 0)
 }
 
@@ -269,7 +266,6 @@ const getOrCreateViewer = () => {
     const container = getViewerContainer()
 
     if (isViewerDestroyed(lgs.viewer)) {
-        console.warn('[LGS1920][Cesium] Discarding a destroyed viewer before reinitialization.')
         if (viewerLifecycle?.viewer === lgs.viewer) {
             disposeViewerLifecycle()
             viewerLifecycle = null
@@ -338,7 +334,6 @@ const attachViewerDiagnostics = viewer => {
             })
             if (hasZeroSizedViewerSurface(viewer)) {
                 pauseViewerForZeroSizedSurface(viewer)
-                console.warn('[LGS1920][Cesium] Render loop paused until the viewer surface has non-zero dimensions.')
                 return
             }
             if (hasZeroSizedDrawingBuffer(viewer)) {
@@ -388,7 +383,6 @@ const attachViewerDiagnostics = viewer => {
             }
 
             viewerLifecycle.webglContextLost = false
-            console.warn('[LGS1920][Cesium] WebGL context restored; restarting the render loop.')
             scheduleViewerRecovery(viewer, {countAttempt: false})
         }
         scene.canvas.addEventListener('webglcontextlost', reportContextLost)
@@ -467,11 +461,6 @@ export const ensureViewerBaseWithRetry = async ({attempts = 4, delayMs = 100} = 
                 break
             }
 
-            console.warn('[LGS1920][Cesium] Viewer bootstrap retry scheduled.', {
-                attempt: attempt + 1,
-                attempts,
-                error:   describeCesiumError(error),
-            })
             await new Promise(resolve => globalThis.setTimeout(resolve, delayMs))
         }
     }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-16
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -129,13 +129,6 @@ export const LGS1920 = () => {
     }, [])
 
     const handleAppSurfaceError = useCallback(error => {
-        console.log('[LGS1920][Startup] Cesium surface initialization failed.', {
-            step: 'cesium-surface',
-            error,
-            message: error?.message ?? String(error),
-            stack: error?.stack ?? null,
-            cause: error?.cause ?? null,
-        })
         console.error('[LGS1920] Cesium surface failed to become ready:', error)
         setInitError(error)
         setInitStatus(false)
@@ -162,13 +155,6 @@ export const LGS1920 = () => {
             return initResult
         }
         catch (error) {
-            console.log('[LGS1920][Startup] Application initialization failed.', {
-                step: 'application',
-                error,
-                message: error?.message ?? String(error),
-                stack: error?.stack ?? null,
-                cause: error?.cause ?? null,
-            })
             return {status: false, error}
         }
     }, [])
@@ -201,7 +187,6 @@ export const LGS1920 = () => {
                 measureStartup('terrain-init', 'terrain-init-start', 'terrain-init-end')
             })
             .catch(error => {
-                console.warn('[LGS1920] Terrain startup deferred:', error)
                 markStartup('terrain-init-end', {status: 'fallback', error: error?.message})
                 measureStartup('terrain-init', 'terrain-init-start', 'terrain-init-end')
             })
@@ -308,13 +293,7 @@ export const LGS1920 = () => {
         let focusReady = false
         let focusReadyTimeout = null
         /** Mark startup focus ready and activate safe normal camera persistence. */
-        const markInitialFocusReady = (point, source = 'focus-complete') => {
-            console.log('[LGS1920][StartupTrace][Camera] Initial focus reached', {
-                actualHeight:              lgs.viewer?.camera?.positionCartographic?.height ?? null,
-                restoreCameraPosition:     cameraStore?.restoreCameraPosition === true,
-                requestedHeight:           cameraStore?.position?.height ?? null,
-                source,
-            })
+        const markInitialFocusReady = point => {
             if (focusReady) {
                 return
             }
@@ -361,13 +340,13 @@ export const LGS1920 = () => {
                         preserveView: true,
                     })
                 }
-                markInitialFocusReady(point, 'focus-complete')
+                markInitialFocusReady(point)
             },
         })
         markStartup('camera-focus-start')
         __.ui.sceneManager.focus(cameraStore.target, focusOptions)
         focusReadyTimeout = window.setTimeout(
-            () => markInitialFocusReady(cameraStore.target, 'focus-timeout'),
+            () => markInitialFocusReady(cameraStore.target),
             INITIAL_FOCUS_READY_TIMEOUT,
         )
         starter.animated = focusTarget === starter && rotate
@@ -389,13 +368,6 @@ export const LGS1920 = () => {
                 setInitError(initResult.error)
 
                 if (!initResult.status) {
-                    console.log('[LGS1920][Startup] Application initialization returned a failure.', {
-                        step: 'application',
-                        error: initResult.error,
-                        message: initResult.error?.message ?? String(initResult.error),
-                        stack: initResult.error?.stack ?? null,
-                        cause: initResult.error?.cause ?? null,
-                    })
                     setInitStatus(false)
                     document.body.classList.remove('lgs-app-booting')
                     UIToast.error({
@@ -430,13 +402,6 @@ export const LGS1920 = () => {
                                                                                     sceneManager:   __.ui.sceneManager,
                                                                                     cameraSettings: lgs.settings.camera,
                                                                                 })
-                console.log('[LGS1920][StartupTrace][Camera] Startup camera resolved', {
-                    focusMode:               lgs.settings.ui.camera.start.app,
-                    restoreCameraPosition:   cameraStore?.restoreCameraPosition === true,
-                    requestedHeight:         cameraStore?.position?.height ?? null,
-                    range:                   cameraStore?.position?.range ?? null,
-                    targetHeight:            cameraStore?.target?.height ?? null,
-                })
 
                 // Set camera focus
                 await initializeStartupPOIs({focusTarget, cameraStore, starter})
@@ -447,8 +412,8 @@ export const LGS1920 = () => {
                 try {
                     await __.ui.widgetCache.init()
                 }
-                catch (error) {
-                    console.warn('[LGS1920] Widget cache hydration failed:', error)
+                catch {
+                    // Widget cache hydration is optional during startup.
                 }
                 __.app.uiInit = true
                 setInitStatus(true)
@@ -458,13 +423,6 @@ export const LGS1920 = () => {
                 console.log(`Connected to backend ${lgs.versions.backend}.`)
             }
             catch (error) {
-                console.log('[LGS1920][Startup] Initialization failed.', {
-                    step: initializationStep,
-                    error,
-                    message: error?.message ?? String(error),
-                    stack: error?.stack ?? null,
-                    cause: error?.cause ?? null,
-                })
                 UIToast.error({
                                   caption: 'LGS1920 was stopped due to errors!',
                                   text: 'We\'re sorry' + '\n' + error.message + '\n' + error.stack,
@@ -518,7 +476,7 @@ export const LGS1920 = () => {
         const startOrbit = startupOrbit.current
         startupOrbit.current = null
         if (!__.ui.cameraManager.isFlying() && !__.ui.cameraManager.isRotating() && !lgs.stores.replay.active) {
-            void startOrbit().catch(error => console.warn('[LGS1920] Startup orbit could not start:', error))
+            void startOrbit().catch(() => undefined)
         }
     }, [appVisible, initialTilesReady])
 

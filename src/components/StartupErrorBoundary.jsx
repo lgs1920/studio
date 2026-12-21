@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-11
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,16 +23,6 @@ export class StartupErrorBoundary extends Component {
 
     static getDerivedStateFromError(error) {
         return {error}
-    }
-
-    componentDidCatch(error, errorInfo) {
-        console.log('[LGS1920][Startup] React rendering failed.', {
-            error,
-            message: error?.message ?? String(error),
-            stack: error?.stack ?? null,
-            componentStack: errorInfo?.componentStack ?? null,
-            cause: error?.cause ?? null,
-        })
     }
 
     render() {

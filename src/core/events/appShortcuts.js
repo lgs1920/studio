@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -898,22 +898,9 @@ const loadShortcutCatalog = async () => {
             throw new TypeError(`Shortcut catalog entry ${invalidShortcutIndex + 1} must include an ID and a key list.`)
         }
 
-        console.log('[LGS1920][Shortcuts] Shortcut catalog loaded.', {
-            url: catalogUrl.toString(),
-            count: parsed.length,
-        })
         return parsed
     }
-    catch (error) {
-        console.log('[LGS1920][Shortcuts] Shortcut catalog load failed; shortcuts are disabled for this session.', {
-            url: response?.url || catalogUrl?.toString() || SHORTCUTS_CATALOG,
-            status: response?.status ?? null,
-            contentType: response?.headers?.get?.('content-type') ?? null,
-            error,
-            message: error?.message ?? String(error),
-            stack: error?.stack ?? null,
-            cause: error?.cause ?? null,
-        })
+    catch {
         return []
     }
 }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-24
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -55,13 +55,10 @@ const resolvePoiLocationsInBackground = async poiManager => {
  * Run non-critical startup follow-up work without blocking the UI flow.
  *
  * @param {Promise<void>} task - Background task to run.
- * @param {string} label - Diagnostic label for failures.
  * @returns {void}
  */
-const runStartupBackgroundTask = (task, label) => {
-    void task.catch(error => {
-        console.warn(`[LGS1920] ${label} failed:`, error)
-    })
+const runStartupBackgroundTask = task => {
+    void task.catch(() => undefined)
 }
 
 /**
@@ -94,8 +91,7 @@ const suspendCurrentJourneyOrbit = async () => {
     try {
         await cameraManager.stopRotate()
     }
-    catch (error) {
-        console.warn('[LGS1920] Failed to pause the current Journey orbit before loading Journeys:', error)
+    catch {
         if (rotate.running === true) {
             return null
         }
@@ -181,8 +177,8 @@ export const runDeferredJourneyDataLoad = async ({
         try {
             await resumeCurrentJourneyOrbit(suspendedOrbit)
         }
-        catch (error) {
-            console.warn('[LGS1920] Failed to resume the current Journey orbit after loading Journeys:', error)
+        catch {
+            // Resume failures must not abort deferred Journey loading.
         }
     }
     onJourneysReady?.(journeys)
@@ -208,10 +204,10 @@ export const runDeferredJourneyDataLoad = async ({
         await waitForPOICaptures()
     }
 
-    runStartupBackgroundTask(resolvePoiLocationsInBackground(poiManager), 'Deferred POI location resolution')
+    runStartupBackgroundTask(resolvePoiLocationsInBackground(poiManager))
 
     runStartupBackgroundTask((async () => {
         await yieldStartupIdleTask()
         await precacheAssets()
-    })(), 'Deferred capture asset preparation')
+    })())
 }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -35,12 +35,6 @@ let reactRoot = null
 
 /** Render a visible startup failure even when React bootstrap has not mounted. */
 const renderBootstrapFailure = async error => {
-    console.log('[LGS1920][Startup] Bootstrap failed before the app was ready.', {
-        error,
-        message: error?.message ?? String(error),
-        stack: error?.stack ?? null,
-        cause: error?.cause ?? null,
-    })
     document.body.classList.remove('lgs-app-booting')
 
     const rootElement = document.getElementById('lgs1920-container') ?? document.body

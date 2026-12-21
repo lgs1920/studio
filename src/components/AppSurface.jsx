@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-20
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -89,11 +89,6 @@ const watchAppSurfaceReady = onResult => {
     }
 
     const warningTimeout = window.setTimeout(() => {
-        const state = getCesiumSurfaceState()
-        console.warn('[LGS1920][Cesium] Surface readiness is taking longer than expected.', {
-            ...state,
-            timeoutMs: APP_SURFACE_READY_WARNING_TIMEOUT,
-        })
         globalThis.lgs?.viewer?.forceResize?.()
         scene?.requestRender?.()
     }, APP_SURFACE_READY_WARNING_TIMEOUT)
