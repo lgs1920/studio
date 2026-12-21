@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-03
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,6 +20,7 @@ import {
     CURRENT_JOURNEY,
     CURRENT_STORE,
     CURRENT_TRACK,
+    DEBUG_STORE,
     GLOBAL_PARENT,
     JOURNEY_GROUPS_STORE,
     JOURNEYS_STORE,
@@ -232,13 +233,14 @@ export class LGS1920Context {
                                       name:             `${APP_KEY}${dbPrefix}`,
                                       stores:  [
                                           JOURNEYS_STORE, JOURNEY_GROUPS_STORE, CURRENT_STORE, ORIGIN_STORE, POIS_STORE,
+                                          DEBUG_STORE,
                                           {
                                               name:    WIDGETS_STORE,
                                               indexes: [{name: 'group', keyPath: 'data.group'}],
                                           },
                                       ],
                                       manageTransients: false,
-                                      version: 22, // integer
+                                      version: 23, // integer
                                   }),
             settings: new LocalDB({
                                       name:    `settings-${APP_KEY}${dbPrefix}`,

@@ -21,6 +21,8 @@ app:
     mapResolutionScale: 2 # 1 is low sharpness and 2 is standard sharpness
     reduceMapResolutionDuringOrbit: false # Use low map sharpness while orbiting
     terrainQuality: medium # Low, medium, or high terrain refinement
+  debug:
+    captureConsole: false # Persist application console output locally for diagnostics
   lastVisit: null         # Last visit date
   firstVisit: true        # Is it the first visit ?
   changelogToRead: true   # Used to check if there are news to read

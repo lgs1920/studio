@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-11-18
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { CameraSettings }      from '@Components/Settings/application/general/CameraSettings'
+import { ConsoleDiagnosticsSettings } from '@Components/Settings/application/general/ConsoleDiagnosticsSettings'
 import { GpuSettings } from '@Components/Settings/application/general/GpuSettings'
 import { JourneyStatisticsSettings } from '@Components/Settings/application/general/JourneyStatisticsSettings'
 import { TileCacheSettings } from './TileCacheSettings'
@@ -60,6 +61,8 @@ export const GlobalSettings = memo(() => {
             <WaDetails id="gpu-settings-details" small name="global-settings" className="lgs--details-hoverable">
                 <GpuSettings/>
             </WaDetails>
+
+            <ConsoleDiagnosticsSettings/>
 
         </div>
 

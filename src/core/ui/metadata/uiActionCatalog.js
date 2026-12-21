@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,6 +32,8 @@ export const UI_ICONS = Object.freeze({
     error: iconProps('xmark'),
     warning: iconProps('triangle-exclamation'),
     info: iconProps('circle-info'),
+    diagnostics: iconProps('bug'),
+    gpuLoad: iconProps('microchip', 'solid'),
     refresh: iconProps('arrows-rotate'),
     remove: iconProps('trash-can'),
     reset: iconProps('arrow-rotate-left'),
@@ -551,6 +553,50 @@ export const UI_ACTIONS = Object.freeze({
     contactSupport: {
         label: 'Contact Support',
         icon: {name: 'envelope', variant: 'regular'},
+    },
+    sendConsoleDiagnosticsToSupport: {
+        label: 'Send to support',
+        icon: {name: 'envelope', variant: 'regular'},
+    },
+    viewConsoleDiagnostics: {
+        label: 'View',
+        icon: {name: 'eye', variant: 'regular'},
+    },
+    copyConsoleEntry: {
+        label: 'Copy console entry',
+        icon: UI_ICONS.copyCoordinates,
+    },
+    consoleEntryCopied: {
+        label: 'Console entry copied',
+        icon: UI_ICONS.success,
+    },
+    consoleEntryCopyFailed: {
+        label: 'Unable to copy console entry',
+        icon: UI_ICONS.error,
+    },
+    filterConsoleLogsByLevel: {
+        label: 'Filter levels',
+        icon: {name: 'filter', variant: 'regular'},
+    },
+    allConsoleLogLevels: {
+        label: 'All',
+        icon: UI_ICONS.show,
+    },
+    debugConsoleLogLevel: {
+        label: 'Debug',
+        icon: {name: 'bug', variant: 'regular'},
+    },
+    errorConsoleLogLevel: {
+        label: 'Error',
+        icon: UI_ICONS.error,
+    },
+    infoConsoleLogLevel: {
+        label: 'Info',
+        icon: UI_ICONS.info,
+    },
+    warnConsoleLogLevel: {
+        label: 'Warn',
+        icon: UI_ICONS.warning,
     },
     save: {
         label: 'Save',

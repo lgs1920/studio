@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-05-25
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,7 +26,7 @@ import { detailedDiff }       from 'deep-object-diff'
 import { proxy, subscribe }   from 'valtio'
 
 /** Paths that accept new defaults while keeping existing user-selected values. */
-const SETTING_ADDITION_ALLOWLIST = ['app.gpu']
+const SETTING_ADDITION_ALLOWLIST = ['app.debug', 'app.gpu']
 
 /**
  * A class to manage a section of settings, handling initialization, updates, and storage in IndexedDB.

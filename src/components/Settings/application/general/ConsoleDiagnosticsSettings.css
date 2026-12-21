@@ -1,0 +1,200 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: ConsoleDiagnosticsSettings.css
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-21
+ * Last modified: 2026-12-21
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+.console-diagnostics-settings {
+    display: flex;
+    flex-direction: column;
+    gap: var(--wa-space-m);
+
+    & p {
+        margin: 0;
+    }
+}
+
+.console-diagnostics-settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--wa-space-m);
+}
+
+.console-diagnostics-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: flex-start;
+    gap: var(--wa-space-s);
+}
+
+.console-diagnostics-filter-row .console-diagnostics-filter-control[label-at-start] {
+    flex: 0 0 8rem;
+    width: 8rem;
+    gap: var(--wa-space-xs);
+}
+
+.console-diagnostics-filter-row .console-diagnostics-date-control[label-at-start] {
+    flex-basis: 11rem;
+    width: 11rem;
+    flex-wrap: nowrap;
+}
+
+.console-diagnostics-filter-row .console-diagnostics-date-control[label-at-start]::part(input-wrapper) {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+}
+
+.console-diagnostics-filter-row wa-select.console-diagnostics-filter-control[label-at-start]::part(form-control-input) {
+    width: 60% !important;
+}
+
+.console-diagnostics-filter-row .console-diagnostics-sort-control[label-at-start] {
+    flex-basis: 13rem;
+    width: 13rem;
+}
+
+.console-diagnostics-filter-row wa-select.console-diagnostics-sort-control[label-at-start]::part(form-control) {
+    flex-wrap: nowrap;
+    gap: var(--wa-space-2xs);
+}
+
+.console-diagnostics-filter-row wa-select.console-diagnostics-sort-control[label-at-start]::part(form-control-input) {
+    margin-inline-start: 0 !important;
+}
+
+.console-diagnostics-level-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--wa-space-2xs);
+}
+
+.console-diagnostics-level-filter-popup {
+    display: flex;
+    flex-direction: column;
+    gap: var(--wa-space-s);
+    min-width: 10rem;
+}
+
+.console-diagnostics-full-page-dialog::part(dialog) {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+}
+
+.console-diagnostics-full-page-dialog::part(body) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.console-diagnostics-full-page-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--wa-space-m);
+    min-height: 0;
+}
+
+.console-diagnostics-full-page-scroll-area {
+    flex: 1;
+    min-height: 0;
+}
+
+.console-diagnostics-table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 100%;
+    table-layout: fixed;
+
+    & th,
+    & td {
+        border-block-end: 1px solid var(--wa-color-surface-border);
+        padding: var(--wa-space-xs) var(--wa-space-s);
+        text-align: start;
+        vertical-align: top;
+    }
+
+    & th {
+        position: sticky;
+        inset-block-start: 0;
+        background: var(--wa-color-surface-default);
+        z-index: 1;
+    }
+}
+
+.console-diagnostics-date-column {
+    width: 9.5rem;
+}
+
+.console-diagnostics-level-column {
+    width: 5rem;
+}
+
+.console-diagnostics-actions-column {
+    width: 4rem;
+}
+
+.console-diagnostics-table tbody tr:nth-child(even) {
+    background-color: color-mix(in oklab, var(--wa-color-surface-default) 65%, var(--wa-color-surface-lowered) 35%);
+}
+
+.console-diagnostics-output {
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.console-diagnostics-copy-button::part(button) {
+    border-radius: var(--wa-border-radius-s);
+}
+
+.console-diagnostics-table td:last-child {
+    white-space: nowrap;
+}
+
+.console-diagnostics-confirmation-dates {
+    display: grid;
+    gap: var(--wa-space-s);
+    margin: 0;
+
+    & div {
+        display: grid;
+        grid-template-columns: minmax(7rem, auto) 1fr;
+        gap: var(--wa-space-m);
+    }
+
+    & dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+.console-diagnostics-confirmation-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--wa-space-s);
+    width: 100%;
+}

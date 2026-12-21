@@ -8,12 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-21
- * Last modified: 2026-06-21
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {DEBUG_STORE} from '@Core/constants'
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 
 const DEFAULT_JSON_SPACE = 2
@@ -67,10 +68,10 @@ const normalizeDBEntries = databases => {
 }
 
 const normalizeStoreNames = (db, stores = null) => {
-    if (Array.isArray(stores) && stores.length > 0) {
-        return stores
-    }
-    return Array.isArray(db?.storeNames) ? db.storeNames : []
+    const storeNames = Array.isArray(stores) && stores.length > 0
+        ? stores
+        : Array.isArray(db?.storeNames) ? db.storeNames : []
+    return storeNames.filter(store => store !== DEBUG_STORE)
 }
 
 const normalizeFolderName = name => {
@@ -184,6 +185,9 @@ export const exportStoreToJson = async (db, store, options = {}) => {
     if (!store || typeof store !== 'string') {
         throw new Error('A valid store name is required.')
     }
+    if (store === DEBUG_STORE) {
+        throw new Error('The debug store is local-only and cannot be exported.')
+    }
     return buildStoreExport(db, store, options)
 }
 
@@ -193,6 +197,9 @@ export const importJsonToStore = async (db, store, jsonString, {clear = true} = 
     }
     if (!store || typeof store !== 'string') {
         throw new Error('A valid store name is required.')
+    }
+    if (store === DEBUG_STORE) {
+        throw new Error('The debug store is local-only and cannot be imported.')
     }
 
     const payload = parseStoreJson(jsonString)
@@ -211,6 +218,9 @@ export const importJsonToStore = async (db, store, jsonString, {clear = true} = 
 export const importRecordsToStore = async (db, store, records, {clear = true} = {}) => {
     if (!isLocalDB(db)) {
         throw new Error('A valid LocalDB instance is required.')
+    }
+    if (store === DEBUG_STORE) {
+        throw new Error('The debug store is local-only and cannot be imported.')
     }
     if (!store || typeof store !== 'string') {
         throw new Error('A valid store name is required.')
@@ -289,6 +299,9 @@ export const importLocalDBFromZip = async (db, archive, {folder = null} = {}) =>
         }
 
         const store = relative.slice(0, -5)
+        if (store === DEBUG_STORE) {
+            continue
+        }
         await importJsonToStore(db, store, json)
     }
 
@@ -343,6 +356,9 @@ export const importDatabaseBundleFromZip = async (databases, archive, options = 
             }
 
             const store = relative.slice(0, -5)
+            if (store === DEBUG_STORE) {
+                continue
+            }
             await importJsonToStore(db, store, json)
         }
     }

@@ -82,7 +82,7 @@ The platform suffix is empty in production and `-${platform}` in other environme
 
 | Logical scope | IndexedDB name | Version | Stores |
 |---|---|---:|---|
-| `lgs1920` | `LGS1920[-platform]` | 22 | `journeys`, `journey-groups`, `current`, `origin`, `pois`, `widgets` |
+| `lgs1920` | `LGS1920[-platform]` | 23 | `journeys`, `journey-groups`, `current`, `origin`, `pois`, `widgets`, `debug` |
 | `settings` | `settings-LGS1920[-platform]` | 1 | `settings` |
 | `vault` | `vault-LGS1920[-platform]` | 1 | `vault` |
 | Sync infrastructure | `lgs1920-sync-state` | 1 | `state` |
@@ -111,6 +111,7 @@ The `data.` prefix is required because `LocalDB` wraps every payload.
 | `origin` | Journey slug | Original GeoJSON stored as a JSON string |
 | `pois` | POI ID | Serialized `MapPOI`; temporary or untyped POIs are not persisted |
 | `widgets` | Widget instance ID | Position and configuration data, optional record TTL, and the indexed `group` field |
+| `debug` | Sortable batch ID | Captured application console entries; each batch expires after one week and remains local to the browser |
 | `settings` | Root settings section | JSON-cloned section merged with YAML defaults by `SettingsSection` |
 | `vault` | Token name or provider layer ID | Cesium Ion and provider credentials stored as unencrypted values |
 | `state` | Fixed sync keys | Raw directory handle, client ID, manifest signature, and last sync status |
@@ -299,6 +300,30 @@ vault/
   vault.json
 ```
 
+The `lgs1920/debug` store is intentionally excluded from JSON and ZIP exports,
+linked-folder synchronization, and linked-folder imports. Debug writes do not
+schedule a folder flush, and a linked-folder bootstrap leaves local debug
+records intact. This prevents console capture from triggering full database
+exports and keeps diagnostic content on the current browser profile.
+
+The Global Settings console diagnostics panel can open an email draft for an
+inclusive local-date range. It uses `studio@lgs1920.fr` as a fixed recipient and
+generates a subject containing the selected dates. Short exports are placed in
+the mail body; when the encoded `mailto:` URL exceeds 1,800 characters, the
+selected entries are downloaded as a text file and the draft asks the user to
+attach it. The application does not send the email itself.
+The compact settings section is labeled Logs and provides an Enable logs switch
+with a View action aligned on the same row. View opens a full-viewport log page
+with date filtering, sorting, a support-email action, and a copy control for
+every entry. Its date, sort, and support-email controls share one row. The
+support action opens a confirmation dialog that displays the selected dates
+before opening an email draft to `studio@lgs1920.fr` with a generated subject.
+The log list uses the project's `LGSScrollbars` component. A filter button in
+the Level column heading opens a popover directly below the heading with All,
+Debug, Error, Info, and Warn. All is exclusive; selecting every specific level
+restores All, and the active date and level filters determine both the visible
+entries and the support email contents.
+
 Folder synchronization adds:
 
 ```text
@@ -335,8 +360,8 @@ Import does not restore `_ct_` or `_mt_`. `LocalDB.put` assigns new timestamps. 
 | Workflow | Clear behavior | Reload behavior |
 |---|---|---|
 | Manual ZIP import | Clear only stores represented by files in the archive | UI reloads after 250 milliseconds |
-| Linked-folder bootstrap | Clear every store in all three application databases before reading files | No automatic reload after bootstrap |
-| Explicit folder link | Clear every store before import | UI reloads after successful link |
+| Linked-folder bootstrap | Clear portable stores in all three application databases before reading files; preserve `lgs1920/debug` | No automatic reload after bootstrap |
+| Explicit folder link | Clear portable stores before import; preserve `lgs1920/debug` | UI reloads after successful link |
 
 An archive with no `journeys/*.json` file does not clear an existing `journeys` store. A linked folder with no journey files does clear it because all stores are cleared before folder import.
 
@@ -351,7 +376,7 @@ The same source-of-truth rule applies at startup and during an explicit link:
 1. Obtain and persist the directory handle.
 2. Request read/write permission.
 3. Suspend mutation-triggered flush scheduling.
-4. Clear every store in `lgs1920`, `settings`, and `vault`.
+4. Clear every portable store in `lgs1920`, `settings`, and `vault`; keep `lgs1920/debug` local.
 5. Import JSON files found below the scope roots.
 6. Export the resulting IndexedDB collection back to the folder.
 7. Write a new manifest and mark the state as synchronized.
@@ -363,6 +388,7 @@ The folder always wins at this stage. An empty or incomplete folder can erase lo
 After bootstrap, `DatabaseSyncManager` subscribes to each `LocalDB`:
 
 1. A successful `put`, `delete`, or `clear` emits a mutation.
+   Mutations in `lgs1920/debug` are ignored by folder-flush scheduling.
 2. The manager coalesces mutations with a two-second timer.
 3. The timer exports all three databases, not only the changed record.
 4. The manager checks the linked manifest for a conflict.

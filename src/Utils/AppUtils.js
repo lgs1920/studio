@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,6 +22,7 @@ import { ElevationServer }          from '@Core/Elevation/ElevationServer'
 import { Settings }                 from '@Core/settings/Settings'
 import { SettingsSection }          from '@Core/settings/SettingsSection'
 import { cartographicCacheController } from '@Core/cache/CartographicCacheController'
+import { ConsoleCaptureManager }    from '@Core/ui/ConsoleCaptureManager'
 import { ionTokenManager }          from '@Core/ui/IonTokenManager'
 import { ensureJourneyReplaySettings } from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import axios                        from 'axios'
@@ -458,6 +459,12 @@ export class AppUtils {
             await lgs.settings.add(section)
         })
         await Promise.all(promises)
+
+        const consoleCaptureManager = typeof __.ui.consoleCaptureManager?.configure === 'function'
+            ? __.ui.consoleCaptureManager
+            : new ConsoleCaptureManager(lgs.db.lgs1920)
+        __.ui.consoleCaptureManager = consoleCaptureManager
+        consoleCaptureManager.configure(lgs.db.lgs1920, lgs.settings.app?.debug?.captureConsole === true)
 
         cartographicCacheController.init()
 

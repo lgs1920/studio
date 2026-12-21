@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-18
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -90,6 +90,7 @@ export const JOURNEY_GROUPS_STORE = 'journey-groups'
 export const WIDGETS_STORE = 'widgets'
 export const ORIGIN_STORE = 'origin'
 export const POIS_STORE = 'pois'
+export const DEBUG_STORE = 'debug'
 export const CURRENT_JOURNEY = 'journey'
 export const CURRENT_TRACK = 'track'
 export const CURRENT_CAMERA = 'camera'

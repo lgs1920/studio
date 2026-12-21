@@ -8,12 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-21
- * Last modified: 2026-06-22
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {DEBUG_STORE} from '@Core/constants'
 import {
     exportDatabaseBundleToFiles,
     exportDatabaseBundleToZip,
@@ -749,6 +750,9 @@ export class DatabaseSyncManager {
 
             if (clearBeforeImport) {
                 for (const store of db.storeNames ?? []) {
+                    if (store === DEBUG_STORE) {
+                        continue
+                    }
                     await db.clear(store)
                 }
             }
@@ -774,6 +778,9 @@ export class DatabaseSyncManager {
                 }
 
                 const store = relative.slice(0, -5)
+                if (store === DEBUG_STORE) {
+                    continue
+                }
                 await importJsonToStore(db, store, json, {clear: !clearBeforeImport})
             }
         }
@@ -902,7 +909,10 @@ export class DatabaseSyncManager {
                 continue
             }
 
-            const unsubscribe = db.subscribeMutations(() => {
+            const unsubscribe = db.subscribeMutations(mutation => {
+                if (mutation?.store === DEBUG_STORE) {
+                    return
+                }
                 this.#scheduleFlush()
             })
 
