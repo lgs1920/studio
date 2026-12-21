@@ -320,9 +320,11 @@ support action opens a confirmation dialog that displays the selected dates
 before opening an email draft to `studio@lgs1920.fr` with a generated subject.
 The log list uses the project's `LGSScrollbars` component. A filter button in
 the Level column heading opens a popover directly below the heading with All,
-Debug, Error, Info, and Warn. All is exclusive; selecting every specific level
-restores All, and the active date and level filters determine both the visible
-entries and the support email contents.
+Debug, Error, Info, Warn, and Table. All is exclusive; selecting every specific
+level restores All, and the active date and level filters determine both the
+visible entries and the support email contents. Table-level entries render
+their captured console.table data in a nested table capped at five visible data
+rows, with horizontal and vertical `LGSScrollbars`.
 
 Folder synchronization adds:
 

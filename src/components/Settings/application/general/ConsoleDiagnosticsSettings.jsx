@@ -25,13 +25,14 @@ import './ConsoleDiagnosticsSettings.css'
 const DEFAULT_DIAGNOSTICS_EMAIL = 'studio@lgs1920.fr'
 // Keep room for mail clients that impose strict limits on mailto URLs.
 const MAX_MAILTO_URL_LENGTH = 1800
-const CONSOLE_LOG_LEVELS = Object.freeze(['debug', 'error', 'info', 'warn'])
+const CONSOLE_LOG_LEVELS = Object.freeze(['debug', 'error', 'info', 'warn', 'table'])
 const CONSOLE_LOG_LEVEL_OPTIONS = Object.freeze([
     {level: 'all', action: UI_ACTIONS.allConsoleLogLevels},
     {level: 'debug', action: UI_ACTIONS.debugConsoleLogLevel},
     {level: 'error', action: UI_ACTIONS.errorConsoleLogLevel},
     {level: 'info', action: UI_ACTIONS.infoConsoleLogLevel},
     {level: 'warn', action: UI_ACTIONS.warnConsoleLogLevel},
+    {level: 'table', action: UI_ACTIONS.tableConsoleLogLevel},
 ])
 const DEFAULT_CONSOLE_LOG_LEVEL_FILTER = Object.freeze({
     all: true,
@@ -39,6 +40,7 @@ const DEFAULT_CONSOLE_LOG_LEVEL_FILTER = Object.freeze({
     error: false,
     info: false,
     warn: false,
+    table: false,
 })
 
 /** Apply one log-level toggle while keeping All exclusive with specific levels. */
@@ -57,6 +59,12 @@ const updateConsoleLogLevelFilter = (currentFilter, level, enabled) => {
     return nextFilter
 }
 
+/** Identify the safe snapshot used by ConsoleCaptureManager for undefined values. */
+const isUndefinedConsoleSnapshot = value => value !== null
+    && typeof value === 'object'
+    && value.type === 'undefined'
+    && Object.keys(value).length === 1
+
 /** Format a captured console argument for a text-only diagnostics cell. */
 const formatConsoleArgument = value => {
     if (typeof value === 'string') {
@@ -68,6 +76,106 @@ const formatConsoleArgument = value => {
     catch {
         return String(value)
     }
+}
+
+/** Format one captured console.table cell as compact, readable text. */
+const formatConsoleTableCell = value => {
+    if (value === undefined || isUndefinedConsoleSnapshot(value)) {
+        return ''
+    }
+    if (value === null || typeof value === 'string') {
+        return String(value)
+    }
+    if (typeof value === 'object') {
+        try {
+            return JSON.stringify(value) ?? String(value)
+        }
+        catch {
+            return String(value)
+        }
+    }
+    return String(value)
+}
+
+/** Normalize captured console.table data and optional columns into a small table model. */
+const buildConsoleTableModel = entry => {
+    const args = entry.arguments ?? []
+    const data = args[0]
+    if (args.length === 0 || data === undefined || isUndefinedConsoleSnapshot(data)) {
+        return {columns: [], rows: []}
+    }
+    const normalizeValue = value => isUndefinedConsoleSnapshot(value) ? undefined : value
+
+    let rows
+    if (data?.type === 'Map' && Array.isArray(data.entries)) {
+        rows = data.entries.map(([key, value]) => ({
+            index: formatConsoleTableCell(key),
+            value: {Key: normalizeValue(key), Value: normalizeValue(value)},
+        }))
+    }
+    else if (data?.type === 'Set' && Array.isArray(data.values)) {
+        rows = data.values.map((value, index) => ({index: String(index), value: normalizeValue(value)}))
+    }
+    else if (Array.isArray(data)) {
+        rows = data.map((value, index) => ({index: String(index), value: normalizeValue(value)}))
+    }
+    else if (data !== null && typeof data === 'object') {
+        rows = Object.entries(data).map(([index, value]) => ({index, value: normalizeValue(value)}))
+    }
+    else {
+        rows = [{index: '0', value: data}]
+    }
+
+    const availableColumns = Array.from(new Set(rows.flatMap(({value}) => {
+        if (value !== null && typeof value === 'object') {
+            return Array.isArray(value) ? value.map((_, index) => String(index)) : Object.keys(value)
+        }
+        return ['Value']
+    })))
+    const requestedColumns = Array.isArray(args[1]) ? args[1].map(String) : availableColumns
+    const columns = requestedColumns.filter(column => availableColumns.includes(column))
+    return {columns, rows}
+}
+
+/** Read one cell from a normalized console.table row. */
+const getConsoleTableCell = (value, column) => {
+    if (value === null || typeof value !== 'object') {
+        return column === 'Value' ? value : undefined
+    }
+    return Array.isArray(value) ? value[Number(column)] : value[column]
+}
+
+/** Render the structured argument captured from one console.table call. */
+const ConsoleTableOutput = ({entry}) => {
+    const {columns, rows} = buildConsoleTableModel(entry)
+    if (rows.length === 0) {
+        return <p className="console-diagnostics-table-empty">{'No table data.'}</p>
+    }
+
+    return (
+        <div className="console-diagnostics-captured-table-scroll-area">
+            <LGSScrollbars autoHide={false} horizontal>
+                <table className="console-diagnostics-captured-table" aria-label="Captured console table data">
+                    <thead>
+                        <tr>
+                            <th scope="col">{'(index)'}</th>
+                            {columns.map(column => <th key={column} scope="col">{column}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map(row => (
+                            <tr key={row.index}>
+                                <th scope="row">{row.index}</th>
+                                {columns.map(column => (
+                                    <td key={column}>{formatConsoleTableCell(getConsoleTableCell(row.value, column))}</td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </LGSScrollbars>
+        </div>
+    )
 }
 
 /** Format a date using the local calendar fields expected by date inputs. */
@@ -445,9 +553,11 @@ export const ConsoleDiagnosticsSettings = () => {
                                 </colgroup>
                                 <thead>
                                     <tr>
-                                        <th scope="col">{'Date'}</th>
                                         <th scope="col">
-                                            <div className="console-diagnostics-level-heading">
+                                            <div className="console-diagnostics-column-heading">{'Date'}</div>
+                                        </th>
+                                        <th scope="col">
+                                            <div className="console-diagnostics-column-heading console-diagnostics-level-heading">
                                                 <span>{'Level'}</span>
                                                 <WaButton id="console-log-level-filter-trigger"
                                                           size="xs"
@@ -474,8 +584,12 @@ export const ConsoleDiagnosticsSettings = () => {
                                                 </div>
                                             </WaPopover>
                                         </th>
-                                        <th scope="col">{'Output'}</th>
-                                        <th scope="col">{'Actions'}</th>
+                                        <th scope="col">
+                                            <div className="console-diagnostics-column-heading">{'Output'}</div>
+                                        </th>
+                                        <th scope="col">
+                                            <div className="console-diagnostics-column-heading">{'Actions'}</div>
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -494,9 +608,11 @@ export const ConsoleDiagnosticsSettings = () => {
                                                 </td>
                                                 <td>{entry.level}</td>
                                                 <td>
-                                                    <pre className="console-diagnostics-output">
-                                                        {(entry.arguments ?? []).map(formatConsoleArgument).join(' ')}
-                                                    </pre>
+                                                    {entry.level === 'table'
+                                                        ? <ConsoleTableOutput entry={entry}/>
+                                                        : <pre className="console-diagnostics-output">
+                                                            {(entry.arguments ?? []).map(formatConsoleArgument).join(' ')}
+                                                        </pre>}
                                                 </td>
                                                 <td>
                                                     <WaCopyButton value={formatExportEntry(entry)}

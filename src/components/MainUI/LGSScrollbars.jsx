@@ -7,8 +7,8 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-04-27
- * Last modified: 2026-04-27
+ * Created on: 2025-01-21
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,6 +25,7 @@ export const LGSScrollbars = forwardRef(
     ({
          children,
          autoHide = true,
+         horizontal = false,
          onScrollStateChange,
          onUpdate,
          thumbMinSize = 30,
@@ -80,8 +81,53 @@ export const LGSScrollbars = forwardRef(
             thumbVertical.style.transform = `translateY(${verticalThumbY}px)`
         }
 
+        const syncHorizontalThumb = values => {
+            if (!horizontal) {
+                return
+            }
+
+            const container = containerRef.current
+            if (!container) {
+                return
+            }
+
+            const trackHorizontal = container.querySelector('.track-horizontal')
+            const thumbHorizontal = container.querySelector('.thumb-horizontal')
+            if (!trackHorizontal || !thumbHorizontal) {
+                return
+            }
+
+            const {
+                      scrollLeft = 0,
+                      scrollWidth = 0,
+                      clientWidth = 0,
+                  } = values ?? {}
+            const hasHorizontalOverflow = scrollWidth > clientWidth
+            trackHorizontal.style.visibility = hasHorizontalOverflow ? 'visible' : 'hidden'
+            if (!hasHorizontalOverflow) {
+                thumbHorizontal.style.width = '0px'
+                thumbHorizontal.style.transform = 'translateX(0px)'
+                return
+            }
+
+            const trackWidth = trackHorizontal.clientWidth
+            if (!trackWidth) {
+                return
+            }
+
+            const computedThumbWidth = Math.ceil((clientWidth / scrollWidth) * trackWidth)
+            const horizontalThumbWidth = Math.min(trackWidth, thumbSize ?? Math.max(computedThumbWidth, thumbMinSize))
+            const maxOffset = Math.max(trackWidth - horizontalThumbWidth, 0)
+            const scrollProgress = Math.max(0, Math.min(1, scrollLeft / (scrollWidth - clientWidth)))
+            const horizontalThumbX = scrollProgress * maxOffset
+
+            thumbHorizontal.style.width = `${horizontalThumbWidth}px`
+            thumbHorizontal.style.transform = `translateX(${horizontalThumbX}px)`
+        }
+
         const handleUpdate = values => {
             syncVerticalThumb(values)
+            syncHorizontalThumb(values)
             const {
                       scrollTop = 0,
                       scrollHeight = 0,
@@ -105,7 +151,7 @@ export const LGSScrollbars = forwardRef(
                 style={{width: '100%', height: '100%', overflow: 'hidden'}}
             >
                 <Scrollbars
-                    className="lgs-scrollbars"
+                    className={horizontal ? 'lgs-scrollbars lgs-scrollbars--horizontal' : 'lgs-scrollbars'}
                     {...props}
                     ref={ref}
                     autoHide={autoHide}
@@ -113,7 +159,7 @@ export const LGSScrollbars = forwardRef(
                     thumbSize={thumbSize}
                     onUpdate={handleUpdate}
                     renderTrackHorizontal={({style, ...trackProps}) => (
-                        <div {...trackProps} className="track-horizontal" style={{...style, display: 'none'}}/>
+                        <div {...trackProps} className="track-horizontal" style={{...style, display: horizontal ? 'block' : 'none'}}/>
                     )}
                     renderTrackVertical={({style, ...trackProps}) => (
                         <div {...trackProps} className="track-vertical" style={{...style, display: 'block'}}/>
@@ -130,7 +176,7 @@ export const LGSScrollbars = forwardRef(
                             className="view"
                             style={{
                                 ...style,
-                                overflowX:    'hidden',
+                                overflowX:    horizontal ? 'scroll' : 'hidden',
                                 marginBottom:  0,
                                 marginRight:   0,
                             }}

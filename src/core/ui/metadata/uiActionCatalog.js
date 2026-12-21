@@ -598,6 +598,10 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Warn',
         icon: UI_ICONS.warning,
     },
+    tableConsoleLogLevel: {
+        label: 'Table',
+        icon: iconProps('table', 'solid'),
+    },
     save: {
         label: 'Save',
         icon: UI_ICONS.success,

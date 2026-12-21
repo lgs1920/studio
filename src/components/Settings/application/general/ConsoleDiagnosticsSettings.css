@@ -75,9 +75,13 @@
     margin-inline-start: 0 !important;
 }
 
-.console-diagnostics-level-heading {
+.console-diagnostics-column-heading {
     display: flex;
     align-items: center;
+    min-height: 1.5rem;
+}
+
+.console-diagnostics-level-heading {
     gap: var(--wa-space-2xs);
 }
 
@@ -163,6 +167,40 @@
     min-width: 0;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+}
+
+.console-diagnostics-captured-table-scroll-area {
+    width: 100%;
+    height: 11rem;
+    min-width: 0;
+}
+
+.console-diagnostics-captured-table {
+    border-collapse: collapse;
+    min-width: 100%;
+    width: max-content;
+    table-layout: auto;
+
+    & th,
+    & td {
+        box-sizing: border-box;
+        height: 1.75rem;
+        border-block-end: 1px solid var(--wa-color-surface-border);
+        padding: var(--wa-space-2xs) var(--wa-space-xs);
+        text-align: start;
+        white-space: nowrap;
+    }
+
+    & th {
+        position: sticky;
+        inset-block-start: 0;
+        background: var(--wa-color-surface-default);
+        z-index: 1;
+    }
+}
+
+.console-diagnostics-table-empty {
+    margin: 0;
 }
 
 .console-diagnostics-copy-button::part(button) {
