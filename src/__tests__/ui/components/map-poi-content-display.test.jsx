@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-24
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -552,6 +552,7 @@ describe('MapPOIContent display settings', () => {
         globalThis.lgs.settings.ui = {replay: {userMode: 'expert', hideAllPoisDuringJourneyReplay: true}}
         replay.clipSequenceActive = true
         replay.animatedPOIIds = ['poi-1']
+        replay.nearbyPois = [{poi: poiList.get('poi-1')}]
         poiList.get('poi-1').replay.visible = false
         const canvas = document.createElement('canvas')
         canvas.width = 200
@@ -607,6 +608,7 @@ describe('MapPOIContent display settings', () => {
         const replay = globalThis.lgs.stores.replay
         globalThis.lgs.settings.ui = {replay: {userMode: 'expert', hideAllPoisDuringJourneyReplay: transition === 'animation-end'}}
         replay.clipSequenceActive = true
+        replay.nearbyPois = [{poi: poiList.get('poi-1')}]
         if (transition === 'animation-end') {
             replay.animatedPOIIds = ['poi-1']
             poiList.get('poi-1').replay.visible = false

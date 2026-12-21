@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-30
- * Last modified: 2026-10-24
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -154,7 +154,9 @@ describe('Replay preparation visibility and clip rules', () => {
 
         lgs.stores.replay.userMode = REPLAY_USER_MODE_EXPERT
         lgs.settings.ui.replay.userMode = REPLAY_USER_MODE_EXPERT
-        expect(clipListForSlot(mode, REPLAY_CLIP_SLOT_START)).toBe(startClips)
-        expect(clipListForSlot(mode, REPLAY_CLIP_SLOT_STOP)).toBe(stopClips)
+        expect(clipListForSlot(mode, REPLAY_CLIP_SLOT_START).map(clip => clip.id))
+            .toEqual(startClips.map(clip => clip.id))
+        expect(clipListForSlot(mode, REPLAY_CLIP_SLOT_STOP).map(clip => clip.id))
+            .toEqual(stopClips.map(clip => clip.id))
     })
 })

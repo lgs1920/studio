@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-30
- * Last modified: 2026-10-02
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -171,6 +171,7 @@ describe('IonLayerUtils Cesium cache', () => {
             {onlyUsingWithGoogleGeocoder: true},
             {
                 show: true,
+                maximumScreenSpaceError: 16,
             },
         )
         expect(tileset).toEqual({id: 'google-3d'})

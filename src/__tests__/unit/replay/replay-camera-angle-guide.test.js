@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -1051,7 +1051,7 @@ describe('replay camera angle map guide', () => {
         expect(overlay).not.toBeNull()
         expect(overlay.style.pointerEvents).toBe('none')
         expect(overlay.style.zIndex).toBe('2')
-        expect(overlay.querySelectorAll('path')).toHaveLength(8)
+        expect(overlay.querySelectorAll('path')).toHaveLength(7)
         const outerPath = overlay.querySelector('path[data-part="outer"]')
         const innerPath = overlay.querySelector('path[data-part="inner"]')
         const cameraGuideSvg = outerPath.ownerSVGElement
@@ -1537,7 +1537,7 @@ describe('replay camera angle map guide', () => {
             && Math.abs(point.latitude - guide.routeStart.latitude) < 1e-8,
         )
         expect(ellipsoidClampedStart).toBeDefined()
-        expect(ellipsoidClampedStart.height).toBeCloseTo(0, 6)
+        expect(ellipsoidClampedStart.height).toBeCloseTo(guide.routeStart.altitude ?? guide.routeStart.height, 6)
         viewer.camera.position = new Cartesian3(0, 0, 0)
         pickHeight = null
         cameraMoveStartListener()

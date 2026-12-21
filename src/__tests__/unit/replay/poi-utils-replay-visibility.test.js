@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-12
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -116,6 +116,8 @@ describe('POIUtils replay visibility', () => {
         globalThis.lgs.stores.replay.active = true
 
         expect(POIUtils.setPOIVisibility({
+            id: 'journey-visible-poi',
+            parent: 'journey-current',
             visible: true,
             replay: {
                 visible: true,
@@ -295,6 +297,8 @@ describe('POIUtils replay visibility', () => {
         }
 
         expect(POIUtils.setPOIVisibility({
+            id: 'journey-animated-poi',
+            parent: 'journey-current',
             visible: true,
             replay: {visible: false},
         }, true, {allowReplayAnimation: true})).toBe(true)
@@ -312,6 +316,8 @@ describe('POIUtils replay visibility', () => {
 
         for (const type of ['start', 'stop']) {
             expect(POIUtils.setPOIVisibility({
+                id: `journey-${type}`,
+                parent: 'journey-current',
                 type,
                 visible: true,
                 replay: {visible: false},
@@ -323,7 +329,12 @@ describe('POIUtils replay visibility', () => {
         globalThis.lgs.stores.replay.active = true
         globalThis.lgs.settings = {ui: {replay: {userMode: 'basic', basic: {poiVisibilityMode: 'yes'}}}}
 
-        expect(POIUtils.setPOIVisibility({visible: false, replay: {visible: false}}, true)).toBe(true)
+        expect(POIUtils.setPOIVisibility({
+            id: 'journey-hidden-poi',
+            parent: 'journey-current',
+            visible: false,
+            replay: {visible: false},
+        }, true)).toBe(true)
     })
 
     it.each([
@@ -334,8 +345,9 @@ describe('POIUtils replay visibility', () => {
             userMode: 'expert', hideAllPoisDuringJourneyReplay: true,
         })
         globalThis.lgs.settings = {ui: {replay: {userMode: 'expert', hideAllPoisDuringJourneyReplay: true}}}
-        const poi = {id: 'animated', type: 'poi', longitude: 2, latitude: 48, height: 100,
+        const poi = {id: 'animated', parent: GLOBAL_PARENT, type: 'poi', longitude: 2, latitude: 48, height: 100,
             visible: true, replay: {visible: false}, image: {src: 'canvas', width: 40, height: 20}}
+        globalThis.lgs.stores.replay.nearbyPois = [{poi}]
 
         const hiddenEntity = await POIUtils.draw(poi)
         expect(hiddenEntity.show).toBe(false)
@@ -361,9 +373,9 @@ describe('POIUtils replay visibility', () => {
         globalThis.lgs.stores.replay.active = true
         globalThis.lgs.settings = {ui: {replay: {userMode: 'basic', basic: {poiVisibilityMode: 'no'}}}}
 
-        expect(POIUtils.setPOIVisibility({type: 'start', visible: true, replay: {visible: true}}, true)).toBe(true)
-        expect(POIUtils.setPOIVisibility({type: 'stop', visible: true, replay: {visible: false}}, true)).toBe(false)
-        expect(POIUtils.setPOIVisibility({type: 'poi', visible: true, replay: {visible: true}}, true)).toBe(false)
+        expect(POIUtils.setPOIVisibility({id: 'journey-start', parent: 'journey-current', type: 'start', visible: true, replay: {visible: true}}, true)).toBe(true)
+        expect(POIUtils.setPOIVisibility({id: 'journey-stop', parent: 'journey-current', type: 'stop', visible: true, replay: {visible: false}}, true)).toBe(false)
+        expect(POIUtils.setPOIVisibility({id: 'journey-poi', parent: 'journey-current', type: 'poi', visible: true, replay: {visible: true}}, true)).toBe(false)
     })
 
     it('keeps a too-close poi hidden even when it is otherwise visible', () => {

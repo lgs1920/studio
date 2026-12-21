@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-10-24
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,7 +27,7 @@ describe('substituted map cursors', () => {
         expect(fixPathEditorStyleSource).toMatch(/\.fix-path-journey-cursor\s*\{[^}]*color:\s*var\(--wa-color-brand\);/s)
     })
 
-    it('centers 20-pixel cursor icons with a white outline and subdued dark halos', () => {
+    it('centers branded 20-pixel cursor icons with a white outline and dark halos', () => {
         expect(fixPathEditorStyleSource).toMatch(/\.fix-path-journey-cursor\s*\{[^}]*transform:\s*translate\(-50%, -50%\);/s)
         expect(fixPathEditorStyleSource).toMatch(/&\.is-area-selection-cursor\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px;[^}]*font-size:\s*24px;/s)
         const areaSelectionCursorStyle = fixPathEditorStyleSource.split('&.is-area-selection-cursor {')[1]?.split('\n    &.is-visible')[0]
@@ -41,11 +41,11 @@ describe('substituted map cursors', () => {
         expect(fixPathEditorStyleSource).toContain('stroke: #ffffff;')
         expect(fixPathEditorStyleSource).toContain('stroke-width: 3px;')
         expect(appStyleSource).toMatch(/\.replay-widget-guide-drag-cursor\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px;/s)
-        expect(appStyleSource).toContain('color: #000000;')
+        expect(appStyleSource).toContain('color: var(--wa-color-brand);')
         expect(appStyleSource).toContain('width: 20px;')
         expect(appStyleSource).toContain('height: 20px;')
         expect(appStyleSource).toContain('font-size: 20px;')
-        expect(appStyleSource).toContain('filter: drop-shadow(0 0 0.5px #8a8a8a) drop-shadow(0 0.5px 1.25px #000000);')
+        expect(appStyleSource).toContain('filter: drop-shadow(0 1px 2px rgb(0 0 0 / 38%));')
         expect(appStyleSource).toContain('&::part(svg)')
         expect(appStyleSource).toContain('stroke: #ffffff;')
         expect(appStyleSource).toContain('stroke-width: 3px;')

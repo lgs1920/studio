@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-24
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {
+    DEFAULT_REPLAY_GLOBAL_POI_DISTANCE_METERS,
     isReplayPOIAnimationActiveAtProgress,
     isReplayPOIEndpoint,
     normalizeReplayPOIBehavior,
@@ -56,6 +57,8 @@ describe('Replay POI animation settings', () => {
     it('defaults Basic Replay POIs to user visibility, no animation, and a two-second duration', () => {
         expect(normalizeReplayPOIBehavior()).toEqual({
             poiVisibilityMode: 'user',
+            includeGlobalPois: true,
+            globalPoiDistanceMeters: DEFAULT_REPLAY_GLOBAL_POI_DISTANCE_METERS,
             animatePoisDuringJourneyReplay: false,
             poiAnimationDurationSeconds: 2,
         })
@@ -67,6 +70,8 @@ describe('Replay POI animation settings', () => {
             animateAllPoisDuringJourneyReplay: true,
         })).toEqual({
             poiVisibilityMode: 'no',
+            includeGlobalPois: true,
+            globalPoiDistanceMeters: DEFAULT_REPLAY_GLOBAL_POI_DISTANCE_METERS,
             animatePoisDuringJourneyReplay: true,
             poiAnimationDurationSeconds: 2,
         })
@@ -161,6 +166,7 @@ describe('Replay POI animation settings', () => {
         for (const type of ['start', 'stop']) {
             const presentation = resolveReplayPOIPresentation({
                 id: `journey-${type}`,
+                parent: 'journey-current',
                 type,
                 visible: true,
                 replay: {visible: true},
@@ -187,6 +193,7 @@ describe('Replay POI animation settings', () => {
                 basicPreparationActive: true,
                 userMode: 'basic',
                 animatedPOIIds: ['global-starter'],
+                nearbyPois: [{poi: {id: 'global-starter'}}],
             },
             settings: {userMode: 'basic', basic: {poiVisibilityMode: 'user'}},
         })
@@ -569,6 +576,8 @@ describe('Replay POI animation settings', () => {
 
         expect(getJourneyReplayPOIsForJourney).toHaveBeenCalledWith(journey, 10000, {
             includeHidden: userMode === 'basic',
+            includeGlobalPois: true,
+            globalPoiDistanceMeters: userMode === 'basic' ? DEFAULT_REPLAY_GLOBAL_POI_DISTANCE_METERS : 10000,
         })
         expect(globalThis.lgs.stores.replay.nearbyPois.map(candidate => candidate.poi.id)).toEqual([poi.id])
         expect(updatePOIExpandedState).toHaveBeenCalledWith(poi.id, true)
@@ -633,7 +642,11 @@ describe('Replay POI animation settings', () => {
         vi.stubGlobal('__', {ui: {poiManager: {getJourneyReplayPOIsForJourney}}})
 
         await prepareNearbyPOIsForPlayback(mode)
-        expect(getJourneyReplayPOIsForJourney).toHaveBeenCalledWith(journey, 10000, {includeHidden: true})
+        expect(getJourneyReplayPOIsForJourney).toHaveBeenCalledWith(journey, 10000, {
+            includeHidden: true,
+            includeGlobalPois: true,
+            globalPoiDistanceMeters: DEFAULT_REPLAY_GLOBAL_POI_DISTANCE_METERS,
+        })
 
         await syncNearbyPOIsForSample(mode, {progress: 0.1})
         expect(mode[JOURNEY_REPLAY_INTERNAL_STATE].replayPoiTriggered.has('poi-visible-1')).toBe(true)
