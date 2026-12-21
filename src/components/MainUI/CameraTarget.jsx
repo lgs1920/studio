@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -696,7 +696,12 @@ export const CameraTarget = ({forceVisible = false}) => {
                 element.classList.remove('is-pivot-grabbed')
                 void element.offsetWidth
                 element.classList.add('is-pivot-grabbed')
-                context.canvas.setPointerCapture?.(event.pointerId)
+                try {
+                    context.canvas.setPointerCapture?.(event.pointerId)
+                }
+                catch {
+                    // Keep the window-level gesture active for synthetic or unsupported pointer capture.
+                }
             }
             window.addEventListener('pointermove', onPointerMove, {capture: true, passive: false})
             window.addEventListener('pointerup', onPointerEnd, {capture: true, passive: false})

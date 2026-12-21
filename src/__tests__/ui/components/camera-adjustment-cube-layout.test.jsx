@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,7 +30,8 @@ import {WidgetManager} from '@Core/ui/widget-manager/WidgetManager'
 import {IonLayerUtils} from '@Utils/cesium/IonLayerUtils'
 import {TerrainUtils} from '@Utils/cesium/TerrainUtils'
 import {
-    Cartesian3, Cartographic, Ellipsoid, Event, GeographicTilingScheme, ImageryLayer, ImageryLayerCollection, Matrix4, Transforms,
+    Cartesian3, Cartographic, Ellipsoid, Event, GeographicTilingScheme, ImageryLayer, ImageryLayerCollection, Matrix4,
+    SceneTransforms, Transforms,
 } from 'cesium'
 import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react'
 import {useImperativeHandle} from 'react'
@@ -44,6 +45,7 @@ const mocks = vi.hoisted(() => ({
     readPixels: vi.fn(),
     renderScene: vi.fn(),
     previewWidget: null,
+    resizeObserverCallback: null,
 }))
 
 vi.mock('cesium', async importOriginal => {
@@ -55,6 +57,7 @@ vi.mock('cesium', async importOriginal => {
             constructor(container) {
                 this.container = container
                 this.scene = {
+                    canvas: Object.assign(document.createElement('canvas'), {width: 512, height: 512}),
                     camera: {setView: vi.fn()},
                     screenSpaceCameraController: {},
                     globe: {tilesLoaded: false, tileLoadProgressEvent: new cesium.Event()},
@@ -138,8 +141,9 @@ const sampleGroundHeight = (geometry, x, z) => {
 afterEach(async () => {
     cleanup()
     if (mountedWidget) {
-        const {manager, element, mapElement, elementFromPointDescriptor} = mountedWidget
+        const {manager, element, mapElement, elementFromPointDescriptor, sourceScene} = mountedWidget
         await manager.disposeElement(element)
+        sourceScene?.imageryLayers?.destroy?.()
         mapElement.remove()
         if (elementFromPointDescriptor) {
             Object.defineProperty(document, 'elementFromPoint', elementFromPointDescriptor)
@@ -153,6 +157,7 @@ afterEach(async () => {
     mocks.renderScene.mockClear()
     mocks.readPixels.mockReset()
     mocks.previewWidget = null
+    mocks.resizeObserverCallback = null
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
@@ -314,6 +319,9 @@ const renderCube = (yawDegrees = 0, {
         },
     })
     vi.stubGlobal('ResizeObserver', class {
+        constructor(callback) {
+            mocks.resizeObserverCallback = callback
+        }
         observe = vi.fn()
         unobserve = vi.fn()
         disconnect = vi.fn()
@@ -379,7 +387,7 @@ const renderCube = (yawDegrees = 0, {
     const elementFromPointDescriptor = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
     const findTopElement = vi.fn(() => previewCanvas)
     Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: findTopElement})
-    mountedWidget = {manager, element, mapElement, elementFromPointDescriptor}
+    mountedWidget = {manager, element, mapElement, elementFromPointDescriptor, sourceScene: scene}
     vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => new DOMRect(
         Number.parseFloat(element.style.left) || 0,
         Number.parseFloat(element.style.top) || 0,
@@ -475,7 +483,14 @@ it('projects map color onto the upper rounded edges and keeps the relief shaded'
     expect(sides.castShadow).toBe(true)
     expect(sides.receiveShadow).toBe(true)
     expect(keyLight.shadow.radius).toBeGreaterThan(0)
-    expect(drone.children.filter(child => child.isMesh).every(child => child.castShadow)).toBe(true)
+    const droneMeshes = []
+    drone.traverse(element => {
+        if (element.isMesh) {
+            droneMeshes.push(element)
+        }
+    })
+    expect(droneMeshes.length).toBeGreaterThan(0)
+    expect(droneMeshes.every(element => element.castShadow)).toBe(true)
     expect(frameLogo.material.transparent).toBe(true)
     expect(framePlaces.material.transparent).toBe(true)
     for (const side of ['north', 'south', 'east', 'west']) {
@@ -600,7 +615,7 @@ it('provides a dedicated drag handle over the preparation view', () => {
     expect(mocks.moveableProps.dragTarget()).toBe(handle)
 })
 
-it('keeps the full diagram in frame and restores a large enough widget', async () => {
+it('keeps the full diagram in frame and enforces widget size constraints', async () => {
     const {element, panel, savePosition} = renderCube()
 
     await waitFor(() => {
@@ -610,12 +625,20 @@ it('keeps the full diagram in frame and restores a large enough widget', async (
     })
     const [, camera] = mocks.renderScene.mock.lastCall
     expect(camera.position.distanceTo(new Vector3(0, 0.45, 0))).toBeGreaterThan(7)
-    expect(camera.view).toMatchObject({fullWidth: 380, fullHeight: 360, width: 1200, height: 800})
     expect(mocks.moveableProps.resizable).toBe(true)
     vi.spyOn(panel, 'scrollWidth', 'get').mockImplementation(() => Number.parseFloat(getComputedStyle(element).width))
+    await act(async () => mocks.resizeObserverCallback?.([{target: element}]))
+    await waitFor(() => expect(camera.view).toMatchObject({
+        fullWidth: 380,
+        fullHeight: 360,
+        width: 1200,
+        height: 800,
+    }))
+    expect(mocks.moveableProps.maxWidth).toBe(380)
+    expect(mocks.moveableProps.maxHeight).toBe(360)
 
     for (const [width, height, expectedWidth, expectedHeight] of [
-        [432, 380, 432, 380],
+        [432, 380, 380, 360],
         [320, 340, 380, 360],
     ]) {
         const event = {target: element, direction: [1, 1], width, height}
@@ -888,7 +911,7 @@ it('keeps the reduced preview inside smaller windows and restores its position w
     expect(putWidget).not.toHaveBeenCalled()
 })
 
-it('updates the wood, measurements and complementary drone accents with the active brand', async () => {
+it('updates the molded frame, measurements and complementary drone accents with the active brand', async () => {
     const brandToken = '--wa-color-brand-fill-loud'
     let brandColor = 'oklab(0.78 0.14 -0.07)'
     const updatedBrandColor = 'oklab(0.68 -0.11 0.08)'
@@ -919,11 +942,14 @@ it('updates the wood, measurements and complementary drone accents with the acti
     const inspectionGroup = scene.children.find(child => child.isGroup)
     const ground = inspectionGroup.children.find(child => child.geometry?.type === 'PlaneGeometry')
     const frame = inspectionGroup.getObjectByName('replay-map-frame')
-    const rails = frame.children.filter(child => child.name.endsWith('-rail'))
+    const moldedBody = frame.getObjectByName('replay-map-frame-molded-body')
+    const moldings = frame.children.filter(child => child.name.endsWith('-molding'))
+    const sideMaterial = ground.getObjectByName('replay-map-vertical-edges').material
     const drone = inspectionGroup.getObjectByName('replay-drone')
-    const arms = drone.children.filter(child => child.name === 'drone-frame-arm')
-    const motors = drone.children.filter(child => child.name === 'drone-motor')
-    const accentParts = drone.children.filter(child => ['drone-landing-skid', 'drone-rotor-hub',
+    const droneVisual = drone.getObjectByName('drone-visual-model')
+    const arms = droneVisual.children.filter(child => child.name === 'drone-frame-arm')
+    const motors = droneVisual.children.filter(child => child.name === 'drone-motor')
+    const accentParts = droneVisual.children.filter(child => ['drone-landing-skid', 'drone-rotor-hub',
         'drone-body-side-stripe'].includes(child.name))
 
     /** Check complementary colors in sRGB, where the theme colors are defined. */
@@ -953,24 +979,20 @@ it('updates the wood, measurements and complementary drone accents with the acti
     expect(frame.rotation.x).toBeCloseTo(-Math.PI / 2)
     expect(frame.parent).toBe(inspectionGroup)
     expect(ground.parent).toBe(inspectionGroup)
-    expect(rails).toHaveLength(4)
-    expect(rails.every(rail => rail.geometry.type === 'RoundedBoxGeometry')).toBe(true)
-    expect(rails.every(rail => rail.material.roughness >= 0.8)).toBe(true)
-    expect(rails.every(rail => rail.material.map.colorSpace === 'srgb')).toBe(true)
-    expect(rails[2].rotation.z).toBeCloseTo(Math.PI / 2)
-    const railSize = new Box3().setFromBufferAttribute(rails[0].geometry.attributes.position).getSize(new Vector3())
-    expect(railSize.y).toBeCloseTo(0.06)
-    expect(railSize.z).toBeCloseTo(0.04)
+    expect(frame.children).toHaveLength(3)
+    expect(moldedBody.geometry.type).toBe('ExtrudeGeometry')
+    expect(moldings.map(molding => molding.name)).toEqual([
+        'replay-map-frame-inner-molding',
+        'replay-map-frame-outer-molding',
+    ])
+    expect(frame.children.every(part => part.material === sideMaterial)).toBe(true)
+    expect(sideMaterial.roughness).toBeGreaterThanOrEqual(0.8)
+    expect(sideMaterial.map).toBeNull()
     const expectedBrand = new Color(0xf599d8)
     expectDroneColors(expectedBrand)
-    expect(rails[0].material.color.getHex()).toBe(new Color(0xd4a85b).lerp(expectedBrand, 0.18).getHex())
-    const woodShader = {uniforms: {}, fragmentShader: '#include <common>\n#include <map_fragment>'}
-    rails[0].material.onBeforeCompile(woodShader)
-    expect(woodShader.fragmentShader).toContain('texture2D(map, vMapUv).rgb')
-    expect(woodShader.uniforms.woodBrand.value.getHex()).toBe(expectedBrand.getHex())
+    expect(sideMaterial.color.getHex()).toBe(0xfaf3e1)
     expect(canvasContext.getImageData).toHaveBeenCalled()
-    const sideMaterial = ground.getObjectByName('replay-map-vertical-edges').material
-    expect(ground.material.color.getHex()).toBe(0xfaf3e1)
+    expect(ground.material.color.getHex()).toBe(0xffffff)
     expect(sideMaterial.color.getHex()).toBe(0xfaf3e1)
     expect(sideMaterial.isMeshStandardMaterial).toBe(true)
     for (const name of [
@@ -1011,9 +1033,9 @@ it('updates the wood, measurements and complementary drone accents with the acti
             ]) {
                 expect(scene.getObjectByName(name).material.color.getHex()).toBe(0xeac673)
             }
-            expect(ground.material.color.getHex()).toBe(0xfaf3e1)
+            expect(ground.material.color.getHex()).toBe(0xffffff)
             expect(sideMaterial.color.getHex()).toBe(0xfaf3e1)
-            expect(rails[0].material.color.getHex()).toBe(new Color(0xd4a85b).lerp(updatedBrand, 0.18).getHex())
+            expect(sideMaterial.color.getHex()).toBe(0xfaf3e1)
             expectDroneColors(updatedBrand)
         })
     }
@@ -1029,18 +1051,20 @@ it('scales and caps camera height while keeping local graph zoom smooth', async 
     await act(async () => vi.advanceTimersByTime(1600))
     const [scene, camera] = mocks.renderScene.mock.lastCall
     const inspectionGroup = scene.children.find(child => child.isGroup)
-    const drone = inspectionGroup.getObjectByName('replay-drone')
-    const initialHeight = drone.position.y
+    const cameraLens = inspectionGroup.getObjectByName('drone-camera-lens')
+    const departureMarker = inspectionGroup.getObjectByName('replay-departure-pivot-marker')
+    const readCameraClearance = () => cameraLens.getWorldPosition(new Vector3()).y
+    const initialHeight = readCameraClearance()
     const initialZoom = camera.zoom
 
     updatePose({heightAboveGround: 288, formattedHeight: '288 m'})
     await act(async () => vi.advanceTimersByTime(1600))
-    expect(drone.position.y).toBeGreaterThan(initialHeight)
-    expect(drone.position.y).toBeLessThanOrEqual(1.05)
+    expect(readCameraClearance()).toBeGreaterThan(initialHeight)
+    expect(readCameraClearance()).toBeLessThanOrEqual(1.05)
 
-    updatePose({heightAboveGround: 288, formattedHeight: '288 m', pitchDegrees: -89})
+    updatePose({heightAboveGround: 100000, formattedHeight: '100000 m', pitchDegrees: -89})
     await act(async () => vi.advanceTimersByTime(1600))
-    expect(drone.position.y).toBeCloseTo(1.05)
+    expect(readCameraClearance()).toBeCloseTo(1.05)
 
     fireEvent.wheel(mapElement, {clientX: 200, clientY: 250, deltaY: -120})
     await act(async () => vi.advanceTimersByTime(1600))
@@ -1142,15 +1166,16 @@ it('gives the drone striped arms and front feet, rounded hubs, open skids and an
 
     const [scene] = mocks.renderScene.mock.lastCall
     const drone = scene.getObjectByName('replay-drone')
+    const droneVisual = drone.getObjectByName('drone-visual-model')
     const body = drone.getObjectByName('drone-body')
     const canopy = drone.getObjectByName('drone-canopy')
-    const arms = drone.children.filter(child => child.name === 'drone-frame-arm')
-    const motors = drone.children.filter(child => child.name === 'drone-motor')
-    const rings = drone.children.filter(child => child.name === 'drone-rotor-ring')
-    const hubs = drone.children.filter(child => child.name === 'drone-rotor-hub')
-    const skids = drone.children.filter(child => child.name === 'drone-landing-skid')
-    const landingBands = drone.children.filter(child => child.name === 'drone-landing-foot-band')
-    const pads = drone.children.filter(child => child.name === 'drone-landing-pad')
+    const arms = droneVisual.children.filter(child => child.name === 'drone-frame-arm')
+    const motors = droneVisual.children.filter(child => child.name === 'drone-motor')
+    const rings = droneVisual.children.filter(child => child.name === 'drone-rotor-ring')
+    const hubs = droneVisual.children.filter(child => child.name === 'drone-rotor-hub')
+    const skids = droneVisual.children.filter(child => child.name === 'drone-landing-skid')
+    const landingBands = droneVisual.children.filter(child => child.name === 'drone-landing-foot-band')
+    const pads = droneVisual.children.filter(child => child.name === 'drone-landing-pad')
     const propeller = drone.getObjectByName('drone-propeller')
     const brandColor = body.material.color.getHex()
 
@@ -1171,16 +1196,19 @@ it('gives the drone striped arms and front feet, rounded hubs, open skids and an
     expect(canopy.material.bumpScale).toBeGreaterThan(0)
     expect(canopy.material.bumpScale).toBeLessThan(0.01)
     expect(drone.getObjectByName('drone-body-logo')).toBeUndefined()
+    const canopyLogo = canopy.getObjectByName('drone-canopy-logo')
+    expect(canopyLogo).toBeDefined()
+    expect(canopyLogo.material.map.isCanvasTexture).toBe(true)
     const logoImage = pendingImages.find(image => image.getAttribute('src') === '/assets/logo/logo.svg')
     expect(logoImage).toBeDefined()
     Object.defineProperties(logoImage, {
         naturalWidth: {value: 414.246},
         naturalHeight: {value: 414.804},
     })
-    const textureVersion = canopy.material.map.version
+    const textureVersion = canopyLogo.material.map.version
     fireEvent.load(logoImage)
     expect(canvasContext.drawImage.mock.calls.some(([source]) => source === logoImage)).toBe(true)
-    expect(canopy.material.map.version).toBeGreaterThan(textureVersion)
+    expect(canopyLogo.material.map.version).toBeGreaterThan(textureVersion)
 
     expect(arms).toHaveLength(4)
     expect(motors).toHaveLength(4)
@@ -1275,10 +1303,11 @@ it('uses curved propeller blades joined to each motor by a shaft and hub', async
 
     const [scene] = mocks.renderScene.mock.lastCall
     const drone = scene.getObjectByName('replay-drone')
-    const motors = drone.children.filter(child => child.name === 'drone-motor')
-    const shafts = drone.children.filter(child => child.name === 'drone-motor-shaft')
-    const hubs = drone.children.filter(child => child.name === 'drone-rotor-hub')
-    const blades = drone.children.filter(child => child.name === 'drone-propeller')
+    const droneVisual = drone.getObjectByName('drone-visual-model')
+    const motors = droneVisual.children.filter(child => child.name === 'drone-motor')
+    const shafts = droneVisual.children.filter(child => child.name === 'drone-motor-shaft')
+    const hubs = droneVisual.children.filter(child => child.name === 'drone-rotor-hub')
+    const blades = droneVisual.children.filter(child => child.name === 'drone-propeller')
 
     expect(motors).toHaveLength(4)
     expect(shafts).toHaveLength(4)
@@ -1338,7 +1367,7 @@ it('simulates the wagon-wheel drift on counter-rotating propellers while visible
     await act(async () => vi.advanceTimersByTime(100))
 
     const [scene] = mocks.renderScene.mock.lastCall
-    const propellers = scene.getObjectByName('replay-drone').children
+    const propellers = scene.getObjectByName('drone-visual-model').children
         .filter(child => child.name === 'drone-propeller')
     const initialAngles = propellers.map(propeller => propeller.rotation.y)
 
@@ -1388,7 +1417,7 @@ it('centers terrain on departure and preserves a northbound slope at the ground 
     })
 })
 
-it('joins the three sight axes and centers the diagram values', async () => {
+it('connects camera guides to the departure pulse and centers diagram labels', async () => {
     const {updatePose} = renderCube(45)
     updatePose({routeFillColor: '#c34040'})
     await waitFor(() => expect(mocks.renderScene).toHaveBeenCalled())
@@ -1396,89 +1425,59 @@ it('joins the three sight axes and centers the diagram values', async () => {
     const [scene] = mocks.renderScene.mock.lastCall
     const heightAxis = scene.getObjectByName('replay-height-axis')
     const sightAxis = scene.getObjectByName('replay-sight-axis')
-    const groundAxis = scene.getObjectByName('replay-ground-sight')
+    const groundDistance = scene.getObjectByName('replay-ground-distance')
     const horizontalReference = scene.getObjectByName('replay-horizontal-reference')
     const pitchArc = scene.getObjectByName('replay-pitch-arc')
     const yawArc = scene.getObjectByName('replay-yaw-arc')
     const departureMarker = scene.getObjectByName('replay-departure-pivot-marker')
     const cameraLens = scene.getObjectByName('drone-camera-lens')
     const routeAxis = scene.getObjectByName('replay-route-axis')
-    const directionArrows = scene.getObjectByName('replay-route-direction-arrows')
-    /** Read a vertex on a rendered axis. */
+    const routeOverlay = scene.getObjectByName('replay-route-direction-arrows')
+    const routeTrace = routeOverlay.getObjectByName('replay-route-trace')
+    const routeArrowhead = routeOverlay.getObjectByName('replay-route-arrowhead')
     const pointAt = (line, index) => new Vector3().fromBufferAttribute(line.geometry.attributes.position, index)
     const ground = pointAt(heightAxis, 0)
     const drone = pointAt(heightAxis, 1)
-    const target = pointAt(sightAxis, 1)
     const markerCenter = departureMarker.position
     const cameraPosition = cameraLens.getWorldPosition(new Vector3())
+    const lastGroundDistancePoint = pointAt(groundDistance, groundDistance.geometry.attributes.position.count - 1)
 
     expect(departureMarker.isGroup).toBe(true)
-    expect(departureMarker.children.map(marker => marker.geometry.type))
-        .toEqual(['CircleGeometry', 'RingGeometry', 'CircleGeometry'])
-    expect(departureMarker.children[0].geometry.parameters.radius).toBeCloseTo(0.1)
-    expect(departureMarker.children[1].geometry.parameters.innerRadius).toBeCloseTo(0.046)
-    expect(departureMarker.children[1].geometry.parameters.outerRadius).toBeCloseTo(0.062)
+    expect(departureMarker.children).toHaveLength(1)
+    expect(departureMarker.children[0].geometry.type).toBe('PlaneGeometry')
+    expect(departureMarker.children[0].material.isMeshBasicMaterial).toBe(true)
+    expect(departureMarker.children[0].material.map.isCanvasTexture).toBe(true)
+    expect(departureMarker.children[0].material.opacity).toBeGreaterThanOrEqual(0.2)
+    expect(departureMarker.children[0].material.opacity).toBeLessThanOrEqual(0.32)
     expect(departureMarker.rotation.x).toBeCloseTo(-Math.PI / 2)
-    expect(departureMarker.position.y).toBeGreaterThan(0.025)
-    expect(departureMarker.position.y).toBeLessThan(0.05)
-    expect(departureMarker.children[0].material.color.getHex())
-        .toBe(horizontalReference.material.color.getHex())
-    expect(departureMarker.children[2].material.color.getHex())
-        .toBe(horizontalReference.material.color.getHex())
-    expect(pointAt(sightAxis, 1).distanceTo(markerCenter)).toBeCloseTo(0)
-    expect(pointAt(groundAxis, 0).setY(0).distanceTo(ground)).toBeCloseTo(0)
-    expect(pointAt(groundAxis, 32).distanceTo(markerCenter)).toBeCloseTo(0)
+    expect(markerCenter.y).toBeGreaterThan(0)
+    expect(markerCenter.y).toBeLessThan(0.02)
     expect(pointAt(sightAxis, 0).distanceTo(cameraPosition)).toBeCloseTo(0)
-    expect(pointAt(horizontalReference, 0).distanceTo(cameraPosition)).toBeCloseTo(0)
+    expect(pointAt(sightAxis, 1).distanceTo(markerCenter)).toBeCloseTo(0)
+    expect(drone.distanceTo(cameraPosition)).toBeCloseTo(0)
+    expect(pointAt(groundDistance, 0).setY(0).distanceTo(ground.clone().setY(0))).toBeCloseTo(0)
+    expect(lastGroundDistancePoint.clone().setY(0).distanceTo(markerCenter.clone().setY(0))).toBeCloseTo(0)
     expect(heightAxis.material.isLineBasicMaterial).toBe(true)
-    expect(groundAxis.material.isLineBasicMaterial).toBe(true)
+    expect(groundDistance.material.isLineDashedMaterial).toBe(true)
     expect(sightAxis.material.isLineBasicMaterial).toBe(true)
-    expect(groundAxis.material.color.getHex()).toBe(horizontalReference.material.color.getHex())
-    expect(heightAxis.material.color.getHex()).toBe(horizontalReference.material.color.getHex())
-    expect(sightAxis.material.color.getHex()).toBe(horizontalReference.material.color.getHex())
     expect(horizontalReference.material.isLineBasicMaterial).toBe(true)
-    expect(pitchArc.material.color.getHex()).toBe(horizontalReference.material.color.getHex())
-    expect(yawArc.material.color.getHex()).toBe(horizontalReference.material.color.getHex())
-    expect(routeAxis.children.length).toBeGreaterThan(4)
-    expect(routeAxis.children.every(dash => dash.isMesh && dash.geometry.index.count === 6)).toBe(true)
-    expect(routeAxis.children.every(dash => dash.geometry.attributes.position.count === 4)).toBe(true)
-    expect(routeAxis.children.every(dash => {
-        const heights = dash.geometry.attributes.position.array.filter((_, index) => index % 3 === 1)
-        return Math.max(...heights) - Math.min(...heights) < 0.01
-    })).toBe(true)
-    expect(routeAxis.children.every(
-        dash => dash.material.color.getHex() === directionArrows.children[0].material.color.getHex(),
-    )).toBe(true)
-    const axisX = routeAxis.children.flatMap(dash => {
-        const positions = dash.geometry.attributes.position
-        return [positions.getX(0), positions.getX(2)]
-    })
-    expect(Math.min(...axisX)).toBeLessThan(-1)
-    expect(Math.max(...axisX)).toBeCloseTo(0)
-    expect(directionArrows.children).toHaveLength(5)
-    expect(directionArrows.children[0].position.x).toBeGreaterThan(0)
-    expect(directionArrows.children.at(-1).position.x + 0.18).toBeLessThan(1.7)
-    expect(directionArrows.children[1].position.x - directionArrows.children[0].position.x)
-        .toBeGreaterThan(0.3)
-    expect(directionArrows.children[1].position.x - directionArrows.children[0].position.x)
-        .toBeCloseTo(0.32)
-    directionArrows.children.forEach(arrow => {
-        expect(arrow.name).toBe('replay-route-direction-arrow')
-        expect(arrow.geometry.type).toBe('ShapeGeometry')
-        expect(arrow.position.x).toBeGreaterThan(0)
-        expect(arrow.position.x + 0.18).toBeLessThan(1.7)
-        expect(arrow.material.color.getHex()).toBe(routeAxis.children[0].material.color.getHex())
-        expect(arrow.position.y).toBeGreaterThan(0)
-        arrow.geometry.computeBoundingBox()
-        const arrowSize = arrow.geometry.boundingBox.getSize(new Vector3())
-        expect(arrowSize.z).toBeLessThan(arrowSize.x)
-        expect(arrowSize.z).toBeCloseTo(0.12, 2)
-    })
-    expect(new Vector3().fromBufferAttribute(yawArc.geometry.attributes.position,
-        yawArc.geometry.attributes.position.count - 1).distanceTo(target)).toBeLessThan(0.4)
-    expect(pointAt(horizontalReference, 1).y).toBeCloseTo(cameraPosition.y)
-    expect(scene.getObjectByName('replay-height-value').position.distanceTo(ground.clone().lerp(drone, 0.5))).toBeCloseTo(0)
     expect(pitchArc.material.isLineDashedMaterial).toBe(true)
+    for (const line of [groundDistance, heightAxis, sightAxis, horizontalReference, pitchArc, yawArc]) {
+        expect(line.material.color.getHex()).toBe(horizontalReference.material.color.getHex())
+    }
+    expect(routeAxis.visible).toBe(false)
+    expect(routeAxis.children).toHaveLength(0)
+    expect(routeOverlay.visible).toBe(false)
+    expect(routeTrace.visible).toBe(false)
+    expect(routeArrowhead.visible).toBe(false)
+    expect(pointAt(horizontalReference, 0).distanceTo(cameraPosition)).toBeCloseTo(0)
+    expect(pointAt(horizontalReference, 1).y).toBeCloseTo(cameraPosition.y)
+    expect(scene.getObjectByName('replay-height-value').position.distanceTo(ground.clone().lerp(drone, 0.5)))
+        .toBeCloseTo(0)
+    expect(scene.getObjectByName('replay-distance-value').position.distanceTo(
+        cameraPosition.clone().lerp(markerCenter, 0.5),
+    )).toBeCloseTo(0)
+
     const horizontalPitchLength = pointAt(horizontalReference, 0).distanceTo(pointAt(horizontalReference, 1))
     const sightDistance = cameraPosition.distanceTo(markerCenter)
     const pitchArcRadius = Math.max(0.12, Math.min(0.52, sightDistance * 0.25))
@@ -1492,23 +1491,21 @@ it('joins the three sight axes and centers the diagram values', async () => {
     expect(pointAt(pitchArc, 12).sub(cameraPosition).normalize()
         .dot(markerCenter.clone().sub(cameraPosition).normalize())).toBeCloseTo(1)
     expect(scene.getObjectByName('replay-pitch-value').position.distanceTo(pointAt(pitchArc, 6))).toBeCloseTo(0)
+
     const yawStart = pointAt(yawArc, 0).setY(0).normalize()
     const yawEnd = pointAt(yawArc, yawArc.geometry.attributes.position.count - 1).setY(0).normalize()
-    const traceAxis = new Vector3(1, 0, 0)
-    const footprint = ground.clone().setY(0).normalize()
-    expect(yawStart.dot(traceAxis)).toBeCloseTo(1)
-    expect(yawEnd.dot(footprint)).toBeCloseTo(1)
-    const yawMiddle = pointAt(yawArc, 3)
     const yawLabel = scene.getObjectByName('replay-yaw-value')
+    const yawMiddle = pointAt(yawArc, Math.floor(yawArc.geometry.attributes.position.count / 2))
+    expect(yawStart.dot(new Vector3(1, 0, 0))).toBeCloseTo(1)
+    expect(yawEnd.dot(ground.clone().setY(0).normalize())).toBeCloseTo(1)
     expect(yawLabel.isSprite).toBe(true)
-    expect(yawLabel.rotation.z).toBe(0)
     expect(yawLabel.position.x).toBeCloseTo(yawMiddle.x)
     expect(yawLabel.position.z).toBeCloseTo(yawMiddle.z)
     expect(yawLabel.position.y - yawMiddle.y).toBeCloseTo(0.025)
     expect(yawLabel.material.isSpriteMaterial).toBe(true)
 })
 
-it('labels drone-to-target distance and hides labels below readable size', async () => {
+it('formats drone-to-target distance and hides colliding or unreadable labels', async () => {
     vi.useFakeTimers({toFake: ['requestAnimationFrame', 'cancelAnimationFrame']})
     const {mapElement, unitSystem} = renderCube()
     await act(async () => vi.advanceTimersByTime(100))
@@ -1519,8 +1516,8 @@ it('labels drone-to-target distance and hides labels below readable size', async
     const heightLabel = scene.getObjectByName('replay-height-value')
     const distanceLabel = scene.getObjectByName('replay-distance-value')
     expect(heightLabel.userData.value).toBe('72 m')
-    expect(distanceLabel.userData.value).toBe('144 m')
-    expect(labels.every(label => label.visible)).toBe(true)
+    expect(distanceLabel.userData.value).toBe('143 m')
+    expect(labels.map(label => label.visible)).toEqual([true, false, false, false])
 
     await act(async () => {
         unitSystem.current = 1
@@ -1528,10 +1525,10 @@ it('labels drone-to-target distance and hides labels below readable size', async
     expect(heightLabel.userData.value).toBe('236 ft')
     expect(distanceLabel.userData.value).toBe('0.09 mi')
 
-    fireEvent.wheel(mapElement, {clientX: 200, clientY: 250, deltaY: 500})
+    fireEvent.wheel(mapElement, {clientX: 200, clientY: 250, deltaY: 1000})
     await act(async () => vi.advanceTimersByTime(1600))
 
-    expect(camera.zoom).toBeLessThan(0.6)
+    expect(camera.zoom).toBeLessThan(0.7)
     expect(labels.every(label => !label.visible)).toBe(true)
 })
 
@@ -1541,21 +1538,26 @@ it('follows the departure route through a turn in the projected terrain frame', 
             content: {geometry: {type: 'LineString', coordinates: [[2, 0, 0], [2, 0.00026, 0], [2.002, 0.00026, 0]]}},
         }]]),
     }
-    const scene = {globe: {ellipsoid: Ellipsoid.WGS84, getHeight: vi.fn(() => 0)}}
-    const {axisHeading} = resolveJourneyReplayCameraAngleGuide({journey})
-    const north = new Vector3(Math.cos(axisHeading), 0, -Math.sin(axisHeading))
-    const east = new Vector3(Math.sin(axisHeading), 0, Math.cos(axisHeading))
+    const scene = {
+        globe: {ellipsoid: Ellipsoid.WGS84, getHeight: vi.fn(() => 0)},
+        imageryLayers: new ImageryLayerCollection(),
+    }
     renderCube(0, {journey, scene})
 
     await waitFor(() => {
         const [diagram] = mocks.renderScene.mock.lastCall
-        const arrows = diagram.getObjectByName('replay-route-direction-arrows')
-        const [approach, exit] = arrows.children
-        expect(approach.visible && exit.visible).toBe(true)
-        expect(approach.position.dot(east)).toBeCloseTo(0)
-        expect(new Vector3(1, 0, 0).applyQuaternion(approach.quaternion).dot(north)).toBeCloseTo(1)
-        expect(exit.position.dot(east)).toBeGreaterThan(0.05)
-        expect(new Vector3(1, 0, 0).applyQuaternion(exit.quaternion).dot(east)).toBeCloseTo(1)
+        const route = diagram.getObjectByName('replay-route-direction-arrows')
+        const trace = route.getObjectByName('replay-route-trace')
+        const arrowhead = route.getObjectByName('replay-route-arrowhead')
+        const positions = trace.geometry.getAttribute('position')
+        const routeXs = Array.from({length: positions.count}, (_, index) => positions.getX(index))
+        const routeZs = Array.from({length: positions.count}, (_, index) => positions.getZ(index))
+        expect(route.visible).toBe(true)
+        expect(trace.visible).toBe(true)
+        expect(trace.geometry.index.count).toBeGreaterThan(0)
+        expect(Math.max(...routeXs) - Math.min(...routeXs)).toBeGreaterThan(0.05)
+        expect(Math.max(...routeZs) - Math.min(...routeZs)).toBeGreaterThan(0.05)
+        expect(arrowhead.visible).toBe(false)
         const frame = diagram.getObjectByName('replay-map-frame')
         const relief = frame.parent.children.find(child => child.geometry?.type === 'PlaneGeometry')
         expect(frame.position.x).toBeCloseTo(relief.position.x)
@@ -1721,6 +1723,9 @@ it('copies imagery overlays from the active 3D tileset into its preview clone', 
 })
 
 it('resamples and projects the map after pose changes and terrain tiles finish loading', async () => {
+    const tilingScheme = new GeographicTilingScheme()
+    const imageryLayers = new ImageryLayerCollection()
+    imageryLayers.add(new ImageryLayer({rectangle: tilingScheme.rectangle, tilingScheme}))
     const journey = {
         tracks: new Map([['northbound', {
             content: {geometry: {type: 'LineString', coordinates: [[2, 0, 100], [2, 0.02, 100]]}},
@@ -1729,6 +1734,8 @@ it('resamples and projects the map after pose changes and terrain tiles finish l
     const scene = {
         canvas: document.createElement('canvas'),
         camera: {
+            getPickRay: vi.fn(() => null),
+            pickEllipsoid: vi.fn(() => null),
             viewMatrix: Matrix4.inverse(
                 Transforms.eastNorthUpToFixedFrame(
                     Cartesian3.fromDegrees(2, 0, 0, Ellipsoid.WGS84),
@@ -1748,60 +1755,90 @@ it('resamples and projects the map after pose changes and terrain tiles finish l
         globe: {
             ellipsoid: Ellipsoid.WGS84,
             getHeight: vi.fn(() => 100),
+            pick: vi.fn(() => null),
             tileLoadProgressEvent: new Event(),
         },
+        imageryLayers,
         postRender: new Event(),
     }
     const {canvasContext, updatePose} = renderCube(0, {journey, scene})
     await waitFor(() => expect(scene.globe.getHeight).toHaveBeenCalled())
     const mesh = mocks.renderScene.mock.lastCall[0].children.find(child => child.isGroup)
         .children.find(child => child.geometry?.type === 'PlaneGeometry')
+    const frame = mesh.parent.getObjectByName('replay-map-frame')
+    const initialFrameY = frame.position.y
     const {segments} = mesh.geometry.userData.reliefGrid
-    const count = (segments + 1) ** 2
-    expect(scene.globe.getHeight).toHaveBeenCalledTimes(count)
-    const sampleCenter = scene.globe.getHeight.mock.calls[(count - 1) / 2][0]
+    const fullGridSampleCount = (segments + 1) ** 2
+    const interactiveSampleCount = scene.globe.getHeight.mock.calls.length
+    expect(interactiveSampleCount).toBeGreaterThan(0)
+    expect(interactiveSampleCount).toBeLessThan(fullGridSampleCount)
+    const sampleCenter = scene.globe.getHeight.mock.calls[Math.floor((interactiveSampleCount - 1) / 2)][0]
     for (const [index, pose] of [
         {yawDegrees: 90},
         {yawDegrees: 90, pitchDegrees: -55},
         {yawDegrees: 90, pitchDegrees: -55, heightAboveGround: 160},
     ].entries()) {
         updatePose(pose)
-        await waitFor(() => expect(scene.globe.getHeight).toHaveBeenCalledTimes((index + 2) * count))
+        await waitFor(() => expect(scene.globe.getHeight)
+            .toHaveBeenCalledTimes((index + 2) * interactiveSampleCount))
     }
-    expect(scene.globe.getHeight.mock.calls[count + (count - 1) / 2][0].longitude).not.toBe(sampleCenter.longitude)
+    expect(scene.globe.getHeight.mock.calls[interactiveSampleCount
+        + Math.floor((interactiveSampleCount - 1) / 2)][0].longitude).not.toBe(sampleCenter.longitude)
     const groundPositions = mesh.geometry.getAttribute('position')
     const initialTexture = mesh.material.map
     const disposeInitialTexture = vi.spyOn(initialTexture, 'dispose')
     expect(groundPositions.getZ(0)).toBe(0)
+    const initialTextureVersion = initialTexture.version
     scene.globe.getHeight.mockImplementation(position => 100 + position.latitude * 1e6)
     act(() => {
         scene.globe.tileLoadProgressEvent.raiseEvent(0)
         scene.postRender.raiseEvent()
     })
-    expect(scene.globe.getHeight).toHaveBeenCalledTimes(5 * count)
+    await waitFor(() => expect(scene.globe.getHeight)
+        .toHaveBeenCalledTimes(5 * interactiveSampleCount))
     expect(groundPositions.getZ(0)).not.toBe(0)
     const verticalEdges = mesh.getObjectByName('replay-map-vertical-edges').geometry.attributes.position
     const roundedEdges = mesh.getObjectByName('replay-map-rounded-edge')
     const roundedPositions = roundedEdges.geometry.attributes.position
     const roundedRows = roundedEdges.geometry.userData.profileRows
     const baseHeight = Math.min(...mesh.geometry.userData.reliefGrid.heights)
-    const frame = mesh.parent.getObjectByName('replay-map-frame')
     frame.updateWorldMatrix(true, true)
-    const railTop = new Box3().setFromObject(frame.getObjectByName('replay-map-frame-north-rail')).max.y
-    expect(railTop).toBeCloseTo(baseHeight, 2)
-    expect(Math.min(...verticalEdges.array.filter((_, index) => index % 3 === 2))).toBeCloseTo(baseHeight)
+    expect(frame.position.y).not.toBe(initialFrameY)
+    expect(frame.position.y).toBeLessThan(baseHeight)
+    expect(frame.getObjectByName('replay-map-frame-molded-body').geometry.type).toBe('ExtrudeGeometry')
+    const verticalWallBase = Math.min(...verticalEdges.array.filter((_, index) => index % 3 === 2))
+    expect(verticalWallBase).toBeLessThan(baseHeight)
+    expect(verticalWallBase).toBeGreaterThan(frame.position.y)
     expect(Array.from({length: roundedPositions.count / roundedRows}, (_, sample) => {
         const start = sample * roundedRows
         return roundedPositions.getZ(start + 1) < roundedPositions.getZ(start)
     }).some(Boolean)).toBe(true)
-    expect(mesh.material.map).not.toBe(initialTexture)
-    expect(disposeInitialTexture).toHaveBeenCalledOnce()
+    await waitFor(() => expect(mocks.previewWidget).not.toBeNull())
+    vi.spyOn(SceneTransforms, 'worldToDrawingBufferCoordinates')
+        .mockImplementation((previewScene, _position, result) => {
+            result.x = previewScene.canvas.width / 2
+            result.y = previewScene.canvas.height / 2
+            return result
+        })
+    const previewScene = mocks.previewWidget.scene
+    previewScene.globe.tilesLoaded = true
+    act(() => {
+        previewScene.globe.tileLoadProgressEvent.raiseEvent(0)
+        previewScene.postRender.raiseEvent()
+    })
+    await waitFor(() => expect(mesh.material.map.version).toBeGreaterThan(initialTextureVersion))
+    expect(mesh.material.map).toBe(initialTexture)
+    expect(disposeInitialTexture).not.toHaveBeenCalled()
     expect(canvasContext.drawImage).toHaveBeenCalledWith(
-        scene.canvas,
+        previewScene.canvas,
         0,
         0,
-        expect.any(Number),
-        expect.any(Number),
+        512,
+        512,
+        0,
+        0,
+        512,
+        512,
     )
     const mapProjection = mesh.geometry.getAttribute('mapProjection')
     const surfaceUv = mesh.geometry.getAttribute('uv')
@@ -1831,11 +1868,11 @@ it('resamples and projects the map after pose changes and terrain tiles finish l
         }
     }
     expect(roundedEdges.material.isMeshStandardMaterial).toBe(true)
-    expect(mesh.material.map.image.width).toBe(scene.canvas.width)
+    expect(mesh.material.map.image.width).toBe(previewScene.canvas.width)
     expect(mesh.material.isMeshStandardMaterial).toBe(true)
     expect(mesh.material.toneMapped).toBe(true)
     expect(mesh.material.map.colorSpace).toBe('srgb')
-    expect(mesh.material.map.anisotropy).toBe(8)
+    expect(mesh.material.map.anisotropy).toBe(1)
     expect(sideMesh.material.map).toBeNull()
     const bevelShader = {
         vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',

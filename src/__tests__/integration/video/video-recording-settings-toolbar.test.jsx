@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 import {Children, cloneElement} from 'react'
@@ -435,10 +435,10 @@ describe('VideoRecordingSettingsToolbar', () => {
             expect(option?.getAttribute('data-variant')).toBe('regular')
             expect(document.querySelector(`[data-tooltip-for="basic-replay-sampling-option-${value}"]`)?.textContent).toBe(`${value} pts`)
         }
-        expect(select.querySelector('option[value="512"]')?.textContent).toBe('Low [512 pts]')
-        expect(select.querySelector('option[value="1024"]')?.textContent).toBe('Basic [1,024 pts]')
-        expect(select.querySelector('option[value="2048"]')?.textContent).toBe('Medium [2,048 pts]')
-        expect(select.querySelector('option[value="4096"]')?.textContent).toBe('High [4,096 pts]')
+        expect(select.querySelector('option[value="512"]')?.textContent).toBe('Low')
+        expect(select.querySelector('option[value="1024"]')?.textContent).toBe('Basic')
+        expect(select.querySelector('option[value="2048"]')?.textContent).toBe('Medium')
+        expect(select.querySelector('option[value="4096"]')?.textContent).toBe('High')
         for (const [value, icon, tooltip] of [
             ['interval-60', 'square-1', '1 point / min'],
             ['interval-30', 'square-2', '1 point / 30 s'],
@@ -449,8 +449,8 @@ describe('VideoRecordingSettingsToolbar', () => {
             expect(document.querySelector(`[data-tooltip-for="basic-replay-sampling-option-${value}"]`)?.textContent)
                 .toBe(tooltip)
         }
-        expect(select.querySelector('option[value="interval-60"]')?.textContent).toBe('1/min [1,024 pts]')
-        expect(select.querySelector('option[value="interval-30"]')?.textContent).toBe('2/min [1,024 pts]')
+        expect(select.querySelector('option[value="interval-60"]')?.textContent).toBe('1/min')
+        expect(select.querySelector('option[value="interval-30"]')?.textContent).toBe('2/min')
 
         await act(async () => fireEvent.change(select, {target: {value: '512'}}))
         expect(globalThis.lgs.settings.ui.replay.basic.sampleCount).toBe(512)
@@ -692,7 +692,9 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(document.querySelector('[role="group"][aria-label="Quality"]')).toBeNull()
         expect(screen.queryByTestId('preset-popup-content')).toBeNull()
         expect(screen.getAllByText('Dry run')).not.toHaveLength(0)
-        expect(screen.getByRole('button', {name: 'Dry run'})).not.toBeNull()
+        const settingsDrawer = document.querySelector('.basic-replay-settings-drawer')
+        expect(settingsDrawer).not.toBeNull()
+        expect(within(settingsDrawer).getByRole('button', {name: 'Dry run'})).not.toBeNull()
     })
 
     it('configures an optional Basic Replay end focus and persists its 1-to-5-second duration', async () => {

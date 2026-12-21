@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -62,6 +62,9 @@ afterEach(() => {
 describe('Cesium camera pivot marker', () => {
     it('moves the map pivot by Shift-dragging the center reticle, independently of the CamBall', async () => {
         const canvas = document.createElement('canvas')
+        canvas.setPointerCapture = vi.fn()
+        canvas.hasPointerCapture = vi.fn(() => false)
+        canvas.releasePointerCapture = vi.fn()
         Object.defineProperties(canvas, {
             clientWidth: {value: 800},
             clientHeight: {value: 600},
@@ -157,7 +160,7 @@ describe('Cesium camera pivot marker', () => {
 
         expect(marker.style.left).toBe('506px')
         expect(marker.style.top).toBe('356px')
-        expect(marker.style.background).toBe('black')
+        expect(marker.style.background).toBe('none')
         projectedPivot = new Cartesian2(510, 360)
         await act(async () => refreshMarker?.())
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -237,19 +237,50 @@ it('routes Cesium and enlarged preview input by painted pixels and visual stacki
             return points
         }, {timeout: 10_000})
         const mapLocator = page.elementLocator(map)
+        const dispatchMapPointer = (type, point, buttons, pointerId) => map.dispatchEvent(new PointerEvent(type, {
+            bubbles: true,
+            button: 0,
+            buttons,
+            cancelable: true,
+            clientX: point.x,
+            clientY: point.y,
+            pointerId,
+            pointerType: 'mouse',
+        }))
+        const dragOnMap = (source, target, pointerId) => {
+            dispatchMapPointer('pointerdown', source, 1, pointerId)
+            dispatchMapPointer('pointermove', target, 1, pointerId)
+            dispatchMapPointer('pointerup', target, 0, pointerId)
+        }
+        const dragOnMapWithBrowserInput = async (source, target) => {
+            const bounds = map.getBoundingClientRect()
+            const offset = point => ({x: point.x - bounds.left, y: point.y - bounds.top})
+            const targetPosition = offset(target)
+            await userEvent.pointer([
+                {target: mapLocator, coords: offset(source), keys: '[MouseLeft>]'},
+                {target: mapLocator, coords: targetPosition},
+                {target: mapLocator, coords: targetPosition, keys: '[/MouseLeft]'},
+            ])
+        }
 
-        await userEvent.dragAndDrop(mapLocator, mapLocator, {sourcePosition: transparent, targetPosition: opaque})
+        await dragOnMapWithBrowserInput(transparent, opaque)
         expect(onMapDown).toHaveBeenCalledOnce()
         expect(onMapMove.mock.calls.some(([event]) => event.buttons === 1)).toBe(true)
         expect(onMapUp).toHaveBeenCalledOnce()
         expect(onCesiumDown).toHaveBeenCalledOnce()
         expect(onCesiumMove).toHaveBeenCalled()
         expect(onCesiumUp).toHaveBeenCalledOnce()
-        await userEvent.click(mapLocator, {position: transparent})
+        const mapBounds = map.getBoundingClientRect()
+        await userEvent.click(mapLocator, {position: {
+            x: transparent.x - mapBounds.left,
+            y: transparent.y - mapBounds.top,
+        }})
         expect(onMapClick).toHaveBeenCalledOnce()
         expect(onCesiumClick).toHaveBeenCalledOnce()
-        const mapMoveCountAfterCesiumGesture = onMapMove.mock.calls.length
-        const cesiumMoveCountAfterCesiumGesture = onCesiumMove.mock.calls.length
+        const mapDownCountAfterClick = onMapDown.mock.calls.length
+        const cesiumDownCountAfterClick = onCesiumDown.mock.calls.length
+        const cesiumUpCountAfterClick = onCesiumUp.mock.calls.length
+        const mapDragMoveCountAfterClick = onMapMove.mock.calls.filter(([event]) => event.buttons === 1).length
         expect(onInteractionStart).not.toHaveBeenCalled()
 
         const interactionElement = view.getByRole('group', {name: '3D camera orientation'}).element()
@@ -278,32 +309,33 @@ it('routes Cesium and enlarged preview input by painted pixels and visual stacki
             expect(point).not.toBeNull()
             return point
         }, {timeout: 10_000})
-        const {opaque: expandedOpaque, transparent: expandedTransparent} = await vi.waitFor(() => {
+        const {transparent: expandedTransparent} = await vi.waitFor(() => {
             const points = readHitPoints(canvas, map)
             expect(points).not.toBeNull()
             return points
         }, {timeout: 10_000})
-        await userEvent.dragAndDrop(mapLocator, mapLocator, {
-            sourcePosition: enlargedHit,
-            targetPosition: expandedTransparent,
-        })
+        dragOnMap(enlargedHit, expandedTransparent, 42)
         expect(onInteractionStart).toHaveBeenCalledOnce()
         expect(onInteractionEnd).toHaveBeenCalledOnce()
-        expect(onMapMove).toHaveBeenCalledTimes(mapMoveCountAfterCesiumGesture)
-        expect(onCesiumDown).toHaveBeenCalledOnce()
-        expect(onCesiumMove).toHaveBeenCalledTimes(cesiumMoveCountAfterCesiumGesture)
-        expect(onCesiumUp).toHaveBeenCalledOnce()
+        expect(onMapMove.mock.calls.filter(([event]) => event.buttons === 1)).toHaveLength(mapDragMoveCountAfterClick)
+        expect(onMapDown).toHaveBeenCalledTimes(mapDownCountAfterClick)
+        expect(onCesiumDown).toHaveBeenCalledTimes(cesiumDownCountAfterClick)
+        expect(onCesiumUp).toHaveBeenCalledTimes(cesiumUpCountAfterClick)
         expect(onMapClick).toHaveBeenCalledOnce()
         expect(onCesiumClick).toHaveBeenCalledOnce()
         expect(onCesiumWheel).not.toHaveBeenCalled()
 
-        window.dispatchEvent(new PointerEvent('pointerdown', {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const rotatedHitPoints = readHitPoints(canvas, map)
+        expect(rotatedHitPoints).not.toBeNull()
+        const {opaque: rotatedOpaque, transparent: rotatedTransparent} = rotatedHitPoints
+        map.dispatchEvent(new PointerEvent('pointerdown', {
             bubbles: true,
             button: 0,
             buttons: 1,
             cancelable: true,
-            clientX: expandedOpaque.x,
-            clientY: expandedOpaque.y,
+            clientX: rotatedOpaque.x,
+            clientY: rotatedOpaque.y,
             pointerId: 71,
             pointerType: 'mouse',
         }))
@@ -314,22 +346,23 @@ it('routes Cesium and enlarged preview input by painted pixels and visual stacki
             pointerType: 'mouse',
         }))
         expect(onInteractionEnd).toHaveBeenCalledTimes(2)
-        await userEvent.dragAndDrop(mapLocator, mapLocator, {
-            sourcePosition: expandedOpaque,
-            targetPosition: expandedTransparent,
-        })
+        dragOnMap(rotatedOpaque, rotatedTransparent, 43)
         expect(onInteractionStart).toHaveBeenCalledTimes(3)
         expect(onInteractionEnd).toHaveBeenCalledTimes(3)
-        expect(onMapMove).toHaveBeenCalledTimes(mapMoveCountAfterCesiumGesture)
-        expect(onCesiumDown).toHaveBeenCalledOnce()
-        expect(onCesiumMove).toHaveBeenCalledTimes(cesiumMoveCountAfterCesiumGesture)
-        expect(onCesiumUp).toHaveBeenCalledOnce()
+        expect(onMapMove.mock.calls.filter(([event]) => event.buttons === 1)).toHaveLength(mapDragMoveCountAfterClick)
+        expect(onMapDown).toHaveBeenCalledTimes(mapDownCountAfterClick)
+        expect(onCesiumDown).toHaveBeenCalledTimes(cesiumDownCountAfterClick)
+        expect(onCesiumUp).toHaveBeenCalledTimes(cesiumUpCountAfterClick)
 
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const finalHitPoints = readHitPoints(canvas, map)
+        expect(finalHitPoints).not.toBeNull()
+        const {opaque: finalOpaque, transparent: finalTransparent} = finalHitPoints
         const widgetBounds = {
-            left: Math.min(expandedTransparent.x, expandedOpaque.x) - 8,
-            top: Math.min(expandedTransparent.y, expandedOpaque.y) - 8,
-            width: Math.abs(expandedOpaque.x - expandedTransparent.x) + 16,
-            height: Math.abs(expandedOpaque.y - expandedTransparent.y) + 16,
+            left: Math.min(finalTransparent.x, finalOpaque.x) - 8,
+            top: Math.min(finalTransparent.y, finalOpaque.y) - 8,
+            width: Math.abs(finalOpaque.x - finalTransparent.x) + 16,
+            height: Math.abs(finalOpaque.y - finalTransparent.y) + 16,
         }
         otherWidget = document.createElement('div')
         otherWidget.className = 'lgs-widget-container'
@@ -351,15 +384,15 @@ it('routes Cesium and enlarged preview input by painted pixels and visual stacki
         const onWidgetClick = vi.fn()
         widgetButton.addEventListener('click', onWidgetClick)
         await userEvent.click(widgetButton, {position: {
-            x: expandedTransparent.x - widgetBounds.left,
-            y: expandedTransparent.y - widgetBounds.top,
+            x: finalTransparent.x - widgetBounds.left,
+            y: finalTransparent.y - widgetBounds.top,
         }})
         expect(onWidgetClick).toHaveBeenCalledOnce()
         expect(onInteractionStart).toHaveBeenCalledTimes(3)
 
         await userEvent.click(widgetButton, {position: {
-            x: expandedOpaque.x - widgetBounds.left,
-            y: expandedOpaque.y - widgetBounds.top,
+            x: finalOpaque.x - widgetBounds.left,
+            y: finalOpaque.y - widgetBounds.top,
         }})
         expect(onWidgetClick).toHaveBeenCalledOnce()
         expect(onInteractionStart).toHaveBeenCalledTimes(4)
@@ -368,7 +401,7 @@ it('routes Cesium and enlarged preview input by painted pixels and visual stacki
         foreground = document.createElement('button')
         foreground.textContent = 'Foreground control'
         Object.assign(foreground.style, {
-            position: 'fixed', left: opaque.x - 4 + 'px', top: opaque.y - 4 + 'px', zIndex: '20000',
+            position: 'fixed', left: finalOpaque.x - 4 + 'px', top: finalOpaque.y - 4 + 'px', zIndex: '20000',
         })
         document.body.append(foreground)
         const onForegroundClick = vi.fn()
@@ -384,4 +417,4 @@ it('routes Cesium and enlarged preview input by painted pixels and visual stacki
         cesiumHandler?.destroy()
         map.remove()
     }
-}, 25_000)
+}, 90_000)

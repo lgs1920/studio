@@ -7,8 +7,8 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-11-24
- * Last modified: 2026-11-24
+ * Created on: 2026-11-23
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -64,24 +64,25 @@ it('drags the dome and grip using real browser hit testing at a steep tilt', asy
         const center = project(50, 53)
         const gripRight = project(78.5, 54)
         const gripBottom = project(50, 80.5)
+        const dragOnDial = async (source, target) => userEvent.pointer([
+            {target: pad, coords: source, keys: '[MouseLeft>]'},
+            {target: pad, coords: target},
+            {target: pad, coords: target, keys: '[/MouseLeft]'},
+        ])
         expect(document.elementFromPoint(left + center.x, top + center.y)).toBe(dome)
         expect(document.elementFromPoint(left + gripRight.x, top + gripRight.y)).toBe(grip)
         expect(document.elementFromPoint(left + gripBottom.x, top + gripBottom.y)).toBe(grip)
 
-        await userEvent.dragAndDrop(pad, pad, {
-            sourcePosition: center, targetPosition: {x: center.x + 20, y: center.y - 10},
-        })
+        await dragOnDial(center, {x: center.x + 20, y: center.y - 10})
         expect(replay.camera.altitude).toBeLessThan(1200)
         expect(replay.camera.pitch).toBe(-40)
         const zoomedAltitude = replay.camera.altitude
-        await userEvent.dragAndDrop(pad, pad, {
-            sourcePosition: center, targetPosition: {x: center.x + 10, y: center.y - 20},
-        })
+        await dragOnDial(center, {x: center.x + 10, y: center.y - 20})
         expect(replay.camera.pitch).toBeGreaterThan(-40)
         expect(replay.camera.altitude).toBe(zoomedAltitude)
         expect(replay.camera.cameraAngle).toBe(65)
 
-        await userEvent.dragAndDrop(pad, pad, {sourcePosition: gripRight, targetPosition: gripBottom})
+        await dragOnDial(gripRight, gripBottom)
         expect(replay.camera.cameraAngle).toBeLessThan(0)
     }
     finally {

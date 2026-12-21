@@ -586,7 +586,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                 </div>
             </BasicReplaySettingsRow>
             <BasicReplaySettingsRow label="Relay Sampling" icon="route">
-                {dryRunEnabled ? <span>{basicSampleOption.label}</span> : <BasicReplaySamplingSettings/>}
+                {dryRunEnabled ? <span>{basicSampleOption.label}</span> : <BasicReplaySamplingSettings label="Relay Sampling"/>}
             </BasicReplaySettingsRow>
         </div>
     )

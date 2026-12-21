@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-10-14
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -68,6 +68,8 @@ describe('ReplayRecordingMonitor', () => {
     })
 
     it('publishes a stable copy of the composed canvas and export progress metadata', () => {
+        const drawImage = vi.fn()
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({drawImage})
         const canvas = document.createElement('canvas')
         canvas.width = 320
         canvas.height = 180
@@ -104,6 +106,7 @@ describe('ReplayRecordingMonitor', () => {
             estimatedRemainingMillis: 3800,
             videoDurationMillis: 5000,
         })
+        expect(drawImage).toHaveBeenCalledWith(canvas, 0, 0, 320, 180)
         expect(getReplayRecordingMonitorSnapshot().frameCanvas).not.toBe(canvas)
     })
 

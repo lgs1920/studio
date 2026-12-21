@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-15
- * Last modified: 2026-12-15
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -65,11 +65,12 @@ describe('Replay timeline widget instances', () => {
             widgetManager,
             renderer,
         })
-        expect(renderer.renderWidget).toHaveBeenCalled()
+        expect(renderer.renderWidget).not.toHaveBeenCalled()
         resolvePositionSave()
         const cloned = await clonePromise
 
         expect(cloned).toBe(true)
+        expect(renderer.renderWidget).toHaveBeenCalled()
         expect(widgetSettings['text-widget'].configuration.elements['text-widget#clone'])
             .toEqual({text: {content: 'Opening title'}})
         expect(widgetSettings['text-widget'].configuration.elements['text-widget#clone'])

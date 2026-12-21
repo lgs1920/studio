@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-28
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 
@@ -62,6 +62,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
 
     afterEach(() => {
         cleanup()
+        vi.unstubAllGlobals()
         globalThis.__ = undefined
         globalThis.lgs = undefined
     })
@@ -89,6 +90,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
 
         expect(screen.queryByRole('dialog')).toBeNull()
         expect(enterReplayPreparation).not.toHaveBeenCalled()
+        await waitFor(() => expect(globalThis.lgs.stores.ui.video.editing).toBe(true))
         expect(globalThis.lgs.stores.ui.video.editing).toBe(true)
         expect(globalThis.lgs.settings.ui.replay.basic.camera).not.toHaveProperty('pitch')
         expect(globalThis.lgs.settings.ui.replay.basic.camera.cameraAngle).toBe(0)
@@ -116,7 +118,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         expect(globalThis.lgs.stores.replay.userMode).toBe('basic')
     })
 
-    it('restores the Expert duration after leaving Basic Replay', () => {
+    it('restores the Expert duration after leaving Basic Replay', async () => {
         globalThis.lgs.settings.ui.replay.duration = 60
         globalThis.lgs.settings.ui.replay.basic = {duration: 10}
         globalThis.lgs.theJourney.replay = {
@@ -127,6 +129,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             <JourneyReplayButton id="launch-basic-replay-duration" mode="basic" ariaLabel="Basic Replay"/>,
         )
         fireEvent.click(screen.getByRole('button', {name: 'Basic Replay'}))
+        await waitFor(() => expect(globalThis.lgs.stores.ui.video.editing).toBe(true))
         expect(globalThis.lgs.stores.replay.duration).toBe(10)
         expect(globalThis.lgs.settings.ui.replay.duration).toBe(60)
 
@@ -135,12 +138,13 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             <JourneyReplayButton id="launch-expert-replay-duration" mode="expert" ariaLabel="Expert Replay"/>,
         )
         fireEvent.click(screen.getByRole('button', {name: 'Expert Replay'}))
+        await waitFor(() => expect(globalThis.lgs.stores.ui.video.timelinePreviewActive).toBe(true))
 
         expect(globalThis.lgs.stores.replay.duration).toBe(60)
         expect(globalThis.lgs.settings.ui.replay.duration).toBe(60)
     })
 
-    it('migrates a legacy Basic camera to one angle when entering Expert Replay', () => {
+    it('migrates a legacy Basic camera to one angle when entering Expert Replay', async () => {
         globalThis.lgs.theJourney.replay = {
             basic: {camera: {positionMode: 'system'}},
         }
@@ -154,6 +158,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         )
 
         fireEvent.click(screen.getByRole('button', {name: 'Expert Replay'}))
+        await waitFor(() => expect(globalThis.lgs.theJourney.replay.expert?.camera?.cameraAngle).toBe(0))
 
         expect(globalThis.lgs.theJourney.replay.expert.camera.cameraAngle).toBe(0)
         expect(globalThis.lgs.settings.ui.replay.camera.cameraAngle).toBe(0)
@@ -175,7 +180,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         expect(icon.getAttribute('data-rotate')).toBe('0')
     })
 
-    it('opens Expert Replay in the crop zone with all widgets and the timeline', () => {
+    it('opens Expert Replay in the crop zone with all widgets and the timeline', async () => {
         const enterReplayPreparation = vi.fn()
         globalThis.__.ui.replay = {enterReplayPreparation}
         const expertCamera = {debug: true, positionMode: 'ahead'}
@@ -194,6 +199,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         expect(icon).not.toBeNull()
 
         fireEvent.click(screen.getByRole('button', {name: 'Expert Replay'}))
+        await waitFor(() => expect(globalThis.lgs.stores.ui.video.editing).toBe(true))
 
         expect(globalThis.lgs.settings.ui.replay.camera).toMatchObject({debug: true, cameraAngle: 0})
         expect(globalThis.lgs.stores.replay.camera).toMatchObject({debug: true, cameraAngle: 0})
@@ -212,6 +218,39 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         })
         expect(enterReplayPreparation).not.toHaveBeenCalled()
         expect(globalThis.__.ui.drawerManager.open).not.toHaveBeenCalled()
+    })
+
+    it('abandons a pending Replay entry when the application store is replaced', async () => {
+        const frameCallbacks = []
+        vi.stubGlobal('requestAnimationFrame', callback => {
+            frameCallbacks.push(callback)
+            return frameCallbacks.length
+        })
+        const videoStore = globalThis.lgs.stores.ui.video
+
+        render(
+            <JourneyReplayButton
+                id="launch-basic-replay-cancelled"
+                mode="basic"
+                ariaLabel="Basic Replay"
+            />,
+        )
+
+        fireEvent.click(screen.getByRole('button', {name: 'Basic Replay'}))
+        expect(frameCallbacks).toHaveLength(1)
+        await act(async () => {
+            frameCallbacks.shift()()
+        })
+        expect(frameCallbacks).toHaveLength(1)
+
+        globalThis.lgs = undefined
+        await act(async () => {
+            frameCallbacks.shift()()
+            await Promise.resolve()
+        })
+
+        expect(videoStore.editing).toBe(false)
+        expect(frameCallbacks).toHaveLength(0)
     })
 
     it.each([

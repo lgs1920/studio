@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-08
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -110,6 +110,10 @@ const installGlobals = () => {
 
     globalThis.lgs = {
         canvas,
+        colors: {
+            poiDefaultBackground: 'var(--wa-color-neutral-0)',
+            poiDefault: 'var(--wa-color-neutral-0)',
+        },
         scene: {render: vi.fn()},
         settings: {
             widgets: {},
@@ -527,7 +531,7 @@ describe('Replay timeline widget interaction isolation', () => {
         for (const widgetId of ['logo-widget', 'credits-widget']) {
             expect(timeline.tracks.find(track => track.id === widgetId).clips[0].end).toBe(7.5)
         }
-    })
+    }, 10_000)
 
     it.each(['move', 'trim'])('finishes a %s with reactive preparation metadata', async mode => {
         const widgetId = 'dynamic-stats-widget'

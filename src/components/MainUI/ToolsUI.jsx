@@ -41,6 +41,7 @@ import {updateReplaySceneTransitionStep} from '@Core/ui/replay/ReplaySceneTransi
 import { JourneyToolbarWidget }     from '@Editor/JourneyToolbarWidget'
 import { useEffect, useRef } from 'react'
 import { useSnapshot }              from 'valtio/index'
+import {hydrateDockedWidget} from '@Core/ui/widget-manager/WidgetDockManager'
 
 export const ToolsUI = () => {
     const {usage} = useSnapshot(lgs.settings.ui.journeyToolbar)
@@ -129,6 +130,14 @@ export const ToolsUI = () => {
 
         return () => appContainer.classList.remove('lgs-video-crop-input-mode')
     }, [video.editing, video.preRecording, video.exporting, video.snapshot, video.finalizing])
+
+    useEffect(() => {
+        if (video.editing !== true || video.timelinePreviewActive !== true) {
+            return
+        }
+
+        hydrateDockedWidget()
+    }, [video.editing, video.timelinePreviewActive])
 
     return (
         <div id="lgs-tools-ui">

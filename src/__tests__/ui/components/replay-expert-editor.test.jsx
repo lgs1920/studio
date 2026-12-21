@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -145,6 +145,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     ),
     WaOption: ({children, value}) => <option value={value}>{children}</option>,
     WaSelect: ({children, value, onChange, label}) => <select aria-label={label} value={value} onChange={onChange}>{children}</select>,
+    WaSlider: ({'aria-label': ariaLabel}) => <input type="range" aria-label={ariaLabel}/>,
     WaSplitPanel: ({children, ...props}) => <div {...props}>{children}</div>,
     WaPopover: () => null,
     WaTooltip: () => null,
@@ -295,10 +296,10 @@ describe('Replay Expert editor preview', () => {
         const camBall = screen.getByTestId('expert-preview-cam-ball')
         expect(camBall.dataset.compactPreview).toBe('true')
 
-        fireEvent.click(screen.getByRole('button', {name: 'Expand'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Scene'}))
         expect(camBall.dataset.compactPreview).toBe('false')
 
-        fireEvent.click(screen.getByRole('button', {name: 'Reduce'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Edit'}))
         expect(camBall.dataset.compactPreview).toBe('true')
         unmount()
     })
@@ -354,10 +355,10 @@ describe('Replay Expert editor preview', () => {
         const toolsPanel = screen.getByLabelText('Replay tools')
         expect(within(expertPanel).getByTestId('expert-side-panel-expert')).not.toBeNull()
         expect(within(toolsPanel).getByTestId('expert-side-panel-tools')).not.toBeNull()
-        expect(screen.getByRole('button', {name: 'Widgets'}).dataset.icon).toBe('box')
+        expect(screen.getByRole('button', {name: 'Widgets'}).querySelector('[data-icon="box"]')).not.toBeNull()
         expect(within(toolsPanel).queryByRole('heading', {name: 'Video widgets'})).toBeNull()
         const addButton = within(toolsPanel).getByRole('button', {name: 'Add'})
-        expect(addButton.dataset.icon).toBe('circle-plus')
+        expect(addButton.querySelector('[data-icon="circle-plus"]')).not.toBeNull()
         expect(addButton.dataset.appearance).toBe('filled')
         expect(addButton.dataset.placement).toBe('right-start')
         expect(within(toolsPanel).queryByText('Grid')).toBeNull()
@@ -369,8 +370,6 @@ describe('Replay Expert editor preview', () => {
         expect(root.querySelector('.replay-expert-editor__tools-split').getAttribute('primary')).toBe(toolsSlot)
         expect(root.querySelector('.replay-expert-editor__preview-area').slot).toBe(expertSlot)
         expect(root.querySelector('.replay-expert-editor__grid-controls')).toBeNull()
-        expect(screen.getByRole('button', {name: 'Guides'})).not.toBeNull()
-        expect(root.querySelector('.replay-guide-dropdown--toolbar')).not.toBeNull()
         expect(root.querySelector('.replay-expert-widget-add-dropdown')).not.toBeNull()
         expect(root.querySelector('wa-drawer')).toBeNull()
     })
@@ -404,7 +403,7 @@ describe('Replay Expert editor preview', () => {
         }
 
         bounds = new DOMRect(0, 60, 1280, 660)
-        fireEvent.click(screen.getByRole('button', {name: 'Expand'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Scene'}))
         const expanded = readCrop()
         expect(expanded.scale).toBeGreaterThan(original.scale)
         expect(document.body.style.getPropertyValue('--replay-expert-preview-visible-viewer-clip'))
@@ -444,12 +443,14 @@ describe('Replay Expert editor preview', () => {
         }}))
         expect(board.style).toMatchObject({left: '120px', top: '90px', width: '480px', height: '270px'})
 
-        fireEvent.change(screen.getByRole('combobox', {name: 'Format'}), {target: {value: '9x16'}})
-        expect(__.ui.widgetManager.updateCropRatio).toHaveBeenCalledWith('video-crop-zone', '9x16', 9 / 16, true)
+        await act(async () => {
+            lgs.stores.ui.video.ratio = '9x16'
+        })
+        expect(screen.getByRole('img', {name: 'Format: Story'})).not.toBeNull()
         expect(lgs.stores.ui.video.ratio).toBe('9x16')
     })
 
-    it('uses the existing journey focus when the startup flight has finished', async () => {
+    it('does not reframe the Journey when the startup flight finishes inside the editor', async () => {
         const focus = vi.fn(async () => undefined)
         lgs.stores.main.theJourney = {slug: 'journey-a', tracksLoaded: true, focus}
         const $flight = lgs.stores.ui.mainUI.cameraFlight
@@ -460,18 +461,11 @@ describe('Replay Expert editor preview', () => {
         await act(async () => {
             $flight.running = false
         })
-        expect(focus).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-            flyingTime: 0,
-            preserveCameraPivot: true,
-            rotate: false,
-        }))
-        const {shouldApply} = focus.mock.lastCall[0]
-        expect(shouldApply()).toBe(true)
+        expect(focus).not.toHaveBeenCalled()
 
         await resize(new DOMRect(220, 60, 720, 245))
-        expect(focus).toHaveBeenCalledOnce()
+        expect(focus).not.toHaveBeenCalled()
         unmount()
-        expect(shouldApply()).toBe(false)
     })
 
     it('routes preview gestures to the native Cesium input controller without a replacement controller', () => {
@@ -499,10 +493,9 @@ describe('Replay Expert editor preview', () => {
         expect(scene.controllerHost.controllerCount).toBe(0)
     })
 
-    it('keeps the native camera inputs enabled while restoring the preview layout on exit', () => {
+    it('keeps native camera inputs enabled and restores the preview layout on exit', () => {
         const {unmount} = render(<ReplayExpertEditor/>, {container: root})
         const controller = viewer.scene.screenSpaceCameraController
-        expect(__.ui.cameraManager.stopRotate).toHaveBeenCalledOnce()
         expect(controller.enableRotate).toBe(true)
         expect(controller.enableTilt).toBe(true)
         expect(controller.enableLook).toBe(true)

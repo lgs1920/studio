@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-24
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,6 +27,9 @@ vi.mock('@Components/MainUI/widgets/openWidgetManagementDrawer', () => ({
 vi.mock('@Utils/UIToast', () => ({UIToast: {success: vi.fn(), warning: vi.fn()}}))
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, ...props}) => <button {...props}>{children}</button>,
+    WaCopyButton: ({children, value, copyLabel, tooltip, onWaCopy, ...props}) => (
+        <div {...props} data-copy-value={value} data-copy-label={copyLabel} data-copy-tooltip={tooltip}>{children}</div>
+    ),
     WaDivider: () => <hr/>,
     WaIcon: ({name}) => <span data-icon={name}/>,
 }))

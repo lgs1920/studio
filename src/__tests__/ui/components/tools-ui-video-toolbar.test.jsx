@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -97,8 +97,26 @@ vi.mock('@Components/MainUI/video/ReplayWidgetGuides', () => ({
     ReplayWidgetGuides: () => null,
 }))
 
-vi.mock('@Components/MainUI/video/VideoSceneWidgetsPortal', () => ({
-    VideoSceneWidgetsPortal: ({hidden}) => hidden ? null : <div data-testid="video-widget-host"/>,
+vi.mock('@Components/MainUI/video/VideoSceneWidgetsPortal', async () => {
+    const {useSnapshot} = await import('valtio')
+    return {
+        VideoSceneWidgetsPortal: ({hidden}) => {
+            const video = useSnapshot(lgs.stores.ui.video)
+            const dock = lgs.settings.ui.widgets?.dock
+            if (hidden) return null
+            return (
+                <div data-testid="video-widget-host">
+                    {video.timelinePreviewActive === true && dock?.id === 'replay-timeline-widget'
+                        && dock.mode === 'window'
+                        && <div data-testid="dynamic-widget-replay-timeline-widget"/>}
+                </div>
+            )
+        },
+    }
+})
+
+vi.mock('@Components/MainUI/widgets/WidgetGridOverlay', () => ({
+    WidgetGridOverlay: () => null,
 }))
 
 vi.mock('@Components/MainUI/video/VideoRecordingScreenArea', () => ({
