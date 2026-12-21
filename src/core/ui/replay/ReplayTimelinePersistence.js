@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -577,6 +577,56 @@ export const resolveReplayTimelineWidgetIds = tracks => {
 }
 
 /**
+ * Collect widget instances that still own at least one clip in a saved timeline.
+ *
+ * The manifest also records widgets that used to exist, so it cannot establish
+ * that a widget clip is still present. Only clips on widget tracks count here;
+ * stale clip bindings whose clip was removed are ignored.
+ *
+ * @param {Object|null} value - Timeline snapshot or raw track array.
+ * @returns {string[]} Widget IDs referenced by current widget clips.
+ */
+export const resolveReplayTimelineWidgetClipIds = value => {
+    const timeline = Array.isArray(value) ? {tracks: value} : value ?? {}
+    const tracks = Array.isArray(timeline.tracks) ? timeline.tracks : []
+    const widgetClipBindings = normalizeWidgetClipBindings(timeline.widgetClipBindings)
+    const ids = []
+
+    for (const track of tracks) {
+        if (track?.id === REPLAY_TRACK_ID || track?.kind === REPLAY_TRACK_ID) {
+            continue
+        }
+
+        const trackIds = normalizeReplayTimelineWidgetIds([
+            track?.widgetId,
+            ...(Array.isArray(track?.widgetIds) ? track.widgetIds : []),
+            ...(Array.isArray(track?.members) ? track.members.map(member => member?.id) : []),
+            ...(!track?.widgetId
+                && !(Array.isArray(track?.widgetIds) && track.widgetIds.length > 0)
+                && !(Array.isArray(track?.members) && track.members.length > 0)
+                && !track?.widgetGroup
+                && track?.isGroup !== true
+                && track?.kind !== 'track'
+                && track?.kind !== 'widget-group'
+                    ? [track?.id]
+                    : []),
+        ])
+
+        for (const clip of Array.isArray(track?.clips) ? track.clips : []) {
+            const boundWidgetId = widgetClipBindings[String(clip?.id ?? '')]
+            const clipIds = normalizeReplayTimelineWidgetIds([
+                clip?.widgetId,
+                clip?.metadata?.widgetId,
+                boundWidgetId,
+            ])
+            ids.push(...(clipIds.length > 0 ? clipIds : trackIds))
+        }
+    }
+
+    return normalizeReplayTimelineWidgetIds(ids)
+}
+
+/**
  * Build the complete widget manifest from current rows and an earlier snapshot.
  *
  * The manifest retains known widget IDs so Replay can keep those widgets
@@ -729,6 +779,44 @@ export const removeReplayTimelineWidget = (value, widgetId, {
         widgetClipBindings: Object.fromEntries(Object.entries(timeline.widgetClipBindings)
             .filter(([, boundWidgetId]) => boundWidgetId !== widgetId)),
         tracks,
+    }
+}
+
+/**
+ * Discard clip undo history when Expert preparation closes or recording starts.
+ *
+ * Widget clip bindings are needed while Timeline can still redo a removed
+ * clip. Once the editor is left, bindings to clips that no longer exist and
+ * widget IDs with no active clips can be removed safely.
+ *
+ * @param {Object|null} value - Journey-owned timeline snapshot.
+ * @returns {Object|null} Timeline without orphaned widget history.
+ */
+export const finalizeReplayTimelineWidgetHistory = value => {
+    const timeline = normalizeJourneyReplayVideoTimeline(value)
+    if (!timeline) {
+        return null
+    }
+
+    const widgetClipIds = new Set(timeline.tracks
+        .filter(track => track?.id !== REPLAY_TRACK_ID && track?.kind !== REPLAY_TRACK_ID)
+        .flatMap(track => (track?.clips ?? []).map(clip => String(clip?.id ?? '')))
+        .filter(Boolean))
+    const activeWidgetIds = new Set(resolveReplayTimelineWidgetClipIds(timeline))
+    const allWidgetIds = new Set([
+        ...timeline.widgetManifest,
+        ...resolveReplayTimelineWidgetIds(timeline.tracks),
+        ...Object.values(timeline.widgetClipBindings),
+    ])
+    const cleanedTimeline = [...allWidgetIds].filter(widgetId => (
+        ![CREDITS_WIDGET, LOGO_WIDGET].includes(widgetId.split('#')[0])
+        && !activeWidgetIds.has(widgetId)
+    )).reduce((current, widgetId) => removeReplayTimelineWidget(current, widgetId) ?? current, timeline)
+
+    return {
+        ...cleanedTimeline,
+        widgetClipBindings: Object.fromEntries(Object.entries(cleanedTimeline.widgetClipBindings)
+            .filter(([clipId]) => widgetClipIds.has(clipId))),
     }
 }
 

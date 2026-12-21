@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-18
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,9 +18,11 @@ import {Journey} from '@Core/Journey'
 import {buildReplayPreparationTimeline} from '@Core/ui/replay/ReplayPreparationTimeline'
 import {
     applyReplayTimelineWidgetClipBindings,
+    finalizeReplayTimelineWidgetHistory,
     normalizeJourneyReplayVideoTimeline,
     removeReplayTimelineWidget,
     resolveReplayTimelineClips,
+    resolveReplayTimelineWidgetClipIds,
     resolveReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetManifest,
     resolveReplayTimelineDurationMillis,
@@ -178,6 +180,26 @@ describe('Replay timeline persistence', () => {
         ])).toEqual([])
     })
 
+    it('only resolves manifest widget IDs that still own a widget clip', () => {
+        const timeline = {
+            widgetManifest: ['text-widget#deleted', 'text-widget#bound', 'text-widget#track'],
+            widgetClipBindings: {
+                'bound-clip': 'text-widget#bound',
+                'deleted-clip': 'text-widget#deleted',
+            },
+            tracks: [
+                {id: 'text-widget#deleted', kind: 'text-widget', widgetId: 'text-widget#deleted', clips: []},
+                {id: 'track-1', kind: 'track', clips: [{id: 'bound-clip', start: 0, end: 1}]},
+                {id: 'text-widget#track', kind: 'text-widget', clips: [{id: 'unbound-clip', start: 1, end: 2}]},
+            ],
+        }
+
+        expect(resolveReplayTimelineWidgetClipIds(timeline)).toEqual([
+            'text-widget#bound',
+            'text-widget#track',
+        ])
+    })
+
     it('restores independent widget IDs for split clips and retains them in the manifest', () => {
         const bindings = {'right-clip': 'text-widget#right'}
         const tracks = [
@@ -232,6 +254,62 @@ describe('Replay timeline persistence', () => {
         expect(updated.widgetClipBindings).toEqual({})
         expect(updated.widgetManifest).not.toContain('text-widget#right')
         expect(resolveReplayTimelineWidgetIds(updated.tracks)).not.toContain('text-widget#right')
+    })
+
+    it('discards orphaned widget history after Expert preparation ends', () => {
+        const timeline = {
+            ...savedTimeline,
+            widgetManifest: [
+                'text-widget#title',
+                'text-widget#cut-clone',
+                'date-widget#deleted',
+                'credits-widget',
+                'logo-widget',
+            ],
+            widgetClipBindings: {
+                'title-clip': 'text-widget#title',
+                'right-clip': 'text-widget#cut-clone',
+                'deleted-clip': 'date-widget#deleted',
+            },
+            tracks: [
+                {
+                    id: 'text-widget#title',
+                    kind: 'text-widget',
+                    widgetId: 'text-widget#title',
+                    widgetIds: ['text-widget#title', 'text-widget#cut-clone', 'date-widget#deleted'],
+                    clips: [
+                        {id: 'title-clip', widgetId: 'text-widget#title', start: 0, end: 2},
+                        {id: 'right-clip', widgetId: 'text-widget#title', start: 2, end: 4},
+                    ],
+                },
+                savedTimeline.tracks.find(track => track.id === 'replay'),
+            ],
+        }
+
+        const finalized = finalizeReplayTimelineWidgetHistory(timeline)
+
+        expect(finalized.widgetManifest).toEqual([
+            'text-widget#title',
+            'text-widget#cut-clone',
+            'credits-widget',
+            'logo-widget',
+        ])
+        expect(finalized.widgetClipBindings).toEqual({
+            'title-clip': 'text-widget#title',
+            'right-clip': 'text-widget#cut-clone',
+        })
+        expect(resolveReplayTimelineWidgetIds(finalized.tracks)).not.toContain('date-widget#deleted')
+    })
+
+    it('removes a deleted clip binding when finalizing edit history', () => {
+        const finalized = finalizeReplayTimelineWidgetHistory({
+            ...savedTimeline,
+            widgetClipBindings: {'removed-clip': 'text-widget#undo-only'},
+            widgetManifest: [...savedTimeline.widgetManifest, 'text-widget#undo-only'],
+        })
+
+        expect(finalized.widgetManifest).not.toContain('text-widget#undo-only')
+        expect(finalized.widgetClipBindings).toEqual({})
     })
 
     it('collects every widget referenced by a shared track', () => {

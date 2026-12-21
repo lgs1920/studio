@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-28
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,7 +18,7 @@ import { DynamicWidget } from '@Components/MainUI/widgets/DynamicWidget'
 import { WidgetPreviewContext } from '@Components/MainUI/widgets/WidgetContexts'
 import { MapOverlaySurface } from '@Components/MainUI/MapOverlaySurface'
 import { WaSpinner } from '@awesome.me/webawesome/dist/react'
-import { VIDEO_WIDGETS_BOARD } from '@Core/constants'
+import {CREDITS_WIDGET, LOGO_WIDGET, VIDEO_WIDGETS_BOARD} from '@Core/constants'
 import {hasVideoBoardArea} from '@Core/ui/widget-manager/widgetLayoutRect'
 import { WidgetDynamicRenderer } from '@Core/ui/widget-manager/dynamic-render/WidgetDynamicRender'
 import { resolveWidgetCatalogGroup } from '@Core/ui/widget-manager/resolveWidgetCatalogGroup'
@@ -33,6 +33,7 @@ import {
 import {isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import {
     normalizeReplayTimelineWidgetIds,
+    resolveReplayTimelineWidgetClipIds,
     resolveReplayTimelineWidgetIds,
 } from '@Core/ui/replay/ReplayTimelinePersistence'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
@@ -104,14 +105,39 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const timeline = expertPreview && preparedTimeline?.journeySlug !== main?.theJourney?.slug
         ? savedTimeline
         : preparedTimeline ?? savedTimeline
-    const timelineWidgetIds = filterReplayVideoWidgetKeys(normalizeReplayTimelineWidgetIds([
+    const rawSavedTimelineWidgetIds = normalizeReplayTimelineWidgetIds([
         ...(timeline?.widgetManifest ?? []),
         ...resolveReplayTimelineWidgetIds(timeline?.tracks),
-    ]), {
+    ])
+    const timelineWidgetIds = filterReplayVideoWidgetKeys(expertPreview
+        ? normalizeReplayTimelineWidgetIds([
+            ...resolveReplayTimelineWidgetClipIds(timeline),
+            ...rawSavedTimelineWidgetIds.filter(widgetId => (
+                [CREDITS_WIDGET, LOGO_WIDGET].includes(widgetId.split('#')[0])
+            )),
+        ])
+        : rawSavedTimelineWidgetIds, {
         basicReplay,
         widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
         widgetEntries: widgetEntryById,
     }).join('|')
+    const registeredIds = new Set(widgetIds.split('|').filter(Boolean))
+    const registeredTypes = new Set([...registeredIds].map(widgetId => widgetId.split('#')[0]))
+    const savedTimelineWidgetIds = timelineWidgetIds.split('|').filter(Boolean)
+    const requiredWidgetTypes = getReplayVideoWidgetTypes({
+        basicReplay,
+        widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
+    })
+    const missingRequiredWidgetIds = requiredWidgetTypes.filter(type => !registeredTypes.has(type))
+        .map(type => savedTimelineWidgetIds.find(id => id.split('#')[0] === type)
+                     ?? getReplayVideoWidgetRegistrationId(type, {basicReplay}))
+    const missingExpertWidgetIds = expertPreview
+        ? savedTimelineWidgetIds.filter(id => !requiredWidgetTypes.includes(id.split('#')[0])
+                                              && !registeredIds.has(id)
+                                              && (id.includes('#') || !registeredTypes.has(id)))
+        : []
+    const missingWidgetIds = [...new Set([...missingRequiredWidgetIds, ...missingExpertWidgetIds])]
+    const missingWidgetIdsKey = missingWidgetIds.join('|')
 
     const [boardElement, setBoardElement] = useState(null)
     const [widgetsMounted, setWidgetsMounted] = useState(false)
@@ -262,22 +288,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         }
 
         const renderer = WidgetDynamicRenderer.instance
-        const registeredIds = new Set(widgetIds.split('|').filter(Boolean))
-        const registeredTypes = new Set([...registeredIds].map(widgetId => widgetId.split('#')[0]))
-        const savedIds = timelineWidgetIds.split('|').filter(Boolean)
-        const requiredTypes = getReplayVideoWidgetTypes({
-            basicReplay,
-            widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
-        })
-        const missingRequired = requiredTypes.filter(type => !registeredTypes.has(type))
-            .map(type => savedIds.find(id => id.split('#')[0] === type)
-                         ?? getReplayVideoWidgetRegistrationId(type, {basicReplay}))
-        const missingExpertWidgets = expertPreview
-            ? savedIds.filter(id => !requiredTypes.includes(id.split('#')[0]) && !registeredIds.has(id)
-                                    && (id.includes('#') || !registeredTypes.has(id)))
-            : []
-
-        for (const widgetId of [...missingRequired, ...missingExpertWidgets]) {
+        for (const widgetId of missingWidgetIdsKey.split('|').filter(Boolean)) {
             const group = resolveWidgetCatalogGroup(widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD})
             if (!group) {
                 console.error(`[LGS1920][ReplayWidgets] No catalogue group found for ${widgetId}`)
@@ -291,7 +302,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
                 console.error(`[LGS1920][ReplayWidgets] Failed to mount ${widgetId}`, error)
             })
         }
-    }, [hidden, basicReplay, expertPreview, replayMode, showBasicCompass, showBasicProfile, timelineWidgetIds, widgetIds])
+    }, [hidden, missingWidgetIdsKey, replayMode])
 
     useEffect(() => {
         if (!boardReady || hidden || !videoCaptureActive || !widgetIds) {

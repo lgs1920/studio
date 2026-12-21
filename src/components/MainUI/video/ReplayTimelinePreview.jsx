@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -78,8 +78,10 @@ import {
     isReplayTimelineSourceUnchanged,
     normalizeJourneyReplayVideoTimeline,
     applyReplayTimelineWidgetClipBindings,
+    finalizeReplayTimelineWidgetHistory,
     removeReplayTimelineWidget,
     resolveReplayTimelineClips,
+    resolveReplayTimelineWidgetClipIds,
     resolveReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetManifest,
     restoreReplayTimelineTracks,
@@ -756,9 +758,14 @@ const resolveRemovedExpertWidgetIds = (event, timelineState) => {
 
         const clip = detail.clip
         const clipId = String(clip?.id ?? detail.clipId ?? '')
+        const trackId = String(detail.trackId ?? clip?.trackId ?? '')
+        const track = timelineState?.tracks?.find(candidate => String(candidate?.id) === trackId)
+            ?? detail.previousTracks?.find(candidate => String(candidate?.id) === trackId)
+        const trackWidgetIds = resolveReplayTimelineWidgetIds(track ? [track] : [])
         const widgetId = timelineState?.widgetClipBindings?.[clipId]
             ?? clip?.widgetId
             ?? clip?.metadata?.widgetId
+            ?? (trackWidgetIds.length === 1 ? trackWidgetIds[0] : null)
 
         return typeof widgetId === 'string' && widgetId.trim() !== '' ? [widgetId] : []
     }
@@ -867,6 +874,19 @@ const hasExpertReplayWidgetLeak = timeline => {
         basicReplay: false,
         entry: resolveReplayWidgetEntry(widgetId),
     }))
+}
+
+/** Return saved widget IDs that still have clips or are mandatory in Expert Replay. */
+const resolveExpertTimelineWidgetIdsForRehydration = timeline => {
+    const activeClipWidgetIds = new Set(resolveReplayTimelineWidgetClipIds(timeline))
+    return [...new Set([
+        ...(timeline?.widgetManifest ?? []),
+        ...resolveReplayTimelineWidgetIds(timeline?.tracks),
+        ...Object.values(timeline?.widgetClipBindings ?? {}),
+    ])].filter(widgetId => (
+        [CREDITS_WIDGET, LOGO_WIDGET].includes(widgetId.split('#')[0])
+        || activeClipWidgetIds.has(widgetId)
+    ))
 }
 
 /**
@@ -1352,10 +1372,7 @@ export const ReplayTimelinePreview = forwardRef(({
     }), [projectedBaseTracks, projection, timelineForTrackRestoration])
     const widgetManifest = useMemo(() => resolveReplayTimelineWidgetManifest(
         widgetOrder,
-        [
-            ...(journeyTimeline?.widgetManifest ?? []),
-            ...resolveReplayTimelineWidgetIds(journeyTimeline?.tracks),
-        ],
+        resolveExpertTimelineWidgetIdsForRehydration(journeyTimeline),
     ), [journeyTimeline, widgetOrder])
     const preparationTracks = effectivePreparationTimeline?.tracks
     const trackSource = Array.isArray(preparationTracks) ? preparationTracks : baseTracks
@@ -1463,6 +1480,48 @@ export const ReplayTimelinePreview = forwardRef(({
 
         window.addEventListener(WIDGET_REMOVED_EVENT, handleExpertWidgetRemoval)
         return () => window.removeEventListener(WIDGET_REMOVED_EVENT, handleExpertWidgetRemoval)
+    }, [journey, linkedPreparation, projectionJourney.slug, replay.basicPreparationActive, video.replayExpertEditorActive])
+
+    useEffect(() => {
+        if (!linkedPreparation
+            || video.replayExpertEditorActive !== true
+            || replay.basicPreparationActive === true) {
+            return undefined
+        }
+
+        return () => {
+            const currentVideo = lgs.stores.ui.video
+            const currentReplay = lgs.stores.replay
+            const recordingStarted = currentVideo.preRecording === true
+                || currentVideo.exporting === true
+                || currentVideo.snapshot === true
+                || currentVideo.finalizing === true
+            const expertPreparationExited = currentVideo.editing !== true
+                || currentVideo.timelinePreviewActive !== true
+                || currentReplay.recordingSync !== true
+                || currentVideo.replayExpertEditorActive !== true
+                || currentReplay.basicPreparationActive === true
+            if (!recordingStarted && !expertPreparationExited) {
+                return
+            }
+
+            const preparationTimeline = currentReplay.preparationTimeline
+            const preparationBelongsToJourney = projectionJourney.slug
+                ? preparationTimeline?.journeySlug === projectionJourney.slug
+                : preparationTimeline?.journeySlug == null
+            const timelineToFinalize = preparationBelongsToJourney
+                ? preparationTimeline
+                : journey?.replay?.videoTimeline
+            const finalizedTimeline = finalizeReplayTimelineWidgetHistory(timelineToFinalize)
+            if (!finalizedTimeline) {
+                return
+            }
+
+            if (preparationBelongsToJourney) {
+                currentReplay.preparationTimeline = finalizedTimeline
+            }
+            persistJourneyReplayVideoTimeline(journey, finalizedTimeline)
+        }
     }, [journey, linkedPreparation, projectionJourney.slug, replay.basicPreparationActive, video.replayExpertEditorActive])
 
     useEffect(() => {
@@ -2382,7 +2441,12 @@ export const ReplayTimelinePreview = forwardRef(({
                     ...Object.values(widgetClipBindings),
                 ]),
             }
-            const rebasedEditState = applyReplayTimelineClipEdits(nextTimelineState) ?? nextTimelineState
+            const appliedEditState = applyReplayTimelineClipEdits(nextTimelineState) ?? nextTimelineState
+            const rebasedEditState = removedWidgetIds
+                .filter(widgetId => ![CREDITS_WIDGET, LOGO_WIDGET].includes(widgetId.split('#')[0]))
+                .reduce((currentTimeline, widgetId) => (
+                    removeReplayTimelineWidget(currentTimeline, widgetId) ?? currentTimeline
+                ), appliedEditState)
             lgs.stores.replay.preparationTimeline = rebasedEditState
             persistJourneyReplayVideoTimeline(journey, rebasedEditState)
 

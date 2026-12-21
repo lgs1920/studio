@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -419,7 +419,15 @@ describe('VideoSceneWidgetsPortal', () => {
         document.body.append(editor)
         try {
             lgs.settings.ui.replay.userMode = 'basic'
-            lgs.theJourney = {replay: {videoTimeline: {widgetManifest: ['profile-widget#saved']}}}
+            lgs.theJourney = {replay: {videoTimeline: {
+                widgetManifest: ['profile-widget#saved'],
+                tracks: [{
+                    id: 'profile-widget#saved',
+                    kind: 'profile-widget',
+                    widgetId: 'profile-widget#saved',
+                    clips: [{id: 'profile-saved-clip', widgetId: 'profile-widget#saved', start: 0, end: 1}],
+                }],
+            }}}
             lgs.stores.ui.widget.list.set('credits-widget#basic-replay', {
                 widgetsBoard: 'video-crop-zone', zIndex: 11000, replayMode: 'basic',
             })
@@ -455,6 +463,35 @@ describe('VideoSceneWidgetsPortal', () => {
             expect(document.querySelector(creditsSelector)).not.toBeNull()
             expect(editor.querySelector(expertCreditsSelector)).toBeNull()
             expect(document.querySelector(creditsSelector)).not.toBe(credits)
+        }
+        finally {
+            editor.remove()
+        }
+    })
+
+    it('does not rehydrate a manifest-only widget after its timeline clip was deleted', async () => {
+        const editor = document.createElement('div')
+        editor.className = 'replay-expert-editor'
+        document.body.append(editor)
+        try {
+            lgs.theJourney = {replay: {videoTimeline: {
+                widgetManifest: ['profile-widget#deleted'],
+                tracks: [{id: 'profile-widget#deleted', kind: 'profile-widget',
+                    widgetId: 'profile-widget#deleted', clips: []}],
+            }}}
+            await act(async () => {
+                lgs.stores.ui.video.replayExpertEditorActive = true
+            })
+
+            render(<VideoSceneWidgetsPortal context={proxy({resizing: false})}/>)
+
+            await waitFor(() => expect(portalHarness.renderWidget).toHaveBeenCalledWith(
+                'multi-purpose-widgets', 'logo-widget#expert-replay', expect.anything(),
+            ))
+            expect(portalHarness.renderWidget).not.toHaveBeenCalledWith(
+                'journey-widgets', 'profile-widget#deleted', expect.anything(),
+            )
+            expect(document.querySelector('[data-widget-id="profile-widget#deleted"]')).toBeNull()
         }
         finally {
             editor.remove()

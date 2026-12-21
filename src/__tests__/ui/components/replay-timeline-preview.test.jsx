@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -494,7 +494,9 @@ describe('ReplayTimelinePreview', () => {
                 sourceSignature: 'saved',
                 widgetManifest: [widgetId],
                 tracks: [
-                    {id: widgetId, kind: widgetType, widgetId, clips: []},
+                    {id: widgetId, kind: widgetType, widgetId, clips: [
+                        {id: `${widgetId}-clip`, widgetId, start: 0, end: 1},
+                    ]},
                     {id: 'replay', kind: 'replay', clips: []},
                 ],
             }
@@ -585,7 +587,10 @@ describe('ReplayTimelinePreview', () => {
         expect(container.querySelector('lgs1920-timeline').tracks.map(track => track.id)).toEqual(remainingTrackIds)
     })
 
-    it('deletes the Expert widget and its timeline references when its clip is removed', async () => {
+    it.each([
+        {description: 'clip metadata', omitWidgetIdentity: false},
+        {description: 'its single-widget track', omitWidgetIdentity: true},
+    ])('deletes the Expert widget and its timeline references using $description when its clip is removed', async ({omitWidgetIdentity}) => {
         const widgetId = 'text-widget#deleted-clip'
         const journey = setCurrentJourney()
         globalThis.lgs.settings.widgets['text-widget'] = {
@@ -623,6 +628,13 @@ describe('ReplayTimelinePreview', () => {
 
         const widgetTrack = timelineElement.tracks.find(track => track.id === widgetId)
         const clip = widgetTrack.clips[0]
+        const removedClip = JSON.parse(JSON.stringify(clip))
+        if (omitWidgetIdentity) {
+            delete removedClip.widgetId
+            if (removedClip.metadata) {
+                delete removedClip.metadata.widgetId
+            }
+        }
         const tracks = JSON.parse(JSON.stringify(timelineElement.tracks)).map(track => (
             track.id === widgetId
                 ? {...track, clips: track.clips.filter(candidate => candidate.id !== clip.id)}
@@ -633,7 +645,7 @@ describe('ReplayTimelinePreview', () => {
             timelineElement.dispatchEvent(new CustomEvent('lgs1920-timeline-remove-clip', {
                 bubbles: true,
                 detail: {
-                    clip,
+                    clip: removedClip,
                     clipId: clip.id,
                     trackId: widgetId,
                     tracks,
@@ -691,16 +703,6 @@ describe('ReplayTimelinePreview', () => {
         const currentTimeline = lgs.stores.replay.preparationTimeline
         const widgetTrack = currentTimeline.tracks.find(track => track.id === widgetId)
         const emptyWidgetTrack = {...widgetTrack, clips: []}
-        const emptyTimeline = {
-            ...currentTimeline,
-            widgetManifest: [widgetId],
-            tracks: currentTimeline.tracks.map(track => track.id === widgetId ? emptyWidgetTrack : track),
-        }
-        await act(async () => {
-            lgs.stores.replay.preparationTimeline = emptyTimeline
-            journey.replay.videoTimeline = emptyTimeline
-        })
-        await waitFor(() => expect(timelineElement.tracks.find(track => track.id === widgetId)?.clips).toEqual([]))
 
         const tracks = timelineElement.tracks.filter(track => track.id !== widgetId)
         await act(async () => {
@@ -1295,6 +1297,54 @@ describe('ReplayTimelinePreview', () => {
         restoredRender.unmount()
     })
 
+    it.each(['record', 'exit'])('clears stale widget Undo history when Expert preview ends for %s', async boundary => {
+        const journey = setCurrentJourney()
+        lgs.stores.ui.video.replayExpertEditorActive = true
+        const {unmount} = render(<ReplayTimelinePreview/>)
+
+        await waitFor(() => expect(lgs.stores.replay.preparationTimeline?.journeySlug).toBe('journey-1'))
+        const orphanWidgetId = 'text-widget#undo-only'
+        const staleTimeline = JSON.parse(JSON.stringify(lgs.stores.replay.preparationTimeline))
+        staleTimeline.widgetManifest = [...staleTimeline.widgetManifest, orphanWidgetId]
+        staleTimeline.widgetClipBindings = {
+            ...staleTimeline.widgetClipBindings,
+            'removed-clip': orphanWidgetId,
+        }
+        staleTimeline.tracks.push({
+            id: orphanWidgetId,
+            kind: 'text-widget',
+            widgetId: orphanWidgetId,
+            widgetIds: [orphanWidgetId],
+            clips: [],
+        })
+
+        act(() => {
+            lgs.stores.replay.preparationTimeline = staleTimeline
+            journey.replay.videoTimeline = staleTimeline
+            if (boundary === 'record') {
+                Object.assign(lgs.stores.ui.video, {editing: false, preRecording: true})
+            }
+            else {
+                Object.assign(lgs.stores.ui.video, {
+                    editing: false,
+                    timelinePreviewActive: false,
+                    replayExpertEditorActive: false,
+                })
+                lgs.stores.replay.recordingSync = false
+                lgs.stores.replay.preparationTimeline = null
+            }
+        })
+
+        await waitFor(() => {
+            expect(journey.replay.videoTimeline.widgetManifest).not.toContain(orphanWidgetId)
+            expect(journey.replay.videoTimeline.widgetClipBindings).not.toHaveProperty('removed-clip')
+            expect(journey.replay.videoTimeline.tracks.some(track => track.id === orphanWidgetId)).toBe(false)
+        })
+        expect(journey.replay.videoTimeline.widgetManifest).toContain('dynamic-stats-widget')
+        expect(journey.persistToDatabase).toHaveBeenCalled()
+        unmount()
+    })
+
     it('persists and restores edited widget rows on their Journey', async () => {
         const journey = setCurrentJourney()
         const firstRender = render(<ReplayTimelinePreview/>)
@@ -1420,14 +1470,21 @@ describe('ReplayTimelinePreview', () => {
         expect(journey.persistToDatabase).toHaveBeenCalledOnce()
     })
 
-    it('mounts widget instances retained by a Journey timeline manifest', async () => {
+    it('mounts a Journey widget retained by an active timeline clip', async () => {
         setCurrentJourney({
             videoTimeline: {
                 version: 1,
                 journeySlug: 'journey-1',
                 sourceSignature: 'stale-source',
                 widgetManifest: ['text-widget#journey-title'],
-                tracks: [],
+                tracks: [
+                    {
+                        id: 'text-widget#journey-title',
+                        kind: 'text-widget',
+                        widgetId: 'text-widget#journey-title',
+                        clips: [{id: 'journey-title-clip', widgetId: 'text-widget#journey-title', start: 0, end: 1}],
+                    },
+                ],
             },
         })
 
@@ -1442,6 +1499,32 @@ describe('ReplayTimelinePreview', () => {
                 replayMode: 'expert',
             },
         ))
+    })
+
+    it('does not rehydrate a Journey widget whose timeline clip was deleted', async () => {
+        const widgetId = 'text-widget#deleted-clip'
+        const journey = setCurrentJourney({
+            videoTimeline: {
+                version: 1,
+                journeySlug: 'journey-1',
+                sourceSignature: 'stale-source',
+                widgetManifest: [widgetId],
+                tracks: [
+                    {id: widgetId, kind: 'text-widget', widgetId, clips: []},
+                ],
+            },
+        })
+
+        const {container} = render(<ReplayTimelinePreview/>)
+
+        await waitFor(() => expect(journey.replay.videoTimeline.widgetManifest).not.toContain(widgetId))
+        expect(widgetRendererHarness.renderWidget).not.toHaveBeenCalledWith(
+            'journey-widgets',
+            widgetId,
+            expect.anything(),
+        )
+        expect(container.querySelector('lgs1920-timeline').tracks
+            .some(track => resolveReplayTimelineWidgetIds([track]).includes(widgetId))).toBe(false)
     })
 
     it('keeps the optimistic playhead while Replay publishes a stale frame', async () => {
