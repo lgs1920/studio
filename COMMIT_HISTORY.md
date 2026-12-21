@@ -6020,3 +6020,79 @@
 ## 2026-12-20 — [`fix: continue Replay Record after tile readiness timeout`](https://github.com/lgs1920/studio/commit/37417b08673a2e8a612b2bacb17cf7f3c79d0fb4)
 
 - Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: harden cartographic cache consistency`](https://github.com/lgs1920/studio/commit/307352c0e1ae360296e20483e062086c9c85631d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`docs: tighten testing contract workflow`](https://github.com/lgs1920/studio/commit/8d64c8ec572e0d95ae8b67564a1849b69ff4b754)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`test: synchronize UI contracts with current behavior`](https://github.com/lgs1920/studio/commit/d637b88946606499b1a744054b155ba6023c27dc)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: bound timezone cache and guard configuration races`](https://github.com/lgs1920/studio/commit/8e5d1698df650cf66390bd0a7590ebc1872043c4)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`fix: harden Replay export readiness handling`](https://github.com/lgs1920/studio/commit/70cd23ee74cca76f94a88786f48eb44bf790eff9)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`perf: reuse unchanged widget capture regions`](https://github.com/lgs1920/studio/commit/fc2ac5b15bf1f7edf4b2aa0b6c63b237147f294e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-20 — [`docs: clarify Replay follow-up tasks`](https://github.com/lgs1920/studio/commit/fe1f4f454d2b87c32952aec71dd1a7b229827549)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`Merge remote-tracking branch 'origin/feat/replay-expert-editor' into feat/replay-expert-editor`](https://github.com/lgs1920/studio/commit/578c8a8d45bfdb771e37ed67377a879628713d1b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`chore: remove LGS1920 console logs`](https://github.com/lgs1920/studio/commit/5e77e6af84614b7bf38a4c41c0ef0ef23367490d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`fix: prune orphaned Replay widget history`](https://github.com/lgs1920/studio/commit/a03e852442651c34a2feea082f0c0b6bb8e7125f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`feat: add Replay scene transition overlays`](https://github.com/lgs1920/studio/commit/b7ea97b02f8e154d40609c8fe30d934b28cf8baf)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`feat: cache dynamic Replay widget parts`](https://github.com/lgs1920/studio/commit/0d3a4bb87b609516006062462c8fd148e374c07f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`fix: stabilize Replay UI interactions`](https://github.com/lgs1920/studio/commit/66852275414830b1c289bb39afea8f89cab61a42)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`test: align unit and map contracts`](https://github.com/lgs1920/studio/commit/fb91fca90b8f083196d68569687dfd7775e5ead9)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`chore: update project dependencies`](https://github.com/lgs1920/studio/commit/f340b4b5ba36fa69080e5b4a221892f6e59001b0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`feat: add local console diagnostics`](https://github.com/lgs1920/studio/commit/8f255d4cd6b0a1d6b53fd7d2623cd3cffab89562)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`style: add GPU icon to settings header`](https://github.com/lgs1920/studio/commit/10db5a1b05739bc7c878e5d2a681d25bcd93edf6)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`feat: render table console diagnostics`](https://github.com/lgs1920/studio/commit/b491432376ee9653eb1a334e607827514b462ca7)
+
+- Recorded automatically from Git history.
+
+## 2026-12-21 — [`chore: ignore Vitest artifacts`](https://github.com/lgs1920/studio/commit/4a763313c30b579dd674826fdf1fd37784077001)
+
+- Recorded automatically from Git history.
