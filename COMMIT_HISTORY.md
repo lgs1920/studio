@@ -2417,3 +2417,7 @@
 ## 2026-12-16 — [`docs(release): prepare Site v1.1.3 changelog`](https://github.com/lgs1920/studio/commit/460c3a840d67cc670133c2a1ebfb73cd7e549293)
 
 - Recorded automatically from Git history.
+
+## 2026-12-21 — [`docs: synchronize testing contract rules`](https://github.com/lgs1920/studio/commit/7b124d4008504c221a21fd2560b92527184587b1)
+
+- Recorded automatically from Git history.
