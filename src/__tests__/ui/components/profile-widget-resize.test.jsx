@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -90,6 +90,7 @@ describe('ProfileWidget resize ratio', () => {
             expect(widgetMocks.config.resizable).toBe(true)
             expect(widgetMocks.config.scalable).toBe(false)
             expect(widgetMocks.config.constrainResizeToContent).toBe(false)
+            expect(widgetMocks.config.captureMode).toBe('parts')
             expect(screen.getByTestId('profile-chart').dataset.width).toBe('100%')
             expect(screen.getByTestId('profile-chart').dataset.height).toBe('100%')
         })

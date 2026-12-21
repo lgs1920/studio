@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,6 +28,7 @@ vi.mock('@Components/MainUI/widgets/Widget', () => ({
         <div
             data-attach-to={config.attachTo}
             data-can-edit={String(config.contextMenu.canEdit)}
+            data-capture-mode={config.captureMode}
             data-can-hide={String(config.canHide)}
             data-can-lock={String(config.canLock)}
             data-can-position={String(config.contextMenu.canPosition)}
@@ -97,6 +98,7 @@ describe('CompassWidget video placement', () => {
         )
 
         const widget = screen.getByTestId('widget')
+        expect(widget.getAttribute('data-capture-mode')).toBe('parts')
         expect(widget.getAttribute('data-attach-to')).toBe('top-left')
         expect(widget.getAttribute('data-can-edit')).toBe('true')
         expect(widget.getAttribute('data-can-hide')).toBe('false')

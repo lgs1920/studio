@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -2019,7 +2019,8 @@ const WidgetHost = ({
                 embedFonts:      true,
                 exclude:         config.captureExclude ?? [],
                 excludeMode:     'remove',
-                captureWholeWidget: config.captureWholeWidget ?? false,
+                captureMode: config.captureMode
+                    ?? (config.captureWholeWidget === true ? 'whole' : 'parts'),
                 // Pin SnapDOM's DPR so its scale is the physical capture density.
                 scale:           LGS_WIDGET_SCALE_BASE,
                 dpr:             1,

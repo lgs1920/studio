@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-13
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -182,6 +182,7 @@ export const ProfileWidget = ({id, context, zIndex, widgetsBoard: persistedWidge
             canLock:         !basicReplayProfile,
             stopPropagation: false,
             snap:        false,
+            captureMode: 'parts',
             widgetsBoard: widgetsBoard,
             zIndex:      zIndex,
         }

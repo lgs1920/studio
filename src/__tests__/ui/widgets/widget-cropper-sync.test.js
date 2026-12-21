@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -145,6 +145,7 @@ describe('WidgetCropper syncCropDimensionsFromElement', () => {
         const overlay = document.createElement('div')
         overlay.getBoundingClientRect = surface.getBoundingClientRect
         const target = document.createElement('div')
+        target.className = 'lgs-widget'
         target.dataset.widgetId = config.id
         target.getBoundingClientRect = () => new DOMRect(265, 115, 320, 180)
         const logicalBounds = document.createElement('div')

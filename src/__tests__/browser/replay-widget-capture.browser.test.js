@@ -8,13 +8,16 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {afterEach, expect, test, vi} from 'vitest'
+import {createElement} from 'react'
+import {createRoot} from 'react-dom/client'
+import {flushSync} from 'react-dom'
 import {Cartesian3, CesiumWidget, Color, EllipsoidTerrainProvider, SceneMode} from 'cesium'
 import {snapdom} from '@zumer/snapdom'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
@@ -24,6 +27,10 @@ import {CanvasOverlayComposer} from '@Core/ui/screen-media-recorder/composer/Can
 import {IsolatedReplayRenderHost} from '@Core/ui/replay/IsolatedReplayRenderHost'
 import {prepareReplaySceneTilesForCapture} from '@Core/ui/replay/ReplaySceneTileReadiness'
 import {ReplayDeferredExporter} from '@Core/ui/replay/ReplayDeferredExporter'
+import {CompassFlat} from '@Components/MainUI/compass/CompassFlat'
+import {CompassFull} from '@Components/MainUI/compass/CompassFull'
+import {CompassLight} from '@Components/MainUI/compass/CompassLight'
+import {CompassModern} from '@Components/MainUI/compass/CompassModern'
 
 const resources = []
 const snapdomCaptureCalls = vi.hoisted(() => ({elements: []}))
@@ -52,7 +59,7 @@ const createWidgetFixture = () => {
 /** Build a stats-shaped widget whose marked children can be cached independently. */
 const createMarkedStatsFixture = () => {
     const element = document.createElement('div')
-    element.style.cssText = 'box-sizing:border-box;width:320px;padding:12px;display:flex;flex-direction:column;gap:8px;font:24px sans-serif;color:white;background:rgba(0,0,0,0.7);border:2px solid white;border-radius:12px'
+    element.style.cssText = 'box-sizing:border-box;width:320px;padding:12px;display:flex;flex-direction:column;gap:8px;font:24px sans-serif;color:white;background:rgba(0,0,0,0.7);border:2px solid white;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.35);backdrop-filter:blur(2px)'
 
     const summary = document.createElement('div')
     summary.style.cssText = 'height:34px;display:flex;align-items:center;justify-content:space-between'
@@ -84,8 +91,81 @@ const createMarkedStatsFixture = () => {
     return element
 }
 
+/** Build a canvas-backed widget whose chart bitmap updates without DOM mutations. */
+const createMarkedCanvasFixture = () => {
+    const element = document.createElement('div')
+    element.style.cssText = 'box-sizing:border-box;width:280px;padding:12px;display:flex;flex-direction:column;gap:8px;color:white;background:rgba(0,0,0,0.7);border:2px solid white;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.35)'
+
+    const label = document.createElement('div')
+    label.className = STATIC_WIDGET_PART
+    label.style.cssText = 'font:14px sans-serif'
+    label.textContent = 'Elevation profile'
+
+    const chart = document.createElement('div')
+    chart.className = DYNAMIC_WIDGET_PART
+    chart.style.cssText = 'width:240px;height:60px'
+    const canvas = document.createElement('canvas')
+    canvas.width = 240
+    canvas.height = 60
+    canvas.style.cssText = 'width:240px;height:60px'
+    chart.append(canvas)
+    element.append(label, chart)
+    document.body.append(element)
+    resources.push(() => element.remove())
+    return {element, canvas}
+}
+
+/** Mount a production Compass SVG in a capture-sized widget host. */
+const createCompassCaptureFixture = CompassComponent => {
+    const element = document.createElement('div')
+    element.style.cssText = 'width:180px;height:180px;overflow:visible'
+    const compass = document.createElement('div')
+    compass.className = `lgs-compass ${DYNAMIC_WIDGET_PART}`
+    compass.style.cssText = [
+        'width:180px', 'height:180px', 'overflow:visible',
+        '--lgs-compass-background:#1e293b', '--lgs-compass-overBackground:#334155',
+        '--lgs-compass-poles:#f8fafc', '--lgs-compass-text:#f8fafc',
+        '--lgs-compass-needle-north:#ef4444', '--lgs-compass-needle-south:#f8fafc',
+        '--lgs-compass-needle-center:#facc15',
+    ].join(';')
+    element.append(compass)
+    document.body.append(element)
+    const root = createRoot(compass)
+    flushSync(() => root.render(createElement(CompassComponent)))
+    resources.push(() => {
+        root.unmount()
+        element.remove()
+    })
+    return element
+}
+
 /** Read pixels to include completed raster work in the measured composition workload. */
 const readPixels = canvas => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+
+/** Summarize visible pixel coverage when comparing independently captured widget layers. */
+const summarizePixelCoverage = (pixels, width) => {
+    let visiblePixels = 0
+    let left = width
+    let top = pixels.length / 4 / width
+    let right = -1
+    let bottom = -1
+
+    for (let index = 3; index < pixels.length; index += 4) {
+        if (pixels[index] === 0) {
+            continue
+        }
+        const pixelIndex = (index - 3) / 4
+        const x = pixelIndex % width
+        const y = Math.floor(pixelIndex / width)
+        visiblePixels += 1
+        left = Math.min(left, x)
+        top = Math.min(top, y)
+        right = Math.max(right, x)
+        bottom = Math.max(bottom, y)
+    }
+
+    return {visiblePixels, left, top, right, bottom}
+}
 
 /** Compare buffers without expanding every channel into assertion diagnostics. */
 const samePixels = (left, right) => left.length === right.length && left.every((channel, index) => channel === right[index])
@@ -172,10 +252,10 @@ test('matches whole-widget rendering while reusing unchanged stats parts', async
     resources.push(() => perPartWidget.remove())
 
     const wholeMirror = new Widget2Canvas(wholeWidget, {
-        refreshMode: 'manual', captureWholeWidget: true, scale: 1, dpr: 1,
+        refreshMode: 'manual', captureMode: 'whole', scale: 1, dpr: 1,
     })
     const perPartMirror = new Widget2Canvas(perPartWidget, {
-        refreshMode: 'manual', captureWholeWidget: false, scale: 1, dpr: 1,
+        refreshMode: 'manual', captureMode: 'parts', scale: 1, dpr: 1,
     })
     resources.push(() => wholeMirror.destroy(), () => perPartMirror.destroy())
     await wholeMirror.init()
@@ -192,8 +272,8 @@ test('matches whole-widget rendering while reusing unchanged stats parts', async
         height: wholeMirror.getCaptureGeometry().height,
     })
     const initialDifference = measurePixelDifferences(initialPerPartPixels, initialWholePixels)
-    // Keep tolerance for subpixel font and rounded-edge antialiasing while detecting visible layout differences.
-    expect(initialDifference.normalizedDifference).toBeLessThan(0.005)
+    // Firefox and WebKit shift text and rounded-edge antialiasing in SnapDOM's offscreen part raster.
+    expect(initialDifference.normalizedDifference).toBeLessThan(0.012)
 
     const staticParts = Array.from(perPartWidget.querySelectorAll(`.${STATIC_WIDGET_PART}`))
     const dynamicParts = Array.from(perPartWidget.querySelectorAll(`.${DYNAMIC_WIDGET_PART}`))
@@ -208,19 +288,163 @@ test('matches whole-widget rendering while reusing unchanged stats parts', async
     const updatedWholePixels = readPixels(wholeMirror.getCanvas())
     const updatedPerPartPixels = readPixels(perPartMirror.getCanvas())
     const updatedDifference = measurePixelDifferences(updatedPerPartPixels, updatedWholePixels)
-    expect(updatedDifference.normalizedDifference).toBeLessThan(0.005)
+    expect(updatedDifference.normalizedDifference).toBeLessThan(0.012)
     expect(samePixels(updatedPerPartPixels, initialPerPartPixels)).toBe(false)
     expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).toContain(wholeWidget)
     expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).toContain(dynamicParts[0])
     expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).not.toContain(staticParts[0])
     expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).not.toContain(staticParts[1])
+
+    if (import.meta.env.VITE_REPLAY_CAPTURE_BENCHMARK === 'true') {
+        wholeMirror.setCapturePixelRatio(4)
+        perPartMirror.setCapturePixelRatio(4)
+        await Promise.all([wholeMirror.flush({onlyIfDirty: true}), perPartMirror.flush({onlyIfDirty: true})])
+
+        const samples = {whole: [], parts: []}
+        for (let round = 0; round < 6; round++) {
+            const modes = round % 2 ? ['parts', 'whole'] : ['whole', 'parts']
+            for (const mode of modes) {
+                const widget = mode === 'whole' ? wholeWidget : perPartWidget
+                const mirror = mode === 'whole' ? wholeMirror : perPartMirror
+                const value = widget.querySelector(`.${DYNAMIC_WIDGET_PART}`)
+                const startedAt = performance.now()
+                for (let frame = 0; frame < 30; frame++) {
+                    value.textContent = `121.${(frame + round + 1) % 10}`
+                    await mirror.flush({onlyIfDirty: true})
+                }
+                samples[mode].push(performance.now() - startedAt)
+            }
+        }
+
+        const frameTimes = Object.fromEntries(Object.entries(samples).map(([mode, durations]) => {
+            const values = durations.map(duration => duration / 30).sort((left, right) => left - right)
+            return [mode, {
+                meanMsPerFrame: values.reduce((total, value) => total + value, 0) / values.length,
+                p50MsPerFrame: (values[2] + values[3]) / 2,
+                samplesMsPer30Frames: durations,
+            }]
+        }))
+        console.info('Replay widget benchmark (dynamic text changes, 4x capture)', JSON.stringify(frameTimes))
+    }
+}, 60000)
+
+test('refreshes only the canvas-backed dynamic part when its pixels change', async () => {
+    snapdomCaptureCalls.elements.length = 0
+    const wholeFixture = createMarkedCanvasFixture()
+    const perPartFixture = createMarkedCanvasFixture()
+    /** Paint a deterministic chart frame with a visible trace. */
+    const paint = (canvas, color) => {
+        const context = canvas.getContext('2d')
+        context.clearRect(0, 0, canvas.width, canvas.height)
+        context.fillStyle = color
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        context.fillStyle = 'white'
+        context.fillRect(12, 12, 160, 4)
+    }
+    paint(wholeFixture.canvas, 'royalblue')
+    paint(perPartFixture.canvas, 'royalblue')
+
+    const wholeMirror = new Widget2Canvas(wholeFixture.element, {
+        refreshMode: 'manual', captureMode: 'whole', scale: 1, dpr: 1,
+    })
+    const perPartMirror = new Widget2Canvas(perPartFixture.element, {
+        refreshMode: 'manual', captureMode: 'parts', scale: 1, dpr: 1,
+    })
+    resources.push(() => wholeMirror.destroy(), () => perPartMirror.destroy())
+    await wholeMirror.init()
+    await perPartMirror.init()
+
+    const initialPixels = readPixels(perPartMirror.getCanvas())
+    const wholePixels = readPixels(wholeMirror.getCanvas())
+    expect(measurePixelDifferences(initialPixels, wholePixels).normalizedDifference).toBeLessThan(0.005)
+
+    const staticPart = perPartFixture.element.querySelector(`.${STATIC_WIDGET_PART}`)
+    const dynamicPart = perPartFixture.element.querySelector(`.${DYNAMIC_WIDGET_PART}`)
+    const capturedPartsBeforeUpdate = snapdomCaptureCalls.elements.length
+    paint(wholeFixture.canvas, 'tomato')
+    paint(perPartFixture.canvas, 'tomato')
+    await Promise.all([
+        wholeMirror.flush({onlyIfDirty: true}),
+        perPartMirror.flush({onlyIfDirty: true}),
+    ])
+
+    const updatedPixels = readPixels(perPartMirror.getCanvas())
+    const updatedWholePixels = readPixels(wholeMirror.getCanvas())
+    expect(measurePixelDifferences(updatedPixels, updatedWholePixels).normalizedDifference).toBeLessThan(0.005)
+    expect(samePixels(updatedPixels, initialPixels)).toBe(false)
+    expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).toContain(wholeFixture.element)
+    expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).toContain(dynamicPart)
+    expect(snapdomCaptureCalls.elements.slice(capturedPartsBeforeUpdate)).not.toContain(staticPart)
+
+    if (import.meta.env.VITE_REPLAY_CAPTURE_BENCHMARK === 'true') {
+        wholeMirror.setCapturePixelRatio(4)
+        perPartMirror.setCapturePixelRatio(4)
+        await Promise.all([wholeMirror.flush({onlyIfDirty: true}), perPartMirror.flush({onlyIfDirty: true})])
+
+        const samples = {whole: [], parts: []}
+        for (let round = 0; round < 6; round++) {
+            const modes = round % 2 ? ['parts', 'whole'] : ['whole', 'parts']
+            for (const mode of modes) {
+                const fixture = mode === 'whole' ? wholeFixture : perPartFixture
+                const mirror = mode === 'whole' ? wholeMirror : perPartMirror
+                const startedAt = performance.now()
+                for (let frame = 0; frame < 30; frame++) {
+                    paint(fixture.canvas, frame % 2 ? 'tomato' : 'royalblue')
+                    await mirror.flush({onlyIfDirty: true})
+                }
+                samples[mode].push(performance.now() - startedAt)
+            }
+        }
+
+        const frameTimes = Object.fromEntries(Object.entries(samples).map(([mode, durations]) => {
+            const values = durations.map(duration => duration / 30).sort((left, right) => left - right)
+            return [mode, {
+                meanMsPerFrame: values.reduce((total, value) => total + value, 0) / values.length,
+                p50MsPerFrame: (values[2] + values[3]) / 2,
+                samplesMsPer30Frames: durations,
+            }]
+        }))
+        console.info('Replay widget canvas benchmark (canvas pixels change, 4x capture)', JSON.stringify(frameTimes))
+    }
+}, 60000)
+
+test('preserves production Compass SVG rendering with part capture enabled', async () => {
+    for (const CompassComponent of [CompassFull, CompassLight, CompassModern, CompassFlat]) {
+        const wholeWidget = createCompassCaptureFixture(CompassComponent)
+        const perPartWidget = createCompassCaptureFixture(CompassComponent)
+        const wholeMirror = new Widget2Canvas(wholeWidget, {
+            refreshMode: 'manual', captureMode: 'whole', type: 'svg', scale: 1, dpr: 1,
+        })
+        const perPartMirror = new Widget2Canvas(perPartWidget, {
+            refreshMode: 'manual', captureMode: 'parts', type: 'svg', scale: 1, dpr: 1,
+        })
+        resources.push(() => wholeMirror.destroy(), () => perPartMirror.destroy())
+        await wholeMirror.init()
+        await perPartMirror.init()
+
+        const perPartPixels = readPixels(perPartMirror.getCanvas())
+        const wholePixels = readPixels(wholeMirror.getCanvas())
+        const difference = measurePixelDifferences(perPartPixels, wholePixels)
+        const details = JSON.stringify({
+            difference,
+            perPart: summarizePixelCoverage(perPartPixels, perPartMirror.getCanvas().width),
+            whole: summarizePixelCoverage(wholePixels, wholeMirror.getCanvas().width),
+            perPartSize: [perPartMirror.getCanvas().width, perPartMirror.getCanvas().height],
+            wholeSize: [wholeMirror.getCanvas().width, wholeMirror.getCanvas().height],
+        })
+        expect(difference.normalizedDifference, `${CompassComponent.name} ${details}`).toBeLessThan(0.005)
+
+        const rotatingPart = perPartWidget.querySelector('[data-replay-capture-transform="true"]')
+        rotatingPart.dataset.replayCaptureRotation = '45'
+        expect(perPartMirror.getReplayFrameRotationDelta()).toBe(45)
+    }
 }, 60000)
 
 test('captures vector and text at the requested recording density and restores the base bitmap', async () => {
     const element = createWidgetFixture()
     const mirror = new Widget2Canvas(element, {
         refreshMode: 'manual',
-        captureWholeWidget: true,
+        captureMode: 'whole',
         scale: 1,
         dpr: 1,
         embedFonts: true,
@@ -265,7 +489,7 @@ test('preserves Cesium crop pixels with direct composition', async ({skip}) => {
     viewer.camera.setView({destination: Cartesian3.fromDegrees(2, 46, 9000000)})
     await prepareReplaySceneTilesForCapture({scene: viewer.scene, maxMillis: 5000})
     const widget = createWidgetFixture()
-    const mirror = new Widget2Canvas(widget, {refreshMode: 'manual', captureWholeWidget: true, scale: 1, dpr: 1})
+    const mirror = new Widget2Canvas(widget, {refreshMode: 'manual', captureMode: 'whole', scale: 1, dpr: 1})
     resources.push(() => mirror.destroy())
     await mirror.init()
     const options = {
@@ -335,7 +559,7 @@ test('composes a high-density widget over the isolated Native HQ Cesium buffer',
     widget.style.backgroundColor = 'rgb(255, 0, 0)'
     const mirror = new Widget2Canvas(widget, {
         refreshMode: 'manual',
-        captureWholeWidget: true,
+        captureMode: 'whole',
         scale: 1,
         dpr: 1,
         embedFonts: true,
@@ -389,7 +613,7 @@ test('encodes dynamic widget updates and disappearance into a real MP4', async (
         skip('This browser has no WebCodecs video encoder')
     }
     const widget = createWidgetFixture()
-    const mirror = new Widget2Canvas(widget, {refreshMode: 'manual', captureWholeWidget: true, scale: 1, dpr: 1})
+    const mirror = new Widget2Canvas(widget, {refreshMode: 'manual', captureMode: 'whole', scale: 1, dpr: 1})
     resources.push(() => mirror.destroy())
     await mirror.init()
     const sourceCanvas = document.createElement('canvas')

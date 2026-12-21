@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-09
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -55,6 +55,7 @@ vi.mock('@zumer/snapdom', () => ({
 
 import {flushReplayVideoOverlayCanvases} from '@Core/ui/replay/ReplayVideoOverlayComposer'
 import {registerReplayWidgetFrameRenderer} from '@Core/ui/replay/ReplayWidgetFrameRenderers'
+import {DYNAMIC_WIDGET_PART, STATIC_WIDGET_PART} from '@Core/constants'
 import { Widget2Canvas } from '@Core/ui/widget-manager/widget-2-canvas/Widget2Canvas'
 
 describe('Widget2Canvas refresh modes', () => {
@@ -603,6 +604,60 @@ describe('Widget2Canvas refresh modes', () => {
         finally {
             unregister()
         }
+    })
+
+    it('falls back to a complete widget capture when one marked stats part cannot rasterize', async () => {
+        const widgetId = 'dynamic-stats-widget#capture-fallback'
+        const staticLabel = document.createElement('span')
+        staticLabel.className = STATIC_WIDGET_PART
+        staticLabel.textContent = 'Distance (km)'
+        const dynamicValue = document.createElement('strong')
+        dynamicValue.className = DYNAMIC_WIDGET_PART
+        dynamicValue.textContent = '12.3'
+        target.append(staticLabel, dynamicValue)
+        Object.defineProperties(target, {
+            offsetWidth: {configurable: true, value: 120},
+            offsetHeight: {configurable: true, value: 50},
+        })
+        target.getBoundingClientRect = () => ({left: 0, top: 0, width: 120, height: 50})
+        staticLabel.getBoundingClientRect = () => ({left: 0, top: 0, width: 80, height: 20})
+        dynamicValue.getBoundingClientRect = () => ({left: 0, top: 20, width: 60, height: 20})
+
+        let failDynamicPart = false
+        const rasterError = new Error('Dynamic Stats part rasterization failed')
+        snapdomMock.mockImplementation(async (element, options = {}) => {
+            if (failDynamicPart && element === dynamicValue) {
+                throw rasterError
+            }
+            return {
+                meta: {},
+                toCanvas: () => snapdomToCanvasMock(element, options),
+            }
+        })
+        vi.stubGlobal('__', {ui: {widgetManager: {getElementById: () => target}}})
+        vi.stubGlobal('lgs', {
+            settings: {ui: {replay: {userMode: 'expert'}}},
+            stores: {replay: {recordingSync: true, active: true}},
+        })
+        mirror = new Widget2Canvas(target, {widgetId, refreshMode: 'manual', captureMode: 'parts'})
+        await mirror.init()
+        mirror.setFrameDriven(true)
+        dynamicValue.textContent = '12.4'
+        failDynamicPart = true
+
+        await expect(flushReplayVideoOverlayCanvases({
+            widgetKeys: [widgetId],
+            captureMirrors: new Set(),
+            strict: true,
+        })).resolves.toEqual([widgetId])
+
+        expect(snapdomMock).toHaveBeenCalledWith(target, expect.anything())
+        expect(mirror.getCanvas()).toMatchObject({width: 120, height: 50})
+        expect(mirror.getCaptureDiagnostics()).toMatchObject({
+            dirty: false,
+            partsCaptureFallbackError: 'Error: Dynamic Stats part rasterization failed',
+            refreshError: null,
+        })
     })
 
     it('reuses an unchanged bitmap across deterministic frames', async () => {

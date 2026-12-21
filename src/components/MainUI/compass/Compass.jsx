@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-02-20
- * Last modified: 2026-11-06
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,7 +20,7 @@ import { CompassFlat }  from '@Components/MainUI/compass/CompassFlat'
 import { CompassModern }                            from '@Components/MainUI/compass/CompassModern'
 import { resolveCompassWidgetDimensions }            from '@Components/MainUI/compass/CompassWidgetBounds'
 import { resolveCompassCameraHeading }               from '@Components/MainUI/compass/CompassCameraHeading'
-import { COMPASS_FLAT, COMPASS_FULL, COMPASS_LIGHT, COMPASS_MODERN } from '@Core/constants'
+import { COMPASS_FLAT, COMPASS_FULL, COMPASS_LIGHT, COMPASS_MODERN, DYNAMIC_WIDGET_PART } from '@Core/constants'
 import { resolvePublishedReplayExportFrame }          from '@Core/ui/replay/ReplayFramePublisher'
 import { registerReplayWidgetFrameRenderer } from '@Core/ui/replay/ReplayWidgetFrameRenderers'
 import { Math as CMath }               from 'cesium'
@@ -363,7 +363,7 @@ export const Compass = ({fixed, inWidget = false, entity, syncBounds = true, syn
 
     return (
         <div
-            className={classNames('lgs-compass', {
+            className={classNames('lgs-compass', DYNAMIC_WIDGET_PART, {
                 'mode-full':      currentMode.toString() === COMPASS_FULL.toString(),
                 'mode-light':     currentMode.toString() === COMPASS_LIGHT.toString(),
                 'mode-modern':    currentMode.toString() === COMPASS_MODERN.toString(),

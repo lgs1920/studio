@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-14
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -78,6 +78,7 @@ export const CompassWidget = ({id, context, zIndex, widgetsBoard: persistedWidge
             min:          {width: 50},
             max:          {width: 300},
             snap:         'svg',
+            captureMode:  'parts',
             margin:       isVideoBoard ? (lgs.gutter?.s ?? 8) : (lgs.gutter?.xs ?? 5),
             widgetsBoard: widgetsBoard,
             zIndex:       zIndex,

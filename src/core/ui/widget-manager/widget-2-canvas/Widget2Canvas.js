@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-11-14
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -65,6 +65,7 @@ export class Widget2Canvas {
     #recordingPixelRatio = null
     #captureRotation = null
     #replayCaptureSource = null
+    #partsCaptureFallbackError = null
 
     #timingLabel = 'Widget2Canvas'
 
@@ -74,10 +75,14 @@ export class Widget2Canvas {
         }
 
         this.#original = target
+        const captureMode = options.captureMode === 'whole' || options.captureMode === 'parts'
+            ? options.captureMode
+            : options.captureWholeWidget === true ? 'whole' : 'parts'
         this.#options = {
             scale: 1,
             dpr: Number(window.devicePixelRatio) > 0 ? Number(window.devicePixelRatio) : 1,
             ...options,
+            captureMode,
         }
         this.#widgetId = this.#options.widgetId ?? this.#original?.id ?? null
         this.#timingLabel = `Widget2Canvas:${this.#widgetId ?? 'unknown'}`
@@ -223,7 +228,17 @@ export class Widget2Canvas {
         if (hasLiveCanvas) {
             this.#dirty = true
             this.#parts.forEach(entry => {
-                if (entry.element instanceof HTMLCanvasElement || entry.element.querySelector?.('canvas')) {
+                const canvases = entry.element instanceof HTMLCanvasElement
+                    ? [entry.element]
+                    : Array.from(entry.element.querySelectorAll?.('canvas') ?? [])
+                const ownsCanvas = canvases.some((canvas) => {
+                    const markedOwner = this.#findMarkedAncestor(canvas)
+                    return markedOwner === entry.element
+                        || (entry.element === this.#original && entry.role === 'dynamic')
+                        || (!markedOwner && entry.element === this.#original)
+                })
+
+                if (ownsCanvas) {
                     entry.dirty = true
                 }
             })
@@ -383,19 +398,24 @@ export class Widget2Canvas {
         waiters.forEach(resolve => resolve(result))
     }
 
+    /** Collect separately cached parts and retain root-level widget effects in a backing capture. */
     #collectMarkedParts = () => {
         if (!this.#original) {
             return []
         }
 
         const selector = `.${STATIC_WIDGET_PART}, .${DYNAMIC_WIDGET_PART}`
-        const parts = []
+        const markedDescendants = Array.from(this.#original.querySelectorAll(selector))
+        const rootIsDynamic = this.#original.classList?.contains(DYNAMIC_WIDGET_PART)
 
-        if (this.#original.classList?.contains(STATIC_WIDGET_PART) || this.#original.classList?.contains(DYNAMIC_WIDGET_PART)) {
-            parts.push(this.#original)
+        if (rootIsDynamic) {
+            return [this.#original]
         }
 
-        parts.push(...this.#original.querySelectorAll(selector))
+        const rootIsMarked = this.#original.classList?.contains(STATIC_WIDGET_PART)
+            || markedDescendants.length > 0
+        const parts = rootIsMarked ? [this.#original, ...markedDescendants] : []
+
         return parts
     }
 
@@ -533,13 +553,20 @@ export class Widget2Canvas {
         }
     }
 
+    /** Compose cached marked layers over a root backing capture that preserves widget-level effects. */
     #composeMarkedParts = async () => {
         if (!this.#original) {
             return null
         }
 
         const scale = this.#getCapturePixelRatio()
-        const {width: logicalW, height: logicalH} = this.#readLogicalSize()
+        const logicalSize = this.#options.type === 'svg'
+            ? {
+                width: this.#original.offsetWidth || this.#original.getBoundingClientRect().width,
+                height: this.#original.offsetHeight || this.#original.getBoundingClientRect().height,
+            }
+            : this.#readLogicalSize()
+        const {width: logicalW, height: logicalH} = logicalSize
 
         if (logicalW <= 0 || logicalH <= 0) {
             return null
@@ -551,7 +578,9 @@ export class Widget2Canvas {
         const renderScaleX = parentRect.width > 0 ? (parentRect.width / logicalW) : 1
         const renderScaleY = parentRect.height > 0 ? (parentRect.height / logicalH) : 1
 
-        this.#paintLiveBackdrop(ctx, buffer.width, buffer.height)
+        if (!this.#parts.has(this.#original)) {
+            this.#paintLiveBackdrop(ctx, buffer.width, buffer.height)
+        }
 
         for (const entry of this.#partOrder) {
             if (!entry?.element) {
@@ -559,7 +588,17 @@ export class Widget2Canvas {
             }
 
             if (entry.dirty || !entry.capture) {
-                entry.capture = await this.#renderPart(entry.element, entry.role)
+                const capture = await this.#renderPart(entry.element, entry.role)
+                const sourceWidth = Number(capture?.source?.naturalWidth
+                    ?? capture?.source?.videoWidth
+                    ?? capture?.source?.width) || 0
+                const sourceHeight = Number(capture?.source?.naturalHeight
+                    ?? capture?.source?.videoHeight
+                    ?? capture?.source?.height) || 0
+                if (!capture?.source || sourceWidth <= 0 || sourceHeight <= 0) {
+                    throw new Error(`Widget ${entry.role} part capture produced no raster source`)
+                }
+                entry.capture = capture
                 entry.dirty = false
             }
 
@@ -619,14 +658,15 @@ export class Widget2Canvas {
         return sandbox
     }
 
+    /** Build a root or parent capture with separately rasterized marked descendants hidden. */
     #buildStaticCaptureTarget = (el) => {
         if (!el) {
             return null
         }
 
         const clone = el.cloneNode(true)
-        clone.querySelectorAll(`.${DYNAMIC_WIDGET_PART}, canvas`).forEach((node) => {
-            if (node instanceof HTMLElement) {
+        clone.querySelectorAll(`.${STATIC_WIDGET_PART}, .${DYNAMIC_WIDGET_PART}`).forEach((node) => {
+            if (node instanceof HTMLElement || node instanceof SVGElement) {
                 node.style.visibility = 'hidden'
             }
         })
@@ -788,18 +828,25 @@ export class Widget2Canvas {
                 this.#syncPartRegistry()
             }
 
-            if (this.#options.captureWholeWidget || !this.#partOrder.length) {
-                const captureRotation = this.#readCaptureRotation()
-                const capture = await this.#renderPart(this.#original)
-                this.#updateCanvas(capture?.source, capture?.dimensions, captureRotation)
+            if (this.#options.captureMode === 'whole' || !this.#partOrder.length) {
+                await this.#captureWholeWidget()
                 return
             }
 
-            const buffer = await this.#composeMarkedParts()
-            if (!buffer) {
-                return
+            try {
+                const buffer = await this.#composeMarkedParts()
+                if (!buffer) {
+                    return
+                }
+                this.#updateCanvas(buffer)
+                this.#partsCaptureFallbackError = null
             }
-            this.#updateCanvas(buffer)
+            catch (partsCaptureError) {
+                await this.#captureWholeWidget()
+                this.#partsCaptureFallbackError = partsCaptureError instanceof Error
+                    ? `${partsCaptureError.name}: ${partsCaptureError.message}`
+                    : String(partsCaptureError)
+            }
         }
         finally {
             if (startedAt) {
@@ -945,19 +992,36 @@ export class Widget2Canvas {
         }
         return {source: canvas, dimensions}
     }
-    #renderPart = async (el, role = 'dynamic') => {
+    /** Rasterize one marked layer or explicitly capture the complete widget root.
+     *
+     * @param {Element} el - Root or marked widget part to rasterize.
+     * @param {'dynamic'|'static'} [role='dynamic'] - Marked part role.
+     * @param {boolean} [captureWhole=false] - Whether to preserve the entire widget root.
+     * @returns {Promise<{source: CanvasImageSource, dimensions: Object|null}>} Captured raster.
+     */
+    #renderPart = async (el, role = 'dynamic', captureWhole = false) => {
         let target = el
-        if (el instanceof SVGElement || this.#options.type === 'svg') {
-            const childSvg = el.querySelector('svg')
+        const hasSeparateMarkedParts = this.#partOrder.some(entry => entry.element !== this.#original)
+        const captureSvgSource = el instanceof SVGElement
+            || (this.#options.type === 'svg'
+                && (captureWhole
+                    || (el !== this.#original && role === 'dynamic')
+                    || this.#options.captureMode === 'whole'
+                    || !hasSeparateMarkedParts))
+        if (captureSvgSource) {
+            const childSvg = el.querySelector?.('svg')
             if (childSvg) {
                 target = childSvg
             }
         }
 
         let captureTarget = target
-        const shouldMaskDynamicChildren = role === 'static' && target instanceof HTMLElement && target.querySelector?.(`.${DYNAMIC_WIDGET_PART}`)
+        const markedChildren = `.${STATIC_WIDGET_PART}, .${DYNAMIC_WIDGET_PART}`
+        const shouldMaskMarkedChildren = role === 'static'
+            && (target instanceof HTMLElement || target instanceof SVGElement)
+            && target.querySelector?.(markedChildren)
 
-        if (shouldMaskDynamicChildren) {
+        if (shouldMaskMarkedChildren) {
             captureTarget = this.#buildStaticCaptureTarget(target)
         }
 
@@ -965,10 +1029,20 @@ export class Widget2Canvas {
             return await this.#elementToCanvasSource(captureTarget, this.#options)
         }
         finally {
-            if (captureTarget && captureTarget !== target && captureTarget.parentElement) {
+            if (captureTarget !== target && captureTarget?.parentElement) {
                 captureTarget.remove()
             }
         }
+    }
+
+    /** Capture the full root for normal mode or as a per-frame layer fallback. */
+    #captureWholeWidget = async () => {
+        const captureRotation = this.#readCaptureRotation()
+        const capture = await this.#renderPart(this.#original, 'dynamic', true)
+        if (!capture?.source) {
+            throw new Error('SnapDOM did not return a widget capture source')
+        }
+        this.#updateCanvas(capture.source, capture.dimensions, captureRotation)
     }
 
     /**
@@ -1072,6 +1146,7 @@ export class Widget2Canvas {
             canvasConnected: Boolean(this.#canvas?.isConnected),
             canvasSize: this.#canvas ? {width: this.#canvas.width, height: this.#canvas.height} : null,
             capturePixelRatio: this.#getCapturePixelRatio(),
+            partsCaptureFallbackError: this.#partsCaptureFallbackError,
             refreshError: this.#refreshError,
         }
     }
@@ -1135,6 +1210,7 @@ export class Widget2Canvas {
         this.#captureGeometry = null
         this.#captureRotation = null
         this.#replayCaptureSource = null
+        this.#partsCaptureFallbackError = null
         this.#canvas?.remove()
         this.#canvas = null
         this.#original = null

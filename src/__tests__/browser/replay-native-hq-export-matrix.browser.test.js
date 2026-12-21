@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-07
- * Last modified: 2026-11-08
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -399,7 +399,7 @@ test('fails a pending Native HQ capture on real WebGL context loss and releases 
         const ownedContainer = canvas.parentElement
         const pendingCapture = host.prepareForCapture({maxMillis: 10000})
         loseContext.loseContext()
-        await expect(pendingCapture).rejects.toThrow('WebGL context was lost during export')
+        await expect(pendingCapture).rejects.toThrow('WebGL context was lost while rendering')
 
         host.destroy()
         expect(readiness.dispose).toHaveBeenCalledOnce()

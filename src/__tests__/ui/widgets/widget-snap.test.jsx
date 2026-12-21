@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-18
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -193,6 +193,9 @@ const renderWidget = (config, children = <div>content</div>) => render(
 )
 
 const latestMoveableProps = () => moveableState.props.at(-1)
+
+/** Show snap guides for the active widget under the pointer. */
+const activateSnapGuides = view => fireEvent.mouseEnter(view.container.querySelector('.lgs-widget'))
 
 describe('Widget snap behavior', () => {
     beforeEach(() => {
@@ -496,7 +499,8 @@ describe('Widget snap behavior', () => {
     it('keeps center snap enabled for visual widgets when grid snap is disabled', async () => {
         installGlobals({grid: {enabled: false, size: 30, snap: true}})
 
-        renderWidget({type: LGS_VISUAL_WIDGET})
+        const view = renderWidget({type: LGS_VISUAL_WIDGET})
+        activateSnapGuides(view)
 
         await waitFor(() => {
             expect(latestMoveableProps().verticalGuidelines.map(guideline => guideline.pos)).toEqual([110])
@@ -508,11 +512,12 @@ describe('Widget snap behavior', () => {
     it('limits crop snapping to the board edges', async () => {
         installGlobals({grid: {enabled: true, size: 50, snap: true}})
 
-        renderWidget({
+        const view = renderWidget({
             type:      LGS_VISUAL_WIDGET,
             isCropper: true,
             snappable: true,
         })
+        activateSnapGuides(view)
 
         await waitFor(() => {
             expect(latestMoveableProps().elementGuidelines).toEqual([lgs.canvas])
@@ -542,7 +547,8 @@ describe('Widget snap behavior', () => {
     it('adds grid guidelines for visual widgets only when grid snap is enabled', async () => {
         installGlobals({grid: {enabled: true, size: 50, snap: true}})
 
-        renderWidget({type: LGS_VISUAL_WIDGET})
+        const view = renderWidget({type: LGS_VISUAL_WIDGET})
+        activateSnapGuides(view)
 
         await waitFor(() => {
             expect(latestMoveableProps().verticalGuidelines.map(guideline => guideline.pos)).toEqual([10, 60, 110, 160, 210])
@@ -561,7 +567,8 @@ describe('Widget snap behavior', () => {
         ]
         lgs.stores.ui.video.editing = true
 
-        renderWidget({type: LGS_VISUAL_WIDGET, widgetsBoard: VIDEO_WIDGETS_BOARD})
+        const view = renderWidget({type: LGS_VISUAL_WIDGET, widgetsBoard: VIDEO_WIDGETS_BOARD})
+        activateSnapGuides(view)
 
         await waitFor(() => {
             expect(latestMoveableProps().verticalGuidelines.map(guideline => guideline.pos)).toEqual([60, 110])
@@ -588,7 +595,8 @@ describe('Widget snap behavior', () => {
         __.ui.widgetManager.resolveWidgetsBoardContainer.mockReturnValue(videoBoard)
         __.ui.widgetManager.resolveWidgetsBoardReferenceContainer.mockReturnValue(videoBoard)
 
-        renderWidget({type: LGS_VISUAL_WIDGET, widgetsBoard: 'video-crop-zone'})
+        const view = renderWidget({type: LGS_VISUAL_WIDGET, widgetsBoard: 'video-crop-zone'})
+        activateSnapGuides(view)
 
         await waitFor(() => expect(latestMoveableProps().elementGuidelines).toEqual([
             videoBoard,
@@ -1176,7 +1184,8 @@ describe('Widget snap behavior', () => {
         document.body.appendChild(otherContainer)
         lgs.stores.ui.widget.list.set('other-widget#test', {widgetsBoard: 'other-board'})
 
-        renderWidget({type: LGS_VISUAL_WIDGET, widgetsBoard: 'video-crop-zone'})
+        const view = renderWidget({type: LGS_VISUAL_WIDGET, widgetsBoard: 'video-crop-zone'})
+        activateSnapGuides(view)
 
         await waitFor(() => expect(latestMoveableProps().elementGuidelines).toEqual([lgs.canvas]))
     })

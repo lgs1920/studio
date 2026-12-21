@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,8 +19,13 @@ import {DateTime} from 'luxon'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 
+const widgetMocks = vi.hoisted(() => ({config: null}))
+
 vi.mock('@Components/MainUI/widgets/Widget', () => ({
-    Widget: ({children}) => <div data-testid="widget-host">{children}</div>,
+    Widget: ({children, config}) => {
+        widgetMocks.config = config
+        return <div data-testid="widget-host">{children}</div>
+    },
 }))
 
 vi.mock('@Core/ui/replay/ReplayOverlayResolver', () => ({
@@ -163,6 +168,7 @@ const journeyTimeLabel = timestamp => DateTime.fromISO(timestamp, {zone: 'UTC'})
                                                    .toFormat('HH:mm')
 
 beforeEach(() => {
+    widgetMocks.config = null
     originalRequestAnimationFrame = globalThis.requestAnimationFrame
     originalCancelAnimationFrame = globalThis.cancelAnimationFrame
     frameCallbacks = new Map()
@@ -224,6 +230,7 @@ describe('Dynamic Time widget', () => {
         installGlobals({date: true, editing: true, sampleTime: JOURNEY_START})
 
         const {container} = render(<DynamicTimeWidget id={DYNAMIC_TIME_ID} widgetsBoard={VIDEO_WIDGETS_BOARD}/>)
+        expect(widgetMocks.config.captureMode).toBe('parts')
         act(() => flushAnimationFrames())
 
         expect(container.querySelector('.lgs-date-time-display-date')?.textContent).toBe(journeyDateLabel(JOURNEY_START))

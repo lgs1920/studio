@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-05-02
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -48,6 +48,7 @@ import { usePreviewChartResize } from '@Components/MainUI/widgets/editor/usePrev
 import { v4 as uuid } from 'uuid'
 import { WaIcon } from '@awesome.me/webawesome/dist/react'
 import {scheduleProfileChartResize} from '@Core/ui/ProfileChartResize'
+import {DYNAMIC_WIDGET_PART} from '@Core/constants'
 import {createProfileCurveGradient} from './profileCurveGradient'
 import {useOptionalSnapshot} from '@Utils/ValtioUtils'
 
@@ -1966,10 +1967,13 @@ export const ProfileChart = ({
         >
             <div
                 ref={_chartDom}
-                className="echarts-for-react"
+                className={`echarts-for-react ${DYNAMIC_WIDGET_PART}`}
                 style={{width: '100%', height: '100%'}}
             />
-            <div ref={_profileMetricBadge} className="profile-chart-metric-badge profile-chart-metric-badge--hidden">
+            <div
+                ref={_profileMetricBadge}
+                className={`profile-chart-metric-badge ${DYNAMIC_WIDGET_PART} profile-chart-metric-badge--hidden`}
+            >
                 <span className="profile-chart-metric-badge__chevron" aria-hidden="true">
                     <WaIcon name="chevron-left" variant="solid"/>
                 </span>

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-05
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -148,6 +148,13 @@ describe('Profile chart Replay colors', () => {
         vi.clearAllTimers()
         vi.useRealTimers()
         vi.unstubAllGlobals()
+    })
+
+    it('marks the profile chart and live metric badge as separately captured parts', () => {
+        const {container} = render(<ProfileChart data={profileData()} id={widgetId} basicReplayProfile width={100} height={100}/>)
+
+        expect(container.querySelector('.echarts-for-react')?.classList.contains('dynamic-widget-part')).toBe(true)
+        expect(container.querySelector('.profile-chart-metric-badge')?.classList.contains('dynamic-widget-part')).toBe(true)
     })
 
     it('retains completed colors during stop clips and focus while hiding the moving marker', async () => {

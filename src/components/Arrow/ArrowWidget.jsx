@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-17
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -98,7 +98,7 @@ export const ArrowWidget = ({id, context, zIndex, widgetsBoard: persistedWidgets
         mandatory: false,
         stopPropagation: false,
         snap: false,
-        captureWholeWidget: true,
+        captureMode: 'whole',
         captureExclude: ['.arrow-path-edit-overlay'],
         widgetsBoard,
         zIndex,

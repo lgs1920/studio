@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -151,7 +151,7 @@ export const DynamicTimeWidget = ({
         mandatory: false,
         stopPropagation: false,
         snap: false,
-        captureWholeWidget: true,
+        captureMode: 'parts',
         refreshMode: isVideoBoard ? 'manual' : undefined,
         widgetsBoard,
         zIndex,
