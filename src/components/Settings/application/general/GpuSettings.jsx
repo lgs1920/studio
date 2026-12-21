@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,7 +21,8 @@ import {
     terrainQualityFromSliderPosition,
     terrainQualityToSliderPosition,
 } from '@Core/ui/GpuRenderingSettings'
-import { WaDivider, WaSlider, WaSwitch } from '@awesome.me/webawesome/dist/react'
+import { UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
+import { WaDivider, WaIcon, WaSlider, WaSwitch } from '@awesome.me/webawesome/dist/react'
 import { useSnapshot } from 'valtio'
 
 /** Render and persist GPU preferences for the visible Cesium map. */
@@ -52,7 +53,11 @@ export const GpuSettings = () => {
 
     return (
         <>
-            <span slot="summary">{'GPU Load Settings'}</span>
+            <span slot="summary">
+                <WaIcon {...UI_ICONS.gpuLoad}/>
+                {' '}
+                {'GPU Load Settings'}
+            </span>
             <WaDivider/>
             <div className="wa-stack">
                 <div>
