@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -35,6 +35,7 @@ import { OrbitButton }       from '@Components/MainUI/OrbitButton'
 import { EditorPanelButton } from '@Editor/EditorPanelButton'
 import { VideoDownloadAndShareDialog } from '@Components/MainUI/video/VideoDownloadAndShareDialog'
 import { ReplayRecordingMonitorWidget } from '@Components/MainUI/video/ReplayRecordingMonitorWidget'
+import {ReplaySceneLoadingOverlay} from '@Components/MainUI/video/ReplaySceneLoadingOverlay'
 import { TracksEditor }                         from '@Components/TracksEditor/TracksEditor'
 import { JourneyGroupsDrawer }                  from '@Editor/groups/JourneyGroupsDrawer'
 import { JourneyReplayButton }         from '@Components/JourneyReplay/JourneyReplayButton'
@@ -357,6 +358,7 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
             <GeocodingPOIAddOverlay/>
             <VideoDownloadAndShareDialog/>
             <ReplayRecordingMonitorWidget/>
+            <ReplaySceneLoadingOverlay/>
 
         </>
     )

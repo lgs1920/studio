@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -83,6 +83,12 @@ import {
     resolveReplayTileSpeedLevel,
 }                              from '@Core/ui/replay/ReplaySceneTileReadiness'
 import {qualifyReplayExportFrameReadiness} from '@Core/ui/replay/ReplayExportFrameReadiness'
+import {
+    finishReplaySceneTransition,
+    markReplaySceneTransitionReady,
+    setReplaySceneTransitionWidgetLoading,
+    updateReplaySceneTransitionStep,
+} from '@Core/ui/replay/ReplaySceneTransition'
 import {
     buildReplayFrameState, currentJourneyReplayCameraSettings,
 }                              from '@Core/ui/replay/JourneyReplayRuntime'
@@ -2978,6 +2984,12 @@ export const runReplayDeferredMp4Export = async ({
                                                      yieldToBrowser = null,
                                                      dryRun = false,
                                                  } = {}) => {
+    const activeSceneTransition = globalThis.lgs?.stores?.ui?.video?.replaySceneTransition
+    const sceneTransitionRevision = activeSceneTransition?.active === true
+        && activeSceneTransition.phase === 'recording'
+        ? activeSceneTransition.revision
+        : null
+    updateReplaySceneTransitionStep(sceneTransitionRevision, 'Preparing Replay export plan…')
     traceReplayRecordingStage('deferred-export-plan-start')
     const isDryRun = dryRun === true
     const exportFps = isDryRun ? REPLAY_DRY_RUN_PROFILE.fps : fps
@@ -3028,6 +3040,7 @@ export const runReplayDeferredMp4Export = async ({
         frameCount: plan.manifest?.frameCount ?? null,
         dimensions: plan.dimensions ?? null,
     })
+    updateReplaySceneTransitionStep(sceneTransitionRevision, 'Preparing Replay scene…')
 
     const outputDimensions = normalizeDimensions(
         requestedDimensions
@@ -3370,6 +3383,8 @@ export const runReplayDeferredMp4Export = async ({
             }
             await delay(0)
             scenePrepared = true
+            setReplaySceneTransitionWidgetLoading(sceneTransitionRevision, true)
+            updateReplaySceneTransitionStep(sceneTransitionRevision, 'Loading Replay widgets…')
         }
         finally {
             replayVideoTraceDebug('export.scene.prepare.end', {
@@ -3405,6 +3420,8 @@ export const runReplayDeferredMp4Export = async ({
                 throw error
             }
         }
+        markReplaySceneTransitionReady(sceneTransitionRevision, 'widgets')
+        updateReplaySceneTransitionStep(sceneTransitionRevision, 'Preparing the first Replay frame…')
         replaySceneTilePrewarmer = await createReplaySceneTilePrewarmer({
             plan,
             replay,
@@ -3899,6 +3916,10 @@ export const runReplayDeferredMp4Export = async ({
                 })
             },
             onFrame: async frame => {
+                if (frame?.index === 0) {
+                    updateReplaySceneTransitionStep(sceneTransitionRevision, 'Starting Replay capture…')
+                    finishReplaySceneTransition(sceneTransitionRevision)
+                }
                 const exportRuntime = updateReplayExportCreationProgress({
                     plan,
                     frame,

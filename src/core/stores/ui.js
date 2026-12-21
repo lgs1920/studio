@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-06-30
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -98,6 +98,22 @@ export const ui = {
         url:     null,
         editing:         false,
         replayExpertEditorActive: false,
+        replaySceneTransition: {
+            active: false,
+            phase: null,
+            mode: null,
+            revision: 0,
+            visible: false,
+            widgetLoadingActive: false,
+            widgetsReady: false,
+            preparationReady: false,
+            minimumVisibleUntil: 0,
+            finishScheduled: false,
+            stageMessage: 'Preparing Replay scene…',
+            previousStageMessage: null,
+            stageRevision: 0,
+            widgetMessage: {current: null, previous: null, revision: 0},
+        },
         timelinePreviewActive: false,
         exporting:     false,
         preRecording: false,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-30
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -47,9 +47,21 @@ import {
     finishReplayRecordingTrace,
     traceReplayRecordingStage,
 } from '@Core/ui/replay/ReplayVideoTraceDebug'
+import {
+    finishReplaySceneTransition,
+    updateReplaySceneTransitionStep,
+} from '@Core/ui/replay/ReplaySceneTransition'
 import { UIToast }                                              from '@Utils/UIToast'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useSnapshot }           from 'valtio'
+
+/** Read the active Record startup transition owned by the current Replay scene. */
+const getReplayRecordingTransitionRevision = () => {
+    const transition = globalThis.lgs?.stores?.ui?.video?.replaySceneTransition
+    return transition?.active === true && transition.phase === 'recording'
+        ? transition.revision
+        : null
+}
 
 export const VideoRecordingScreenArea = memo(() => {
     const $video = lgs.stores.ui.video
@@ -198,7 +210,13 @@ export const VideoRecordingScreenArea = memo(() => {
     ), [])
 
     /** Export a recording and hand its media to the dialog only while this start still owns the screen. */
-    const exportJourneyReplayFrameByFrame = useCallback(async ({renderSpec, startToken, mediaHandoffRevision}) => {
+    const exportJourneyReplayFrameByFrame = useCallback(async ({
+        renderSpec,
+        startToken,
+        mediaHandoffRevision,
+        sceneTransitionRevision = null,
+    }) => {
+        updateReplaySceneTransitionStep(sceneTransitionRevision, 'Preparing Replay export…')
         const abortController = new AbortController()
         _recordingAbortController.current = abortController
         /** The attempt can still own the screen while an exporter reports an unexpected abort. */
@@ -285,6 +303,7 @@ export const VideoRecordingScreenArea = memo(() => {
                 return false
             }
 
+            finishReplaySceneTransition(sceneTransitionRevision, {force: true})
             finishReplayRecordingTrace({
                 status: 'export-failed-before-first-frame',
                 errorName: error?.name ?? null,
@@ -355,6 +374,7 @@ export const VideoRecordingScreenArea = memo(() => {
             }
         }
         catch (error) {
+            finishReplaySceneTransition(sceneTransitionRevision, {force: true})
             finishReplayRecordingTrace({
                 status: error?.name === 'AbortError' && !ownsRecordingAttempt()
                     ? 'cancelled-before-first-frame'
@@ -396,6 +416,7 @@ export const VideoRecordingScreenArea = memo(() => {
             if (_recordingAbortController.current === abortController) {
                 _recordingAbortController.current = null
             }
+            finishReplaySceneTransition(sceneTransitionRevision)
         }
     }, [$video])
 
@@ -419,6 +440,8 @@ export const VideoRecordingScreenArea = memo(() => {
     /** Replace any pending recording start before preparing the current capture dimensions. */
     const handleStartRecording = useCallback(async () => {
         invalidateRecording()
+        const sceneTransitionRevision = getReplayRecordingTransitionRevision()
+        updateReplaySceneTransitionStep(sceneTransitionRevision, 'Synchronizing capture crop…')
         traceReplayRecordingStage('capture-screen-effect-start')
         const startToken = _recordingStartToken.current
         _mediaHandoffToken.current = 0
@@ -426,6 +449,7 @@ export const VideoRecordingScreenArea = memo(() => {
         const mediaHandoffRevision = ($video.mediaHandoffRevision ?? 0) + 1
         $video.mediaHandoffRevision = mediaHandoffRevision
         if (!isJourneyReplaySyncRequested()) {
+            finishReplaySceneTransition(sceneTransitionRevision, {force: true})
             finishReplayRecordingTrace({status: 'replay-preparation-inactive'})
             Object.assign($video, {preRecording: false, finalizing: false, editing: true})
             UIToast.error({caption: 'Replay video', text: 'Video export requires an active Replay preparation.'})
@@ -440,6 +464,7 @@ export const VideoRecordingScreenArea = memo(() => {
             traceReplayRecordingStage('export-crop-synced', {cropAvailable: Boolean(videoFrame)})
             if (!videoFrame || startToken !== _recordingStartToken.current) {
                 if (!videoFrame) {
+                    finishReplaySceneTransition(sceneTransitionRevision, {force: true})
                     finishReplayRecordingTrace({status: 'export-crop-unavailable'})
                 }
                 if (startToken === _recordingStartToken.current) {
@@ -471,10 +496,17 @@ export const VideoRecordingScreenArea = memo(() => {
                 height: renderSpec.dimensions?.height ?? null,
                 fps: renderSpec.fps ?? null,
             })
+            updateReplaySceneTransitionStep(sceneTransitionRevision, 'Preparing Replay scene…')
             traceReplayRecordingStage('deferred-export-invoked')
-            void exportJourneyReplayFrameByFrame({renderSpec, startToken, mediaHandoffRevision})
+            void exportJourneyReplayFrameByFrame({
+                renderSpec,
+                startToken,
+                mediaHandoffRevision,
+                sceneTransitionRevision,
+            })
         }
         catch (error) {
+            finishReplaySceneTransition(sceneTransitionRevision, {force: true})
             finishReplayRecordingTrace({
                 status: error?.name === 'AbortError'
                     ? 'cancelled-before-first-frame'
@@ -658,6 +690,7 @@ export const VideoRecordingScreenArea = memo(() => {
                                         _pendingFinish.current = null
                                         finish?.()
                                     }} onCancel={() => {
+                finishReplaySceneTransition(getReplayRecordingTransitionRevision(), {force: true})
                 setMountTimeoutOpen(false)
                 _pendingFinish.current = null
                 $video.preRecording = false

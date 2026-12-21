@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,6 +37,7 @@ import {
     resetReplayPreparationMapStart,
     scheduleReplayPreparationEntry,
 } from '@Core/ui/replay/ReplayPreparationStartScheduler'
+import {updateReplaySceneTransitionStep} from '@Core/ui/replay/ReplaySceneTransition'
 import { JourneyToolbarWidget }     from '@Editor/JourneyToolbarWidget'
 import { useEffect, useRef } from 'react'
 import { useSnapshot }              from 'valtio/index'
@@ -85,10 +86,18 @@ export const ToolsUI = () => {
         _replayPreparationActive.current = true
         let transitionActive = true
         const selectedJourney = lgs.stores.main?.theJourney ?? lgs.theJourney
+        const sceneTransition = lgs.stores.ui.video.replaySceneTransition
+        const sceneTransitionRevision = sceneTransition?.active === true && sceneTransition.phase === 'loading'
+            ? sceneTransition.revision
+            : null
+        if (sceneTransitionRevision !== null) {
+            updateReplaySceneTransitionStep(sceneTransitionRevision, 'Positioning Replay camera…')
+        }
         scheduleReplayPreparationEntry({
             source: 'tools-ui',
             journey: selectedJourney,
             waitForCubeMapStart: true,
+            sceneTransitionRevision,
             shouldApply: () => transitionActive
                            && (lgs.stores.main?.theJourney ?? lgs.theJourney) === selectedJourney
                            && lgs.stores.ui.video.editing === true

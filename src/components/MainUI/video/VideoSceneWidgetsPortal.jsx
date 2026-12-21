@@ -32,6 +32,10 @@ import {
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import {isJourneyReplayBasicMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import {
+    markReplaySceneTransitionReady,
+    updateReplaySceneWidgetMessage,
+} from '@Core/ui/replay/ReplaySceneTransition'
+import {
     normalizeReplayTimelineWidgetIds,
     resolveReplayTimelineWidgetClipIds,
     resolveReplayTimelineWidgetIds,
@@ -145,6 +149,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const [portalHost] = useState(() => typeof document === 'undefined' ? null : document.createElement('div'))
     const [loadingState, setLoadingState] = useState(() => ({widgets: new Map(), current: null, previous: null, revision: 0}))
     const [boardCenter, setBoardCenter] = useState(null)
+    const sceneTransition = video.replaySceneTransition
     /** Keep a single centered status while handing off between pending widgets. */
     const handleWidgetLoadingChange = useCallback((widgetId, widgetName) => {
         setLoadingState(current => {
@@ -164,6 +169,18 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         })
     }, [])
     const {widgets: pendingWidgetLoads, current: activeLoadingWidget, previous: previousLoadingWidget, revision: loadingRevision} = loadingState
+
+    useEffect(() => {
+        if (sceneTransition?.active !== true || !['loading', 'recording'].includes(sceneTransition.phase)) {
+            return
+        }
+
+        updateReplaySceneWidgetMessage({
+            current: activeLoadingWidget,
+            previous: previousLoadingWidget,
+            revision: loadingRevision,
+        })
+    }, [activeLoadingWidget, loadingRevision, previousLoadingWidget, sceneTransition?.active, sceneTransition?.phase])
 
     useLayoutEffect(() => {
         if (!portalHost || hidden) {
@@ -283,6 +300,26 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     }, [boardElement, pendingWidgetLoads.size])
 
     useEffect(() => {
+        if (hidden || sceneTransition?.active !== true || sceneTransition.phase !== 'loading'
+            || !boardReady || !widgetsMounted || pendingWidgetLoads.size > 0 || missingWidgetIdsKey) {
+            return undefined
+        }
+
+        // Let child fallback effects publish before completing the shared scene transition.
+        const revision = sceneTransition.revision
+        const frame = requestAnimationFrame(() => {
+            const currentTransition = lgs.stores.ui.video.replaySceneTransition
+            if (currentTransition?.active === true && currentTransition.phase === 'loading'
+                && currentTransition.revision === revision) {
+                markReplaySceneTransitionReady(revision, 'widgets')
+            }
+        })
+
+        return () => cancelAnimationFrame(frame)
+    }, [boardReady, hidden, missingWidgetIdsKey, pendingWidgetLoads.size, sceneTransition?.active,
+        sceneTransition?.phase, sceneTransition?.revision, widgetsMounted])
+
+    useEffect(() => {
         if (hidden || typeof document === 'undefined') {
             return
         }
@@ -367,7 +404,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
                     />
                 </div>
             ))}
-            {activeLoadingWidget && boardCenter && (
+            {activeLoadingWidget && boardCenter && sceneTransition?.active !== true && (
                 <MapOverlaySurface className="video-widget-loading-indicator lgs-on-map-theme-vars"
                      style={{left: `${boardCenter.left}px`, top: `${boardCenter.top}px`}}
                      role="status"

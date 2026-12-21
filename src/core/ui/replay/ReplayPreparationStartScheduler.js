@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import {
     finishReplayPreparationEntryTrace,
     traceReplayPreparationEntryRequest,
 } from './ReplayVideoTraceDebug'
+import {markReplaySceneTransitionReady} from './ReplaySceneTransition'
 
 let pendingRequests = []
 let flushScheduled = false
@@ -70,6 +71,7 @@ const requestCanApply = request => {
  * Start one valid Replay preparation request after the current React commit.
  *
  * @param {object} request - Journey and stale-transition guard for preparation.
+ * @param {number|null} [request.sceneTransitionRevision] - Loading transition revision owned by this request.
  */
 export const scheduleReplayPreparationEntry = request => {
     traceReplayPreparationEntryRequest({
@@ -93,6 +95,9 @@ export const scheduleReplayPreparationEntry = request => {
 
         const enterPreparation = globalThis.__?.ui?.replay?.enterReplayPreparation
         if (!request || typeof enterPreparation !== 'function') {
+            if (request) {
+                markReplaySceneTransitionReady(request.sceneTransitionRevision, 'preparation')
+            }
             return
         }
 
@@ -120,6 +125,9 @@ export const scheduleReplayPreparationEntry = request => {
                 errorMessage: error?.message ?? String(error),
             })
             throw error
+        }
+        finally {
+            markReplaySceneTransitionReady(request.sceneTransitionRevision, 'preparation')
         }
     }).catch(() => undefined)
 }

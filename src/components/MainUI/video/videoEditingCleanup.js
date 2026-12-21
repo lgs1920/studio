@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,12 @@
 import { CROP_TOOLS_WIDGETS, VIDEO_WIDGETS_BOARD } from '@Core/constants'
 import {resetRuntimeProgress} from '@Core/ui/replay/JourneyReplayRuntime'
 import {publishReplayTimelineTime} from '@Core/ui/replay/ReplayFramePublisher'
+import {
+    beginReplaySceneExitTransition,
+    finishReplaySceneTransition,
+    finishReplaySceneTransitionAfterPaint,
+    updateReplaySceneTransitionStep,
+} from '@Core/ui/replay/ReplaySceneTransition'
 import {
     endReplayExpertPreparationTrace,
     finishReplayRecordingTrace,
@@ -88,15 +94,27 @@ const resetReplayPreparationPlayhead = replayStore => {
 /**
  * Cancel video editing and release any transient linked Replay preparation.
  *
+ * @param {Object} [options={}] - Exit transition options.
+ * @param {number|null} [options.sceneTransitionRevision] - Existing transition revision, or null to suppress an automatic transition.
  * @returns {void} Nothing.
  */
-export const cancelVideoEditing = () => {
+export const cancelVideoEditing = ({sceneTransitionRevision} = {}) => {
     finishReplayRecordingTrace({status: 'cancelled-before-first-frame'})
     endReplayExpertPreparationTrace('video-editing-cancelled')
     const videoStore = lgs.stores.ui.video
     videoStore.mediaHandoffRevision = (videoStore.mediaHandoffRevision ?? 0) + 1
     const linkedTimelinePreparation = videoStore.timelinePreviewActive === true
     const basicPreparation = lgs.stores.replay.basicPreparationActive === true
+    const replaySceneActive = linkedTimelinePreparation || basicPreparation
+        || lgs.stores.replay.recordingSync === true || videoStore.replayExpertEditorActive === true
+    const replaySceneTransitionRevision = sceneTransitionRevision === undefined
+        ? replaySceneActive
+            ? beginReplaySceneExitTransition({mode: basicPreparation ? 'Basic' : 'Expert'})
+            : null
+        : sceneTransitionRevision
+    if (replaySceneTransitionRevision !== null) {
+        updateReplaySceneTransitionStep(replaySceneTransitionRevision, 'Restoring the main scene…')
+    }
     if (linkedTimelinePreparation || basicPreparation) {
         __.ui.replay?.pause?.()
         __.ui.replay?.leaveReplayPreparation?.()
@@ -113,6 +131,7 @@ export const cancelVideoEditing = () => {
     restoreVideoCaptureUi()
     __.ui.contextMenu.hide()
     __.ui.drawerManager.close()
+    finishReplaySceneTransitionAfterPaint(replaySceneTransitionRevision)
 }
 
 /**
@@ -126,12 +145,27 @@ export const cancelVideoRecording = async ({invalidateRecording = null, returnTo
     finishReplayRecordingTrace({status: 'cancelled-before-first-frame'})
     const replayStore = globalThis.lgs?.stores?.replay
     const videoStore = globalThis.lgs?.stores?.ui?.video
+    const activeSceneTransition = videoStore?.replaySceneTransition
+    if (returnToPreparation && activeSceneTransition?.active === true
+        && activeSceneTransition.phase === 'recording') {
+        finishReplaySceneTransition(activeSceneTransition.revision, {force: true})
+    }
+    const sceneTransitionRevision = returnToPreparation
+        ? null
+        : beginReplaySceneExitTransition({message: 'Stopping Replay recording…'})
     if (videoStore) {
         // Explicit cancellation invalidates media already handed to the dialog as well as active encoding.
         videoStore.mediaHandoffRevision = (videoStore.mediaHandoffRevision ?? 0) + 1
     }
-    invalidateRecording?.()
-    const exportCompletion = replayStore?.deferredExportPlan?.runtime?.abortExport?.()
+    let exportCompletion
+    try {
+        invalidateRecording?.()
+        exportCompletion = replayStore?.deferredExportPlan?.runtime?.abortExport?.()
+    }
+    catch (error) {
+        finishReplaySceneTransition(sceneTransitionRevision, {force: true})
+        throw error
+    }
     if (replayStore) {
         try {
             await exportCompletion
@@ -172,7 +206,7 @@ export const cancelVideoRecording = async ({invalidateRecording = null, returnTo
             }
         }
         else if (videoStore) {
-            cancelVideoEditing()
+            cancelVideoEditing({sceneTransitionRevision})
         }
     }
     finally {
@@ -196,6 +230,9 @@ export const cancelVideoRecording = async ({invalidateRecording = null, returnTo
                 timelinePreviewActive: false,
                 editing:      false,
             })
+        }
+        if (sceneTransitionRevision !== null) {
+            finishReplaySceneTransitionAfterPaint(sceneTransitionRevision)
         }
     }
 }

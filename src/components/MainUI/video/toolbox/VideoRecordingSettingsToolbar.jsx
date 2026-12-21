@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -44,6 +44,12 @@ import {
     writeBasicReplaySettings,
 } from '@Core/ui/replay/ReplayModeSettings'
 import {isJourneyReplayDryRunActive} from '@Core/ui/replay/JourneyReplayRuntime'
+import {
+    beginReplaySceneExitTransition,
+    beginReplaySceneRecordingTransition,
+    finishReplaySceneTransition,
+    updateReplaySceneTransitionStep,
+} from '@Core/ui/replay/ReplaySceneTransition'
 import {
     beginReplayRecordingTrace,
     finishReplayRecordingTrace,
@@ -282,8 +288,15 @@ export const VideoRecordingSettingsToolbar = memo(({
      * @returns {Promise<void>} Completion promise.
      */
     const handleCancel = useCallback(async () => {
-        await syncCropFrame('editing-exit')
-        cancelVideoEditing()
+        const sceneTransitionRevision = beginReplaySceneExitTransition({message: 'Synchronizing Replay layout…'})
+        try {
+            await syncCropFrame('editing-exit')
+            cancelVideoEditing({sceneTransitionRevision})
+        }
+        catch (error) {
+            finishReplaySceneTransition(sceneTransitionRevision, {force: true})
+            throw error
+        }
     }, [syncCropFrame])
 
     /**
@@ -298,6 +311,10 @@ export const VideoRecordingSettingsToolbar = memo(({
     * @returns {Promise<void>} Completion promise.
      */
     const handleReplayRecording = useCallback(async () => {
+        const sceneTransition = $video.replaySceneTransition
+        if (sceneTransition?.active) {
+            finishReplaySceneTransition(sceneTransition.revision, {force: true})
+        }
         beginReplayRecordingTrace({
             journeySlug: lgs.stores.main?.theJourney?.slug ?? lgs.theJourney?.slug ?? null,
             dryRun: dryRunEnabled,
@@ -312,19 +329,31 @@ export const VideoRecordingSettingsToolbar = memo(({
             return
         }
 
+        const replayPreparationActive = basicPreparation
+            || $video.timelinePreviewActive === true
+            || $video.replayExpertEditorActive === true
+            || $replay.recordingSync === true
+        const sceneTransitionRevision = replayPreparationActive
+            ? beginReplaySceneRecordingTransition({mode: basicPreparation ? 'Basic' : 'Expert'})
+            : null
         try {
             // Finish map rotation and its position update before freezing preparation/crop state.
+            updateReplaySceneTransitionStep(sceneTransitionRevision, 'Stopping map rotation…')
             await __.ui.cameraManager?.stopRotate?.()
             traceReplayRecordingStage('rotation-stopped')
+            updateReplaySceneTransitionStep(sceneTransitionRevision, 'Synchronizing Replay crop…')
             await syncCropFrame('before-recording')
             traceReplayRecordingStage('pre-recording-crop-synced')
+            updateReplaySceneTransitionStep(sceneTransitionRevision, 'Preparing Replay camera…')
             const prepared = await __.ui.replay?.prepareReplayCamera?.({journey: lgs.theJourney})
             if (prepared === false) {
                 finishReplayRecordingTrace({status: 'camera-preparation-rejected'})
+                finishReplaySceneTransition(sceneTransitionRevision, {force: true})
                 return
             }
             traceReplayRecordingStage('camera-prepared')
 
+            updateReplaySceneTransitionStep(sceneTransitionRevision, 'Preparing capture surface…')
             prepareVideoCaptureUi()
             Object.assign($video, {
                 editing:      false,
@@ -336,6 +365,7 @@ export const VideoRecordingSettingsToolbar = memo(({
             traceReplayRecordingStage('pre-recording-ui-entered')
         }
         catch (error) {
+            finishReplaySceneTransition(sceneTransitionRevision, {force: true})
             finishReplayRecordingTrace({
                 status: 'startup-failed-before-screen-transition',
                 errorName: error?.name ?? null,
@@ -343,7 +373,7 @@ export const VideoRecordingSettingsToolbar = memo(({
             })
             throw error
         }
-    }, [$replay, $video, dryRunEnabled, syncCropFrame, timelineSettings])
+    }, [$replay, $video, basicPreparation, dryRunEnabled, syncCropFrame, timelineSettings])
 
     /**
      * Persist the Basic Replay Dry run preference without touching video quality.

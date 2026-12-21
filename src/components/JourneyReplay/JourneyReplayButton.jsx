@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-05
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import { REPLAY_DRAWER } from '@Core/constants'
 import { REPLAY_LABEL, REPLAY_INITIAL_CAMERA_ANGLE, toGlobalReplayCameraSettings } from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {getBasicReplaySettings, writeBasicReplaySettings} from '@Core/ui/replay/ReplayModeSettings'
 import {beginReplayExpertPreparationTrace} from '@Core/ui/replay/ReplayVideoTraceDebug'
+import {beginReplaySceneTransition} from '@Core/ui/replay/ReplaySceneTransition'
 import {
     hasExpertReplayConfiguration,
     initializeExpertReplayFromBasic,
@@ -31,6 +32,20 @@ import { WaButton, WaIcon, WaTooltip } from '@awesome.me/webawesome/dist/react'
 import {useProxyValue} from '@Utils/ValtioUtils'
 import { useCallback } from 'react'
 import { useSnapshot } from 'valtio'
+
+/**
+ * Let the full-screen loading overlay paint before Replay setup begins.
+ * @returns {Promise<void>} Resolves after one browser frame has been painted.
+ */
+const waitForLoadingOverlayFrame = () => new Promise(resolve => {
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+        // The second frame runs only after the overlay had a paint opportunity.
+        globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))
+        return
+    }
+
+    globalThis.setTimeout(resolve, 0)
+})
 
 export const JourneyReplayButton = (props) => {
     const $video = lgs.stores.ui.video
@@ -66,8 +81,11 @@ export const JourneyReplayButton = (props) => {
     const isBasicPreparationActive = isBasicMode && replay.basicPreparationActive === true
     const buttonAriaLabel = isBasicPreparationActive ? 'Start Basic Replay' : ariaLabel
     const buttonTooltipText = isBasicPreparationActive ? 'Start Basic Replay' : tooltipText
-    const handleClick = useCallback(() => {
-        const journey = lgs.stores.main?.theJourney ?? lgs.theJourney
+    const handleClick = useCallback(async () => {
+        const applicationStore = globalThis.lgs
+        const stores = applicationStore?.stores
+        const videoStore = stores?.ui?.video
+        const journey = stores?.main?.theJourney ?? applicationStore?.theJourney
         if (!journey) {
             return
         }
@@ -76,6 +94,17 @@ export const JourneyReplayButton = (props) => {
             return
         }
         if (mode === REPLAY_USER_MODE_BASIC) {
+            const sceneTransitionRevision = beginReplaySceneTransition({phase: 'loading', mode: 'Basic'})
+            await waitForLoadingOverlayFrame()
+            if (globalThis.lgs !== applicationStore
+                || applicationStore?.stores !== stores
+                || stores?.ui?.video !== videoStore) {
+                return
+            }
+            if (sceneTransitionRevision !== null
+                && videoStore?.replaySceneTransition?.revision !== sceneTransitionRevision) {
+                return
+            }
             const basicSettings = resolveBasicReplaySettings({
                 journey: getBasicReplaySettings(journey.replay),
                 user: getBasicReplaySettings(lgs.settings.ui.replay),
@@ -124,6 +153,17 @@ export const JourneyReplayButton = (props) => {
             return
         }
         if (mode === REPLAY_USER_MODE_EXPERT) {
+            const sceneTransitionRevision = beginReplaySceneTransition({phase: 'loading', mode: 'Expert'})
+            await waitForLoadingOverlayFrame()
+            if (globalThis.lgs !== applicationStore
+                || applicationStore?.stores !== stores
+                || stores?.ui?.video !== videoStore) {
+                return
+            }
+            if (sceneTransitionRevision !== null
+                && videoStore?.replaySceneTransition?.revision !== sceneTransitionRevision) {
+                return
+            }
             beginReplayExpertPreparationTrace({journeySlug: journey.slug ?? null})
             lgs.stores.replay.basicPreparationActive = false
             lgs.settings.ui.replay.userMode = REPLAY_USER_MODE_EXPERT

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-21
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,6 +23,10 @@ import {VideoRecordingSettingsToolbar} from '@Components/MainUI/video/toolbox/Vi
 import {ReplayExpertDryRunToggle} from '@Components/JourneyReplay/ReplayExpertBasicSections'
 import {ReplayCameraCamBall} from './ReplayCameraCamBall'
 import {cancelVideoEditing} from '@Components/MainUI/video/videoEditingCleanup'
+import {
+    beginReplaySceneExitTransition,
+    finishReplaySceneTransition,
+} from '@Core/ui/replay/ReplaySceneTransition'
 import {WidgetContextMenu} from '@Components/MainUI/widgets/WidgetContextMenu'
 import {WidgetGridOverlay} from '@Components/MainUI/widgets/WidgetGridOverlay'
 import {WidgetsOrderingPanelContent} from '@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent'
@@ -578,9 +582,19 @@ export const ReplayExpertEditor = () => {
 
     /** Commit the live crop before leaving Expert preparation. */
     const exitEditor = useCallback(async () => {
-        __.ui.replay?.pause?.()
-        await __.ui.widgetManager.syncCropDimensionsFromElement($cropper.id, true, 'editing-exit')
-        cancelVideoEditing()
+        const sceneTransitionRevision = beginReplaySceneExitTransition({
+            mode: 'Expert',
+            message: 'Synchronizing Replay layout…',
+        })
+        try {
+            __.ui.replay?.pause?.()
+            await __.ui.widgetManager.syncCropDimensionsFromElement($cropper.id, true, 'editing-exit')
+            cancelVideoEditing({sceneTransitionRevision})
+        }
+        catch (error) {
+            finishReplaySceneTransition(sceneTransitionRevision, {force: true})
+            throw error
+        }
     }, [$cropper.id])
 
     const previewAction = isPreviewFullscreen
