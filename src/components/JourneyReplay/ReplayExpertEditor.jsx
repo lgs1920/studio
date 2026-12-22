@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,7 +30,7 @@ import {
 import {WidgetContextMenu} from '@Components/MainUI/widgets/WidgetContextMenu'
 import {WidgetGridOverlay} from '@Components/MainUI/widgets/WidgetGridOverlay'
 import {WidgetsOrderingPanelContent} from '@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent'
-import {END, JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS, REPLAY_TIMELINE_WIDGET, START, VIDEO_WIDGETS_BOARD} from '@Core/constants'
+import {END, JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS, REPLAY_TIMELINE_WIDGET, SETTINGS_EDITOR_DRAWER, START, VIDEO_WIDGETS_BOARD} from '@Core/constants'
 import {createPortal} from 'react-dom'
 import {ReplayTimelineContent} from '@Components/MainUI/widgets/list/ReplayTimelineContent'
 import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
@@ -55,7 +55,7 @@ import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositi
 import {traceReplayExpertPreparationStage} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
 import {formatReplayVideoSummaryDuration} from '@Core/ui/replay/ReplayVideoPreparationSummary'
-import {WaButton, WaIcon, WaSlider, WaSplitPanel, WaSwitch} from '@awesome.me/webawesome/dist/react'
+import {WaButton, WaIcon, WaSlider, WaSplitPanel, WaSwitch, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
@@ -63,6 +63,7 @@ import {useSnapshot} from 'valtio'
 import './ReplayExpertEditor.css'
 
 const WIDGET_GROUPS = [MULTI_PURPOSE_WIDGETS, JOURNEY_WIDGETS]
+const REPLAY_EXPERT_SCENE_SETTINGS_BUTTON_ID = 'replay-expert-scene-settings-button'
 
 /** Format an elapsed Replay position as minutes and seconds. */
 const formatReplayPlaybackTime = timeMillis => {
@@ -663,6 +664,27 @@ export const ReplayExpertEditor = () => {
                         </div>
                         {video.replayExpertEditorActive === true && (
                             <div className="replay-expert-editor__recording-controls" role="group" aria-label="Replay recording controls">
+                                {isPreviewFullscreen && (
+                                    <>
+                                        <WaTooltip
+                                            for={REPLAY_EXPERT_SCENE_SETTINGS_BUTTON_ID}
+                                            placement={preparationHeaderPosition === 'bottom' ? 'top' : 'bottom'}
+                                        >
+                                            {UI_ACTIONS.openReplayExpertSceneSettings.label}
+                                        </WaTooltip>
+                                        <WaButton
+                                            id={REPLAY_EXPERT_SCENE_SETTINGS_BUTTON_ID}
+                                            className="replay-expert-editor__settings-button"
+                                            size="s"
+                                            variant="brand"
+                                            appearance="plain"
+                                            aria-label={UI_ACTIONS.openReplayExpertSceneSettings.label}
+                                            onClick={() => __.ui.drawerManager.toggle(SETTINGS_EDITOR_DRAWER)}
+                                        >
+                                            <WaIcon {...UI_ACTIONS.openReplayExpertSceneSettings.icon} aria-hidden="true"/>
+                                        </WaButton>
+                                    </>
+                                )}
                                 <ReplayExpertDryRunToggle/>
                                 <VideoRecordingSettingsToolbar
                                     mainTheme

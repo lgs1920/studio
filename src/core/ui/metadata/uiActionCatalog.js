@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -226,6 +226,14 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Dry run',
         icon: iconProps('bolt'),
     },
+    enableReplayRecording: {
+        label: 'Enable record',
+        icon: iconProps('video'),
+    },
+    enableReplayDryRun: {
+        label: 'Dry run',
+        icon: iconProps('video-slash'),
+    },
     addReplayWidgetGuide: {
         label: 'Guides',
         icon: iconProps('ruler'),
@@ -421,6 +429,10 @@ export const UI_ACTIONS = Object.freeze({
     showReplayExpertScene: {
         label: 'Scene',
         icon: UI_ICONS.panoramic,
+    },
+    openReplayExpertSceneSettings: {
+        label: 'Settings',
+        icon: iconProps('sliders', 'regular'),
     },
     openReplayExpertEditor: {
         label: 'Edit',

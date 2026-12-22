@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {ReplayExpertEditor} from '@Components/JourneyReplay/ReplayExpertEditor'
+import {SETTINGS_EDITOR_DRAWER} from '@Core/constants'
 import {CesiumInputGate} from '@Core/events/CesiumInputGate'
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {Camera, Cartesian2, Cartesian3, ControllerHost, Ellipsoid, GeographicProjection, Matrix4, SceneMode} from 'cesium'
@@ -97,12 +98,14 @@ vi.mock('@Components/MainUI/widgets/ReplayWidgetGuideDropdown', () => ({
 }))
 
 vi.mock('@Components/JourneyReplay/ReplayExpertBasicSections', () => ({
-    ReplayExpertDryRunToggle: () => null,
+    ReplayExpertDryRunToggle: () => <button data-testid="expert-dry-run-toggle" aria-label="Dry run"/>,
 }))
 
 vi.mock('@Components/MainUI/video/toolbox/VideoRecordingSettingsToolbar', () => ({
     VideoRecordingSettingsToolbar: ({showActionLabels}) => (
-        <span data-testid="expert-recording-action-labels" data-visible={String(showActionLabels)}/>
+        <button data-testid="expert-recording-action-labels" data-visible={String(showActionLabels)}>
+            {'Record'}
+        </button>
     ),
 }))
 
@@ -130,9 +133,10 @@ vi.mock('@Components/MainUI/CameraAdjustmentOverlay', () => ({
 }))
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
-    WaButton: ({children, onClick, disabled, appearance, variant, className, id}) => (
+    WaButton: ({children, onClick, disabled, appearance, variant, className, id, 'aria-label': ariaLabel}) => (
         <button id={id}
                 className={className}
+                aria-label={ariaLabel}
                 data-appearance={appearance}
                 data-variant={variant}
                 disabled={disabled}
@@ -148,7 +152,11 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaSlider: ({'aria-label': ariaLabel}) => <input type="range" aria-label={ariaLabel}/>,
     WaSplitPanel: ({children, ...props}) => <div {...props}>{children}</div>,
     WaPopover: () => null,
-    WaTooltip: () => null,
+    WaTooltip: ({children, for: targetId, placement}) => (
+        <span data-testid={`tooltip-${targetId}`} data-for={targetId} data-placement={placement}>
+            {children}
+        </span>
+    ),
 }))
 
 describe('Replay Expert editor preview', () => {
@@ -231,6 +239,7 @@ describe('Replay Expert editor preview', () => {
         vi.stubGlobal('__', {
             ui: {
                 cameraManager: {stopRotate: vi.fn(async () => undefined)},
+                drawerManager: {toggle: vi.fn()},
                 widgetManager: {
                     applyCropToOverlay: cropMask,
                     getWidgetConfig: () => ({
@@ -330,6 +339,33 @@ describe('Replay Expert editor preview', () => {
         expect(exitButton.dataset.appearance).toBe('outlined')
         expect(exitButton.querySelector('[data-icon="xmark"][data-slot="start"]')?.parentElement).toBe(exitButton)
         expect(within(header).getByTestId('expert-recording-action-labels').dataset.visible).toBe('true')
+    })
+
+    it('opens the Settings drawer from Scene view and keeps Dry Run beside Record', () => {
+        lgs.stores.ui.video.replayExpertEditorActive = true
+        render(<ReplayExpertEditor/>, {container: root})
+
+        const header = screen.getByRole('banner')
+        expect(within(header).queryByRole('button', {name: 'Settings'})).toBeNull()
+
+        fireEvent.click(within(header).getByRole('button', {name: 'Scene'}))
+
+        const settingsButton = within(header).getByRole('button', {name: 'Settings'})
+        expect(settingsButton.dataset).toMatchObject({appearance: 'plain', variant: 'brand'})
+        expect(settingsButton.textContent).toBe('')
+        expect(settingsButton.querySelector('[data-icon="sliders"]')?.parentElement).toBe(settingsButton)
+        const settingsTooltip = within(header).getByTestId('tooltip-replay-expert-scene-settings-button')
+        expect(settingsTooltip.textContent).toBe('Settings')
+        expect(settingsTooltip.dataset.for).toBe(settingsButton.id)
+        expect(settingsButton.parentElement.classList.contains('replay-expert-editor__recording-controls')).toBe(true)
+        const dryRunToggle = within(header).getByTestId('expert-dry-run-toggle')
+        const recordButton = within(header).getByTestId('expert-recording-action-labels')
+        expect(settingsButton.nextElementSibling).toBe(dryRunToggle)
+        expect(dryRunToggle.nextElementSibling).toBe(recordButton)
+
+        fireEvent.click(settingsButton)
+
+        expect(__.ui.drawerManager.toggle).toHaveBeenCalledWith(SETTINGS_EDITOR_DRAWER)
     })
 
     it('connects disabled widget activation to the mounted Expert timeline', () => {
