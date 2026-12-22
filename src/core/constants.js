@@ -14,9 +14,6 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { CESIUM_EVENTS as $CESIUM_EVENTS } from '@Core/events/cesiumEvents'
-
-
 export const SLOGAN = 'Replay Your World Outdoors!'
 /*******************************************************************************
  * Time and duration constants in seconds
@@ -27,17 +24,12 @@ const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 const WEEK = 7 * DAY
-const MONTH = 30 * DAY
-const YEAR = 365 * DAY
-export { MILLIS, SECOND, MINUTE, HOUR, DAY, WEEK, MONTH, YEAR }
-
-export const WRONG = -99999999999
+export { MILLIS, SECOND, MINUTE, HOUR, DAY, WEEK }
 
 /*******************************************************************************
  * Responsivity
  ******************************************************************************/
 export const MOBILE_MAX = 767
-export const DESKTOP_MIN = 992
 
 /**
  * Main Configuration file
@@ -51,7 +43,6 @@ export const LAYERS_TERRAINS_SETTINGS = 'layers-terrains.yaml'
 export const SHORTCUTS_CATALOG = 'shortcuts.yaml'
 export const COUNTRIES = 'countries.yaml'
 export const WIDGETS = 'widgets.yaml'
-export const WORLD = 'WORLD'
 export const COUNTRY_FLAGS_DIR = '/assets/images/flags/'
 
 /**
@@ -81,7 +72,6 @@ export const platforms = {
 
 export const APP_KEY = 'LGS1920'
 export const APP_STUDIO = `${APP_KEY} Studio`
-export const LGS_PROJECT = 'LGS1920 Project'
 export const SETTINGS_STORE = 'settings'
 export const VAULT_STORE = 'vault'
 export const CURRENT_STORE = 'current'
@@ -101,9 +91,6 @@ export const POI_THRESHOLD_DISTANCE = 50 // meters
 export const POI_JOURNEY_ASSOCIATION_DISTANCE = 10000 // meters
 
 export const POI_STARTER_TYPE = 'starter'
-export const FLAG_START_TYPE = 'start'
-export const FLAG_STOP_TYPE = 'stop'
-export const POI_TRACK_TYPE = 'track'
 export const POI_STANDARD_TYPE = 'poi'
 export const POI_NEW_BADGE_DURATION = 2 * DAY
 export const POI_TMP_TYPE = undefined
@@ -111,9 +98,7 @@ export const POI_FLAG_START = 'start'
 export const POI_FLAG_STOP = 'stop'
 
 
-export const UPDATE_JOURNEY_THEN_DRAW = 11
 export const UPDATE_JOURNEY_SILENTLY = 22
-export const REMOVE_JOURNEY = 33
 
 export const DRAW_THEN_SAVE = 1
 export const DRAW_WITHOUT_SAVE = 2
@@ -127,7 +112,6 @@ export const COLOR_SWATCHES_RANDOM = 'random'
  * Layers and Terrains
  */
 export const URL_AUTHENT_KEY = '{%authent%}'
-export const LAYERS = 'layers'
 export const BASE_ENTITY = 'base'
 export const BASE3D_ENTITY = 'base3d'
 export const OVERLAY_ENTITY = 'overlay'
@@ -196,7 +180,6 @@ export const ACCESS_ICONS = {
 }
 
 export const ALL = 'all'
-export const NONE = 'none'
 export const LOCKED = 'locked'
 export const UNLOCKED = 'unlocked'
 
@@ -206,7 +189,6 @@ export const UNLOCKED = 'unlocked'
 export const DOUBLE_CLICK_TIMEOUT = 300     // milliseconds
 export const DOUBLE_TAP_TIMEOUT = 300       // milliseconds
 export const LONG_TAP_TIMEOUT = 700         // milliseconds
-export const CESIUM_EVENTS = $CESIUM_EVENTS
 
 export const EVENTS = {
     DOWN:         'DOWN',
@@ -294,7 +276,6 @@ export const JSON_ = 'json'
 export const TRACK_SLUG = 'track'
 
 export const SIMULATE_ALTITUDE = 99
-export const DRAWING = 0
 export const DRAWING_FROM_UI = 1
 export const DRAWING_FROM_DB = 3
 export const REFRESH_DRAWING = 2
@@ -395,38 +376,17 @@ export const POI_CATEGORY_ICONS = new Map([
 /** SVG path used by the compact POI pin rendered on the map. */
 export const POI_REDUCED_PIN_SHAPE_PATH = 'M 50 4 A 46 46 0 0 0 29 90.927 L 43 101 Q 50 107 57 101 L 71 90.927 A 46 46 0 0 0 50 4 Z'
 
-export const ROTATION_ICON = 'arrows-rotate',
-             FOCUS_ICON    = 'crosshairs-simple',
-             CLOSE_ICON        = 'xmark',
+export const FOCUS_ICON    = 'crosshairs-simple',
              EDIT_JOURNEY_ICON = 'paintbrush-pencil',
              EDIT_WIDGET_ICON  = 'pen-ruler',
              ARROW_WIDGET_ICON = 'arrow-right'
 
 
-/**
- * A constant object representing different sizes for Points of Interest (POI).
- *
- * Each key in the object corresponds to a specific type of POI size, with
- * associated dimensions provided as width and height properties.
- *
- * Properties:
- * - expanded: Represents the dimensions for an expanded POI. Contains width and height.
- * - reduced: Represents the dimensions for a reduced POI. Contains width and height.
- * - arrow: Represents the dimensions for a POI arrow. Contains width and height.
- */
-export const POI_SIZES = {
-    'expanded': {width: 130, height: 60},
-    'reduced': {width: 32, height: 32},
-    'arrow':    {width: 6, height: 6},
-}
-
 // POI Origins
-export const POI_VERTICAL_ALIGN_BOTTOM = -1, // Both are defined
-             POI_VERTICAL_ALIGN_CENTER = 0   // for cesium engine
+export const POI_VERTICAL_ALIGN_CENTER = 0 // Cesium vertical origin used for centered POIs
 
 export const ADD_POI_EVENT    = 'poi/add',
-             REMOVE_POI_EVENT = 'poi/remove',
-             UPDATE_POI_EVENT = 'poi/update'
+             REMOVE_POI_EVENT = 'poi/remove'
 
 
 /** Compass **/
@@ -491,8 +451,6 @@ export const NAVIGATOR = {
  * Banners
  ******************************************************************************/
 export const BANNER_HIDE_DELAY_INSTALL = 3  // Seconds
-export const BANNER_HIDE_DELAY = 7          // Seconds
-export const BANNER_SHOW_DELAY = 5          // Seconds
 
 
 /*******************************************************************************
@@ -505,9 +463,6 @@ export const LGS_ANIMATION_DRAGGING = 'lgs-animation-dragging'
 export const LGS_ANIMATION_RESIZING = 'lgs-animation-resizing'
 export const LGS_ANIMATION_SCALING = 'lgs-animation-scaling'
 export const LGS_WIDGET_SCALE_BASE = 4
-const LGS_WIDGET_DPR = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1
-export const LGS_WIDGET_SCALE_EFFECTIVE = Math.min(LGS_WIDGET_SCALE_BASE, LGS_WIDGET_SCALE_BASE / LGS_WIDGET_DPR)
-export const LGS_WIDGET_SCALE_FACTOR = LGS_WIDGET_SCALE_EFFECTIVE
 export const WIDGET_MOUNT_TIMEOUT = 15000
 
 export const VIDEO_CROP_ZONE = 'video-crop-zone'
@@ -531,7 +486,7 @@ export const COMPASS_WIDGET       = 'compass-widget',
              DYNAMIC_TIME_WIDGET = 'dynamic-time-widget',
              REPLAY_TIMELINE_WIDGET = 'replay-timeline-widget'
 
-export const WIDGETS_CAPABILITIES   = [
+export const WIDGETS_CAPABILITIES = [
            'canClone',
            'canRemove',
            'canReset',
@@ -541,57 +496,11 @@ export const WIDGETS_CAPABILITIES   = [
            'canSnapshot',
            'canDockable',
            'canDetach',
-       ],
-             WIDGETS_CONFIGURATION  = new Map([
-                                                  [
-                                                      COMPASS_WIDGET, {
-                                                      component: 'CompassWidget',
-                                                  },
-                                                  ],
-                                                  [
-                                                      CREDITS_WIDGET, {
-                                                      component: 'CreditsWidget',
-                                                  },
-                                                  ],
-                                                  [
-                                                      LOGO_WIDGET, {
-                                                      component: 'LogoWidget',
-                                                  },
-                                                  ],
+       ]
 
-                                                  [
-                                                      PROFILE_WIDGET, {
-                                                      component: 'ProfileWidget',
-                                                  },
-                                                  ],
-                                                  [
-                                                      JOURNEY_STATS_WIDGET, {
-                                                      component: 'JourneyStatsWidget',
-                                                  },
-                                                  ],
-                                                  [
-                                                      TEXT_WIDGET, {
-                                                      component: 'TextWidget',
-                                                  },
-                                                  ],
-                                                  [
-                                                      REPLAY_TIMELINE_WIDGET, {
-                                                      component: 'ReplayTimelineWidget',
-                                                  },
-                                                  ],
-                                              ]),
-
-             WIDGET_LAYER_START     = 4000,
-             WIDGET_LAYER_STEP      = 1,
-             WIDGET_LAYER_TOP       = 5000,
-
-
-             DEFAULT_WIDGETS_LIST   = '@Components/MainUI/widgets/list',
-             DEFAULT_WIDGET_CONTEXT = {
-                 widgetEditor: false,
-                 widgetsBoard: '',
-                 zIndex: WIDGET_LAYER_START,
-             }
+export const WIDGET_LAYER_START = 4000
+export const WIDGET_LAYER_STEP = 1
+export const WIDGET_LAYER_TOP = 5000
 
 export const SCENE_WIDGETS_BOARD = 'scene',
              VIDEO_WIDGETS_BOARD = VIDEO_CROP_ZONE
@@ -599,11 +508,6 @@ export const SCENE_WIDGETS_BOARD = 'scene',
 export const DYNAMIC_WIDGET_PART = 'dynamic-widget-part',
              STATIC_WIDGET_PART  = 'static-widget-part'
 
-export const WIDGET_SHADOWS = new Map([
-                                          ['small', ' var(--sl-shadow-medium)'],
-                                          ['normal', ' var(--sl-shadow-large)'],
-                                          ['large', ' var(--sl-shadow-x-large)'],
-                                      ])
 export const WIDGET_RADIUS = new Map([
                                          ['none', {name: 'None', value: '0'}],
                                          ['small', {name: 'Small', value: ' var(--lgs-border-radius-s)'}],

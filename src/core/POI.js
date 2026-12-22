@@ -7,13 +7,14 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-01-06
- * Last modified: 2026-01-06
+ * Created on: 2024-03-01
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import { POI_VERTICAL_ALIGN_CENTER }     from '@Core/constants'
 import { PIN_CIRCLE, POI_STD, POIUtils } from '@Utils/cesium/POIUtils'
 
 export class POI {

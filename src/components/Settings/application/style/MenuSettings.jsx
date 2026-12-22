@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-03
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,10 +16,9 @@
 
 import { MenuSample }    from '@Components/Settings/application/style/MenuSample'
 import {
-    BOTTOM, DESKTOP_MIN, MENU_BOTTOM_END, MENU_BOTTOM_START, MENU_END_END, MENU_END_START, MENU_START_END,
-    MENU_START_START, MOBILE_MAX, START,
+    BOTTOM, MENU_BOTTOM_END, MENU_BOTTOM_START, MENU_END_END, MENU_END_START, MENU_START_END, MENU_START_START,
+    START,
 }                        from '@Core/constants'
-import { SlDivider }     from '@shoelace-style/shoelace/dist/react'
 import { WaDivider } from '@awesome.me/webawesome/dist/react'
 
 export const MenuSettings = (props) => {
