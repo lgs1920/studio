@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-19
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -218,7 +218,9 @@ describe('PanelManager drawer UI state', () => {
         })
         expect(tabGroup.show).toHaveBeenCalledWith('clips')
         expect(clipDetails.show).toHaveBeenCalled()
-        expect(clipDetails.scrollIntoView).toHaveBeenCalledWith({block: 'center', inline: 'nearest'})
+        expect(clipDetails.scrollIntoView).not.toHaveBeenCalled()
+        clipDetails.dispatchEvent(new CustomEvent('wa-after-show', {bubbles: true, composed: true}))
+        expect(clipDetails.scrollIntoView).toHaveBeenCalledWith({block: 'start', inline: 'nearest'})
         expect(clipDetails.focus).toHaveBeenCalledWith({preventScroll: true})
     })
 
@@ -266,7 +268,9 @@ describe('PanelManager drawer UI state', () => {
 
         expect(previousDetails.open).toBe(false)
         expect(nextDetails.open).toBe(true)
-        expect(nextDetails.scrollIntoView).toHaveBeenCalled()
+        expect(nextDetails.scrollIntoView).not.toHaveBeenCalled()
+        nextDetails.dispatchEvent(new CustomEvent('wa-after-show', {bubbles: true, composed: true}))
+        expect(nextDetails.scrollIntoView).toHaveBeenCalledWith({block: 'start', inline: 'nearest'})
     })
 
     it('restores the active tab before restoring details inside that tab when going back', () => {

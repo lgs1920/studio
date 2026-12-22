@@ -470,24 +470,6 @@ body.lgs-replay-expert-editor-active #drawer-root {
         min-width: 0;
     }
 
-    & .replay-expert-editor__panel-heading {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--wa-space-s, 0.75rem);
-
-        & h2 {
-            margin: 0;
-            font-size: var(--wa-font-size-l);
-            line-height: 1.2;
-        }
-
-        & > wa-icon {
-            color: var(--wa-color-text-quiet);
-            font-size: 1.1rem;
-        }
-    }
-
     & .replay-expert-editor__eyebrow {
         display: block;
         margin-bottom: var(--wa-space-2xs, 0.25rem);

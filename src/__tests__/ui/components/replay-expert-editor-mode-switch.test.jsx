@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,6 +21,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('@Components/DrawerFooter', () => ({default: () => null}))
 vi.mock('@Components/JourneyReplay/JourneyReplayDrawer', () => ({JourneyReplayDrawer: () => null}))
+vi.mock('@Components/JourneyReplay/DrawerExpertReplay', () => ({DrawerExpertReplay: () => null}))
 vi.mock('@Components/WaDrawerNonModal', () => ({default: () => null}))
 vi.mock('@Components/PanelsActions', () => ({default: () => null}))
 vi.mock('@Components/MainUI/video/ReplayWidgetGuides', () => ({ReplayWidgetGuides: () => null}))

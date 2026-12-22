@@ -14,6 +14,7 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {DrawerExpertReplay} from './DrawerExpertReplay'
 import {JourneyReplayDrawer} from './JourneyReplayDrawer'
 import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
 import {CameraAdjustmentOverlay} from '@Components/MainUI/CameraAdjustmentOverlay'
@@ -779,16 +780,10 @@ export const ReplayExpertEditor = () => {
                                           aria-label="Resize Replay Expert settings panel"
                                           data-replay-expert-split="settings"
                                           onWaReposition={updateSplitPanelPosition}>
-                                <aside slot={expertPanelSlot} className="replay-expert-editor__left-panel" aria-label="Replay Expert settings">
-                                    <div className="replay-expert-editor__panel-heading">
-                                        <h2>{'Replay Expert'}</h2>
-                                    </div>
-                                    <JourneyReplayDrawer
-                                        embedded
-                                        embeddedPanel="expert"
-                                        advancedCameraActionPortalTarget={advancedCameraActionPortalTarget}
-                                    />
-                                </aside>
+                                <DrawerExpertReplay
+                                    panelSlot={expertPanelSlot}
+                                    advancedCameraActionPortalTarget={advancedCameraActionPortalTarget}
+                                />
 
                                 <WaSplitPanel slot={toolsPanelSlot}
                                               className="replay-expert-editor__tools-split"

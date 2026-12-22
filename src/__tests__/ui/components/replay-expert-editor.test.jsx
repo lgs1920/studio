@@ -68,6 +68,23 @@ vi.mock('@Components/JourneyReplay/JourneyReplayDrawer', () => ({
     ),
 }))
 
+vi.mock('@Components/JourneyReplay/DrawerExpertReplay', () => ({
+    DrawerExpertReplay: ({panelSlot, advancedCameraActionPortalTarget}) => (
+        <wa-drawer slot={panelSlot}
+                   className="replay-expert-editor__left-panel drawer-expert-replay"
+                   label="Replay Expert"
+                   open
+                   data-testid="expert-settings-panel"
+                   data-camera-action-target={advancedCameraActionPortalTarget?.id ?? ''}>
+            <span slot="label" className="drawer-expert-replay__title" data-testid="drawer-expert-replay-title">
+                <wa-icon name="sliders" variant="regular" aria-hidden="true"/>
+                {'Replay Expert'}
+            </span>
+            <div data-testid="expert-side-panel-expert"/>
+        </wa-drawer>
+    ),
+}))
+
 vi.mock('@Components/MainUI/widgets/ReplayExpertWidgetAddDropdown', () => ({
     ReplayExpertWidgetAddDropdown: ({
         triggerAction = {label: 'Widgets', icon: {name: 'box'}},
@@ -412,7 +429,8 @@ describe('Replay Expert editor preview', () => {
         }
         render(<ReplayExpertEditor/>, {container: root})
 
-        const expertPanel = screen.getByLabelText('Replay Expert settings')
+        const expertPanel = screen.getByTestId('expert-settings-panel')
+        expect(expertPanel.tagName).toBe('WA-DRAWER')
         const toolsPanel = screen.getByLabelText('Replay tools')
         expect(within(expertPanel).getByTestId('expert-side-panel-expert')).not.toBeNull()
         expect(within(toolsPanel).getByTestId('expert-side-panel-tools')).not.toBeNull()
@@ -432,7 +450,8 @@ describe('Replay Expert editor preview', () => {
         expect(root.querySelector('.replay-expert-editor__preview-area').slot).toBe(expertSlot)
         expect(root.querySelector('.replay-expert-editor__grid-controls')).toBeNull()
         expect(root.querySelector('.replay-expert-widget-add-dropdown')).not.toBeNull()
-        expect(root.querySelector('wa-drawer')).toBeNull()
+        expect(root.querySelector('wa-drawer.replay-expert-editor__left-panel')).toBe(expertPanel)
+        expect(root.querySelector('.replay-expert-editor__right-panel wa-drawer')).toBeNull()
     })
 
     it.each([
