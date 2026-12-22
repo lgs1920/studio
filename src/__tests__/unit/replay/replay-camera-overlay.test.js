@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-28
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -228,7 +228,15 @@ describe('replay camera diagnostics overlay', () => {
         expect(container.querySelector('.replay-tolerance-zone-overlay')).toBeNull()
     })
 
-    it.each(['basic', 'expert'])('restores %s diagnostics visibility when preparing the export scene', async userMode => {
+    it.each([
+        {userMode: 'basic', hideOtherJourneys: false, expectedHideCalls: 0},
+        {userMode: 'expert', hideOtherJourneys: false, expectedHideCalls: 0},
+        {userMode: 'basic', hideOtherJourneys: undefined, expectedHideCalls: 1},
+    ])('restores $userMode diagnostics visibility with hideOtherJourneys=$hideOtherJourneys', async ({
+        userMode,
+        hideOtherJourneys,
+        expectedHideCalls,
+    }) => {
         const settings = defaultJourneyReplaySettings()
         settings.userMode = userMode
         settings.camera.debug = userMode === 'expert'
@@ -296,18 +304,14 @@ describe('replay camera diagnostics overlay', () => {
             scene: {requestRender: vi.fn()},
         }
 
-        await preparePlaybackSceneForExport(mode, {
+        const exportOptions = {
             journey,
-            hideOtherJourneys: false,
             cameraState,
-        })
+            ...(hideOtherJourneys === undefined ? {} : {hideOtherJourneys}),
+        }
+        await preparePlaybackSceneForExport(mode, exportOptions)
 
-        if (userMode === 'basic') {
-            expect(call.hideOtherJourneysVisibility).toHaveBeenCalledOnce()
-        }
-        else {
-            expect(call.hideOtherJourneysVisibility).not.toHaveBeenCalled()
-        }
+        expect(call.hideOtherJourneysVisibility).toHaveBeenCalledTimes(expectedHideCalls)
         expect(setVisible).toHaveBeenCalledWith(true)
         expect(call.restoreCameraState).toHaveBeenCalledWith(expect.objectContaining({
             clear: false,

@@ -8,19 +8,24 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {act, cleanup, fireEvent, render} from '@testing-library/react'
+import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react'
 import {Camera, Cartesian2, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, Ray, SceneMode, SceneTransforms} from 'cesium'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {ReplayCameraCamBall} from '@Components/JourneyReplay/ReplayCameraCamBall'
 import {CamBallSettings} from '@Components/Settings/application/style/CamBallSettings'
 import {getMainSceneCameraPivot, setMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
+
+const camBallSceneMock = vi.hoisted(() => {
+    const scene = {dispose: vi.fn(), setCrownAngle: vi.fn(), setPosition: vi.fn()}
+    return {create: vi.fn(() => scene), scene}
+})
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaIcon: ({name, ...props}) => <span data-icon={name} {...props}/>,
@@ -32,6 +37,9 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
 vi.mock('@Core/ui/replay/JourneyReplayRuntime', () => ({
     currentJourneyReplayCameraSettings: () => globalThis.lgs.stores.replay.camera,
     isJourneyReplayCameraActive: replay => Boolean(replay?.active || replay?.playing || replay?.paused || replay?.clipSequenceActive),
+}))
+vi.mock('@Components/JourneyReplay/ReplayCameraCamBallScene', () => ({
+    createReplayCameraCamBallScene: (...args) => camBallSceneMock.create(...args),
 }))
 
 /** Install deterministic animation frames and the public preparation camera API. */
@@ -91,9 +99,40 @@ afterEach(() => {
     }
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    camBallSceneMock.create.mockClear()
+    camBallSceneMock.scene.dispose.mockClear()
 })
 
 describe('Replay camera CamBall', () => {
+    it.each(['basic', 'expert'])('keeps the Replay CamBall scene mounted while the %s View menu hides and restores it', async mode => {
+        const {replay} = install()
+        replay.userMode = mode
+        const replaySettings = proxy({camBallVisibility: {[mode]: true}})
+        lgs.settings.ui.replay = replaySettings
+        const view = render(<ReplayCameraCamBall/>)
+        await waitFor(() => expect(camBallSceneMock.create).toHaveBeenCalledOnce())
+
+        const layer = view.container.querySelector('.replay-camera-cam-ball-layer')
+        const shell = view.container.querySelector('.replay-camera-cam-ball-shell')
+        expect(layer.getAttribute('aria-hidden')).toBe('false')
+        expect(shell.style.visibility).toBe('visible')
+
+        await act(async () => { replaySettings.camBallVisibility[mode] = false })
+
+        expect(view.container.querySelector('.replay-camera-cam-ball-layer')).toBe(layer)
+        expect(layer.getAttribute('aria-hidden')).toBe('true')
+        expect(shell.style.visibility).toBe('hidden')
+        expect(camBallSceneMock.scene.dispose).not.toHaveBeenCalled()
+
+        await act(async () => { replaySettings.camBallVisibility[mode] = true })
+
+        expect(view.container.querySelector('.replay-camera-cam-ball-layer')).toBe(layer)
+        expect(layer.getAttribute('aria-hidden')).toBe('false')
+        expect(shell.style.visibility).toBe('visible')
+        expect(camBallSceneMock.create).toHaveBeenCalledOnce()
+        expect(camBallSceneMock.scene.dispose).not.toHaveBeenCalled()
+    })
+
     it('shows CamBall by default and applies both UI preferences immediately', async () => {
         const {video} = install()
         video.editing = false

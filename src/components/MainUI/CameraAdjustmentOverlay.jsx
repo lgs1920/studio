@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -376,8 +376,8 @@ export const CameraAdjustmentOverlay = memo(({
         : formatCameraHeight(heightAboveGround, unitSystem)
     const displayedVisible = visible || cameraChange !== null
     const replayCamPreviewVisible = replaySettings.camPreviewVisible !== false
-    const replayCameraCubeVisible = hasReplayCameraAngle && !replaying && !videoCaptureActive
-        && replayCamPreviewVisible
+    /** Keep the drone renderer mounted throughout Replay preparation. */
+    const replayCameraCubeAvailable = hasReplayCameraAngle && !replaying && !videoCaptureActive
 
     return (
         <>
@@ -427,9 +427,10 @@ export const CameraAdjustmentOverlay = memo(({
                     )}
                 </div>
             </Widget>
-            {replayCameraCubeVisible && (
+            {replayCameraCubeAvailable && (
                 <CameraAdjustmentCube
                     isVisible={isVisible}
+                    previewVisible={replayCamPreviewVisible}
                     preparation={replayPreparationVisible}
                     childRef={_cubeChild}
                     heightAboveGround={heightAboveGround}

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,6 +43,7 @@ import {afterEach, expect, it, vi} from 'vitest'
 const mocks = vi.hoisted(() => ({
     moveableProps: null,
     readPixels: vi.fn(),
+    renderer: null,
     renderScene: vi.fn(),
     previewWidget: null,
     resizeObserverCallback: null,
@@ -87,6 +88,10 @@ vi.mock('react-moveable', () => {
 vi.mock('three', async importOriginal => ({
     ...await importOriginal(),
     WebGLRenderer: class {
+        /** Track the renderer instance so visibility tests can detect disposal. */
+        constructor() {
+            mocks.renderer = this
+        }
         shadowMap = {enabled: false, type: null}
         context = {
             RGBA: 0x1908,
@@ -157,6 +162,7 @@ afterEach(async () => {
     mocks.renderScene.mockClear()
     mocks.readPixels.mockReset()
     mocks.previewWidget = null
+    mocks.renderer = null
     mocks.resizeObserverCallback = null
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -437,6 +443,26 @@ it('keeps the cube panel transparent and removes the lower angle readouts', () =
     expect(panel.classList.contains('lgs-card')).toBe(false)
     expect(panel.classList.contains('wa-theme-lgs1920-on-map')).toBe(false)
     expect(panel.querySelector('.camera-adjustment-cube-readouts')).toBeNull()
+})
+
+it('keeps the drone renderer mounted while Replay View hides and restores its preview', () => {
+    const {element, previewCanvas, updatePose} = renderCube()
+    const container = element.parentElement
+    const renderer = mocks.renderer
+    expect(renderer).not.toBeNull()
+
+    updatePose({previewVisible: false})
+
+    expect(container.classList.contains('is-preview-hidden')).toBe(true)
+    expect(previewCanvas.style.visibility).toBe('hidden')
+    expect(renderer.dispose).not.toHaveBeenCalled()
+
+    updatePose({previewVisible: true})
+
+    expect(container.classList.contains('is-preview-hidden')).toBe(false)
+    expect(previewCanvas.style.visibility).toBe('visible')
+    expect(mocks.renderer).toBe(renderer)
+    expect(renderer.dispose).not.toHaveBeenCalled()
 })
 
 it('keeps the canvas ref valid after the WebGL preview becomes unavailable', async () => {

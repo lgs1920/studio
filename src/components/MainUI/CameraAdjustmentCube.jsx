@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -1953,6 +1953,7 @@ const getDiagramHeight = height => {
  *
  * @param {Object} props - Camera diagram properties.
  * @param {boolean} props.isVisible - Whether the widget host is mounted.
+ * @param {boolean} [props.previewVisible=true] - Whether the preview is visually available.
  * @param {boolean} [props.preparation=false] - Whether Replay video preparation is active.
  * @param {React.RefObject} props.childRef - Widget drag lifecycle callbacks.
  * @param {number|null} props.heightAboveGround - Camera clearance in meters.
@@ -1969,6 +1970,7 @@ const getDiagramHeight = height => {
  */
 export const CameraAdjustmentCube = ({
     isVisible,
+    previewVisible = true,
     preparation = false,
     childRef,
     heightAboveGround,
@@ -3202,12 +3204,13 @@ export const CameraAdjustmentCube = ({
             isVisible={isVisible}
             config={CAMERA_CUBE_CONFIG}
             childRef={childRef}
-            className="camera-adjustment-cube-widget-shell"
+            containerClassName={`camera-adjustment-cube-widget-container${previewVisible ? '' : ' is-preview-hidden'}`}
+            className={`camera-adjustment-cube-widget-shell${previewVisible ? '' : ' is-preview-hidden'}`}
             overlay={(
                 <canvas
                     ref={_canvas}
                     className="camera-adjustment-cube-canvas"
-                    style={{visibility: rendererUnavailable || isCollapsed ? 'hidden' : 'visible'}}
+                    style={{visibility: rendererUnavailable || isCollapsed || !previewVisible ? 'hidden' : 'visible'}}
                     role="img"
                     aria-label={`Drone view. Double-click the drone to toggle between its current enlarged size and real size. Left drag inspects the preview, the wheel zooms the preview except over the drone where it zooms the map, Ctrl+wheel rotates yaw, right drag changes camera height, middle drag or Ctrl+right drag changes pitch, Alt+wheel changes pitch, Cmd+wheel changes camera height, and Shift+drag moves the widget. Height ${formattedHeight}, yaw ${Math.round(finiteNumber(yawDegrees, 0))} degrees relative to the trace, pitch ${Math.round(finiteNumber(pitchDegrees, 0))} degrees, roll ${Math.round(finiteNumber(rollDegrees, 0))} degrees`}
                 />

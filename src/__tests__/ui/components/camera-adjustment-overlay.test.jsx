@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,8 +38,8 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
 }))
 
 vi.mock('@Components/MainUI/CameraAdjustmentCube', () => ({
-    CameraAdjustmentCube: ({isVisible, yawDegrees}) => isVisible
-        ? <span aria-label="3D preview yaw">{yawDegrees}°</span>
+    CameraAdjustmentCube: ({isVisible, previewVisible = true, yawDegrees}) => isVisible
+        ? <span aria-label="3D preview yaw" data-preview-visible={String(previewVisible)}>{yawDegrees}°</span>
         : null,
 }))
 
@@ -85,6 +85,34 @@ afterEach(() => {
 })
 
 describe('CameraAdjustmentOverlay', () => {
+    it.each(['basic', 'expert'])('keeps the drone preview mounted while %s Replay View hides and restores it', async userMode => {
+        const replaySettings = proxy({camPreviewVisible: false})
+        globalThis.lgs = {
+            settings: {
+                ui: {replay: replaySettings},
+                unitSystem: proxy({current: INTERNATIONAL}),
+            },
+            stores: {
+                replay: proxy({userMode, camera: {cameraAngle: 180}}),
+                ui: {video: proxy({editing: true})},
+            },
+        }
+
+        const view = render(<CameraAdjustmentOverlay/>)
+        const preview = view.getByLabelText('3D preview yaw')
+        expect(preview.dataset.previewVisible).toBe('false')
+
+        await act(async () => { replaySettings.camPreviewVisible = true })
+
+        expect(view.getByLabelText('3D preview yaw')).toBe(preview)
+        expect(preview.dataset.previewVisible).toBe('true')
+
+        await act(async () => { replaySettings.camPreviewVisible = false })
+
+        expect(view.getByLabelText('3D preview yaw')).toBe(preview)
+        expect(preview.dataset.previewVisible).toBe('false')
+    })
+
     it.each([
         [INTERNATIONAL, '850 m'],
         [IMPERIAL, '2789 ft'],

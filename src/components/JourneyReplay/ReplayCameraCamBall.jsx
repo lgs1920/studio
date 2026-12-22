@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -836,10 +836,12 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
         _position.current = next
         setPosition(current => current.left === next.left && current.top === next.top ? current : next)
     }, [compactPreview])
-    const available = (mainScene ? camBall?.visible !== false : replayCamBallVisible)
+    /** Keep the Replay scene alive when its View preference only hides the control. */
+    const available = (mainScene ? camBall?.visible !== false : true)
         && (mainScene ? !video.editing : video.editing === true && Boolean(journeySlug))
         && !video.preRecording && !video.exporting
         && !video.snapshot && !video.finalizing && !isJourneyReplayCameraActive(replay)
+    const visible = available && (mainScene || replayCamBallVisible)
 
     /** Check camera ownership before accepting or continuing an input gesture. */
     const canInteract = useCallback(() => mainScene ? Boolean(mainCameraContext()) : canAdjustCamera(), [mainScene])
@@ -1455,15 +1457,16 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
     const scale = Math.floor((renderedSize / CAM_BALL_LAYOUT_SIZE) * 1_000_000) / 1_000_000
     const shouldScale = compactPreview || renderedSize < CAM_BALL_LAYOUT_SIZE
     return (
-        <div className={`replay-camera-cam-ball-layer${compactPreview ? ' is-compact-preview' : ''}`}
-             style={{zIndex: 'var(--lgs-tools-ui-zindex)'}}>
+        <div className={`replay-camera-cam-ball-layer${compactPreview ? ' is-compact-preview' : ''}${visible ? '' : ' is-replay-hidden'}`}
+             style={{zIndex: 'var(--lgs-tools-ui-zindex)'}} aria-hidden={!visible}>
             <div className="replay-camera-cam-ball-shell" style={{
                 left: `${renderedPosition.left}px`,
                 top: `${renderedPosition.top}px`,
+                visibility: visible && (!shouldScale || renderedSize > 0) ? 'visible' : 'hidden',
+                pointerEvents: visible ? 'auto' : 'none',
                 ...(shouldScale ? {
                     transform: `scale(${scale})`,
                     transformOrigin: 'top left',
-                    visibility: renderedSize > 0 ? 'visible' : 'hidden',
                 } : {}),
             }}>
                 <div ref={_surface} className="replay-camera-cam-ball">
