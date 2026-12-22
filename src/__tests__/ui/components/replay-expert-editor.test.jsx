@@ -495,9 +495,12 @@ describe('Replay Expert editor preview', () => {
         expect(Matrix4.equals(camera.frustum.projectionMatrix, projection)).toBe(true)
         expect(container.style.getPropertyValue('--replay-expert-preview-surface-width')).toBe('1280px')
         expect(container.style.getPropertyValue('--replay-expert-preview-surface-height')).toBe('720px')
-        expect(viewer.forceResize).not.toHaveBeenCalled()
+        expect(Number.parseFloat(container.style.getPropertyValue('--replay-expert-preview-viewer-width'))).toBeGreaterThan(0)
+        expect(Number.parseFloat(container.style.getPropertyValue('--replay-expert-preview-viewer-height'))).toBeGreaterThan(0)
+        expect(viewer.forceResize).toHaveBeenCalled()
         unmount()
         expect(document.body.style.getPropertyValue('--replay-expert-preview-cam-ball-clip')).toBe('')
+        expect(container.style.getPropertyValue('--replay-expert-preview-viewer-width')).toBe('')
     })
 
     it('uses viewer-sized crop bounds and publishes edits to the video widgets', async () => {
@@ -588,6 +591,6 @@ describe('Replay Expert editor preview', () => {
         expect(container.classList.contains('replay-expert-editor-preview-surface')).toBe(false)
         expect(container.style.getPropertyValue('--replay-expert-preview-surface-transform')).toBe('')
         expect(observerCallbacks.size).toBe(0)
-        expect(viewer.forceResize).toHaveBeenCalledOnce()
+        expect(viewer.forceResize).toHaveBeenCalledTimes(2)
     })
 })
