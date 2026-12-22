@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-27
- * Last modified: 2026-10-24
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,7 @@
 
 import { CURRENT_MAP_POINT }       from '@Core/constants'
 import { MapTarget }               from '@Core/MapTarget'
+import {canvasToClientCoordinates} from '@Utils/cesium/CanvasCoordinateUtils'
 import { Cartographic, Math as M } from 'cesium'
 import { useCallback, useEffect, useRef } from 'react'
 import { subscribeKey } from 'valtio/utils'
@@ -48,7 +49,7 @@ const openPOIContextMenu = (position, poiId) => {
     const $contextMenu = lgs.stores.ui.contextMenu
     $contextMenu.type = 'poi'
     $contextMenu.targetId = poi
-    $contextMenu.position = {x: position.x, y: position.y}
+    $contextMenu.position = position
     $contextMenu.visible = true
     return true
 }
@@ -128,7 +129,9 @@ export const MapPointContextMenuTrigger = () => {
 
         // Cesium can reuse the event's Cartesian2 while terrain sampling is pending.
         const position = {x: eventPosition.x, y: eventPosition.y}
-        if (openPOIContextMenu(position, pickedEntityId(position))) {
+        const clientPosition = canvasToClientCoordinates(lgs.scene?.canvas ?? lgs.viewer?.scene?.canvas, position)
+        if (!clientPosition) return
+        if (openPOIContextMenu(clientPosition, pickedEntityId(position))) {
             return
         }
 
@@ -143,7 +146,7 @@ export const MapPointContextMenuTrigger = () => {
 
         $contextMenu.type = 'map-point'
         $contextMenu.targetId = target
-        $contextMenu.position = {x: position.x, y: position.y}
+        $contextMenu.position = clientPosition
         $contextMenu.visible = true
     }, [])
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-05-09
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -36,6 +36,7 @@ import {
 } from '@Core/POIDisplaySettings'
 import {ADD_POI_EVENT} from '@Core/constants'
 import {POIUtils} from '@Utils/cesium/POIUtils'
+import {canvasToClientCoordinates} from '@Utils/cesium/CanvasCoordinateUtils'
 import {useCallback, useEffect} from 'react'
 import {subscribe, useSnapshot} from 'valtio'
 import {subscribeKey} from 'valtio/utils'
@@ -245,11 +246,13 @@ export const MapPOIMonitor = ({
         if (!poi || !position) {
             return
         }
+        const clientPosition = canvasToClientCoordinates(lgs.viewer?.scene?.canvas, position)
+        if (!clientPosition) return
 
         const contextMenu = lgs.stores.ui.contextMenu
         contextMenu.type = 'poi'
         contextMenu.visible = true
-        contextMenu.position = {x: position.x, y: position.y}
+        contextMenu.position = clientPosition
         contextMenu.targetId = poi
     }, [getPOI])
 
@@ -284,12 +287,12 @@ export const MapPOIMonitor = ({
     const handlePOIShiftHoverEnd = useCallback((event, entity) => {
         const poiId = entity ?? event?.entityId
         const position = event?.endPosition ?? event?.position
-        const canvasRect = lgs.viewer?.canvas?.getBoundingClientRect()
-        if (poiId && position && canvasRect) {
+        const clientPosition = canvasToClientCoordinates(lgs.viewer?.scene?.canvas, position)
+        if (poiId && clientPosition) {
             const nearPOI = isPointerNearPOIHoverPreview(
                 poiId,
-                canvasRect.left + position.x,
-                canvasRect.top + position.y,
+                clientPosition.x,
+                clientPosition.y,
             )
             if (nearPOI !== false) {
                 return

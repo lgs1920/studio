@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-23
- * Last modified: 2026-11-05
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,6 +24,7 @@ import {
     isPOIHoverPreviewTransitionActive, setPOIHoverPreviewPosition, subscribeToPOIHoverPreview,
 } from '@Components/MainUI/MapPOI/poiHoverPreviewStore'
 import { POIUtils }                                       from '@Utils/cesium/POIUtils'
+import {canvasToClientCoordinates} from '@Utils/cesium/CanvasCoordinateUtils'
 import {useReplayPOISelector} from '@Components/MainUI/MapPOI/replayPOISelectorStore'
 import {subscribeToPOIProjectionUpdates} from './poiProjectionScheduler'
 import { memo, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
@@ -118,10 +119,17 @@ export const MapPOI = memo(({point}) => {
             }
 
             if (coords?.visible) {
-                setPixels(previous => previous?.x === coords.x && previous?.y === coords.y
+                const canvas = lgs.scene?.canvas ?? lgs.viewer?.scene?.canvas
+                const clientPosition = canvasToClientCoordinates(canvas, coords)
+                if (!clientPosition) {
+                    setPixels(null)
+                    projectionPending = false
+                    return
+                }
+                setPixels(previous => previous?.x === clientPosition.x && previous?.y === clientPosition.y
                     ? previous
-                    : {x: coords.x, y: coords.y})
-                setPOIHoverPreviewPosition(currentPOI.id, coords.x, window.innerHeight - coords.y)
+                    : {x: clientPosition.x, y: clientPosition.y})
+                setPOIHoverPreviewPosition(currentPOI.id, clientPosition.x, clientPosition.y)
             }
             else {
                 setPixels(null)
@@ -183,7 +191,7 @@ export const MapPOI = memo(({point}) => {
                     style={{
                         position:                     'absolute',
                         pointerEvents:                 'none',
-                        bottom:                       window.innerHeight - pixels.y,
+                        top:                          pixels.y,
                         left:                         pixels.x,
                         transform: `translate( -50%,calc(-4 * var(--poi-border-width))) scale(${scale ?? 1})`,
                         transformOrigin:              'center bottom',
@@ -213,7 +221,7 @@ export const MapPOI = memo(({point}) => {
                     role="tooltip"
                     style={{
                         position: 'absolute',
-                        bottom: window.innerHeight - pixels.y + 17 * (scale ?? 1),
+                        top: pixels.y - 17 * (scale ?? 1),
                         left: pixels.x,
                         transform: 'translate(-50%, calc(-100% - var(--lgs-gutter-xs)))',
                         zIndex: viewable.get(thePOI.id),

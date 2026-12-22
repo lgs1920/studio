@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-03-22
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,6 +23,7 @@
  * @class CanvasEventManager
  */
 import { DOUBLE_CLICK_TIMEOUT, DOUBLE_TAP_TIMEOUT, LGS_CONTEXT_MENU_HOOK, LONG_TAP_TIMEOUT } from '@Core/constants'
+import {canvasToClientCoordinates, clientToCanvasCoordinates} from '@Utils/cesium/CanvasCoordinateUtils'
 import { ScreenSpaceEventHandler }                                                           from 'cesium'
 import { CesiumInputGate }                                                                    from './CesiumInputGate'
 import { CESIUM_EVENTS, EVENT_LOWEST, EVENTS, MODIFIER_SEPARATOR, MODIFIERS }                from './cesiumEvents'
@@ -293,7 +294,7 @@ export class CanvasEventManager {
             const eventName = eventType.toUpperCase()
             if (this.#handlers.has(eventName)) {
                 const position = this.#lastMousePosition.x !== null && this.#lastMousePosition.y !== null
-                                 ? {x: this.#lastMousePosition.x, y: this.#lastMousePosition.y}
+                                 ? clientToCanvasCoordinates(this.#viewer.scene.canvas, this.#lastMousePosition)
                                  : null
                 const pickedEntityId = position ? pickedObjectEntityId(this.#viewer.scene.pick(position)) : null
 
@@ -304,8 +305,8 @@ export class CanvasEventManager {
                 this.#emit(eventName, {
                     key,
                     position,
-                    clientX: position ? position.x : null,
-                    clientY: position ? position.y : null,
+                    clientX: this.#lastMousePosition.x,
+                    clientY: this.#lastMousePosition.y,
                     ctrlKey: this.#modifierState.ctrl,
                     altKey:  this.#modifierState.alt,
                     shiftKey: this.#modifierState.shift,
@@ -477,11 +478,7 @@ export class CanvasEventManager {
         }
 
         const getClientPositionFromCanvas = (position) => {
-            const rect = this.#viewer.scene.canvas.getBoundingClientRect()
-            return {
-                x: rect.left + position.x,
-                y: rect.top + position.y,
-            }
+            return canvasToClientCoordinates(this.#viewer.scene.canvas, position)
         }
 
         const stopMoveTracking = () => {

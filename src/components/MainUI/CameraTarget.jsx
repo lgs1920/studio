@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
+import {canvasToClientCoordinates, clientToCanvasCoordinates} from '@Utils/cesium/CanvasCoordinateUtils'
 import {snapdom} from '@zumer/snapdom'
 import {
     consumeMainSceneCameraPivotSnap,
@@ -157,13 +158,11 @@ const mainCameraContext = () => {
 }
 
 const clientToCanvasPosition = (canvas, clientX, clientY) => {
-    const rect = canvas.getBoundingClientRect()
-    const width = canvas.clientWidth || rect.width
-    const height = canvas.clientHeight || rect.height
-    if (!rect.width || !rect.height || !width || !height) return null
+    const position = clientToCanvasCoordinates(canvas, {x: clientX, y: clientY})
+    if (!position) return null
     return new Cartesian2(
-        CesiumMath.clamp((clientX - rect.left) * width / rect.width, 0, width),
-        CesiumMath.clamp((clientY - rect.top) * height / rect.height, 0, height),
+        CesiumMath.clamp(position.x, 0, canvas.clientWidth),
+        CesiumMath.clamp(position.y, 0, canvas.clientHeight),
     )
 }
 
@@ -245,8 +244,9 @@ export const CameraTarget = ({forceVisible = false}) => {
         const parent = element.offsetParent ?? element.parentElement
         const parentRect = parent?.getBoundingClientRect?.()
         if (!parentRect) return
-        const clientX = canvasRect.left + screenPosition.x * canvasRect.width / canvasWidth
-        const clientY = canvasRect.top + screenPosition.y * canvasRect.height / canvasHeight
+        const clientPosition = canvasToClientCoordinates(canvas, screenPosition)
+        if (!clientPosition) return
+        const {x: clientX, y: clientY} = clientPosition
         const scaleX = parent.clientWidth && parentRect.width ? parent.clientWidth / parentRect.width : 1
         const scaleY = parent.clientHeight && parentRect.height ? parent.clientHeight / parentRect.height : 1
         const snapPosition = consumeMainSceneCameraPivotSnap(context.scene, context.camera)

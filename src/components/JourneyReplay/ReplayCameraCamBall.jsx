@@ -23,6 +23,7 @@ import {currentJourneyReplayCameraSettings, isJourneyReplayCameraActive} from '@
 import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
 import {resolveJourneyReplayUserMode} from '@Core/ui/replay/ReplayUserModeConstants'
 import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
+import {clientToCanvasCoordinates} from '@Utils/cesium/CanvasCoordinateUtils'
 import {WaIcon} from '@awesome.me/webawesome/dist/react'
 import {
     Cartesian2, Cartesian3, Math as CesiumMath, Matrix3, Matrix4, Quaternion, Ray, SceneMode,
@@ -142,9 +143,11 @@ const sampleCamBallTerrainTilt = (scene, camera, element) => {
     const centerX = elementRect.left + elementRect.width / 2
     const centerY = elementRect.top + elementRect.height / 2
     const radius = Math.min(elementRect.width, elementRect.height) * CAM_BALL_TERRAIN_SAMPLE_RADIUS
-    const centerWindowPosition = new Cartesian2(centerX - canvasRect.left, centerY - canvasRect.top)
-    if (centerWindowPosition.x < 0 || centerWindowPosition.y < 0
-        || centerWindowPosition.x > canvasRect.width || centerWindowPosition.y > canvasRect.height) return null
+    const canvasWidth = canvas.clientWidth || canvasRect.width
+    const canvasHeight = canvas.clientHeight || canvasRect.height
+    const centerWindowPosition = clientToCanvasCoordinates(canvas, {x: centerX, y: centerY})
+    if (!centerWindowPosition || centerWindowPosition.x < 0 || centerWindowPosition.y < 0
+        || centerWindowPosition.x > canvasWidth || centerWindowPosition.y > canvasHeight) return null
     const centerRay = camera.getPickRay(centerWindowPosition)
     const anchor = centerRay && globe.pick(centerRay, scene)
     const anchorCartographic = anchor && ellipsoid.cartesianToCartographic(anchor)
@@ -163,12 +166,12 @@ const sampleCamBallTerrainTilt = (scene, camera, element) => {
 
     for (const offsetY of [-1, 0, 1]) {
         for (const offsetX of [-1, 0, 1]) {
-            const windowPosition = new Cartesian2(
-                centerWindowPosition.x + offsetX * radius,
-                centerWindowPosition.y + offsetY * radius,
-            )
-            if (windowPosition.x < 0 || windowPosition.y < 0
-                || windowPosition.x > canvasRect.width || windowPosition.y > canvasRect.height) continue
+            const windowPosition = clientToCanvasCoordinates(canvas, {
+                x: centerX + offsetX * radius,
+                y: centerY + offsetY * radius,
+            })
+            if (!windowPosition || windowPosition.x < 0 || windowPosition.y < 0
+                || windowPosition.x > canvasWidth || windowPosition.y > canvasHeight) continue
             const ray = camera.getPickRay(windowPosition)
             const point = ray && globe.pick(ray, scene)
             if (!point) continue
