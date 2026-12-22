@@ -313,6 +313,31 @@ describe('Replay Expert editor preview', () => {
         unmount()
     })
 
+    it.each([
+        ['top', 'bottom', 'Move Replay preparation header to bottom'],
+        ['bottom', 'top', 'Move Replay preparation header to top'],
+    ])('tracks %s and %s preparation header placement for drawer bounds', async (initialPosition, nextPosition, positionAction) => {
+        lgs.settings.ui.replay.preparationHeaderPosition = initialPosition
+        const {unmount} = render(<ReplayExpertEditor/>, {container: root})
+
+        expect(root.classList.contains('lgs-replay-expert-editor-header-bottom')).toBe(initialPosition === 'bottom')
+        expect(root.classList.contains('lgs-replay-expert-editor-fullscreen')).toBe(false)
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', {name: positionAction}))
+        })
+        expect(root.classList.contains('lgs-replay-expert-editor-header-bottom')).toBe(nextPosition === 'bottom')
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', {name: 'Scene'}))
+        })
+        expect(root.classList.contains('lgs-replay-expert-editor-fullscreen')).toBe(true)
+        expect(root.classList.contains('lgs-replay-expert-editor-header-bottom')).toBe(nextPosition === 'bottom')
+
+        unmount()
+        expect(root.classList.contains('lgs-replay-expert-editor-header-bottom')).toBe(false)
+    })
+
     it('renders the Expert video summary in the shared preparation header', () => {
         render(<ReplayExpertEditor/>, {container: root})
 

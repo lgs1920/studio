@@ -524,7 +524,11 @@ export const ReplayExpertEditor = () => {
                 document.body.style.removeProperty(property)
             }
             document.body.classList.remove('lgs-replay-expert-editor-active')
-            container.classList.remove('lgs-replay-expert-editor-active', 'lgs-replay-expert-editor-fullscreen')
+            container.classList.remove(
+                'lgs-replay-expert-editor-active',
+                'lgs-replay-expert-editor-fullscreen',
+                'lgs-replay-expert-editor-header-bottom',
+            )
             $video.replayExpertEditorActive = false
             if (viewer && !viewer.isDestroyed?.()) {
                 viewer.forceResize?.()
@@ -535,7 +539,12 @@ export const ReplayExpertEditor = () => {
 
     // Header edge changes can move the preview without resizing its bounds.
     useLayoutEffect(() => {
-        document.getElementById('lgs1920-container')?.classList.toggle('lgs-replay-expert-editor-fullscreen', isPreviewFullscreen)
+        const editorContainer = document.getElementById('lgs1920-container')
+        editorContainer?.classList.toggle('lgs-replay-expert-editor-fullscreen', isPreviewFullscreen)
+        editorContainer?.classList.toggle(
+            'lgs-replay-expert-editor-header-bottom',
+            preparationHeaderPosition === 'bottom',
+        )
         const element = _previewArea.current
         if (!element) {
             return undefined

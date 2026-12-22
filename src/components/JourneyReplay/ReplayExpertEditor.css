@@ -128,6 +128,38 @@ body.lgs-replay-expert-editor-active #drawer-root {
     z-index: calc(var(--replay-expert-editor-shell-zindex) + 1);
 }
 
+#lgs1920-container.lgs-replay-expert-editor-active:not(.lgs-replay-expert-editor-header-bottom) #drawer-root {
+    /* Keep Replay drawers below the top preparation header. */
+    --top: 3rem;
+}
+
+#lgs1920-container.lgs-replay-expert-editor-active.lgs-replay-expert-editor-header-bottom #drawer-root {
+    /* Keep Replay drawers above the bottom preparation header. */
+    --bottom: 3rem;
+}
+
+#lgs1920-container.lgs-replay-expert-editor-active.lgs-replay-expert-editor-fullscreen:not(.lgs-replay-expert-editor-header-bottom) #drawer-root {
+    /* Reserve the second preparation-header row in the fullscreen scene preview. */
+    --top: 5rem;
+}
+
+#lgs1920-container.lgs-replay-expert-editor-active.lgs-replay-expert-editor-fullscreen.lgs-replay-expert-editor-header-bottom #drawer-root {
+    /* Keep bottom-positioned fullscreen drawers clear of the second header row. */
+    --bottom: 5rem;
+}
+
+@media (max-width: 620px) {
+    #lgs1920-container.lgs-replay-expert-editor-active:not(.lgs-replay-expert-editor-header-bottom) #drawer-root {
+        /* Match the compact, two-row preparation header on narrow screens. */
+        --top: 5.5rem;
+    }
+
+    #lgs1920-container.lgs-replay-expert-editor-active.lgs-replay-expert-editor-header-bottom #drawer-root {
+        /* Keep narrow-screen drawers clear of the bottom preparation header. */
+        --bottom: 5.5rem;
+    }
+}
+
 #cesium-viewer.replay-expert-editor-preview-surface {
     position: fixed;
     inset: 0 auto auto 0;
