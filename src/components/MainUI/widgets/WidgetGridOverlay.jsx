@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,7 +20,7 @@ import {
     getWidgetGridSettings,
 } from '@Core/ui/widget-manager/widgetGridUtils'
 import {VIDEO_WIDGETS_BOARD, WIDGET_LAYER_START} from '@Core/constants'
-import {getReplayExpertCropZoneElement, getReplayExpertCropZoneScale} from '@Components/JourneyReplay/replayExpertCropBounds'
+import {getReplayExpertCropZoneElement} from '@Components/JourneyReplay/replayExpertCropBounds'
 import { useOptionalSnapshot } from '@Utils/ValtioUtils'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -64,6 +64,19 @@ const readBoardRect = (widgetsBoard, isReplayExpertEditorActive) => {
     }
 }
 
+const readBoardScale = (widgetsBoard, isReplayExpertEditorActive) => {
+    const board = resolveGridBoundsElement(widgetsBoard, isReplayExpertEditorActive)
+    const rect = board?.getBoundingClientRect?.()
+    if (!rect || !(board.offsetWidth > 0) || !(board.offsetHeight > 0)) {
+        return IDENTITY_SCALE
+    }
+
+    return {
+        x: rect.width / board.offsetWidth,
+        y: rect.height / board.offsetHeight,
+    }
+}
+
 export const WidgetGridOverlay = ({widgetsBoard}) => {
     const gridSnapshot = useOptionalSnapshot(lgs.settings?.ui?.widgets?.grid, DEFAULT_WIDGET_GRID_SETTINGS)
     const video = useSnapshot(lgs.stores.ui.video)
@@ -76,8 +89,8 @@ export const WidgetGridOverlay = ({widgetsBoard}) => {
     )
     const [rect, setRect] = useState(() => readBoardRect(widgetsBoard, isReplayExpertEditorActive))
     const [gridScale, setGridScale] = useState(() => (
-        isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD
-            ? getReplayExpertCropZoneScale()
+        widgetsBoard === VIDEO_WIDGETS_BOARD
+            ? readBoardScale(widgetsBoard, isReplayExpertEditorActive)
             : IDENTITY_SCALE
     ))
 
@@ -114,8 +127,8 @@ export const WidgetGridOverlay = ({widgetsBoard}) => {
 
                 const next = readBoardRect(widgetsBoard, isReplayExpertEditorActive)
                 setRect(current => sameRect(current, next) ? current : next)
-                const nextScale = isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD
-                    ? getReplayExpertCropZoneScale()
+                const nextScale = widgetsBoard === VIDEO_WIDGETS_BOARD
+                    ? readBoardScale(widgetsBoard, isReplayExpertEditorActive)
                     : IDENTITY_SCALE
                 setGridScale(current => sameScale(current, nextScale) ? current : nextScale)
             })
@@ -149,8 +162,8 @@ export const WidgetGridOverlay = ({widgetsBoard}) => {
         }
     }, [grid.enabled, isReplayExpertEditorActive, isReplayPreparationActive, widgetsBoard])
 
-    const lineSizeX = grid.size * (isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD ? gridScale.x : 1)
-    const lineSizeY = grid.size * (isReplayExpertEditorActive && widgetsBoard === VIDEO_WIDGETS_BOARD ? gridScale.y : 1)
+    const lineSizeX = grid.size * (widgetsBoard === VIDEO_WIDGETS_BOARD ? gridScale.x : 1)
+    const lineSizeY = grid.size * (widgetsBoard === VIDEO_WIDGETS_BOARD ? gridScale.y : 1)
     const lines = useMemo(
         () => rect
             ? buildCenteredGridLines(rect, {x: lineSizeX, y: lineSizeY}, {normalizeSize: false})

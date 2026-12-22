@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-28
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -79,6 +79,10 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const synchronizedRecording = video.exporting === true
                                   && replay.recordingSync === true
     const expertPreview = video.replayExpertEditorActive === true
+    const basicPreparationPreview = !expertPreview
+        && video.editing === true
+        && replay.basicPreparationActive === true
+        && !videoCaptureActive
     const basicReplay = !expertPreview && isJourneyReplayBasicMode({replay})
     const replayMode = basicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT
     const widgetVisibility = getBasicReplayWidgetVisibility(main?.theJourney)
@@ -370,26 +374,34 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
             <div
             className={`video-scene-widgets-portal${previewOnly ? ' video-scene-widgets-portal-preview' : ''}${videoCaptureActive ? ' video-scene-widgets-portal-capture' : ''}${synchronizedRecording ? ' video-scene-widgets-portal-input-blocked' : ''}${cropperState.resizing ? ' video-scene-widgets-portal-resizing' : ''}`}
             data-widgets-board={VIDEO_WIDGETS_BOARD}
-            data-widget-layout-surface={expertPreview ? '' : undefined}
+            data-widget-layout-surface={expertPreview || basicPreparationPreview ? '' : undefined}
             style={{
                 position: expertPreview ? 'absolute' : 'fixed',
                 left: '0',
                 top: '0',
                 width: expertPreview
                     ? 'var(--replay-expert-preview-surface-width, 100vw)'
-                    : '100vw',
+                    : basicPreparationPreview
+                        ? 'var(--lgs-basic-replay-preview-surface-width, 100vw)'
+                        : '100vw',
                 height: expertPreview
                     ? 'var(--replay-expert-preview-surface-height, 100vh)'
-                    : '100vh',
+                    : basicPreparationPreview
+                        ? 'var(--lgs-basic-replay-preview-surface-height, 100vh)'
+                        : '100vh',
                 pointerEvents: 'none',
                 zIndex: 'var(--lgs-video-widgets-zindex)',
                 transform: expertPreview
                     ? 'var(--replay-expert-preview-surface-transform, none)'
-                    : 'none',
+                    : basicPreparationPreview
+                        ? 'var(--lgs-basic-replay-preview-surface-transform, none)'
+                        : 'none',
                 transformOrigin: 'top left',
                 clipPath: expertPreview
                     ? 'var(--replay-expert-preview-surface-clip, inset(50%))'
-                    : 'none',
+                    : basicPreparationPreview
+                        ? 'var(--lgs-basic-replay-preview-surface-clip, inset(50%))'
+                        : 'none',
             }}
         >
             {widgetEntries.map(([key, props]) => (

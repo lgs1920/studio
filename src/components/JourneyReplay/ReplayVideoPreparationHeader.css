@@ -248,6 +248,48 @@
     }
 }
 
+body.lgs-basic-replay-preparation-preview-active {
+    & #cesium-viewer.lgs-basic-replay-preparation-preview-surface {
+        position: fixed;
+        inset: 0 auto auto 0;
+        /* Preserve Cesium's logical canvas size while fitting the visual surface into the available viewport. */
+        width: var(--lgs-basic-replay-preview-surface-width, 100vw);
+        height: var(--lgs-basic-replay-preview-surface-height, 100vh);
+        min-height: 0;
+        max-height: none;
+        transform: var(--lgs-basic-replay-preview-surface-transform, none);
+        transform-origin: top left;
+        clip-path: var(--lgs-basic-replay-preview-surface-clip, inset(50%));
+    }
+}
+
+.lgs-basic-replay-preparation-cropper-surface {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+}
+
+.lgs-basic-replay-preparation-cropper-bounds,
+.lgs-basic-replay-preparation-cropper-content {
+    position: absolute;
+    top: 0;
+    left: 0;
+    /* Match crop coordinates to the unchanged Cesium canvas dimensions. */
+    width: var(--lgs-basic-replay-preview-surface-width, 100vw);
+    height: var(--lgs-basic-replay-preview-surface-height, 100vh);
+}
+
+.lgs-basic-replay-preparation-cropper-bounds {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.lgs-basic-replay-preparation-cropper-content {
+    transform: var(--lgs-basic-replay-preview-surface-transform, none);
+    transform-origin: top left;
+    clip-path: var(--lgs-basic-replay-preview-surface-clip, none);
+}
+
 @container replay-video-preparation-header (max-width: 1440px) {
     .replay-video-preparation-header__responsive-summary .replay-video-preparation-header__summary-item {
         display: none;

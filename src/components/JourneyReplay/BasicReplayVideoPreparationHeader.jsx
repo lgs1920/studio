@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,8 @@ import {VideoRecordingSettingsToolbar} from '@Components/MainUI/video/toolbox/Vi
 import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
 import {ReplayDisplayMenu} from '@Components/MainUI/widgets/ReplayDisplayMenu'
 import {resolveBasicReplayPreparationVideoSummary} from '@Core/ui/replay/ReplayVideoPreparationSummary'
+import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
+import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
 import {useOptionalSnapshot} from '@Utils/ValtioUtils'
 import {useLayoutEffect} from 'react'
 
@@ -57,10 +59,86 @@ export const BasicReplayVideoPreparationHeader = () => {
             'lgs-basic-replay-preparation-header-bottom',
             headerPosition === 'bottom',
         )
+        const body = document.body
+        const viewer = globalThis.lgs?.viewer
+        const surfaceElement = viewer?.container
+        const canvas = viewer?.scene?.canvas
+        const viewport = {width: canvas?.clientWidth, height: canvas?.clientHeight}
+        const header = document.querySelector('.replay-video-preparation-header--overlay')
+        const hadLayoutSurfaceAttribute = surfaceElement?.hasAttribute('data-widget-layout-surface') === true
+        let resizeObserver = null
+        let updatePreviewLayout = null
+
+        if (surfaceElement && viewport.width > 0 && viewport.height > 0 && header) {
+            body.classList.add('lgs-basic-replay-preparation-preview-active')
+            surfaceElement.classList.add('lgs-basic-replay-preparation-preview-surface')
+            surfaceElement.setAttribute('data-widget-layout-surface', '')
+
+            /** Fit the fixed Cesium canvas and its overlays into the space left by the header. */
+            updatePreviewLayout = () => {
+                const headerBounds = header.getBoundingClientRect()
+
+                const area = headerPosition === 'bottom'
+                    ? {
+                        left: 0,
+                        top: 0,
+                        width: window.innerWidth,
+                        height: headerBounds.top,
+                    }
+                    : {
+                        left: 0,
+                        top: headerBounds.bottom,
+                        width: window.innerWidth,
+                        height: window.innerHeight - headerBounds.bottom,
+                    }
+                const layout = fitReplayExpertPreview(viewport, area, null)
+                if (!layout) {
+                    return
+                }
+
+                const transform = `translate(${layout.viewer.left}px, ${layout.viewer.top}px) scale(${layout.scale})`
+                const clip = `inset(${layout.viewer.blockInset}px ${layout.viewer.inlineInset}px)`
+                // Share one logical canvas size and transform across Cesium and its preparation overlays.
+                body.style.setProperty('--lgs-basic-replay-preview-surface-width', `${viewport.width}px`)
+                body.style.setProperty('--lgs-basic-replay-preview-surface-height', `${viewport.height}px`)
+                body.style.setProperty('--lgs-basic-replay-preview-surface-transform', transform)
+                body.style.setProperty('--lgs-basic-replay-preview-surface-clip', clip)
+            }
+
+            updatePreviewLayout()
+            resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(updatePreviewLayout) : null
+            if (header) {
+                resizeObserver?.observe(header)
+            }
+            window.addEventListener('resize', updatePreviewLayout)
+        }
 
         return () => {
+            resizeObserver?.disconnect()
+            if (updatePreviewLayout) {
+                window.removeEventListener('resize', updatePreviewLayout)
+            }
+            if (surfaceElement) {
+                surfaceElement.classList.remove('lgs-basic-replay-preparation-preview-surface')
+                if (!hadLayoutSurfaceAttribute) {
+                    surfaceElement.removeAttribute('data-widget-layout-surface')
+                }
+            }
+            for (const property of [
+                '--lgs-basic-replay-preview-surface-width',
+                '--lgs-basic-replay-preview-surface-height',
+                '--lgs-basic-replay-preview-surface-transform',
+                '--lgs-basic-replay-preview-surface-clip',
+            ]) {
+                body.style.removeProperty(property)
+            }
+            body.classList.remove('lgs-basic-replay-preparation-preview-active')
             appContainer.classList.remove('lgs-basic-replay-preparation-active')
             appContainer.classList.remove('lgs-basic-replay-preparation-header-bottom')
+            if (viewer && !viewer.isDestroyed?.()) {
+                viewer.forceResize?.()
+                requestSceneRender(viewer.scene)
+            }
         }
     }, [headerPosition, preparationHeaderVisible])
 

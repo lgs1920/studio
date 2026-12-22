@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,6 +26,7 @@ import { VideoRecordingScreenArea } from '@Components/MainUI/video/VideoRecordin
 import {VideoSceneWidgetsPortal} from '@Components/MainUI/video/VideoSceneWidgetsPortal'
 import {ReplayWidgetGuides} from '@Components/MainUI/video/ReplayWidgetGuides'
 import {WidgetGridOverlay} from '@Components/MainUI/widgets/WidgetGridOverlay'
+import {BasicReplayPreparationCropperSurface} from '@Components/JourneyReplay/BasicReplayPreparationCropperSurface'
 import {BasicReplayVideoPreparationHeader} from '@Components/JourneyReplay/BasicReplayVideoPreparationHeader'
 import {ReplayExpertEditor} from '@Components/JourneyReplay/ReplayExpertEditor'
 import {
@@ -145,12 +146,18 @@ export const ToolsUI = () => {
                 <ReplayExpertEditor/>
             ) : video.editing ? (
                 <>
-                    <Cropper key={main.theJourney?.slug ?? 'no-journey'} overlay source={lgs.canvas}
-                             context={$cropper} className="video-cropper"
-                             hideWidgetPanel={replay.basicPreparationActive === true}
-                             basicPreparationActive={replay.basicPreparationActive === true}
-                             renderRatioWidget={false}
-                             options={{infoComponent: replay.basicPreparationActive === true ? null : <VideoSettingsInfo/>}}/>
+                    {replay.basicPreparationActive === true ? (
+                        <BasicReplayPreparationCropperSurface
+                            key={main.theJourney?.slug ?? 'no-journey'}
+                            context={$cropper}
+                            source={lgs.canvas}
+                        />
+                    ) : (
+                        <Cropper key={main.theJourney?.slug ?? 'no-journey'} overlay source={lgs.canvas}
+                                 context={$cropper} className="video-cropper"
+                                 renderRatioWidget={false}
+                                 options={{infoComponent: <VideoSettingsInfo/>}}/>
+                    )}
                     <ReplayWidgetGuides/>
                     {replay.basicPreparationActive === true && <WidgetGridOverlay widgetsBoard={VIDEO_WIDGETS_BOARD}/>}
                     {replay.basicPreparationActive === true && <BasicReplayVideoPreparationHeader/>}
