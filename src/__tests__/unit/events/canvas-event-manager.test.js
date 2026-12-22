@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -499,6 +499,23 @@ describe('CanvasEventManager', () => {
         expect(mouseEnter).toHaveBeenCalledOnce()
         expect(mouseMove).toHaveBeenCalledTimes(2)
         expect(mouseLeave).toHaveBeenCalledOnce()
+    })
+
+    it('converts the last client pointer position to local canvas coordinates for keyboard picks', () => {
+        Object.defineProperties(canvas, {
+            clientWidth: {value: 800},
+            clientHeight: {value: 600},
+        })
+        canvas.getBoundingClientRect = () => ({left: 100, top: 50, width: 400, height: 300})
+        const keyDown = vi.fn()
+        manager.onKeyDown(keyDown, {entity: false, keys: ['k']})
+        canvas.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, clientX: 300, clientY: 200}))
+        canvas.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, key: 'k'}))
+
+        expect(keyDown.mock.calls[0][0].position).toEqual({x: 400, y: 300})
+        expect(keyDown.mock.calls[0][0].clientX).toBe(300)
+        expect(keyDown.mock.calls[0][0].clientY).toBe(200)
+        expect(viewer.scene.pick).toHaveBeenCalledWith({x: 400, y: 300})
     })
 
     it('dispatches tap, double tap, and long tap through shared touch actions', () => {

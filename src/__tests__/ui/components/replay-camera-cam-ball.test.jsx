@@ -924,6 +924,7 @@ describe('Replay camera CamBall', () => {
         const view = render(<ReplayCameraCamBall mainScene/>)
         const pad = view.container.querySelector('.replay-camera-cam-ball-pad')
         pad.getBoundingClientRect = () => ({left: 200, top: 150, width: 40, height: 40})
+        vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000)
 
         act(() => renderListener())
 
