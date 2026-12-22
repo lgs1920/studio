@@ -21,7 +21,9 @@ import './DrawerExpertReplay.css'
 
 /** Keep the mounted Expert drawer open until its editor unmounts it. */
 const preventExpertDrawerHide = event => {
-    event.preventDefault()
+    if (event.target === event.currentTarget) {
+        event.preventDefault()
+    }
 }
 
 /**
