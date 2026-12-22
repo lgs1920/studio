@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-11-09
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -188,21 +188,27 @@ export class PanelManager {
             }
         }
 
+        const scrollTarget = details ?? target
+        /** Align the opened detail at the top after its content has expanded. */
+        const scrollToTarget = () => {
+            if (ui.drawers.navigation?.target?.id !== targetId) {
+                return
+            }
+
+            scrollTarget.scrollIntoView?.({block: 'start', inline: 'nearest'})
+            target.focus?.({preventScroll: true})
+        }
+
         if (details && !details.open) {
+            details.addEventListener('wa-after-show', scrollToTarget, {once: true})
             if (typeof details.show === 'function') {
                 void details.show()
             }
             details.open = true
         }
-
-        requestAnimationFrame(() => {
-            if (ui.drawers.navigation?.target?.id !== targetId) {
-                return
-            }
-
-            target.scrollIntoView?.({block: 'center', inline: 'nearest'})
-            target.focus?.({preventScroll: true})
-        })
+        else {
+            scrollToTarget()
+        }
     }
 
     #getGroupKey = (element, selector, fallbackPrefix) => {

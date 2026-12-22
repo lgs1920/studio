@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -33,6 +33,7 @@ import {
     ADD_POI_EVENT,
     REPLAY_DRAWER,
     REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX,
+    REPLAY_DRAWER_EMBEDDED_NAVIGATION_EVENT,
     REPLAY_DRAWER_POI_DETAILS_ID_PREFIX,
     REPLAY_DRAWER_TAB_CLIPS,
     REPLAY_DRAWER_TAB_POIS,
@@ -513,6 +514,7 @@ export const JourneyReplayDrawer = memo(({
     const hasJourney = Boolean(journeySlug)
     const previousJourneySlug = useRef(journeySlug)
     const drawerRef = useRef(null)
+    const _embeddedRoot = useRef(null)
     const _cameraAngleSlider = useRef(null)
     const progression = normalizeJourneyReplayProgressionStyle(effectiveReplaySettings.progression)
     const effectMode = progression.effect.mode
@@ -560,6 +562,7 @@ export const JourneyReplayDrawer = memo(({
     const camera = normalizeJourneyReplayCamera(preparedBasicCamera ?? effectiveReplaySettings.camera)
     const readiness = normalizeJourneyReplayReadiness(effectiveReplaySettings.readiness)
     const [activeTab, setActiveTab] = useState(isEmbeddedToolsPanel ? REPLAY_TAB_WIDGETS : REPLAY_TAB_PREPARATION)
+    const [embeddedNavigation, setEmbeddedNavigation] = useState(null)
     const [advancedCameraPopupOpen, setAdvancedCameraPopupOpen] = useState(false)
     const advancedCameraSetupLabel = advancedCameraPopupOpen ? 'Close advanced camera setup' : 'Advanced camera setup'
     const [effectPreviewBackground, setEffectPreviewBackground] = useState(null)
@@ -692,6 +695,85 @@ export const JourneyReplayDrawer = memo(({
     }, [drawerNavigation?.tab, embeddedPanel, isReplayDrawerVisible, journeySlug])
 
     useEffect(() => {
+        if (!isEmbeddedToolsPanel || typeof window === 'undefined') {
+            return undefined
+        }
+
+        /** Activate an embedded Replay tab requested by the timeline adapter. */
+        const handleEmbeddedNavigation = event => {
+            const navigation = event?.detail
+            if (![REPLAY_TAB_CLIPS, REPLAY_TAB_POIS].includes(navigation?.tab)) {
+                return
+            }
+
+            setEmbeddedNavigation(navigation)
+            setActiveTab(navigation.tab)
+        }
+
+        window.addEventListener(REPLAY_DRAWER_EMBEDDED_NAVIGATION_EVENT, handleEmbeddedNavigation)
+        return () => window.removeEventListener(REPLAY_DRAWER_EMBEDDED_NAVIGATION_EVENT, handleEmbeddedNavigation)
+    }, [isEmbeddedToolsPanel])
+
+    useEffect(() => {
+        const targetId = embeddedNavigation?.target?.id
+        if (!isEmbeddedToolsPanel
+            || embeddedNavigation?.tab !== activeTab
+            || typeof targetId !== 'string'
+            || targetId.trim() === '') {
+            return
+        }
+
+        const root = _embeddedRoot.current
+        if (!root) {
+            return
+        }
+
+        const target = Array.from(root.querySelectorAll('[id]')).find(element => element.id === targetId)
+        if (!target) {
+            return
+        }
+
+        let isCurrent = true
+        const details = target.matches?.('wa-details') ? target : target.closest?.('wa-details')
+        for (const openDetails of Array.from(root.querySelectorAll('wa-details'))) {
+            if (openDetails !== details && openDetails.open && !openDetails.contains(target)) {
+                if (typeof openDetails.hide === 'function') {
+                    void openDetails.hide()
+                }
+                openDetails.open = false
+            }
+        }
+
+        const scrollTarget = details ?? target
+        /** Align the opened detail at the top after its content has expanded. */
+        const scrollToTarget = () => {
+            if (!isCurrent) {
+                return
+            }
+
+            scrollTarget.scrollIntoView?.({block: 'start', inline: 'nearest'})
+            target.focus?.({preventScroll: true})
+            setEmbeddedNavigation(current => current?.target?.id === targetId ? null : current)
+        }
+
+        if (details && !details.open) {
+            details.addEventListener('wa-after-show', scrollToTarget, {once: true})
+            if (typeof details.show === 'function') {
+                void details.show()
+            }
+            details.open = true
+        }
+        else {
+            scrollToTarget()
+        }
+
+        return () => {
+            isCurrent = false
+            details?.removeEventListener('wa-after-show', scrollToTarget)
+        }
+    }, [activeTab, clips, embeddedNavigation, isEmbeddedToolsPanel, nearbyPOIs])
+
+    useEffect(() => {
         if (!settingsVisible || activeTab !== REPLAY_TAB_PREPARATION) {
             setAdvancedCameraPopupOpen(false)
         }
@@ -769,13 +851,13 @@ export const JourneyReplayDrawer = memo(({
 
         nearbyPoisRefreshTimer.current = setTimeout(() => {
             nearbyPoisRefreshTimer.current = null
-            if (__.ui.drawerManager?.isCurrent?.(REPLAY_DRAWER) !== true) {
+            if (!isEmbeddedToolsPanel && __.ui.drawerManager?.isCurrent?.(REPLAY_DRAWER) !== true) {
                 return
             }
 
             refreshNearbyReplayPOIs()
         }, 0)
-    }, [activeTab, currentJourney, settingsVisible, replaySettings.poiDistance, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters, hasJourney, journeySlug, refreshNearbyReplayPOIs])
+    }, [activeTab, currentJourney, isEmbeddedToolsPanel, settingsVisible, replaySettings.poiDistance, replayGlobalPOIFilter.includeGlobalPois, replayGlobalPOIFilter.globalPoiDistanceMeters, hasJourney, journeySlug, refreshNearbyReplayPOIs])
 
     useEffect(() => {
         const handlePOIAdded = () => {
@@ -2373,7 +2455,7 @@ export const JourneyReplayDrawer = memo(({
         const embeddedId = embeddedPanel ? `${REPLAY_DRAWER}-${embeddedPanel}` : REPLAY_DRAWER
         return (
             <>
-                <div id={embeddedId} className="replay-drawer-embedded-root" data-drawer-navigation-root="">
+                <div ref={_embeddedRoot} id={embeddedId} className="replay-drawer-embedded-root" data-drawer-navigation-root="">
                     {settingsContent}
                 </div>
                 {shouldPortalAdvancedCameraAction && createPortal(advancedCameraAction, advancedCameraActionPortalTarget)}

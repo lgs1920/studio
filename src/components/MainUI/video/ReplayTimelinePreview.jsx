@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,6 +32,7 @@ import {
     POI_REDUCED_PIN_SHAPE_PATH,
     REPLAY_DRAWER,
     REPLAY_DRAWER_CLIP_DETAILS_ID_PREFIX,
+    REPLAY_DRAWER_EMBEDDED_NAVIGATION_EVENT,
     REPLAY_DRAWER_POI_DETAILS_ID_PREFIX,
     REPLAY_DRAWER_TAB_CLIPS,
     REPLAY_DRAWER_TAB_POIS,
@@ -139,6 +140,16 @@ const openReplayDrawerTarget = (tab, id) => {
             target: {type: 'details', id},
         },
     }
+
+    if (globalThis.lgs?.stores?.ui?.video?.replayExpertEditorActive === true
+        && typeof window !== 'undefined') {
+        // Expert Replay owns an embedded tools panel instead of mounting the global drawer.
+        window.dispatchEvent(new CustomEvent(REPLAY_DRAWER_EMBEDDED_NAVIGATION_EVENT, {
+            detail: options.navigation,
+        }))
+        return
+    }
+
     const currentNavigation = drawerManager?.drawers?.navigation
     const targetAlreadyActive = drawerManager?.isCurrent?.(REPLAY_DRAWER) === true
         && currentNavigation?.tab === tab

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-18
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -269,6 +269,8 @@ export const POIS_EDITOR_DRAWER = 'pois-editor-drawer'
 export const WIDGETS_EDITOR_DRAWER = 'widgets-editor-drawer'
 export const WIDGET_MANAGEMENT_DRAWER = 'widget-management-drawer'
 export const REPLAY_DRAWER = 'replay-drawer'
+/** Event requesting navigation inside the embedded Replay tools panel. */
+export const REPLAY_DRAWER_EMBEDDED_NAVIGATION_EVENT = 'lgs1920-replay-drawer-embedded-navigation'
 /** Replay drawer tab used to edit intro and outro clips. */
 export const REPLAY_DRAWER_TAB_CLIPS = 'clips'
 /** Replay drawer tab that lists nearby replay POIs. */
