@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-01
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -74,6 +74,7 @@ const setupMonitor = (pois = [
                 theJourney: null,
             }),
             replay: proxy({active: false, playing: false, paused: false, nearbyPois: [], animatedPOIIds: []}),
+            ui: {contextMenu: proxy({type: null, targetId: null, position: null, visible: false})},
         },
         settings: {
             unitSystem: proxy({current: 'metric'}),
@@ -142,6 +143,25 @@ describe('Map POI interaction monitor', () => {
         await act(async () => leave.callback({}, poi.id))
         expect(getPOIHoverTitle(poi.id)).toBe(false)
         expect(canvas.style.cursor).toBe('crosshair')
+    })
+
+    it('opens a POI context menu in client coordinates for a scaled canvas', async () => {
+        const {canvas, listeners, poi} = setupMonitor()
+        Object.defineProperties(canvas, {
+            clientWidth: {value: 800},
+            clientHeight: {value: 600},
+        })
+        canvas.getBoundingClientRect = () => ({left: 100, top: 50, width: 400, height: 300})
+        const rightClick = listeners.find(listener => listener.name === 'RIGHT_CLICK')
+
+        await act(async () => rightClick.callback({position: {x: 400, y: 300}}, poi.id))
+
+        expect(lgs.stores.ui.contextMenu).toMatchObject({
+            type: 'poi',
+            targetId: poi.id,
+            position: {x: 300, y: 200},
+            visible: true,
+        })
     })
 
     it('releases Cesium listeners when the monitor unmounts', () => {

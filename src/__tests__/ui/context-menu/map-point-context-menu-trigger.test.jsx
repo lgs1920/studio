@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-10-24
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -36,6 +36,7 @@ const deferredTerrain = () => {
 describe('MapPointContextMenuTrigger', () => {
     let canvasEvents
     let hideContextMenu
+    let canvas
 
     beforeEach(() => {
         canvasEvents = {
@@ -45,6 +46,12 @@ describe('MapPointContextMenuTrigger', () => {
             offRightClick:  vi.fn(),
         }
         hideContextMenu = vi.fn()
+        canvas = document.createElement('canvas')
+        Object.defineProperties(canvas, {
+            clientWidth: {value: 800},
+            clientHeight: {value: 600},
+        })
+        canvas.getBoundingClientRect = () => ({left: 0, top: 0, width: 800, height: 600})
         vi.stubGlobal('__', {
             canvasEvents,
             ui: {
@@ -55,10 +62,11 @@ describe('MapPointContextMenuTrigger', () => {
         })
         vi.stubGlobal('lgs', {
             camera: {
-                getPickRay: position => position,
+                getPickRay: vi.fn(position => position),
                 moveStart: new CesiumEvent(),
             },
             scene: {
+                canvas,
                 pick: vi.fn(() => null),
                 globe: {pick: vi.fn(position => Cartesian3.fromDegrees(position.x, position.y, 1100))},
             },
@@ -111,6 +119,15 @@ describe('MapPointContextMenuTrigger', () => {
         expect($menu.targetId.latitude).toBeCloseTo(45.325, 8)
         expect($menu.targetId.simulatedHeight).toBe(1200)
         expect($menu.visible).toBe(true)
+    })
+
+    it('places a map menu using client coordinates when the canvas is scaled', async () => {
+        canvas.getBoundingClientRect = () => ({left: 100, top: 50, width: 400, height: 300})
+        render(<MapPointContextMenuTrigger/>)
+        await canvasEvents.onRightClick.mock.calls[0][0]({position: {x: 400, y: 300}})
+
+        expect(lgs.stores.ui.contextMenu.position).toEqual({x: 300, y: 200})
+        expect(lgs.camera.getPickRay).toHaveBeenCalledWith({x: 400, y: 300})
     })
 
     it('keeps the latest click when terrain requests finish in reverse order', async () => {
