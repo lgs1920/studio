@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,7 +22,7 @@ vi.mock('@awesome.me/webawesome/dist/react', async () => {
     const React = await import('react')
     const {createComponent} = await import('../../../../node_modules/@lit/react/create-component.js')
     const components = {}
-    for (const name of ['divider', 'slider', 'switch']) {
+    for (const name of ['divider', 'icon', 'slider', 'switch']) {
         const {default: elementClass} = await import(`../../../../node_modules/@awesome.me/webawesome/dist/components/${name}/${name}.js`)
         const componentName = `Wa${name[0].toUpperCase()}${name.slice(1)}`
         components[componentName] = createComponent({react: React, tagName: `wa-${name}`, elementClass})
@@ -62,7 +62,7 @@ describe('GPU settings controls', () => {
         const orbitSwitch = container.querySelector('wa-switch')
         const sharpnessLabels = sharpness.nextElementSibling
 
-        expect(container.querySelector('[slot="summary"]').textContent).toBe('GPU Load Settings')
+        expect(container.querySelector('[slot="summary"]').textContent.trim()).toBe('GPU Load Settings')
         expect(sharpness.label).toBe('Map background sharpness')
         expect(sharpness.min).toBe(1)
         expect(sharpness.max).toBe(2)
