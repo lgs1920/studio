@@ -233,6 +233,8 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
+    container-name: basic-replay-settings-panel;
+    container-type: inline-size;
     box-sizing: border-box;
     width: 100%;
     height: 100%;
@@ -277,6 +279,9 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
     gap: var(--lgs-gutter-s);
 }
 
@@ -297,6 +302,7 @@
 .basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-row__legend > :is(span, label) {
     min-width: 0;
     text-align: left;
+    overflow-wrap: anywhere;
 }
 
 .basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-row__legend > label,
@@ -332,6 +338,7 @@
 .basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-core {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     gap: var(--lgs-gutter-s);
 }
 
@@ -452,6 +459,23 @@
 
     & .video-export-render-options__dimension-field::part(form-control-label) {
         margin-inline-start: calc(var(--lgs-dimension-s) + var(--lgs-gutter-xs));
+    }
+}
+
+@container basic-replay-settings-panel (max-width: 360px) {
+    .basic-replay-settings-drawer .video-recording-settings-popup--basic {
+        & .basic-replay-settings-row--split,
+        & .video-export-render-options__row:not(.video-export-render-options__row--resolution) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        & .video-export-render-options__row:not(.video-export-render-options__row--resolution) .video-export-render-options__value,
+        & .video-export-render-options__row:not(.video-export-render-options__row--resolution) .video-export-render-options__choices {
+            align-items: stretch;
+            min-width: 0;
+            max-width: 100%;
+            width: 100%;
+        }
     }
 }
 
@@ -606,6 +630,13 @@
         box-sizing: border-box;
         width: 100%;
         min-width: 0;
+    }
+
+    .basic-replay-settings-drawer .video-recording-settings-popup--basic .crop-ratio-popup-menu wa-button::part(base),
+    .basic-replay-settings-drawer .video-recording-settings-popup--basic .video-preset-toolbar-embedded .video-choice-buttons wa-button::part(base),
+    .basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-duration-buttons wa-button::part(base) {
+        max-width: 100%;
+        white-space: normal;
     }
 }
 

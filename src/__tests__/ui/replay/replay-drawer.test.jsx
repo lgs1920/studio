@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -466,6 +466,7 @@ describe('JourneyReplayDrawer', () => {
         })
 
         expect(await view.findByTestId('replay-video-settings')).not.toBeNull()
+        expect(view.queryByRole('heading', {name: 'Video', exact: true})).toBeNull()
     })
 
     it('keeps Expert video output settings out of Basic Replay', () => {

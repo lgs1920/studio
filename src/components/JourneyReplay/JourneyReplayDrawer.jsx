@@ -1722,10 +1722,7 @@ export const JourneyReplayDrawer = memo(({
                                                 {isExpertMode && replayState.recordingSync === true && (
                                                     <>
                                                         <WaDivider/>
-                                                        <section className="replay-preparation-video" aria-label="Video">
-                                                            <h3>{'Video'}</h3>
-                                                            <JourneyReplayVideoSettings/>
-                                                        </section>
+                                                        <JourneyReplayVideoSettings/>
                                                     </>
                                                 )}
                                                 {isExpertMode && (

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-27
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -58,20 +58,31 @@ describe('JourneyReplayVideoSettings', () => {
         globalThis.lgs = undefined
     })
 
-    it('groups Expert video output settings by quality, format, and map loading', () => {
+    it('reuses the Basic Replay rows for Expert video output settings', () => {
         render(<JourneyReplayVideoSettings/>)
 
-        expect(screen.getByRole('heading', {name: 'Quality'})).not.toBeNull()
-        expect(screen.getByRole('heading', {name: 'Video format'})).not.toBeNull()
-        expect(screen.getByRole('heading', {name: 'Map loading'})).not.toBeNull()
+        const settingsPopup = document.querySelector(
+            '.basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-core',
+        )
+        expect(settingsPopup).not.toBeNull()
+        expect(settingsPopup?.parentElement?.parentElement?.classList.contains('wa-theme-lgs1920')).toBe(true)
+        expect(settingsPopup?.parentElement?.parentElement?.classList.contains('lgs-card')).toBe(true)
+        const ratioRow = screen.getByRole('group', {name: 'Ratio'})
+        const qualityRow = screen.getByRole('group', {name: 'Quality'})
+        expect(ratioRow.classList.contains('basic-replay-settings-row--split')).toBe(true)
+        expect(ratioRow.querySelector('[data-icon="crop-simple"]')).not.toBeNull()
+        expect(ratioRow.querySelector('[data-testid="video-menu-ratio"]')).not.toBeNull()
+        expect(qualityRow.classList.contains('basic-replay-settings-row--split')).toBe(true)
+        expect(qualityRow.querySelector('[data-icon="ranking-star"]')).not.toBeNull()
+        expect(qualityRow.querySelector('[data-testid="video-menu-preset"]')).not.toBeNull()
         expect(screen.getByTestId('video-menu-preset').dataset).toMatchObject({
             basicDrawer: 'true',
             compact: 'true',
             idPrefix: 'expert-replay-video-preset',
         })
         expect(screen.getByTestId('video-menu-ratio').dataset.unifiedChoices).toBe('true')
-        expect(screen.getByTestId('video-export-quality')).not.toBeNull()
         expect(screen.getByTestId('video-export-video')).not.toBeNull()
         expect(screen.getByTestId('video-export-duration')).not.toBeNull()
+        expect(screen.getByTestId('video-export-quality')).not.toBeNull()
     })
 })

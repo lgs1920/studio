@@ -82,6 +82,7 @@ import { useSnapshot } from 'valtio'
 import {useOptionalSnapshot} from '@Utils/ValtioUtils'
 import { VideoRecordingSettingsMenuContent } from './VideoRecordingSettingsMenus'
 import {VideoExportRenderOptions} from './VideoExportRenderOptions'
+import {BasicReplaySettingsRow} from './BasicReplaySettingsRow'
 import {BasicReplaySamplingSettings} from './BasicReplaySamplingSettings'
 import {BasicReplayAppearanceSettings} from './BasicReplayAppearanceSettings'
 import {BasicReplayPOISettings} from './BasicReplayPOISettings'
@@ -89,49 +90,6 @@ import '../style.css'
 
 const RATIO_POPUP = 'ratio'
 const VIDEO_PRESET_POPUP = 'video-preset'
-
-/** Forward a visible Basic Replay label click to its Web Awesome control. */
-const activateBasicReplayControl = (event, controlId) => {
-    const control = document.getElementById(controlId)
-    if (!control) {
-        return
-    }
-
-    event.preventDefault()
-    control.click()
-}
-
-/**
- * Render a Basic Replay setting with equal legend and value columns.
- * @param {Object} props - Setting row properties.
- * @param {string} props.label - Visible label and accessible group name.
- * @param {string} [props.labelFor] - ID of a control activated and named by the visible label.
- * @param {string|Object} [props.icon] - Optional legend icon or catalog icon properties.
- * @param {boolean} [props.iconSpacer=false] - Reserve the icon column without rendering an icon.
- * @param {string} [props.valueClassName] - Optional modifier for the value column.
- * @param {React.ReactNode} props.children - Setting value controls.
- * @returns {JSX.Element} A two-column setting row.
- */
-const BasicReplaySettingsRow = ({label, labelFor, icon, iconSpacer = false, valueClassName, children}) => (
-    <div className="basic-replay-settings-row basic-replay-settings-row--split" role="group" aria-label={label}>
-        <div className="basic-replay-settings-row__legend">
-            {icon && <WaIcon {...(typeof icon === 'string' ? {name: icon, variant: 'regular'} : icon)} label=""/>}
-            {!icon && iconSpacer && <span className="basic-replay-settings-row__legend-icon-spacer" aria-hidden="true"/>}
-            {labelFor ? (
-                <label
-                    id={`${labelFor}-label`}
-                    htmlFor={labelFor}
-                    onClick={event => activateBasicReplayControl(event, labelFor)}
-                >
-                    {label}
-                </label>
-            ) : <span>{label}</span>}
-        </div>
-        <div className={`basic-replay-settings-row__value${valueClassName ? ` ${valueClassName}` : ''}`}>
-            {children}
-        </div>
-    </div>
-)
 
 const formatBasicReplayDuration = seconds => {
     const totalSeconds = Math.max(0, Math.round(Number(seconds) || 0))
@@ -595,20 +553,16 @@ export const VideoRecordingSettingsToolbar = memo(({
         <div className="basic-replay-settings-scroll-content">
             <WaDivider className="basic-replay-settings-divider"/>
             <div className="basic-replay-settings-core">
-                {!dryRunEnabled && (
-                    <div className="basic-replay-settings-quality">
-                        <BasicReplaySettingsRow label="Quality" icon="ranking-star">
-                            <VideoRecordingSettingsMenuContent menu="preset"
-                                                               context={$cropper}
-                                                               cropzoneId={VIDEO_CROP_ZONE}
-                                                               compactBasic
-                                                               basicDrawer
-                                                               mainTheme/>
-                        </BasicReplaySettingsRow>
-                        <VideoExportRenderOptions basicReplay basicReplayGroup="quality"/>
-                    </div>
-                )}
-                <WaDivider className="basic-replay-settings-divider"/>
+                <section className="basic-replay-settings-video" aria-label="Video settings">
+                    <BasicReplaySettingsRow label="Ratio" icon="crop-simple">
+                        <VideoRecordingSettingsMenuContent menu="ratio"
+                                                           context={$cropper}
+                                                           cropzoneId={VIDEO_CROP_ZONE}
+                                                           unifiedChoices
+                                                           mainTheme/>
+                    </BasicReplaySettingsRow>
+                    {!dryRunEnabled && <VideoExportRenderOptions basicReplay basicReplayGroup="video"/>}
+                </section>
                 <BasicReplaySettingsRow label="Duration" icon="clock">
                     <div className="basic-replay-duration-buttons">
                         {BASIC_REPLAY_DURATIONS.map(duration => (
@@ -624,18 +578,21 @@ export const VideoRecordingSettingsToolbar = memo(({
                         ))}
                     </div>
                 </BasicReplaySettingsRow>
-                {!dryRunEnabled && <VideoExportRenderOptions basicReplay basicReplayGroup="duration"/>}
-                <section className="basic-replay-settings-video" aria-label="Video settings">
-                    <WaDivider className="basic-replay-settings-divider"/>
-                    <BasicReplaySettingsRow label="Ratio" icon="crop-simple">
-                        <VideoRecordingSettingsMenuContent menu="ratio"
-                                                           context={$cropper}
-                                                           cropzoneId={VIDEO_CROP_ZONE}
-                                                           unifiedChoices
-                                                           mainTheme/>
-                    </BasicReplaySettingsRow>
-                    {!dryRunEnabled && <VideoExportRenderOptions basicReplay basicReplayGroup="video"/>}
-                </section>
+                {!dryRunEnabled && <WaDivider className="basic-replay-settings-divider"/>}
+                {!dryRunEnabled && (
+                    <div className="basic-replay-settings-quality">
+                        <BasicReplaySettingsRow label="Quality" icon="ranking-star">
+                            <VideoRecordingSettingsMenuContent menu="preset"
+                                                               context={$cropper}
+                                                               cropzoneId={VIDEO_CROP_ZONE}
+                                                               compactBasic
+                                                               basicDrawer
+                                                               mainTheme/>
+                        </BasicReplaySettingsRow>
+                        <VideoExportRenderOptions basicReplay basicReplayGroup="duration"/>
+                        <VideoExportRenderOptions basicReplay basicReplayGroup="quality"/>
+                    </div>
+                )}
             </div>
             {basicPreparation && <WaDivider className="basic-replay-settings-divider"/>}
             {basicPreparation && <BasicReplayAppearanceSettings/>}
