@@ -158,7 +158,7 @@ describe('Map POI interaction monitor', () => {
 
         expect(lgs.stores.ui.contextMenu).toMatchObject({
             type: 'poi',
-            targetId: poi.id,
+            targetId: poi,
             position: {x: 300, y: 200},
             visible: true,
         })
