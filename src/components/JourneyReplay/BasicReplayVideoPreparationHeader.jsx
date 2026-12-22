@@ -98,11 +98,20 @@ export const BasicReplayVideoPreparationHeader = () => {
 
                 const transform = `translate(${layout.viewer.left}px, ${layout.viewer.top}px) scale(${layout.scale})`
                 const clip = `inset(${layout.viewer.blockInset}px ${layout.viewer.inlineInset}px)`
-                // Share one logical canvas size and transform across Cesium and its preparation overlays.
+                // Preserve logical dimensions for overlays and size Cesium to its displayed canvas bounds.
                 body.style.setProperty('--lgs-basic-replay-preview-surface-width', `${viewport.width}px`)
                 body.style.setProperty('--lgs-basic-replay-preview-surface-height', `${viewport.height}px`)
                 body.style.setProperty('--lgs-basic-replay-preview-surface-transform', transform)
                 body.style.setProperty('--lgs-basic-replay-preview-surface-clip', clip)
+                body.style.setProperty('--lgs-basic-replay-preview-viewer-left', `${layout.viewer.left}px`)
+                body.style.setProperty('--lgs-basic-replay-preview-viewer-top', `${layout.viewer.top}px`)
+                body.style.setProperty('--lgs-basic-replay-preview-viewer-width', `${viewport.width * layout.scale}px`)
+                body.style.setProperty('--lgs-basic-replay-preview-viewer-height', `${viewport.height * layout.scale}px`)
+                body.style.setProperty(
+                    '--lgs-basic-replay-preview-viewer-clip',
+                    `inset(${layout.viewer.blockInset * layout.scale}px ${layout.viewer.inlineInset * layout.scale}px)`,
+                )
+                viewer?.forceResize?.()
             }
 
             updatePreviewLayout()
@@ -129,6 +138,11 @@ export const BasicReplayVideoPreparationHeader = () => {
                 '--lgs-basic-replay-preview-surface-height',
                 '--lgs-basic-replay-preview-surface-transform',
                 '--lgs-basic-replay-preview-surface-clip',
+                '--lgs-basic-replay-preview-viewer-left',
+                '--lgs-basic-replay-preview-viewer-top',
+                '--lgs-basic-replay-preview-viewer-width',
+                '--lgs-basic-replay-preview-viewer-height',
+                '--lgs-basic-replay-preview-viewer-clip',
             ]) {
                 body.style.removeProperty(property)
             }

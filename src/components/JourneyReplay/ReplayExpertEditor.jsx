@@ -134,6 +134,15 @@ const applyPreviewLayout = (area, surface, aspectRatio) => {
     if (!layout) {
         surfaceStyle.removeProperty('--replay-expert-preview-surface-clip')
         for (const property of [
+            '--replay-expert-preview-viewer-left',
+            '--replay-expert-preview-viewer-top',
+            '--replay-expert-preview-viewer-width',
+            '--replay-expert-preview-viewer-height',
+            '--replay-expert-preview-viewer-clip',
+        ]) {
+            surfaceStyle.removeProperty(property)
+        }
+        for (const property of [
             '--replay-expert-preview-visible-viewer-clip',
             '--replay-expert-preview-cropper-clip',
             '--replay-expert-preview-visible-viewer-left',
@@ -156,12 +165,23 @@ const applyPreviewLayout = (area, surface, aspectRatio) => {
     )
     surfaceStyle.setProperty('--replay-expert-preview-surface-clip', surfaceClip)
     surfaceStyle.setProperty('--replay-expert-preview-scale', String(scale))
+    surfaceStyle.setProperty('--replay-expert-preview-viewer-left', `${viewer.left}px`)
+    surfaceStyle.setProperty('--replay-expert-preview-viewer-top', `${viewer.top}px`)
+    surfaceStyle.setProperty('--replay-expert-preview-viewer-width', `${surface.viewport.width * scale}px`)
+    surfaceStyle.setProperty('--replay-expert-preview-viewer-height', `${surface.viewport.height * scale}px`)
+    surfaceStyle.setProperty(
+        '--replay-expert-preview-viewer-clip',
+        `inset(${viewer.blockInset * scale}px ${viewer.inlineInset * scale}px)`,
+    )
     const bodyStyle = document.body.style
     // Use the exact visible map rectangle for both the crop mask and CamBall.
     bodyStyle.setProperty('--replay-expert-preview-surface-transform', transform)
     bodyStyle.setProperty('--replay-expert-preview-surface-clip', surfaceClip)
     bodyStyle.setProperty('--replay-expert-preview-surface-width', `${surface.viewport.width}px`)
     bodyStyle.setProperty('--replay-expert-preview-surface-height', `${surface.viewport.height}px`)
+
+    // Keep Cesium's event coordinates in the same CSS space as the visible canvas.
+    surface.viewer.forceResize?.()
 
     const canvasBounds = surface.viewer.scene.canvas.getBoundingClientRect()
     const previewBounds = area.getBoundingClientRect()
@@ -507,6 +527,15 @@ export const ReplayExpertEditor = () => {
                 element.style.removeProperty('--replay-expert-preview-surface-height')
                 element.style.removeProperty('--replay-expert-preview-surface-transform')
                 element.style.removeProperty('--replay-expert-preview-surface-clip')
+                for (const property of [
+                    '--replay-expert-preview-viewer-left',
+                    '--replay-expert-preview-viewer-top',
+                    '--replay-expert-preview-viewer-width',
+                    '--replay-expert-preview-viewer-height',
+                    '--replay-expert-preview-viewer-clip',
+                ]) {
+                    element.style.removeProperty(property)
+                }
                 _previewSurface.current = null
             }
             for (const property of [
@@ -514,6 +543,11 @@ export const ReplayExpertEditor = () => {
                 '--replay-expert-preview-surface-clip',
                 '--replay-expert-preview-surface-width',
                 '--replay-expert-preview-surface-height',
+                '--replay-expert-preview-viewer-left',
+                '--replay-expert-preview-viewer-top',
+                '--replay-expert-preview-viewer-width',
+                '--replay-expert-preview-viewer-height',
+                '--replay-expert-preview-viewer-clip',
                 '--replay-expert-preview-visible-viewer-clip',
                 '--replay-expert-preview-cropper-clip',
                 '--replay-expert-preview-visible-viewer-left',

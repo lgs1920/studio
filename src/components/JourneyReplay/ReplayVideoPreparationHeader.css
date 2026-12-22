@@ -251,15 +251,15 @@
 body.lgs-basic-replay-preparation-preview-active {
     & #cesium-viewer.lgs-basic-replay-preparation-preview-surface {
         position: fixed;
-        inset: 0 auto auto 0;
-        /* Preserve Cesium's logical canvas size while fitting the visual surface into the available viewport. */
-        width: var(--lgs-basic-replay-preview-surface-width, 100vw);
-        height: var(--lgs-basic-replay-preview-surface-height, 100vh);
+        left: var(--lgs-basic-replay-preview-viewer-left, 0px);
+        top: var(--lgs-basic-replay-preview-viewer-top, 0px);
+        /* Match Cesium's input coordinate space to its displayed canvas bounds. */
+        width: var(--lgs-basic-replay-preview-viewer-width, var(--lgs-basic-replay-preview-surface-width, 100vw));
+        height: var(--lgs-basic-replay-preview-viewer-height, var(--lgs-basic-replay-preview-surface-height, 100vh));
         min-height: 0;
         max-height: none;
-        transform: var(--lgs-basic-replay-preview-surface-transform, none);
-        transform-origin: top left;
-        clip-path: var(--lgs-basic-replay-preview-surface-clip, inset(50%));
+        transform: none;
+        clip-path: var(--lgs-basic-replay-preview-viewer-clip, inset(50%));
     }
 }
 

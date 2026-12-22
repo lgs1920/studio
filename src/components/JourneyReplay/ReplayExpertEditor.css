@@ -162,17 +162,16 @@ body.lgs-replay-expert-editor-active #drawer-root {
 
 #cesium-viewer.replay-expert-editor-preview-surface {
     position: fixed;
-    inset: 0 auto auto 0;
-    /* Use the original canvas layout dimensions throughout the preview session. */
-    width: var(--replay-expert-preview-surface-width);
-    height: var(--replay-expert-preview-surface-height);
+    left: var(--replay-expert-preview-viewer-left, 0px);
+    top: var(--replay-expert-preview-viewer-top, 0px);
+    /* Size Cesium directly to its visible area so native input and canvas coordinates agree. */
+    width: var(--replay-expert-preview-viewer-width, var(--replay-expert-preview-surface-width));
+    height: var(--replay-expert-preview-viewer-height, var(--replay-expert-preview-surface-height));
     min-height: 0;
     max-height: none;
-    /* Place and scale the viewer in window coordinates without resizing its drawing buffer. */
-    transform: var(--replay-expert-preview-surface-transform, none);
-    transform-origin: top left;
-    /* Clip the scaled map to the workspace before the crop overlay is drawn. */
-    clip-path: var(--replay-expert-preview-surface-clip, inset(50%));
+    /* Crop the viewer after layout without scaling its input coordinate space. */
+    transform: none;
+    clip-path: var(--replay-expert-preview-viewer-clip, inset(50%));
     pointer-events: auto;
 
     & .cesium-widget,
