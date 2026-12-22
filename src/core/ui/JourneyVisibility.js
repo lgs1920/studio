@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-30
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -95,14 +95,16 @@ export const sortJourneysByCentroidDistance = async (journeys = [], currentJourn
 
 export const getGlobalHideOtherJourneys = () => globalThis.lgs?.settings?.journey?.hideOtherJourneys === true
 
+/** Resolve the shared Replay preference for hiding journeys outside the active Replay. */
 export const getJourneyReplayHideOtherJourneys = () => {
     const replay = globalThis.lgs?.settings?.ui?.replay
-    if (replay?.userMode === 'basic') {
-        return true
-    }
 
     if (replay?.inheritHideOtherJourneys === false) {
         return replay.hideOtherJourneys === true
+    }
+
+    if (replay?.userMode === 'basic') {
+        return true
     }
 
     if (replay?.userMode === 'expert') {
@@ -114,6 +116,25 @@ export const getJourneyReplayHideOtherJourneys = () => {
     }
 
     return getGlobalHideOtherJourneys()
+}
+
+/** Save the shared Replay preference and apply it to the active Replay session. */
+export const setJourneyReplayHideOtherJourneys = (enabled = true) => {
+    const nextEnabled = enabled === true
+    const replaySettings = globalThis.lgs?.settings?.ui?.replay
+    if (replaySettings) {
+        replaySettings.hideOtherJourneys = nextEnabled
+        replaySettings.inheritHideOtherJourneys = false
+    }
+
+    const replayStore = globalThis.lgs?.stores?.replay
+    if (replayStore) {
+        replayStore.hideOtherJourneys = nextEnabled
+        replayStore.inheritHideOtherJourneys = false
+    }
+
+    globalThis.__?.ui?.replay?.setHideOtherJourneys?.(nextEnabled)
+    return nextEnabled
 }
 
 /**

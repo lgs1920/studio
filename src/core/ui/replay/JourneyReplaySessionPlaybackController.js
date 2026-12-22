@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -801,8 +801,7 @@ export const start = (mode, options = {}) => {
     call.resetCameraInterpolationState()
     traceStartStep('reset-camera-interpolation-state.end')
 
-        const shouldHideOtherJourneys = isJourneyReplayBasicMode()
-                                        || (options.hideOtherJourneys ?? getJourneyReplayHideOtherJourneys())
+        const shouldHideOtherJourneys = options.hideOtherJourneys ?? getJourneyReplayHideOtherJourneys()
         const videoReplayLinked = call.isReplayVideoLinked()
         state.logicalCameraTrajectory = false
         const startProgress = clamp(finiteNumber(options.progress) ?? 0, 0, 1)
@@ -1102,7 +1101,7 @@ export const preparePlaybackSceneForExport = async (mode, {
         call.setJourneyReplayOrbitAllowed(false)
         call.restoreOtherJourneysVisibility({respectReplaySetting: false})
         call.hideCurrentJourneyVisibility()
-        if (isJourneyReplayBasicMode() || hideOtherJourneys) {
+        if (hideOtherJourneys) {
             call.hideOtherJourneysVisibility()
         }
         if (sampler?.hasSamples) {

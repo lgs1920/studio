@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -408,10 +408,9 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(samplingControl).not.toBeNull()
         expect(document.querySelector('.basic-replay-sampling-control')?.classList).toContain('half-width')
         expect(document.querySelector('.basic-replay-settings-drawer')?.classList).toContain('wa-theme-lgs1920')
-        const preparationRow = document.querySelector('.basic-replay-settings-row[aria-label="Dry Run"]')
-        expect(preparationRow?.children).toHaveLength(2)
-        expect(preparationRow?.classList).toContain('basic-replay-settings-row--split')
-        expect(preparationRow?.querySelector('.basic-replay-dry-run-switch')).not.toBeNull()
+        expect(document.querySelector('.basic-replay-settings-row[aria-label="Dry Run"]')).toBeNull()
+        expect(document.querySelector('.basic-replay-settings-row[aria-label="Hide other journeys"]')).not.toBeNull()
+        expect(screen.getByRole('button', {name: 'Dry run'})).not.toBeNull()
         for (const label of ['Ratio', 'Duration']) {
             const settingsRow = document.querySelector(`.video-recording-settings-popup [role="group"][aria-label="${label}"]`)
             expect(settingsRow?.classList).toContain('basic-replay-settings-row--split')
@@ -675,7 +674,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(screen.getByText('Quality')).not.toBeNull()
 
         await act(async () => {
-            fireEvent.click(screen.getByRole('checkbox', {name: 'Dry Run'}))
+            fireEvent.click(screen.getByRole('button', {name: 'Dry run'}))
             await Promise.resolve()
         })
 
@@ -688,13 +687,14 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(document.querySelector('.basic-replay-settings-drawer')).not.toBeNull()
         expect(document.querySelector('.basic-replay-settings-summary')?.textContent).toContain('Dry run · 15 FPS')
         expect(document.querySelector('.basic-replay-settings-summary [data-icon="bolt"]')?.getAttribute('data-variant')).toBe('regular')
-        expect(document.querySelector('.basic-replay-settings-row[aria-label="Dry Run"] [data-icon="bolt"]')?.getAttribute('data-variant')).toBe('regular')
+        expect(screen.getByRole('button', {name: 'Enable record'})).not.toBeNull()
         expect(document.querySelector('[role="group"][aria-label="Quality"]')).toBeNull()
         expect(screen.queryByTestId('preset-popup-content')).toBeNull()
         expect(screen.getAllByText('Dry run')).not.toHaveLength(0)
         const settingsDrawer = document.querySelector('.basic-replay-settings-drawer')
         expect(settingsDrawer).not.toBeNull()
-        expect(within(settingsDrawer).getByRole('button', {name: 'Dry run'})).not.toBeNull()
+        expect(within(settingsDrawer).queryByRole('button', {name: 'Dry run'})).toBeNull()
+        expect(within(settingsDrawer).queryByRole('checkbox', {name: 'Dry Run'})).toBeNull()
     })
 
     it('configures an optional Basic Replay end focus and persists its 1-to-5-second duration', async () => {

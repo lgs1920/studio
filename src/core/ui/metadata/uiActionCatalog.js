@@ -326,6 +326,10 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Hide',
         icon: UI_ICONS.hide,
     },
+    hideOtherJourneys: {
+        label: 'Hide other journeys',
+        icon: UI_ICONS.hide,
+    },
     hidePOIs: {
         label: 'Hide',
         icon: UI_ICONS.hidePOIs,

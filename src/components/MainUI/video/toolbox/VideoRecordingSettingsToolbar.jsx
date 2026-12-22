@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -56,6 +56,7 @@ import {
     traceReplayRecordingStage,
 } from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {resolveBasicReplayPreparationVideoSummary} from '@Core/ui/replay/ReplayVideoPreparationSummary'
+import {setJourneyReplayHideOtherJourneys} from '@Core/ui/JourneyVisibility'
 import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
 import {
     normalizeBasicReplaySettings,
@@ -178,6 +179,7 @@ export const VideoRecordingSettingsToolbar = memo(({
     const [activeBasicSettingsTab, setActiveBasicSettingsTab] = useState('basic-replay-pois')
     const settingsToolbarId = `replay-settings-${useId().replaceAll(':', '')}`
     const samplingIconTooltipId = `${settingsToolbarId}-sampling`
+    const dryRunToggleId = `${settingsToolbarId}-dry-run-toggle`
     const _cropSyncPromise = useRef(null)
     const shouldShowToolbar = video.editing === true
                               && !video.preRecording
@@ -200,6 +202,7 @@ export const VideoRecordingSettingsToolbar = memo(({
         ? basicSummary.dryRunEnabled
         : timelineSettings && video.replayExpertEditorActive === true && video.dryRunSelection === true
     const recordingAction = dryRunEnabled ? UI_ACTIONS.replayDryRun : UI_ACTIONS.recordReplayVideo
+    const dryRunToggleAction = dryRunEnabled ? UI_ACTIONS.enableReplayRecording : UI_ACTIONS.enableReplayDryRun
     const settingsActionLabel = showActionLabels ? 'Settings' : 'Replay settings'
     const exitAction = showActionLabels ? UI_ACTIONS.exit : UI_ACTIONS.cancel
     const linkedPlaybackActive = timelineSettings && isJourneyReplayDryRunActive(replay, video)
@@ -219,6 +222,9 @@ export const VideoRecordingSettingsToolbar = memo(({
         basicTotalDuration,
         basicWidgetVisibility,
     } = basicSummary
+    const hideOtherJourneys = replaySettings.inheritHideOtherJourneys === false
+        ? replaySettings.hideOtherJourneys === true
+        : true
 
     /**
      * Persists the live crop before leaving the video editor or starting capture.
@@ -375,20 +381,22 @@ export const VideoRecordingSettingsToolbar = memo(({
         }
     }, [$replay, $video, basicPreparation, dryRunEnabled, syncCropFrame, timelineSettings])
 
-    /**
-     * Persist the Basic Replay Dry run preference without touching video quality.
-     * @param {Event} event - Dry run switch change event.
-     * @returns {void} Nothing.
-     */
-    const handleDryRunChange = useCallback(event => {
-        const checked = event.currentTarget?.checked ?? event.target?.checked
+    /** Toggle the Basic Replay Dry run preference without changing video quality. */
+    const toggleBasicDryRun = useCallback(() => {
+        const checked = !dryRunEnabled
         const basic = getBasicReplaySettings(lgs.settings.ui.replay) ?? {}
         lgs.settings.ui.replay = writeBasicReplaySettings(lgs.settings.ui.replay, {
             ...basic,
-            dryRun: checked === true,
+            dryRun: checked,
         })
-        $video.dryRunSelection = checked === true
-    }, [$video])
+        $video.dryRunSelection = checked
+    }, [$video, dryRunEnabled])
+
+    /** Persist the shared Replay preference for hiding other journeys. */
+    const handleHideOtherJourneysChange = useCallback(event => {
+        const checked = event.currentTarget?.checked ?? event.target?.checked
+        setJourneyReplayHideOtherJourneys(checked === true)
+    }, [])
 
     /**
      * Store the selected Basic Replay duration for playback and export.
@@ -561,30 +569,22 @@ export const VideoRecordingSettingsToolbar = memo(({
 
     const basicReplayPinnedControls = (
         <div className="basic-replay-settings-pinned">
-            <BasicReplaySettingsRow label="Dry Run" labelFor="basic-replay-dry-run" icon="bolt">
-                <div className="basic-replay-settings-row__value--dry-run">
-                    <WaSwitch
-                        id="basic-replay-dry-run"
-                        className="basic-replay-dry-run-switch"
-                        size="xs"
-                        aria-labelledby="basic-replay-dry-run-label"
-                        checked={dryRunEnabled}
-                        onChange={handleDryRunChange}
-                    />
-                    <WaButton
-                        size="s"
-                        variant="brand"
-                        appearance="filled"
-                        className="basic-replay-settings-start-recording"
-                        aria-label={recordingAction.label}
-                        disabled={linkedPlaybackActive}
-                        onClick={() => void handleReplayRecording()}
-                    >
-                        <WaIcon slot="start" {...recordingAction.icon} label=""/>
-                        <span>{recordingAction.label}</span>
-                    </WaButton>
-                </div>
+            <BasicReplaySettingsRow
+                label={UI_ACTIONS.hideOtherJourneys.label}
+                labelFor="basic-replay-hide-other-journeys"
+                icon={UI_ACTIONS.hideOtherJourneys.icon}
+                valueClassName="basic-replay-settings-row__value--align-end"
+            >
+                <WaSwitch
+                    id="basic-replay-hide-other-journeys"
+                    className="basic-replay-hide-other-journeys-switch"
+                    size="xs"
+                    aria-labelledby="basic-replay-hide-other-journeys-label"
+                    checked={hideOtherJourneys}
+                    onChange={handleHideOtherJourneysChange}
+                />
             </BasicReplaySettingsRow>
+            <WaDivider className="basic-replay-settings-divider"/>
             <BasicReplaySettingsRow label="Relay Sampling" icon="route">
                 {dryRunEnabled ? <span>{basicSampleOption.label}</span> : <BasicReplaySamplingSettings label="Relay Sampling"/>}
             </BasicReplaySettingsRow>
@@ -904,6 +904,24 @@ export const VideoRecordingSettingsToolbar = memo(({
 
                 {showActions && compactReplaySettings ? (
                     <>
+                        {basicPreparation && (
+                            <>
+                                <WaTooltip for={dryRunToggleId} placement="top">
+                                    {dryRunToggleAction.label}
+                                </WaTooltip>
+                                <WaButton
+                                    id={dryRunToggleId}
+                                    className="video-recording-settings-action"
+                                    size="s"
+                                    variant="brand"
+                                    appearance="plain"
+                                    aria-label={dryRunToggleAction.label}
+                                    onClick={toggleBasicDryRun}
+                                >
+                                    <WaIcon {...dryRunToggleAction.icon} aria-hidden="true"/>
+                                </WaButton>
+                            </>
+                        )}
                         <WaTooltip for="video-start-recording" placement="top">
                             {recordingAction.label}
                         </WaTooltip>

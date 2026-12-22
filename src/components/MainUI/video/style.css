@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-10
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -323,21 +323,6 @@
 .basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-row__value--align-end {
     align-items: center;
     justify-content: flex-end;
-}
-
-.basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-row__value--dry-run {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    min-width: 0;
-    gap: var(--lgs-gutter-xs);
-}
-
-.basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-start-recording {
-    flex: 0 0 auto;
-    margin-inline-start: auto;
-    white-space: nowrap;
 }
 
 .basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-row__value > * {
@@ -784,6 +769,12 @@
     margin-inline: auto 0;
 }
 
+.basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-hide-other-journeys-switch {
+    flex: 0 0 auto;
+    width: auto;
+    margin-inline: auto 0;
+}
+
 .basic-replay-settings-drawer .video-recording-settings-popup--basic :is(.basic-replay-poi-settings__duration, .basic-replay-end-focus-duration) {
     box-shadow: none !important;
     filter: none !important;
@@ -1016,11 +1007,6 @@
     }
 }
 
-.video-recording-settings-popup--basic .basic-replay-dry-run-control {
-    display: flex;
-    align-items: center;
-}
-
 .video-recording-settings-popup--basic .basic-replay-settings-row > wa-icon {
     flex: 0 0 var(--lgs-dimension-s);
     font-size: var(--lgs-font-size-s);
@@ -1080,14 +1066,6 @@
         font-size: var(--wa-font-size-smaller);
         line-height: var(--wa-line-height-condensed);
         white-space: normal;
-    }
-}
-
-.basic-replay-dry-run-switch {
-    min-width: 0;
-
-    &::part(label) {
-        font-size: var(--lgs-font-size-s);
     }
 }
 

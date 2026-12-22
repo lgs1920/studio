@@ -68,6 +68,7 @@ import {
     normalizeReplayPOIBehavior,
 } from '@Core/ui/replay/JourneyReplayPOISettings'
 import { REPLAY_CAMERA_ANGLE_GUIDE_CHANGE_EVENT } from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
+import {setJourneyReplayHideOtherJourneys} from '@Core/ui/JourneyVisibility'
 import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
 import {getBasicReplaySettings, writeBasicReplaySettings} from '@Core/ui/replay/ReplayModeSettings'
 import {
@@ -1310,12 +1311,8 @@ export const JourneyReplayDrawer = memo(({
     }, [activeTab, hasJourney, isExpertMode, settingsVisible])
 
     const updateHideOtherJourneys = useCallback((event) => {
-        const enabled = Boolean(event?.target?.checked)
-        lgs.settings.ui.replay.hideOtherJourneys = enabled
-        lgs.settings.ui.replay.inheritHideOtherJourneys = false
-        lgs.stores.replay.hideOtherJourneys = enabled
-        lgs.stores.replay.inheritHideOtherJourneys = false
-        __.ui.replay?.setHideOtherJourneys?.(enabled)
+        const enabled = event?.currentTarget?.checked ?? event?.target?.checked
+        setJourneyReplayHideOtherJourneys(enabled === true)
     }, [])
 
     const updateHideAllPoisDuringJourneyReplay = useCallback((event) => {
@@ -1608,7 +1605,7 @@ export const JourneyReplayDrawer = memo(({
                                                  checked={hideOtherJourneys}
                                                  onChange={updateHideOtherJourneys}
                                              >
-                                                 {'Hide other journeys'}
+                                                 {UI_ACTIONS.hideOtherJourneys.label}
                                              </WaSwitch>
                                          </div>
                                      </section>
