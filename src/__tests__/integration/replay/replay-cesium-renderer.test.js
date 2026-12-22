@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
@@ -193,6 +193,47 @@ describe('JourneyReplayCesiumRenderer', () => {
         expect(propertyValue(replayEntity(dataSources, '#cursor')?.point?.disableDepthTestDistance)).toBe(0)
         expect(replayEntity(dataSources, '#cursor-border')?.show).not.toBe(true)
         expect(requestRender).toHaveBeenCalled()
+    })
+
+    it.each([
+        {direction: 1},
+        {direction: -1},
+    ])('renders no departure marker or trace caps for direction $direction', ({direction}) => {
+        const dataSources = makeDataSources()
+        const replay = defaultJourneyReplaySettings()
+        replay.userMode = 'expert'
+        replay.progression = {
+            ...replay.progression,
+            fill: {...replay.progression.fill, color: '#123456', width: 6},
+            border: {...replay.progression.border, color: '#abcdef', width: 2},
+        }
+        installReplayGlobals({dataSources, replay})
+        globalThis.lgs.stores.replay.direction = direction
+        globalThis.lgs.stores.replay.playing = true
+        globalThis.lgs.stores.replay.recordingSync = true
+        const journey = makeJourney([
+            makeTrack({
+                slug: 'track#journey#gpx#main',
+                coordinates: [[2, 48, 120], [2.001, 48.001, 130], [2.002, 48.002, 140]],
+            }),
+        ])
+        const sampler = new JourneyReplayPathSampler({journey})
+        const renderer = new JourneyReplayCesiumRenderer()
+
+        renderer.show({sampler})
+        renderer.update({
+            sample: sampler.atProgress(0.5),
+            sampler,
+            forceGeometry: true,
+            syncCursorToTrace: true,
+        })
+
+        const entities = replaySource(dataSources)?.entities?.values ?? []
+
+        expect(replayEntity(dataSources, '#departure-marker')).toBeUndefined()
+        expect(entities.some(entity => String(entity.id).includes('#cap-'))).toBe(false)
+
+        renderer.clear()
     })
 
     it('keeps the replay trace hidden when the global scene is not the video scene', () => {

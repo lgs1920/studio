@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
-import {createPolylineEndCapImage, getPolylineEndCapRotation} from '@Utils/cesium/TrackEndCapUtils'
+import {getPolylineEndCapRotation} from '@Utils/cesium/TrackEndCapUtils'
 import {TrackUtils} from '@Utils/cesium/TrackUtils'
 import {resolveReplayTraceSampleCount} from './ReplayModeSettings'
 import {
@@ -164,7 +164,6 @@ export class JourneyReplayCesiumRenderer {
     #cursorTraceFallbackPosition = null
     #cursorTracePositionProperty = null
     #lineEntities = new Map()
-    #lineCapEntities = new Map()
     #sampler = null
     #journeySlug = null
     #options = {}
@@ -548,7 +547,6 @@ export class JourneyReplayCesiumRenderer {
         this.#cursorEffectCore = null
         this.#cursorEffectsEnabled = false
         this.#lineEntities.clear()
-        this.#lineCapEntities.clear()
         this.#invalidateDynamicTraceFrames()
         this.#completedTracePositionsFactory = null
         this.#lastPathGeometryUpdate = 0
@@ -571,7 +569,6 @@ export class JourneyReplayCesiumRenderer {
         this.#cursorEffectCore = null
         this.#cursorEffectsEnabled = false
         this.#lineEntities.clear()
-        this.#lineCapEntities.clear()
         this.#invalidateDynamicTraceFrames()
         this.#completedTracePositionsFactory = null
         this.#lastPathGeometryUpdate = 0
@@ -747,25 +744,8 @@ export class JourneyReplayCesiumRenderer {
             if (predicate(key, record)) {
                 record.entity.show = false
                 record.show = false
-                this.#hidePolylineEndCaps(key)
             }
         })
-    }
-
-    /**
-     * Hide both caps for a polyline when its line layer is inactive.
-     *
-     * @param {string} key - Stable key of the associated trace polyline.
-     * @returns {void}
-     */
-    #hidePolylineEndCaps = key => {
-        for (const end of ['start', 'end']) {
-            const cap = this.#lineCapEntities.get(`${key}#cap:${end}`)
-            if (cap) {
-                cap.entity.show = false
-                cap.show = false
-            }
-        }
     }
 
     #hideRemainingLines = () => {
@@ -1841,7 +1821,6 @@ export class JourneyReplayCesiumRenderer {
             if (!Array.isArray(positions) || positions.length < 2) {
                 record.entity.show = false
                 record.show = false
-                this.#hidePolylineEndCaps(key)
                 return
             }
 
@@ -1865,14 +1844,6 @@ export class JourneyReplayCesiumRenderer {
                 name,
                 ...options,
             })
-            const capOptions = this.#lineCapEntities.get(`${key}#cap:start`)?.options
-            if (capOptions) {
-                this.#upsertPolylineEndCaps({
-                    ...capOptions,
-                    positions,
-                    positionsFactory: null,
-                })
-            }
         })
     }
 
@@ -2000,165 +1971,6 @@ export class JourneyReplayCesiumRenderer {
         })
 
         this.#lineEntities.set(key, dynamicRecord)
-    }
-
-    /**
-     * Add open semicircular caps that close the outline of a rendered Replay polyline.
-     *
-     * @param {object} options - Polyline endpoints and layered line style.
-     * @returns {void}
-     */
-    #upsertPolylineEndCaps = ({
-        key,
-        id,
-        name,
-        positions = null,
-        positionsFactory = null,
-        fillWidth,
-        borderWidth,
-        fillColor,
-        borderColor,
-        show = true,
-    }) => {
-        const source = this.#ensureSource()
-        if (!source) {
-            return
-        }
-
-        const isDynamic = typeof positionsFactory === 'function'
-        const hasEndpoints = isDynamic || (Array.isArray(positions) && positions.length >= 2)
-        const isVisible = show && hasEndpoints && borderWidth > fillWidth && borderColor?.alpha > 0
-        const outlineWidth = Math.max(0, (borderWidth - fillWidth) / 2)
-        const styleKey = [
-            fillWidth,
-            outlineWidth,
-            fillColor?.toCssColorString?.() ?? `${fillColor ?? ''}`,
-            borderColor?.toCssColorString?.() ?? `${borderColor ?? ''}`,
-        ].join('|')
-
-        for (const end of ['start', 'end']) {
-            const capKey = `${key}#cap:${end}`
-            let record = this.#lineCapEntities.get(capKey)
-            if (!record && !isVisible) {
-                continue
-            }
-
-            if (record && record.isDynamic !== isDynamic) {
-                source.entities.remove(record.entity)
-                this.#lineCapEntities.delete(capKey)
-                record = null
-            }
-
-            if (!record) {
-                record = {
-                    entity: null,
-                    end,
-                    isDynamic,
-                    positions: null,
-                    positionsFactory: null,
-                    styleKey: null,
-                    show: isVisible,
-                }
-                /** Resolve the latest static or dynamic trace positions for this cap. */
-                const positionsFromTrace = () => {
-                    if (record.isDynamic) {
-                        return this.#traceFrameForCurrentProgress(record.positionsFactory).positions
-                    }
-
-                    return record.positions
-                }
-
-                /** Resolve the current endpoint position for a dynamic Replay cap. */
-                const positionFromTrace = () => {
-                    const linePositions = positionsFromTrace()
-                    if (!Array.isArray(linePositions) || linePositions.length < 2) {
-                        return undefined
-                    }
-
-                    return record.end === 'start' ? linePositions[0] : linePositions.at(-1)
-                }
-                /** Resolve the current screen-space tangent direction for this cap. */
-                const rotationFromTrace = () => getPolylineEndCapRotation(
-                    this.#scene(),
-                    positionsFromTrace(),
-                    record.end,
-                )
-                record.entity = source.entities.add({
-                    id: `${id}#cap-${end}`,
-                    name: `${name} endpoint`,
-                    position: isDynamic
-                        ? new CallbackProperty(positionFromTrace, false)
-                        : (end === 'start' ? positions[0] : positions.at(-1)),
-                    billboard: {
-                        image: createPolylineEndCapImage({fillWidth, borderWidth, fillColor, borderColor}),
-                        width: borderWidth / 2,
-                        height: borderWidth,
-                        horizontalOrigin: HorizontalOrigin.LEFT,
-                        verticalOrigin: VerticalOrigin.CENTER,
-                        rotation: new CallbackProperty(rotationFromTrace, false),
-                        heightReference: HeightReference.CLAMP_TO_GROUND,
-                        disableDepthTestDistance: 0,
-                        zIndex: 42,
-                    },
-                    show: isVisible,
-                })
-                this.#lineCapEntities.set(capKey, record)
-            }
-
-            record.isDynamic = isDynamic
-            record.positions = positions
-            record.positionsFactory = positionsFactory
-            record.show = isVisible
-            record.options = {
-                key,
-                id,
-                name,
-                fillWidth,
-                borderWidth,
-                fillColor,
-                borderColor,
-                show,
-            }
-            record.entity.show = isVisible
-
-            if (!isDynamic) {
-                record.entity.position = end === 'start' ? positions[0] : positions.at(-1)
-            }
-
-            if (record.styleKey !== styleKey) {
-                record.entity.billboard.image = createPolylineEndCapImage({fillWidth, borderWidth, fillColor, borderColor})
-                record.entity.billboard.width = borderWidth / 2
-                record.entity.billboard.height = borderWidth
-                record.entity.billboard.horizontalOrigin = HorizontalOrigin.LEFT
-                record.entity.billboard.verticalOrigin = VerticalOrigin.CENTER
-                record.entity.billboard.heightReference = HeightReference.CLAMP_TO_GROUND
-                record.entity.billboard.disableDepthTestDistance = 0
-                record.entity.billboard.zIndex = 42
-                record.styleKey = styleKey
-            }
-        }
-    }
-
-    /**
-     * Synchronize endpoint caps with the Replay border and fill layers.
-     *
-     * @param {object} options - Active line geometry and normalized Replay style.
-     * @returns {void}
-     */
-    #syncTraceLineCaps = ({key, id, name, positions, positionsFactory, style, fillWidth, borderWidth, show = true}) => {
-        const hasEffect = style.effectMode !== REPLAY_EFFECT_NONE
-        this.#upsertPolylineEndCaps({
-            key,
-            id,
-            name,
-            positions,
-            positionsFactory,
-            fillWidth,
-            borderWidth,
-            fillColor: hasEffect ? style.effectFillColor : style.fillColor,
-            borderColor: hasEffect ? style.effectBorderColor : style.borderColor,
-            show,
-        })
     }
 
     #sideBySideMaterialForStyle = style => {
@@ -2306,15 +2118,6 @@ export class JourneyReplayCesiumRenderer {
                         zIndex: PROGRESS_Z_INDEX_BORDER,
                         clampToGround: true,
                     })
-                    this.#syncTraceLineCaps({
-                        key: 'smoothed#border',
-                        id: `${source.name}#completed#smoothed#border`,
-                        name: 'JourneyReplay completed track border',
-                        positions,
-                        style,
-                        fillWidth: renderedFillWidth,
-                        borderWidth: renderedBorderWidth,
-                    })
                     this.#upsertPolyline({
                         key: 'smoothed#inner-glow',
                         id: `${source.name}#completed#smoothed#inner-glow`,
@@ -2354,15 +2157,6 @@ export class JourneyReplayCesiumRenderer {
                     width: renderedBorderWidth,
                     zIndex: PROGRESS_Z_INDEX_BORDER,
                 })
-                this.#syncTraceLineCaps({
-                    key: 'smoothed#border',
-                    id: `${source.name}#completed#smoothed#border`,
-                    name: 'JourneyReplay completed track border',
-                    positionsFactory: this.#liveCompletedSmoothedPositions,
-                    style,
-                    fillWidth: renderedFillWidth,
-                    borderWidth: renderedBorderWidth,
-                })
                 this.#upsertDynamicPolyline({
                     key: 'smoothed#inner-glow',
                     id: `${source.name}#completed#smoothed#inner-glow`,
@@ -2394,15 +2188,6 @@ export class JourneyReplayCesiumRenderer {
                 material: this.#traceMaterial(style, style.borderColor, style.effectBorderColor, 'border'),
                 width: renderedBorderWidth,
                 zIndex: PROGRESS_Z_INDEX_BORDER,
-            })
-            this.#syncTraceLineCaps({
-                key: 'smoothed#border',
-                id: `${source.name}#completed#smoothed#border`,
-                name: 'JourneyReplay completed track border',
-                positionsFactory: this.#completedSmoothedPositions,
-                style,
-                fillWidth: renderedFillWidth,
-                borderWidth: renderedBorderWidth,
             })
             this.#upsertDynamicPolyline({
                 key: 'smoothed#inner-glow',
@@ -2456,16 +2241,6 @@ export class JourneyReplayCesiumRenderer {
                 width: renderedBorderWidth,
                 zIndex: PROGRESS_Z_INDEX_BORDER,
             })
-            this.#syncTraceLineCaps({
-                key: borderKey,
-                id: `${source.name}#completed#${borderKey}`,
-                name: 'JourneyReplay completed track border',
-                positions,
-                style,
-                fillWidth: renderedFillWidth,
-                borderWidth: renderedBorderWidth,
-            })
-
             const innerGlowKey = `${segment.key}#inner-glow`
             activeKeys.add(innerGlowKey)
             this.#upsertPolyline({
