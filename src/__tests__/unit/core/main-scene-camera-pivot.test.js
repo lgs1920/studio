@@ -8,15 +8,20 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-09
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-22
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {Cartesian2, Cartesian3, Ellipsoid} from 'cesium'
+import {Camera, Cartesian2, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, SceneMode} from 'cesium'
 import {describe, expect, it, vi} from 'vitest'
-import {pickMainSceneWorldPosition} from '@Core/ui/MainSceneCameraPivot'
+import {
+    getMainSceneCameraPivot,
+    pickMainSceneWorldPosition,
+    recenterMainSceneCameraPivot,
+    setMainSceneCameraPivot,
+} from '@Core/ui/MainSceneCameraPivot'
 
 describe('main-scene camera pivot picking', () => {
     it('prefers rendered terrain over a higher depth-buffer surface', () => {
@@ -77,5 +82,38 @@ describe('main-scene camera pivot picking', () => {
             ellipsoidPosition,
         )).toBe(true)
         expect(camera.pickEllipsoid).toHaveBeenCalledWith(screenPosition, Ellipsoid.WGS84)
+    })
+
+    it('recenters a real Cesium camera on the stored scene pivot', () => {
+        const canvas = {clientWidth: 800, clientHeight: 600}
+        const scene = {
+            canvas,
+            drawingBufferHeight: 600,
+            drawingBufferWidth: 800,
+            ellipsoid: Ellipsoid.WGS84,
+            frameState: {mode: SceneMode.SCENE3D},
+            mapProjection: new GeographicProjection(),
+            mode: SceneMode.SCENE3D,
+            pixelRatio: 1,
+            pickPositionSupported: false,
+            requestRender: vi.fn(),
+        }
+        const camera = new Camera(scene)
+        scene.camera = camera
+        camera.update(SceneMode.SCENE3D)
+        camera.lookAt(Cartesian3.fromDegrees(7.25, 46.7), new HeadingPitchRange(0.7, -0.8, 17000))
+        camera.lookAtTransform(Matrix4.IDENTITY)
+        const pivot = Cartesian3.fromDegrees(7.3, 46.75, 500)
+        const center = new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)
+        const before = camera.pickEllipsoid(center, Ellipsoid.WGS84)
+        setMainSceneCameraPivot(scene, camera, pivot)
+
+        expect(recenterMainSceneCameraPivot(scene, camera)).toBe(true)
+
+        const after = camera.pickEllipsoid(center, Ellipsoid.WGS84)
+        expect(after).not.toBeNull()
+        expect(Cartesian3.distance(after, pivot)).toBeLessThan(Cartesian3.distance(before, pivot))
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), pivot)).toBe(true)
+        expect(scene.requestRender).toHaveBeenCalled()
     })
 })
