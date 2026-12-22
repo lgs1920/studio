@@ -893,6 +893,44 @@ describe('Replay camera CamBall', () => {
         canvasParent.remove()
     })
 
+    it('samples the rendered terrain through canvas coordinates when the map canvas is scaled', () => {
+        const {video} = install()
+        video.editing = false
+        const canvas = document.createElement('canvas')
+        Object.defineProperties(canvas, {
+            clientWidth: {value: 800},
+            clientHeight: {value: 600},
+        })
+        canvas.getBoundingClientRect = () => ({left: 100, top: 50, width: 400, height: 300})
+        const anchor = Cartesian3.fromDegrees(0, 0, 20)
+        const camera = {
+            directionWC: new Cartesian3(-1, 0, 0),
+            getPickRay: vi.fn(position => ({position})),
+            rightWC: new Cartesian3(0, 1, 0),
+            upWC: new Cartesian3(0, 0, 1),
+        }
+        let renderListener
+        const scene = {
+            canvas,
+            globe: {ellipsoid: Ellipsoid.WGS84, pick: () => anchor},
+            mode: SceneMode.SCENE3D,
+            postRender: {addEventListener: vi.fn(callback => {
+                renderListener = callback
+                return vi.fn()
+            })},
+        }
+        lgs.camera = camera
+        lgs.scene = scene
+        const view = render(<ReplayCameraCamBall mainScene/>)
+        const pad = view.container.querySelector('.replay-camera-cam-ball-pad')
+        pad.getBoundingClientRect = () => ({left: 200, top: 150, width: 40, height: 40})
+
+        act(() => renderListener())
+
+        expect(camera.getPickRay.mock.calls[0][0]).toEqual(new Cartesian2(240, 240))
+        view.unmount()
+    })
+
     it('controls the main scene without a journey and relinquishes input during Replay preparation', async () => {
         const {main, video, updatePreparationCamera} = install()
         main.theJourney = null
