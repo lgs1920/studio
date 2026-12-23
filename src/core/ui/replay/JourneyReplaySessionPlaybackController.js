@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,7 +22,11 @@ import {
 } from './JourneyReplayBasicFocus'
 import {getBasicReplaySettings} from './ReplayModeSettings'
 import {fixPathRevisionKey} from '@Utils/cesium/fixPathCorrections'
-import {ensureMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
+import {
+    ensureMainSceneCameraPivot,
+    getMainSceneCameraPivot,
+    recenterMainSceneCameraPivot,
+} from '@Core/ui/MainSceneCameraPivot'
 
 /** Return the export renderer and, when allowed, its main-scene mirror. */
 const replayExportRenderersFor = (mode, {includeMainRenderer = true} = {}) => {
@@ -1295,7 +1299,7 @@ const refreshPreparationCamera = (mode, sample, options = {}) => {
  * @param {Object} mode - Replay session.
  * @param {Object} updates - Prepared camera settings to merge.
  * @param {Object} [options] - Preparation camera framing options.
- * @param {boolean} [options.preserveCameraRange=false] - Keep CamBall pitch changes from changing zoom.
+ * @param {boolean} [options.preserveCameraRange=false] - Preserve CamBall range and the selected pivot's screen position.
  * @param {boolean} [options.animateCamera=false] - Smoothly transition the prepared camera view.
  * @returns {Object|null} Saved pose, or null outside idle video preparation.
  */
@@ -1348,6 +1352,10 @@ export const updatePreparationCamera = (mode, updates, {preserveCameraRange = fa
     }
 
     call.cancelPreparationCameraGesture?.()
+    const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
+    const activeCamera = globalThis.lgs?.camera ?? globalThis.lgs?.viewer?.camera
+    const pivot = preserveCameraRange ? getMainSceneCameraPivot(scene, activeCamera) : null
+    const pivotScreenPosition = pivot ? scene?.cartesianToCanvasCoordinates?.(pivot) : null
     const camera = call.persistCameraSettings?.(cameraUpdates)
     if (camera) {
         refreshCamera(mode, {
@@ -1356,6 +1364,11 @@ export const updatePreparationCamera = (mode, updates, {preserveCameraRange = fa
             source: 'preparation-cam-ball',
             animateCamera,
         })
+        // Replay framing follows the route departure, so restore the map pivot's prior screen point.
+        if (pivotScreenPosition
+            && Number.isFinite(pivotScreenPosition.x) && Number.isFinite(pivotScreenPosition.y)) {
+            recenterMainSceneCameraPivot(scene, activeCamera, pivotScreenPosition)
+        }
     }
     return camera ?? null
 }
