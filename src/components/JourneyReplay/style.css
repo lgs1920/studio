@@ -170,6 +170,23 @@
     }
 }
 
+.replay-expert-duration-controls {
+    container-name: replay-expert-duration-controls;
+    container-type: inline-size;
+}
+
+@container replay-expert-duration-controls (max-width: 340px) {
+    .replay-expert-duration-presets {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .replay-expert-duration-presets > wa-button {
+        min-width: 0;
+        width: 100%;
+    }
+}
+
 .replay-expert-duration-label {
     align-items: center;
     display: inline-flex;

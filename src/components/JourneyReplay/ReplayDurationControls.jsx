@@ -94,9 +94,9 @@ export const ReplayDurationControls = ({duration, durationLocked, onDurationChan
     const visibleDuration = durationDraft ?? duration
 
     return (
-        <div className="replay-fieldset">
+        <div className="replay-fieldset replay-expert-duration-controls">
             <WaNumberInput
-                className="replay-duration-input"
+                className="replay-duration-input half-width"
                 size="s"
                 appearance="filled"
                 min="1"
