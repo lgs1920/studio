@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -119,9 +119,9 @@ html {
     --lgs-button-hover-color: var(--wa-color-brand-on);
     --lgs-button-bg-hover-color: var(--wa-color-brand-60);
 
-    --lgs-button-plain-color: var(--wa-color-brand);
-    --lgs-button-plain-hover-color: var(--wa-color-brand);
-    --lgs-button-plain-bg-hover-color: var(--wa-color-brand-fill-quiet);
+    --lgs-button-plain-color: var(--lgs-brand-text-color);
+    --lgs-button-plain-hover-color: var(--lgs-brand-hover-text-color, var(--lgs-brand-text-color));
+    --lgs-button-plain-bg-hover-color: var(--lgs-brand-hover-fill-color, var(--wa-color-brand-fill-quiet));
 
     /* Generic card and border tokens. */
     --lgs-card-border-color: var(--wa-color-surface-border);
@@ -222,7 +222,7 @@ html {
     --lgs-tooltip-border-color: var(--wa-color-surface-border);
 
     --lgs-hover-color: var(--wa-color-brand);
-    --lgs-hover-bg-color: var(--wa-color-brand-fill-quiet);
+    --lgs-hover-bg-color: var(--lgs-brand-hover-fill-color, var(--wa-color-brand-fill-quiet));
 
     --lgs-disabled-color: var(--wa-color-neutral-on-quiet);
     --lgs-disabled-bg-color: var(--wa-color-neutral-fill-quiet);
@@ -334,7 +334,7 @@ body {
     & h1,
     & h2 {
         margin: var(--lgs-gutter) 0;
-        color: var(--wa-color-brand-60);
+        color: var(--lgs-brand-text-color);
     }
 
     & h3 {
@@ -342,7 +342,7 @@ body {
     }
 
     & strong {
-        color: var(--wa-color-brand-60);
+        color: var(--lgs-brand-text-color);
     }
 
     & ul, & ol {
@@ -833,7 +833,7 @@ body.mobile wa-popup:has(.lgs--popup-in-drawer)::part(popup) {
 }
 
 .lgs--popup-in-drawer::part(header) {
-    color: var(--wa-color-brand-60);
+    color: var(--lgs-brand-text-color);
 }
 
 .lgs--popup-in-drawer-footer {
@@ -885,7 +885,7 @@ body.mobile wa-popup:has(.lgs--popup-in-drawer)::part(popup) {
 }
 
 .credits-pane-footer span {
-    color: var(--wa-color-brand);
+    color: var(--lgs-brand-text-color);
 }
 
 .credits-pane-footer .drawer-footer-studio {
@@ -1630,7 +1630,7 @@ wa-divider {
 
 wa-input, wa-number-input {
     font-size: var(--lgs-font-size) !important;
-    color: var(--wa-color-brand-fill-loud);
+    color: var(--lgs-brand-text-color);
 }
 
 wa-input.lgs--short-input::part(input), wa-number-input.lgs--short-input::part(input) {
@@ -1645,7 +1645,7 @@ wa-input.lgs--short-input::part(input), wa-number-input.lgs--short-input::part(i
 .wa-dark wa-number-input::part(start),
 .wa-dark wa-number-input::part(end),
 .wa-dark wa-number-input::part(end) {
-    color: var(--wa-color-brand-fill-loud)
+    color: var(--lgs-brand-text-color)
 }
 
 wa-input[label-at-start], wa-number-input[label-at-start], wa-select[label-at-start] {
@@ -2817,7 +2817,7 @@ hr {
  ******************************************************************************/
 
 wa-copy-button[variant="brand"] {
-    color: var(--wa-color-brand);
+    color: var(--lgs-brand-text-color);
 }
 
 wa-copy-button::part(button) {
@@ -2825,7 +2825,8 @@ wa-copy-button::part(button) {
 }
 
 wa-copy-button[variant="brand"]::part(button):hover {
-    background-color: var(--wa-color-brand-fill-quiet);
+    color: var(--lgs-brand-hover-text-color, var(--lgs-brand-text-color));
+    background-color: var(--lgs-brand-hover-fill-color, var(--wa-color-brand-fill-quiet));
 }
 
 /*******************************************************************************

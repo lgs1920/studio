@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-10
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -869,7 +869,7 @@
 .basic-replay-settings-drawer .video-recording-settings-popup--basic.wa-theme-lgs1920 .basic-replay-appearance :is(.basic-replay-appearance__border-mode, .basic-replay-appearance__sizes) wa-radio:not(.is-selected):hover {
     color: var(--wa-color-brand-on-normal) !important;
     border-color: var(--wa-color-brand-border-normal) !important;
-    background-color: var(--wa-color-brand-fill-quiet) !important;
+    background-color: var(--lgs-brand-hover-fill-color) !important;
 }
 
 .video-recording-settings-popup--basic .basic-replay-settings-row {
@@ -1324,9 +1324,9 @@
 .video-recording-settings-popup.wa-theme-lgs1920 .basic-replay-duration-buttons wa-button.is-selected::part(base),
 .video-recording-settings-popup.wa-theme-lgs1920 .crop-ratio-popup-menu wa-button.crop-ratio-choice-button.is-selected::part(base) {
     border-color: var(--wa-color-brand-border-normal) !important;
-    background-color: var(--wa-color-brand-fill-quiet) !important;
+    background-color: var(--lgs-brand-selected-fill-color) !important;
     background-image: none !important;
-    color: var(--wa-color-brand-on-normal);
+    color: var(--lgs-brand-selected-text-color);
 }
 
 .video-preset-custom--basic .video-fps-widget,
@@ -1371,6 +1371,9 @@
     border-color: var(--wa-color-surface-border);
     background-color: var(--wa-color-surface-raised);
     background-image: none;
+}
+
+.video-recording-settings-popup.wa-theme-lgs1920:not(.video-recording-settings-popup--basic) {
     box-shadow: var(--wa-shadow-m);
 }
 

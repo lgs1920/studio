@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-14
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -355,14 +355,14 @@
     color: var(--wa-color-brand-on-normal);
     border-color: var(--wa-color-brand-border-normal) !important;
     outline-color: var(--wa-color-brand-border-normal);
-    background: var(--wa-color-brand-fill-quiet) !important;
-    background-color: var(--wa-color-brand-fill-quiet) !important;
+    background: var(--lgs-brand-hover-fill-color) !important;
+    background-color: var(--lgs-brand-hover-fill-color) !important;
 }
 
 .crop-ratio-popup-menu--main-theme li.crop-ratio-choice-button.is-selected,
 .crop-ratio-popup-menu--main-theme li.crop-ratio-choice-button.is-selected:hover {
-    color: var(--wa-color-brand-on-normal);
+    color: var(--lgs-brand-selected-text-color);
     border-color: var(--wa-color-brand-border-normal);
-    background-color: var(--wa-color-brand-fill-quiet) !important;
+    background-color: var(--lgs-brand-selected-fill-color) !important;
     background-image: none !important;
 }

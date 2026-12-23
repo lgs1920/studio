@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-06-17
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -186,7 +186,7 @@
 }
 
 .lgs--license-markdown a {
-    color: var(--wa-color-brand);
+    color: var(--lgs-brand-text-color);
     overflow-wrap: anywhere;
 }
 
@@ -375,7 +375,7 @@
     display: inline-flex;
     align-items: center;
     gap: calc(var(--lgs-gutter-xs) / 2);
-    color: var(--wa-color-brand);
+    color: var(--lgs-brand-text-color);
 }
 
 .lgs--shortcuts-action > span {

@@ -218,12 +218,12 @@
     height: min(100dvh, var(--auto-size-available-height, 100dvh));
     max-height: min(100dvh, var(--auto-size-available-height, 100dvh));
     overflow: hidden;
-    color: var(--lgs-light-color);
-    background-color: #000;
+    color: var(--wa-color-text-normal);
+    background-color: var(--wa-color-surface-raised);
     background-image: none;
-    border-color: var(--lgs-light-color-25);
-    /* Keep the card text readable on the black popup surface. */
-    --lgs-card-text-color: var(--lgs-light-color);
+    border-color: var(--wa-color-surface-border);
+    /* Keep popup body text aligned with the active theme's foreground. */
+    --lgs-card-text-color: var(--wa-color-text-normal);
 }
 
 .replay-advanced-camera-popup::part(body) {
@@ -618,7 +618,7 @@
 }
 
 .replay-poi-details::part(summary) {
-    color: var(--wa-color-brand-60);
+    color: var(--lgs-brand-text-color);
 }
 
 .replay-poi-summary {

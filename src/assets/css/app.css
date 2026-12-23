@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -1060,7 +1060,7 @@ body.lgs-app-booting #cesium-viewer {
 .widget-deck-item.is-selected {
     color: var(--wa-color-brand-on-loud);
     border-color: var(--wa-color-brand-border-loud);
-    background: var(--wa-color-brand-fill-loud);
+    background: var(--lgs-brand-selected-strong-fill-color);
 }
 
 .widget-deck-title {
@@ -1376,7 +1376,7 @@ body.lgs-app-booting #cesium-viewer {
 }
 
 .widget-experimental-icon {
-    color: var(--wa-color-warning);
+    color: var(--lgs-brand-text-color);
 }
 
 .widget-deck-entry span {
@@ -1730,16 +1730,16 @@ body.lgs-app-booting #cesium-viewer {
 
 .widget-row-chosen {
     cursor: grabbing !important;
-    color: var(--wa-color-brand-on-normal) !important;
+    color: var(--lgs-brand-selected-strong-text-color) !important;
     border-color: var(--wa-color-brand-border-quiet) !important;
-    background-color: var(--wa-color-brand-fill-loud) !important;
+    background-color: var(--lgs-brand-selected-strong-fill-color) !important;
 }
 
 .widget-row-drag {
     opacity: 1 !important;
-    color: var(--wa-color-brand-on-normal) !important;
+    color: var(--lgs-brand-selected-text-color) !important;
     border-color: var(--wa-color-brand-border-loud) !important;
-    background-color: var(--wa-color-brand-border-quiet) !important;
+    background-color: var(--lgs-brand-selected-fill-color) !important;
 }
 
 .widget-row-ghost {

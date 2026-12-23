@@ -30,16 +30,52 @@
         color-scheme: light;
         color: var(--wa-color-text-normal);
 
-        --wa-color-surface-raised: white;
-        --wa-color-surface-default: white;
-        --wa-color-surface-lowered: var(--wa-color-neutral-95);
+        /* Add a faint brand tint while keeping raised light surfaces soft. */
+        --wa-color-surface-raised: color-mix(
+                in oklab,
+                var(--wa-color-neutral-95) 84%,
+                var(--wa-color-brand-fill-quiet) 16%
+        );
+        /* Keep default light surfaces visibly distinct from raised surfaces. */
+        --wa-color-surface-default: color-mix(
+                in oklab,
+                var(--wa-color-neutral-90) 88%,
+                var(--wa-color-brand-fill-quiet) 12%
+        );
+        /* Give lowered light controls a deeper surface with a restrained brand tint. */
+        --wa-color-surface-lowered: color-mix(
+                in oklab,
+                var(--wa-color-neutral-80) 92%,
+                var(--wa-color-brand-fill-quiet) 8%
+        );
         --wa-color-surface-border: var(--wa-color-neutral-80);
         /* Match light panel dividers around framed preview areas. */
         --lgs-panel-bevel-edge-color: #6a6f7a;
 
         --wa-color-text-normal: var(--wa-color-neutral-10);
-        --wa-color-text-quiet: var(--wa-color-neutral-30);
+        /* Keep secondary light-theme text dark enough to remain easy to read. */
+        --wa-color-text-quiet: var(--wa-color-neutral-20);
         --wa-color-text-link: var(--wa-color-brand-40);
+        /* Keep brand-colored text dark enough against light surfaces. */
+        --lgs-brand-text-color: var(--wa-color-brand-40);
+        /* Darken plain-button labels over the stronger light hover fill. */
+        --lgs-brand-hover-text-color: var(--wa-color-brand-30);
+        /* Give light-theme hover states a clear brand fill. */
+        --lgs-brand-hover-fill-color: var(--wa-color-brand-80);
+        /* Use a darker label on light-theme selected surfaces. */
+        --lgs-brand-selected-text-color: var(--wa-color-brand-20);
+        /* Give light-theme selected states a stronger brand fill. */
+        --lgs-brand-selected-fill-color: var(--wa-color-brand-70);
+        /* Keep strong selection labels readable on the deepest interaction fill. */
+        --lgs-brand-selected-strong-text-color: var(--wa-color-brand-10);
+        /* Distinguish strong light-theme selections with a deeper fill. */
+        --lgs-brand-selected-strong-fill-color: var(--wa-color-brand-60);
+        /* Share the stronger hover fill across plain buttons. */
+        --lgs-button-plain-bg-hover-color: var(--lgs-brand-hover-fill-color);
+        /* Keep plain-button hover labels readable against the stronger fill. */
+        --lgs-button-plain-hover-color: var(--lgs-brand-hover-text-color);
+        /* Use the stronger interaction fill for generic light-theme hovers. */
+        --lgs-hover-bg-color: var(--lgs-brand-hover-fill-color);
 
         --wa-color-overlay-modal: color-mix(in oklab, var(--wa-color-neutral-05) 50%, transparent);
         --wa-color-overlay-inline: color-mix(in oklab, var(--wa-color-neutral-80) 25%, transparent);
@@ -120,9 +156,24 @@
         color-scheme: dark;
         color: var(--wa-color-text-normal);
 
-        --wa-color-surface-raised: color-mix(in oklab, var(--wa-color-neutral-30) 70%, var(--wa-color-neutral-20));
-        --wa-color-surface-default: color-mix(in oklab, var(--wa-color-neutral-20) 72%, var(--wa-color-neutral-10));
-        --wa-color-surface-lowered: color-mix(in oklab, var(--wa-color-neutral-10) 75%, var(--wa-color-neutral-05));
+        /* Blend a subtle brand tone into the existing raised dark surface. */
+        --wa-color-surface-raised: color-mix(
+                in oklab,
+                color-mix(in oklab, var(--wa-color-neutral-30) 70%, var(--wa-color-neutral-20)) 92%,
+                var(--wa-color-brand-fill-quiet) 8%
+        );
+        /* Blend the same restrained brand tone into the default dark surface. */
+        --wa-color-surface-default: color-mix(
+                in oklab,
+                color-mix(in oklab, var(--wa-color-neutral-20) 72%, var(--wa-color-neutral-10)) 92%,
+                var(--wa-color-brand-fill-quiet) 8%
+        );
+        /* Blend the same restrained brand tone into the lowered dark surface. */
+        --wa-color-surface-lowered: color-mix(
+                in oklab,
+                color-mix(in oklab, var(--wa-color-neutral-10) 75%, var(--wa-color-neutral-05)) 92%,
+                var(--wa-color-brand-fill-quiet) 8%
+        );
         --wa-color-surface-border: color-mix(in oklab, var(--wa-color-neutral-30) 78%, var(--wa-color-neutral-20));
         /* Preserve the dark panel bevel used around framed preview areas. */
         --lgs-panel-bevel-edge-color: #202837;
@@ -130,6 +181,26 @@
         --wa-color-text-normal: var(--wa-color-neutral-95);
         --wa-color-text-quiet: var(--wa-color-neutral-80);
         --wa-color-text-link: var(--wa-color-brand-80);
+        /* Keep brand-colored text bright enough against dark surfaces. */
+        --lgs-brand-text-color: var(--wa-color-brand-80);
+        /* Preserve the dark-theme plain-button hover label color. */
+        --lgs-brand-hover-text-color: var(--wa-color-brand-80);
+        /* Preserve the existing dark-theme brand hover fill. */
+        --lgs-brand-hover-fill-color: var(--wa-color-brand-fill-quiet);
+        /* Preserve the dark-theme selected label color. */
+        --lgs-brand-selected-text-color: var(--wa-color-brand-on-normal);
+        /* Preserve the existing dark-theme selected fill. */
+        --lgs-brand-selected-fill-color: var(--wa-color-brand-fill-quiet);
+        /* Preserve the dark-theme label color for strong selected rows. */
+        --lgs-brand-selected-strong-text-color: var(--wa-color-brand-on-normal);
+        /* Preserve the existing dark-theme strong selected fill. */
+        --lgs-brand-selected-strong-fill-color: var(--wa-color-brand-fill-loud);
+        /* Keep plain-button hover fills aligned with the dark-theme brand fill. */
+        --lgs-button-plain-bg-hover-color: var(--lgs-brand-hover-fill-color);
+        /* Keep plain-button hover labels aligned with the dark-theme brand text. */
+        --lgs-button-plain-hover-color: var(--lgs-brand-hover-text-color);
+        /* Preserve the existing dark-theme generic hover fill. */
+        --lgs-hover-bg-color: var(--lgs-brand-hover-fill-color);
 
         --wa-color-overlay-modal: color-mix(in oklab, black 60%, transparent);
         --wa-color-overlay-inline: color-mix(in oklab, var(--wa-color-neutral-50) 10%, transparent);

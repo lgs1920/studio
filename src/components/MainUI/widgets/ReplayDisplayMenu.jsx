@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -75,7 +75,7 @@ export const ReplayDisplayMenu = ({placement = 'bottom-start', showCamPreview = 
                 className="replay-display-menu__popover"
                 for={DISPLAY_MENU_TRIGGER_ID}
                 placement={placement}
-                distance={4}
+                distance={0}
                 withoutArrow
                 aria-label={UI_ACTIONS.openReplayDisplayMenu.label}
             >
