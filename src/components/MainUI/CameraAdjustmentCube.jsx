@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -256,7 +256,7 @@ const createDiagramLabel = (radius, groundAligned = false) => {
             return
         }
         context.clearRect(0, 0, labelCanvas.width, labelCanvas.height)
-        context.font = `650 ${DIAGRAM_LABEL_CANVAS_FONT_SIZE}px system-ui, sans-serif`
+        context.font = `400 ${DIAGRAM_LABEL_CANVAS_FONT_SIZE}px system-ui, sans-serif`
         context.textAlign = 'center'
         context.textBaseline = 'middle'
         const width = Math.min(labelCanvas.width - 4, context.measureText(value).width + 20)

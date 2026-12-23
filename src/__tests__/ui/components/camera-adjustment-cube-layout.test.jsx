@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -1533,7 +1533,7 @@ it('connects camera guides to the departure pulse and centers diagram labels', a
 
 it('formats drone-to-target distance and hides colliding or unreadable labels', async () => {
     vi.useFakeTimers({toFake: ['requestAnimationFrame', 'cancelAnimationFrame']})
-    const {mapElement, unitSystem} = renderCube()
+    const {canvasContext, mapElement, unitSystem} = renderCube()
     await act(async () => vi.advanceTimersByTime(100))
 
     const [scene, camera] = mocks.renderScene.mock.lastCall
@@ -1543,6 +1543,7 @@ it('formats drone-to-target distance and hides colliding or unreadable labels', 
     const distanceLabel = scene.getObjectByName('replay-distance-value')
     expect(heightLabel.userData.value).toBe('72 m')
     expect(distanceLabel.userData.value).toBe('143 m')
+    expect(canvasContext.font).toBe('400 28px system-ui, sans-serif')
     expect(labels.map(label => label.visible)).toEqual([true, false, false, false])
 
     await act(async () => {
