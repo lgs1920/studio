@@ -1058,12 +1058,32 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
         if (!canAdjustCamera()) return
         const current = currentJourneyReplayCameraSettings()
         const altitude = Math.max(10, Math.min(100000, current.altitude * Math.exp(-x * scale)))
-        const pitch = Math.max(-89, Math.min(-5, current.pitch - y * CAM_BALL_PITCH_DEGREES_PER_SECOND * scale))
+        // Keep sub-degree input across frames because Replay camera settings round pitch to degrees.
+        if (gesture && Number.isFinite(gesture.replayPitchCommitted)
+            && current.pitch !== gesture.replayPitchCommitted) {
+            gesture.replayPitch = current.pitch
+            gesture.replayPitchCommitted = current.pitch
+        }
+        const replayPitchBase = gesture && Number.isFinite(gesture.replayPitch)
+            ? gesture.replayPitch
+            : current.pitch
+        const requestedPitch = Math.max(
+            -89,
+            Math.min(-5, replayPitchBase - y * CAM_BALL_PITCH_DEGREES_PER_SECOND * scale),
+        )
+        const pitch = Math.round(requestedPitch)
+        if (gesture) {
+            gesture.replayPitch = requestedPitch
+        }
         if (altitude !== current.altitude || pitch !== current.pitch) {
-            globalThis.__?.ui?.replay?.updatePreparationCamera?.(
+            const next = globalThis.__?.ui?.replay?.updatePreparationCamera?.(
                 {altitude, pitch},
                 {preserveCameraRange: true},
             )
+            if (gesture && next) {
+                gesture.replayPitchCommitted = next.pitch
+                if (next.pitch !== current.pitch) gesture.replayPitch = next.pitch
+            }
         }
     }, [mainScene])
 
@@ -1251,11 +1271,14 @@ export const ReplayCameraCamBall = ({mainScene = false, compactPreview = false} 
         if (!origin) return
         // Start from the current camera view before any held pitch frame can run.
         const mainOrbit = mainScene ? resolveMainCameraOrbit() : null
+        const replayPitch = mainScene ? null : currentJourneyReplayCameraSettings().pitch
         const captureTarget = _pad.current
         _gesture.current = {
             mode: 'adjust', target, captureTarget, precision: event.ctrlKey, pointerId: event.pointerId, rect, projection,
             pressX: event.clientX, pressY: event.clientY, pressTime: event.timeStamp,
             x: 0, y: 0, lastFrameTime: null, applyHeld,
+            replayPitch,
+            replayPitchCommitted: replayPitch,
             reversalAxis: null, reversalDistance: 0,
             mainOrbit,
             lastPlaneX: origin.x, lastPlaneY: origin.y,

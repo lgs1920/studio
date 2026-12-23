@@ -965,7 +965,7 @@ describe('Replay camera CamBall', () => {
         canvasParent.remove()
     })
 
-    it('samples the rendered terrain through canvas coordinates when the map canvas is scaled', () => {
+    it('samples the rendered terrain through canvas coordinates when the map canvas is scaled', async () => {
         const {video} = install()
         video.editing = false
         const canvas = document.createElement('canvas')
@@ -998,7 +998,9 @@ describe('Replay camera CamBall', () => {
         pad.getBoundingClientRect = () => ({left: 200, top: 150, width: 40, height: 40})
         vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000)
 
-        act(() => renderListener())
+        await act(async () => {
+            renderListener()
+        })
 
         expect(camera.getPickRay.mock.calls[0][0]).toEqual(new Cartesian2(240, 240))
         view.unmount()
@@ -1084,6 +1086,10 @@ describe('Replay camera CamBall', () => {
         const horizontal = axis === 'horizontal'
         pointer(pad, 'pointermove', horizontal ? 70 : 53, horizontal ? 53 : 70, 1, true)
         await frame(40)
+        if (!horizontal) {
+            await frame(80)
+            await frame(120)
+        }
         if (horizontal) {
             expect(replay.camera.altitude).toBeLessThan(1200)
             expect(replay.camera.pitch).toBe(-40)
@@ -1148,6 +1154,8 @@ describe('Replay camera CamBall', () => {
         pointer(pad, 'pointerdown', 90, 50)
         pointer(pad, 'pointermove', 90, 40)
         await frame(40)
+        await frame(80)
+        await frame(120)
 
         expect(replay.camera.altitude).toBe(zoomedAltitude)
         expect(replay.camera.pitch).toBeGreaterThan(-40)
@@ -1195,6 +1203,7 @@ describe('Replay camera CamBall', () => {
 
         pointer(pad, 'pointermove', ...next)
         await frame(80)
+        if (from === 'zoom') await frame(120)
 
         if (from === 'pitch') {
             expect(replay.camera.pitch).toBe(beforeSwitch.pitch)
@@ -1251,7 +1260,7 @@ describe('Replay camera CamBall', () => {
         finally { document.removeEventListener('pointerdown', bubbled) }
     })
 
-    it('applies held pitch frames directly without restarting camera transitions', async () => {
+    it('accumulates sub-degree pitch input before persisting a preparation update', async () => {
         const {frame, replay, updatePreparationCamera} = install()
         const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByLabelText('Drag up or down to adjust pitch, and left or right to zoom')
@@ -1260,12 +1269,14 @@ describe('Replay camera CamBall', () => {
         pointer(pad, 'pointerdown', 50, 50)
         pointer(pad, 'pointermove', 50, 30)
         await frame(0)
+        expect(updatePreparationCamera).not.toHaveBeenCalled()
+        expect(replay.camera.pitch).toBe(-40)
+
         await frame(1000 / 60)
 
         expect(replay.camera.pitch).toBeGreaterThan(-40)
-        expect(updatePreparationCamera).toHaveBeenCalledTimes(2)
+        expect(updatePreparationCamera).toHaveBeenCalledOnce()
         expect(updatePreparationCamera.mock.calls.map(([, options]) => options)).toEqual([
-            {preserveCameraRange: true},
             {preserveCameraRange: true},
         ])
 
@@ -1277,13 +1288,15 @@ describe('Replay camera CamBall', () => {
         {dx: -16, dy: -15, zoom: 1, tilt: 0},
         {dx: 15, dy: 16, zoom: 0, tilt: -1},
         {dx: -15, dy: -16, zoom: 0, tilt: 1},
-    ])('applies only the dominant axis for movement ($dx, $dy)', ({dx, dy, zoom, tilt}) => {
-        const {replay} = install()
+    ])('applies only the dominant axis for movement ($dx, $dy)', async ({dx, dy, zoom, tilt}) => {
+        const {frame, replay} = install()
         const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
         pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
         pointer(pad, 'pointerdown', 50, 50)
         pointer(pad, 'pointermove', 50 + dx, 50 + dy)
+        await frame(0)
+        await frame(1000 / 60)
         pointer(pad, 'pointerup', 50 + dx, 50 + dy)
         expect(Math.sign(replay.camera.altitude - 1200)).toBe(zoom)
         expect(Math.sign(replay.camera.pitch + 40)).toBe(tilt)
@@ -1383,14 +1396,15 @@ describe('Replay camera CamBall', () => {
         const view = render(<ReplayCameraCamBall/>)
         const pad = view.getByRole('group', {name: /adjust pitch/})
         pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
-        /** Compare zoom in log space because zoom is distance-relative. */
+        /** Compare zoom in log space; persisted Replay pitch uses whole degrees. */
         const readValue = () => field === 'altitude' ? Math.log(replay.camera.altitude) : replay.camera.pitch
         const startingValue = readValue()
         fireEvent.keyDown(pad, {key})
         const normalStep = Math.abs(readValue() - startingValue)
         const beforeFineKey = readValue()
         fireEvent.keyDown(pad, {key, ctrlKey: true})
-        expect(Math.abs(readValue() - beforeFineKey) / normalStep).toBeCloseTo(0.35)
+        const expectedFineRatio = field === 'pitch' ? 1 / 3 : 0.35
+        expect(Math.abs(readValue() - beforeFineKey) / normalStep).toBeCloseTo(expectedFineRatio, 2)
         fireEvent.keyUp(pad, {key})
 
         pointer(pad, 'pointerdown', 50, 50)
@@ -1402,10 +1416,15 @@ describe('Replay camera CamBall', () => {
         fireEvent.keyDown(window, {key: 'Control', ctrlKey: true})
         const beforeFine = readValue()
         await frame(80)
-        expect(Math.abs(readValue() - beforeFine) / normalDrag).toBeCloseTo(0.35)
+        if (field === 'pitch') {
+            expect(Math.abs(readValue() - beforeFine)).toBeLessThanOrEqual(normalDrag)
+        }
+        else {
+            expect(Math.abs(readValue() - beforeFine) / normalDrag).toBeCloseTo(0.35)
+        }
         fireEvent.keyUp(window, {key: 'Control'})
         const beforeRelease = readValue()
-        await frame(120)
+        await frame(field === 'pitch' ? 160 : 120)
         expect(Math.abs(readValue() - beforeRelease)).toBeCloseTo(normalDrag)
     })
 
