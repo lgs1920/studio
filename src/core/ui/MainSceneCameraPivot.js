@@ -86,7 +86,12 @@ export const setMainSceneCameraPivot = (scene, camera, position, {snapMarker = f
     if (!scene || !camera || !position) return false
     const pivot = Cartesian3.clone(position)
     if (!pivot) return false
-    pivotsByScene.set(scene, {camera, position: pivot, snapMarker: snapMarker === true})
+    pivotsByScene.set(scene, {
+        camera,
+        position: pivot,
+        screenPosition: null,
+        snapMarker: snapMarker === true,
+    })
     scene.requestRender?.()
     return true
 }
@@ -103,6 +108,14 @@ export const consumeMainSceneCameraPivotSnap = (scene, camera) => {
 export const getMainSceneCameraPivot = (scene, camera) => {
     const state = scene && pivotsByScene.get(scene)
     return state?.camera === camera ? Cartesian3.clone(state.position) : null
+}
+
+/** Return the screen point that the selected pivot should keep during camera adjustments. */
+export const getMainSceneCameraPivotScreenPosition = (scene, camera) => {
+    const state = scene && pivotsByScene.get(scene)
+    return state?.camera === camera && state.screenPosition
+        ? Cartesian2.clone(state.screenPosition)
+        : null
 }
 
 /** Keep an existing pivot, or capture the current viewport center before the camera moves. */
@@ -188,6 +201,10 @@ export const recenterMainSceneCameraPivot = (scene, camera, screenPosition = nul
     const cameraPosition = camera.positionWC ?? camera.position
     if (!cameraPosition) return false
     const displacement = Cartesian3.subtract(pivot, targetRayPoint, new Cartesian3())
+    const state = pivotsByScene.get(scene)
+    if (state?.camera === camera) {
+        state.screenPosition = Cartesian2.clone(targetScreenPosition, state.screenPosition ?? new Cartesian2())
+    }
     if (Cartesian3.magnitudeSquared(displacement) <= 1e-8) return false
     const destination = Cartesian3.add(cameraPosition, displacement, new Cartesian3())
     Matrix4.multiplyByPoint(camera.inverseTransform, destination, camera.position)

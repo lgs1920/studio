@@ -25,6 +25,7 @@ import {fixPathRevisionKey} from '@Utils/cesium/fixPathCorrections'
 import {
     ensureMainSceneCameraPivot,
     getMainSceneCameraPivot,
+    getMainSceneCameraPivotScreenPosition,
     recenterMainSceneCameraPivot,
 } from '@Core/ui/MainSceneCameraPivot'
 
@@ -1355,7 +1356,10 @@ export const updatePreparationCamera = (mode, updates, {preserveCameraRange = fa
     const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
     const activeCamera = globalThis.lgs?.camera ?? globalThis.lgs?.viewer?.camera
     const pivot = preserveCameraRange ? getMainSceneCameraPivot(scene, activeCamera) : null
-    const pivotScreenPosition = pivot ? scene?.cartesianToCanvasCoordinates?.(pivot) : null
+    const pivotScreenPosition = pivot
+        ? getMainSceneCameraPivotScreenPosition(scene, activeCamera)
+            ?? scene?.cartesianToCanvasCoordinates?.(pivot)
+        : null
     const camera = call.persistCameraSettings?.(cameraUpdates)
     if (camera) {
         refreshCamera(mode, {
