@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -1008,6 +1008,7 @@ export class JourneyReplaySessionController {
             hideCurrentJourneyVisibility: (...args) => JourneyReplayVisibilityController.hideCurrentJourneyVisibility(this, ...args),
             persistCurrentJourneyVisibility: (...args) => JourneyReplayVisibilityController.persistCurrentJourneyVisibility(this, ...args),
             restoreCurrentJourneyVisibility: (...args) => JourneyReplayVisibilityController.restoreCurrentJourneyVisibility(this, ...args),
+            syncPreparationCameraComposition: (...args) => JourneyReplaySessionPlaybackController.syncPreparationCameraComposition(this, ...args),
             poiEntities: (...args) => JourneyReplayVisibilityController.poiEntities(this, ...args),
             setPOIEntityVisibility: (...args) => JourneyReplayVisibilityController.setPOIEntityVisibility(this, ...args),
             resolveJourneyReplayPOI: (...args) => JourneyReplayVisibilityController.resolveJourneyReplayPOI(this, ...args),
@@ -1373,6 +1374,8 @@ export class JourneyReplaySessionController {
     scanMarkerTerrainVisibility = options => scanReplayMarkerTerrainVisibility(this, options)
     /** Apply explicit camera edits from the preparation CamBall. */
     updatePreparationCamera = (...args) => JourneyReplaySessionPlaybackController.updatePreparationCamera(this, ...args)
+    /** Persist the active Replay pivot and final crop-relative departure placement. */
+    syncPreparationCameraComposition = (...args) => JourneyReplaySessionPlaybackController.syncPreparationCameraComposition(this, ...args)
     /** Resolve the exact terrain height used to render a Replay route marker. */
     markerRenderHeightForSample = (...args) => JourneyReplayCameraController.markerRenderHeightForSample(this, ...args)
     beginReplayCameraExport = (...args) => JourneyReplaySessionPlaybackController.beginReplayCameraExport(this, ...args)

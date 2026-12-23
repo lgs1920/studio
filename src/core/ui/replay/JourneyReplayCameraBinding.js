@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-10-15
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -42,10 +42,9 @@ import {
     buildReplayAntiCollisionBounds,
 } from './JourneyReplayCameraCollision'
 import {replayCameraFor} from './ReplayRenderTarget'
-import {currentReplayJourney, isJourneyReplayBasicMode} from './ReplayUserModeConstants'
+import {currentReplayJourney, isReplayVideoPreparationActive} from './ReplayUserModeConstants'
 import {
     flushJourneyReplayStartPositionPersistence,
-    syncJourneyReplayStartPosition,
 } from './ReplayUserModes'
 
 const CAMERA_TRANSFER_MIN_LIFT_METERS = 120
@@ -483,7 +482,7 @@ export const bindMarkerInteractions = (mode) => {
             }
         }
         const manualStart = ({pointer = false} = {}) => {
-            const preparation = globalThis.lgs?.stores?.ui?.video?.editing === true
+            const preparation = isReplayVideoPreparationActive()
                 && !isJourneyReplayCameraActive(replayStore())
             if (!preparation && !isJourneyReplayCameraActive(replayStore())) return
             if (preparation && pointer && !state.cameraPointerActive) {
@@ -533,7 +532,7 @@ export const bindMarkerInteractions = (mode) => {
             }
             // Flush an intentional preparation tilt before Record can consume it,
             // even when Cesium has not emitted its throttled changed event yet.
-            const preparation = globalThis.lgs?.stores?.ui?.video?.editing === true
+            const preparation = isReplayVideoPreparationActive()
                 && !isJourneyReplayCameraActive(replayStore())
             if (preparation) {
                 call.updateCameraFromCesiumControls({userInteraction: true})
@@ -585,26 +584,14 @@ export const bindMarkerInteractions = (mode) => {
                 state.cameraManualInteractionTimer = null
                 call.updateCameraFromCesiumControls({userInteraction: true})
                 state.cameraUserAdjusting = false
-                const finalPosition = preparation ? preparationStartPositionFor(mode) : null
-                const finalViewport = call.viewportRectForCesiumSurface?.() ?? viewport
-                if (preparation && preparationStartPositionChanged(
-                    state.preparationPointerStartPosition,
-                    finalPosition,
-                    finalViewport,
-                )) {
+                if (preparation) {
                     const journey = state.preparationPointerJourney ?? currentReplayJourney()
-                    if (finalPosition && journey) {
-                        syncJourneyReplayStartPosition(
-                            finalPosition,
-                            journey,
-                            isJourneyReplayBasicMode() ? 'basic' : 'expert',
-                        )
-                        try {
-                            await flushJourneyReplayStartPositionPersistence(journey)
-                        }
-                        catch (error) {
-                            console.error(`[Replay persistence] Failed to flush the start position for ${journey.slug ?? 'a Journey'}.`, error)
-                        }
+                    call.syncPreparationCameraComposition?.()
+                    try {
+                        await flushJourneyReplayStartPositionPersistence(journey)
+                    }
+                    catch (error) {
+                        console.error(`[Replay persistence] Failed to flush the camera composition for ${journey?.slug ?? 'a Journey'}.`, error)
                     }
                 }
                 state.preparationPointerPitch = null

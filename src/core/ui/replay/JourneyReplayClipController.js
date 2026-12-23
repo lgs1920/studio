@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -836,6 +836,7 @@ export const placeCameraAtPlaybackStart = (mode, sample, progress = 0, {
     desiredPosition = null,
     journey = null,
     animateCamera = false,
+    persistStartPosition = true,
 } = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
@@ -931,7 +932,7 @@ export const placeCameraAtPlaybackStart = (mode, sample, progress = 0, {
             else {
                 cameraPlaced = call.applyCameraFrame?.(constrainedFrame) === true
             }
-            if (cameraPlaced && !animateCamera) {
+            if (cameraPlaced && !animateCamera && persistStartPosition) {
                 const actualPosition = call.trackingWindowPositionForSample?.(view.sample)
                 if (actualPosition && viewport?.width > 0 && viewport?.height > 0) {
                     syncJourneyReplayStartPosition({

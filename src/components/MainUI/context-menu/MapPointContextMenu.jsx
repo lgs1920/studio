@@ -227,8 +227,11 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false, 
                 y: bounds.top + bounds.height / 2,
             })
             const pivot = cropCenter && ensureMainSceneCameraPivot(scene, camera)
-            if (pivot && recenterMainSceneCameraPivot(scene, camera, new Cartesian2(cropCenter.x, cropCenter.y))) {
-                requestCameraTargetPivotCompletionAnimation(scene, camera)
+            if (pivot) {
+                if (recenterMainSceneCameraPivot(scene, camera, new Cartesian2(cropCenter.x, cropCenter.y))) {
+                    requestCameraTargetPivotCompletionAnimation(scene, camera)
+                }
+                __.ui.replay?.syncPreparationCameraComposition?.()
             }
         }
         hideMenu()

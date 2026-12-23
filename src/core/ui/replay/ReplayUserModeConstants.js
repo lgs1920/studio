@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-22
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -58,6 +58,14 @@ export const resolveJourneyReplayUserMode = ({
 }
 
 export const isJourneyReplayBasicMode = options => resolveJourneyReplayUserMode(options) === REPLAY_USER_MODE_BASIC
+
+/** Determine whether Basic or Expert Replay video preparation owns the viewer. */
+export const isReplayVideoPreparationActive = ({
+    video = globalThis.lgs?.stores?.ui?.video,
+    replay = globalThis.lgs?.stores?.replay,
+} = {}) => video?.editing === true
+    || video?.replayExpertEditorActive === true
+    || replay?.basicPreparationActive === true
 
 /** Determine whether the linked Expert preparation workspace owns the video UI. */
 export const isReplayExpertEditorOpen = (video, replay) => video.editing === true

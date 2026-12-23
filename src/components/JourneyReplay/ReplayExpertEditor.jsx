@@ -43,7 +43,11 @@ import {
     REPLAY_SAMPLE_OPTIONS,
     resolveReplayTraceSampleCount,
 } from '@Core/ui/replay/ReplayModeSettings'
-import {resolveBasicReplaySettings} from '@Core/ui/replay/ReplayUserModes'
+import {
+    flushJourneyReplayCameraPersistence,
+    flushJourneyReplayStartPositionPersistence,
+    resolveBasicReplaySettings,
+} from '@Core/ui/replay/ReplayUserModes'
 import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
 import {
     DEFAULT_REPLAY_VIDEO_FPS_INDEX,
@@ -667,6 +671,10 @@ export const ReplayExpertEditor = () => {
         try {
             __.ui.replay?.pause?.()
             await __.ui.widgetManager.syncCropDimensionsFromElement($cropper.id, true, 'editing-exit')
+            const journey = currentReplayJourney()
+            __.ui.replay?.syncPreparationCameraComposition?.()
+            await flushJourneyReplayStartPositionPersistence(journey)
+            await flushJourneyReplayCameraPersistence(journey)
             cancelVideoEditing({sceneTransitionRevision})
         }
         catch (error) {

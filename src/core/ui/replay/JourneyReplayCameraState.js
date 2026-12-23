@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -53,7 +53,7 @@ import {
     replaySceneFor,
     replayViewerFor,
 } from './ReplayRenderTarget'
-import {isJourneyReplayBasicMode} from './ReplayUserModeConstants'
+import {isJourneyReplayBasicMode, isReplayVideoPreparationActive} from './ReplayUserModeConstants'
 import {getBasicReplaySettings, writeBasicReplaySettings} from './ReplayModeSettings'
 import {syncJourneyExpertReplayCamera, syncJourneyBasicReplayCamera} from './ReplayUserModes'
 
@@ -731,7 +731,7 @@ export const updateCameraFromCesiumControls = (mode, {journey = null} = {}) => {
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
     const replay = replayStore()
-    if (globalThis.lgs?.stores?.ui?.video?.editing !== true
+    if (!isReplayVideoPreparationActive()
         || replay?.active || replay?.playing || replay?.paused || replay?.clipSequenceActive
         || state.cameraApplyingView || state.cameraFlightActive
         || (!state.cameraPointerActive && !state.cameraUserAdjusting)

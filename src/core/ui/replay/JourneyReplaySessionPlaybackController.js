@@ -27,6 +27,7 @@ import {
     getMainSceneCameraPivot,
     getMainSceneCameraPivotScreenPosition,
     recenterMainSceneCameraPivot,
+    setMainSceneCameraPivot,
 } from '@Core/ui/MainSceneCameraPivot'
 
 /** Return the export renderer and, when allowed, its main-scene mirror. */
@@ -66,12 +67,20 @@ import {
     TrackUtils,
 }                                                                                          from '@Utils/cesium/TrackUtils'
 import { Journey }                                                                         from '@Core/Journey'
-import {currentReplayJourney, isJourneyReplayBasicMode}                                    from './ReplayUserModeConstants'
+import {
+    currentReplayJourney,
+    isJourneyReplayBasicMode,
+    isReplayVideoPreparationActive,
+}                                                                                          from './ReplayUserModeConstants'
 import {
     currentBasicReplaySettingsForJourney,
     flushJourneyReplayCameraPersistence,
     flushJourneyReplayStartPositionPersistence,
+    journeyReplayCameraPivot,
+    journeyReplayPreparationCameraView,
     journeyReplayStartPosition,
+    syncJourneyReplayCameraPivot,
+    syncJourneyReplayPreparationCameraView,
     syncJourneyReplayStartPosition,
 }                                                                                          from './ReplayUserModes'
 import {
@@ -262,6 +271,120 @@ const persistReplayStartPositionFromCamera = (mode, journey, sample) => {
         x: point.x / viewport.width,
         y: point.y / viewport.height,
     }, journey, isJourneyReplayBasicMode() ? 'basic' : 'expert')
+}
+
+/** Convert a world-space scene pivot into a serializable geographic Replay pivot. */
+const geographicReplayPivot = (scene, position) => {
+    if (!scene || !position) return null
+    try {
+        const cartographic = Cartographic.fromCartesian(
+            position,
+            scene.globe?.ellipsoid ?? scene.ellipsoid,
+        )
+        if (!cartographic
+            || !Number.isFinite(cartographic.longitude)
+            || !Number.isFinite(cartographic.latitude)
+            || !Number.isFinite(cartographic.height)) {
+            return null
+        }
+        return {
+            longitude: CesiumMath.toDegrees(cartographic.longitude),
+            latitude: CesiumMath.toDegrees(cartographic.latitude),
+            height: cartographic.height,
+        }
+    }
+    catch {
+        return null
+    }
+}
+
+/** Restore a serialized Replay preparation view without replacing the normal map pivot. */
+const applyJourneyReplayPreparationCameraView = (camera, view) => {
+    if (!camera || !view) return false
+    try {
+        camera.cancelFlight?.()
+        camera.lookAtTransform(Matrix4.fromArray(view.transform))
+        camera.setView({
+            destination: new Cartesian3(view.position.x, view.position.y, view.position.z),
+            orientation: {
+                direction: new Cartesian3(view.direction.x, view.direction.y, view.direction.z),
+                up: new Cartesian3(view.up.x, view.up.y, view.up.z),
+            },
+        })
+        return true
+    }
+    catch {
+        return false
+    }
+}
+
+/** Save a scene pivot only when its geographic Replay value has changed. */
+const persistReplayPreparationCameraPivot = (journey, scene, camera, replayMode, {debounce = true} = {}) => {
+    const position = getMainSceneCameraPivot(scene, camera)
+    const geographicPivot = geographicReplayPivot(scene, position)
+    if (!geographicPivot || !journey) return null
+
+    const savedPivot = journeyReplayCameraPivot(journey, replayMode)
+    if (savedPivot
+        && Math.abs(savedPivot.longitude - geographicPivot.longitude) < 1e-8
+        && Math.abs(savedPivot.latitude - geographicPivot.latitude) < 1e-8
+        && Math.abs(savedPivot.height - geographicPivot.height) < 0.01) {
+        return savedPivot
+    }
+
+    return syncJourneyReplayCameraPivot(geographicPivot, journey, replayMode, {debounce})
+}
+
+/** Persist the active Replay pivot and the departure's final crop-relative placement. */
+export const syncPreparationCameraComposition = mode => {
+    const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
+    const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
+    const video = globalThis.lgs?.stores?.ui?.video
+    const replay = globalThis.lgs?.stores?.replay
+    if (!state.preparationExitCameraState || !isReplayVideoPreparationActive({video})
+        || video.preRecording || video.exporting || video.snapshot || video.finalizing
+        || isJourneyReplayCameraActive(replay) || replayOwnedCameraFor(mode)) {
+        return null
+    }
+
+    const journey = currentReplayJourney()
+    const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
+    const camera = globalThis.lgs?.camera ?? globalThis.lgs?.viewer?.camera
+    if (!journey || !scene || !camera) return null
+
+    const replayMode = isJourneyReplayBasicMode() ? 'basic' : 'expert'
+    const cameraPivot = persistReplayPreparationCameraPivot(journey, scene, camera, replayMode)
+    const cameraViewSnapshot = call.captureCameraSnapshot?.({camera})
+    const preparationCameraView = syncJourneyReplayPreparationCameraView(
+        cameraViewSnapshot?.worldPose,
+        journey,
+        replayMode,
+        {debounce: true},
+    )
+    const sample = state.replayPreparationSample
+    const point = sample ? call.trackingWindowPositionForSample?.(sample) : null
+    const viewport = call.viewportRectForCesiumSurface?.()
+    if (!point || !(viewport?.width > 0) || !(viewport?.height > 0)) {
+        return cameraPivot || preparationCameraView ? {cameraPivot, preparationCameraView} : null
+    }
+
+    const startPosition = {
+        x: point.x / viewport.width,
+        y: point.y / viewport.height,
+    }
+    const savedStartPosition = journeyReplayStartPosition(journey, replayMode)
+    const positionChanged = !savedStartPosition
+        || Math.abs(savedStartPosition.x - startPosition.x) * viewport.width > 0.5
+        || Math.abs(savedStartPosition.y - startPosition.y) * viewport.height > 0.5
+    if (positionChanged) {
+        syncJourneyReplayStartPosition(startPosition, journey, replayMode, {debounce: true})
+    }
+
+    return {
+        cameraPivot,
+        preparationCameraView,
+        startPosition: positionChanged ? startPosition : savedStartPosition,
+    }
 }
 
 /**
@@ -521,8 +644,7 @@ export const prepareReplayCamera = async (mode, {
     state.replayPreparationSample = sample
     if (store) store.replayStartSample = sample
 
-    const replayPreparationActive = store?.basicPreparationActive === true
-        || globalThis.lgs?.stores?.ui?.video?.editing === true
+    const replayPreparationActive = isReplayVideoPreparationActive()
     if (replayPreparationActive && seedReplayCameraFromCesium(mode, journey) && basicPreparation) {
         preparedBasicCamera = store?.camera
             ? normalizeJourneyReplayCamera(store.camera)
@@ -635,21 +757,43 @@ export const enterReplayPreparation = async (mode, {
         // Keep the original map pose for leaving preparation, then use the same
         // route-aligned view that playback applies at progress zero.
         if (sample && camera) {
+            const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
             // Seed the scene pivot before capturing it so the return snapshot retains the same anchor.
-            ensureMainSceneCameraPivot(globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene, camera)
+            ensureMainSceneCameraPivot(scene, camera)
             if (!state.preparationExitCameraState) {
                 state.preparationExitCameraState = call.captureCameraSnapshot?.({camera}) ?? null
             }
             const replayMode = isJourneyReplayBasicMode() ? 'basic' : 'expert'
-            const savedStartPosition = journeyReplayStartPosition(journey, replayMode)
-            // Capture the departure's existing screen placement before the Replay
-            // framing changes the live Cesium camera. Each Journey owns this value.
-            const startPosition = savedStartPosition
-                ?? persistReplayStartPositionFromCamera(mode, journey, sample)
-            call.placeCameraAtPlaybackStart?.(sample, 0, {
-                desiredPosition: startPosition,
-                journey,
-            })
+            const preparationPivot = call.setReplayPreparationPivot?.(sample)
+            if (preparationPivot) {
+                const departureHeight = finiteNumber(call.markerRenderHeightForSample?.(sample))
+                    ?? finiteNumber(preparationPivot.height)
+                    ?? 0
+                setMainSceneCameraPivot(scene, camera, Cartesian3.fromDegrees(
+                    preparationPivot.longitude,
+                    preparationPivot.latitude,
+                    departureHeight,
+                    scene?.globe?.ellipsoid ?? scene?.ellipsoid,
+                ), {snapMarker: true})
+            }
+            persistReplayPreparationCameraPivot(journey, scene, camera, replayMode, {debounce: false})
+            const savedReplayView = journeyReplayPreparationCameraView(journey, replayMode)
+            const restoredReplayView = applyJourneyReplayPreparationCameraView(camera, savedReplayView)
+            if (!restoredReplayView) {
+                const savedStartPosition = journeyReplayStartPosition(journey, replayMode)
+                // Capture the departure's existing screen placement before the Replay
+                // framing changes the live Cesium camera. Each Journey owns this value.
+                const startPosition = savedStartPosition
+                    ?? persistReplayStartPositionFromCamera(mode, journey, sample)
+                call.placeCameraAtPlaybackStart?.(sample, 0, {
+                    desiredPosition: startPosition,
+                    journey,
+                })
+            }
+            else {
+                state.preserveStartCameraComposition = true
+            }
+            syncPreparationCameraComposition(mode)
             await flushJourneyReplayStartPositionPersistence(journey)
             state.replayEntryCameraState = captureReplayEntryCameraState(camera)
             traceReplayCameraTransfer({
@@ -1278,18 +1422,20 @@ const refreshPreparationCamera = (mode, sample, options = {}) => {
     }
 
     if (state.preparationExitCameraState
-        && globalThis.lgs?.stores?.ui?.video?.editing === true
+        && isReplayVideoPreparationActive()
         && !replayOwnedCameraFor(mode)) {
         call.placeCameraAtPlaybackStart?.(sample, 0, {
             preserveScreenPosition: true,
             journey: currentReplayJourney(),
             animateCamera: options.animateCamera === true,
+            persistStartPosition: options.source !== 'preparation-cam-ball',
         })
     }
 
     if (options.source === 'keyboard') {
         call.persistCameraSettings?.(cameraSettings)
     }
+    syncPreparationCameraComposition(mode)
     call.cesiumScene?.()?.requestRender?.()
     return true
 }
@@ -1308,7 +1454,7 @@ export const updatePreparationCamera = (mode, updates, {preserveCameraRange = fa
     const video = globalThis.lgs?.stores?.ui?.video
     const state = mode[JOURNEY_REPLAY_INTERNAL_STATE]
     const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
-    if (!state.preparationExitCameraState || video?.editing !== true
+    if (!state.preparationExitCameraState || !isReplayVideoPreparationActive({video})
         || video.preRecording || video.exporting || video.snapshot || video.finalizing
         || isJourneyReplayCameraActive(globalThis.lgs?.stores?.replay)
         || replayOwnedCameraFor(mode)) {
@@ -1368,11 +1514,12 @@ export const updatePreparationCamera = (mode, updates, {preserveCameraRange = fa
             source: 'preparation-cam-ball',
             animateCamera,
         })
-        // Replay framing follows the route departure, so restore the map pivot's prior screen point.
+        // Keep the world pivot fixed while the preparation camera moves.
         if (pivotScreenPosition
             && Number.isFinite(pivotScreenPosition.x) && Number.isFinite(pivotScreenPosition.y)) {
             recenterMainSceneCameraPivot(scene, activeCamera, pivotScreenPosition)
         }
+        syncPreparationCameraComposition(mode)
     }
     return camera ?? null
 }
@@ -1384,7 +1531,7 @@ export const refreshCamera = (mode, options = {}) => {
             ?? globalThis.lgs?.stores?.main?.theJourney
         let sample = null
         const preparationCameraActive = state.preparationExitCameraState
-            && globalThis.lgs?.stores?.ui?.video?.editing === true
+            && isReplayVideoPreparationActive()
             && !replayOwnedCameraFor(mode)
         if (options.preparation === true || preparationCameraActive) {
             const sampler = state.sampler

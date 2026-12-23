@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -72,6 +72,7 @@ const basicPOIBehaviorPersistTimers = new WeakMap()
 /** Debounced persistence timers for Basic Replay widget visibility edits. */
 const basicWidgetVisibilityPersistTimers = new WeakMap()
 const journeyReplayStartPositionPersistPromises = new WeakMap()
+const journeyReplayCompositionPersistTimers = new WeakMap()
 const EXPERT_CAMERA_PERSIST_DELAY_MS = 250
 const EXPERT_TIMELINE_PERSIST_DELAY_MS = 250
 
@@ -108,15 +109,165 @@ export const journeyReplayStartPosition = (journey, mode) => {
     return normalizeJourneyReplayStartPosition(settings?.startPosition)
 }
 
+/** Normalize a Journey-owned Replay camera pivot in geographic coordinates. */
+export const normalizeJourneyReplayCameraPivot = pivot => {
+    const longitude = Number(pivot?.longitude)
+    const latitude = Number(pivot?.latitude)
+    const height = Number(pivot?.height)
+    if (![longitude, latitude, height].every(Number.isFinite) || latitude < -90 || latitude > 90) {
+        return null
+    }
+
+    return {longitude, latitude, height}
+}
+
+/** Read the saved preparation pivot for one Journey Replay mode. */
+export const journeyReplayCameraPivot = (journey, mode) => {
+    const settings = mode === REPLAY_USER_MODE_EXPERT
+        ? journey?.replay?.expert
+        : getBasicReplaySettings(journey?.replay)
+    return normalizeJourneyReplayCameraPivot(settings?.cameraPivot)
+}
+
+/** Normalize the persistent world-space camera pose used by Replay preparation. */
+export const normalizeJourneyReplayPreparationCameraView = view => {
+    /** Normalize one saved Cartesian component vector. */
+    const normalizeVector = vector => {
+        const x = Number(vector?.x)
+        const y = Number(vector?.y)
+        const z = Number(vector?.z)
+        return [x, y, z].every(Number.isFinite) ? {x, y, z} : null
+    }
+    const position = normalizeVector(view?.position)
+    const direction = normalizeVector(view?.direction)
+    const up = normalizeVector(view?.up)
+    const transform = Array.isArray(view?.transform) ? view.transform.map(Number) : null
+    const transformIsValid = transform?.length === 16 && transform.every(Number.isFinite)
+    if (!position || !direction || !up || !transformIsValid
+        || Math.hypot(direction.x, direction.y, direction.z) < 1e-8
+        || Math.hypot(up.x, up.y, up.z) < 1e-8) {
+        return null
+    }
+
+    return {position, direction, up, transform}
+}
+
+/** Read the saved world-space preparation camera pose for one Journey Replay mode. */
+export const journeyReplayPreparationCameraView = (journey, mode) => {
+    const settings = mode === REPLAY_USER_MODE_EXPERT
+        ? journey?.replay?.expert
+        : getBasicReplaySettings(journey?.replay)
+    return normalizeJourneyReplayPreparationCameraView(settings?.preparationCameraView)
+}
+
+/** Queue Journey Replay composition writes so camera and pivot edits cannot race each other. */
+const persistJourneyReplayComposition = journey => {
+    if (typeof journey?.persistToDatabase !== 'function') return null
+    const previousPersistence = journeyReplayStartPositionPersistPromises.get(journey)
+    const persistence = previousPersistence
+        ? previousPersistence.catch(() => {}).then(() => journey.persistToDatabase())
+        : Promise.resolve().then(() => journey.persistToDatabase())
+    journeyReplayStartPositionPersistPromises.set(journey, persistence)
+    void persistence.catch(error => {
+        console.error(`[Replay persistence] Failed to save camera composition for ${journey.slug ?? 'a Journey'}.`, error)
+    })
+    return persistence
+}
+
+/** Debounce camera-composition writes while preparation controls are moving. */
+const scheduleJourneyReplayCompositionPersistence = journey => {
+    if (typeof journey?.persistToDatabase !== 'function') return false
+    const pendingTimer = journeyReplayCompositionPersistTimers.get(journey)
+    if (pendingTimer !== undefined) clearTimeout(pendingTimer)
+    journeyReplayCompositionPersistTimers.set(journey, setTimeout(() => {
+        journeyReplayCompositionPersistTimers.delete(journey)
+        persistJourneyReplayComposition(journey)
+    }, EXPERT_CAMERA_PERSIST_DELAY_MS))
+    return true
+}
+
+/**
+ * Persist the preparation pivot inside the active Journey's Basic or Expert Replay settings.
+ * @param {Object} pivot - Geographic longitude, latitude, and height.
+ * @param {Object|null} journey - Journey receiving the pivot.
+ * @param {string} mode - Replay mode, either `basic` or `expert`.
+ * @param {Object} [options] - Persistence scheduling options.
+ * @param {boolean} [options.debounce=false] - Wait for a short quiet period before database persistence.
+ * @returns {Object|null} Normalized pivot or null when invalid.
+ */
+export const syncJourneyReplayCameraPivot = (pivot, journey, mode, {debounce = false} = {}) => {
+    const normalized = normalizeJourneyReplayCameraPivot(pivot)
+    if (!journey || !normalized) return null
+
+    const replay = journey.replay ?? {}
+    if (mode === REPLAY_USER_MODE_EXPERT) {
+        journey.replay = {
+            ...replay,
+            expert: {
+                ...(replay.expert ?? {}),
+                cameraPivot: normalized,
+            },
+        }
+    }
+    else {
+        journey.replay = writeBasicReplaySettings(replay, {
+            ...(getBasicReplaySettings(replay) ?? {}),
+            cameraPivot: normalized,
+        })
+    }
+
+    if (debounce) scheduleJourneyReplayCompositionPersistence(journey)
+    else persistJourneyReplayComposition(journey)
+
+    return normalized
+}
+
+/**
+ * Persist the Replay preparation camera pose inside one Journey mode.
+ * @param {Object} view - World-space position, direction, up vector, and reference transform.
+ * @param {Object|null} journey - Journey receiving the camera view.
+ * @param {string} mode - Replay mode, either `basic` or `expert`.
+ * @param {Object} [options] - Persistence scheduling options.
+ * @param {boolean} [options.debounce=true] - Wait for a short quiet period before database persistence.
+ * @returns {Object|null} Normalized camera view or null when invalid.
+ */
+export const syncJourneyReplayPreparationCameraView = (view, journey, mode, {debounce = true} = {}) => {
+    const normalized = normalizeJourneyReplayPreparationCameraView(view)
+    if (!journey || !normalized) return null
+
+    const replay = journey.replay ?? {}
+    if (mode === REPLAY_USER_MODE_EXPERT) {
+        journey.replay = {
+            ...replay,
+            expert: {
+                ...(replay.expert ?? {}),
+                preparationCameraView: normalized,
+            },
+        }
+    }
+    else {
+        journey.replay = writeBasicReplaySettings(replay, {
+            ...(getBasicReplaySettings(replay) ?? {}),
+            preparationCameraView: normalized,
+        })
+    }
+
+    if (debounce) scheduleJourneyReplayCompositionPersistence(journey)
+    else persistJourneyReplayComposition(journey)
+    return normalized
+}
+
 /**
  * Persist the departure marker's crop-relative position on its Journey.
  *
  * @param {Object} position - Crop-relative coordinates in the range 0 to 1.
  * @param {Object|null} journey - Journey receiving the position.
  * @param {string} mode - Replay mode, either `basic` or `expert`.
+ * @param {Object} [options] - Persistence scheduling options.
+ * @param {boolean} [options.debounce=false] - Wait for a short quiet period before database persistence.
  * @returns {{x: number, y: number}|null} Persisted position or null when invalid.
  */
-export const syncJourneyReplayStartPosition = (position, journey, mode) => {
+export const syncJourneyReplayStartPosition = (position, journey, mode, {debounce = false} = {}) => {
     const normalized = normalizeJourneyReplayStartPosition(position)
     if (!journey || !normalized) {
         return null
@@ -138,21 +289,13 @@ export const syncJourneyReplayStartPosition = (position, journey, mode) => {
             startPosition: normalized,
         })
     }
-    if (typeof journey.persistToDatabase === 'function') {
-        const previousPersistence = journeyReplayStartPositionPersistPromises.get(journey)
-        const persistence = previousPersistence
-            ? previousPersistence.catch(() => {}).then(() => journey.persistToDatabase())
-            : Promise.resolve().then(() => journey.persistToDatabase())
-        journeyReplayStartPositionPersistPromises.set(journey, persistence)
-        void persistence.catch(error => {
-            console.error(`[Replay persistence] Failed to save the start position for ${journey.slug ?? 'a Journey'}.`, error)
-        })
-    }
+    if (debounce) scheduleJourneyReplayCompositionPersistence(journey)
+    else persistJourneyReplayComposition(journey)
     return normalized
 }
 
 /**
- * Wait for queued departure-position writes before Replay consumes the prepared pose.
+ * Flush queued Replay camera-composition writes before consuming the prepared pose.
  *
  * @param {Object|null} journey - Journey whose departure position was updated.
  * @returns {Promise<boolean>} Whether a queued write was flushed.
@@ -160,6 +303,13 @@ export const syncJourneyReplayStartPosition = (position, journey, mode) => {
 export const flushJourneyReplayStartPositionPersistence = async journey => {
     if (!journey) {
         return false
+    }
+
+    const pendingTimer = journeyReplayCompositionPersistTimers.get(journey)
+    if (pendingTimer !== undefined) {
+        clearTimeout(pendingTimer)
+        journeyReplayCompositionPersistTimers.delete(journey)
+        persistJourneyReplayComposition(journey)
     }
 
     const persistence = journeyReplayStartPositionPersistPromises.get(journey)
@@ -627,6 +777,8 @@ export const defaultBasicReplaySettings = () => {
     return {
         ...defaults,
         camera,
+        cameraPivot: null,
+        preparationCameraView: null,
         dryRun: false,
         showCompass: true,
         showProfile: true,
@@ -747,6 +899,10 @@ export const normalizeBasicReplaySettings = (settings = {}) => {
         showProfile: settings?.showProfile !== false,
         dryRun: settings?.dryRun === true,
         camera,
+        cameraPivot: normalizeJourneyReplayCameraPivot(settings?.cameraPivot ?? defaults.cameraPivot),
+        preparationCameraView: normalizeJourneyReplayPreparationCameraView(
+            settings?.preparationCameraView ?? defaults.preparationCameraView,
+        ),
         presentation: resolveBasicReplayPresentation(settings?.presentation, defaults.presentation),
         marker: normalizeJourneyReplayMarker({
             ...defaults.marker,
@@ -837,7 +993,8 @@ export const initializeExpertReplayFromBasic = (journey, basicSettings) => {
         return replay
     }
 
-    const savedBasicCamera = getBasicReplaySettings(journey?.replay)?.camera ?? {}
+    const savedBasic = getBasicReplaySettings(journey?.replay) ?? {}
+    const savedBasicCamera = savedBasic.camera ?? {}
     const camera = normalizeExpertReplayCamera({
         ...basicSettings?.camera,
         cameraAngle: journeyReplayCameraAngle(savedBasicCamera),
@@ -853,6 +1010,11 @@ export const initializeExpertReplayFromBasic = (journey, basicSettings) => {
         ...replay,
         expert: {
             camera,
+            ...(savedBasic.startPosition ? {startPosition: savedBasic.startPosition} : {}),
+            ...(savedBasic.cameraPivot ? {cameraPivot: savedBasic.cameraPivot} : {}),
+            ...(savedBasic.preparationCameraView
+                ? {preparationCameraView: savedBasic.preparationCameraView}
+                : {}),
             progression: normalizeJourneyReplayProgressionStyle(basicSettings?.presentation?.progression),
             profileInfo: normalizeJourneyReplayProfileInfo(basicSettings?.presentation?.profileInfo),
         },

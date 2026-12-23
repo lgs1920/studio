@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-26
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {getMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
-import {Cartesian3, Matrix4} from 'cesium'
+import {Cartesian3, Ellipsoid, Matrix4} from 'cesium'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {defaultJourneyReplaySettings} from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {JOURNEY_REPLAY_INTERNAL_CALL, JOURNEY_REPLAY_INTERNAL_STATE} from '@Core/ui/replay/JourneyReplayInternal'
@@ -447,7 +447,7 @@ describe('replay preparation camera', () => {
         const initialPivot = Cartesian3.fromDegrees(5, 45, 50)
         const scene = {
             canvas: {clientWidth: 1000, clientHeight: 1000},
-            ellipsoid: {},
+            ellipsoid: Ellipsoid.WGS84,
             requestRender: vi.fn(),
         }
         const camera = {
@@ -485,7 +485,7 @@ describe('replay preparation camera', () => {
                 cameraHeight: 1200,
             })),
             lockReplayCameraToAnchor: vi.fn(() => true),
-            setReplayPreparationPivot: vi.fn(),
+            setReplayPreparationPivot: vi.fn(() => sample),
             updateCameraSettingsFromCesiumControls: vi.fn(),
             bindCesiumCameraBridge:   vi.fn(),
             placeCameraAtPlaybackStart: vi.fn(requestedSample => {
@@ -548,9 +548,12 @@ describe('replay preparation camera', () => {
         expect(call.captureCameraState).not.toHaveBeenCalled()
         expect(call.hideOtherJourneysVisibility).toHaveBeenCalledOnce()
         expect(call.applyJourneyReplayPOIPreparationVisibility).toHaveBeenCalledTimes(2)
-        expect(call.setReplayPreparationPivot).not.toHaveBeenCalled()
+        expect(call.setReplayPreparationPivot).toHaveBeenCalledOnce()
+        expect(call.setReplayPreparationPivot).toHaveBeenCalledWith(sample)
         expect(call.lockReplayCameraToAnchor).not.toHaveBeenCalled()
-        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), initialPivot)).toBe(true)
+        expect(getMainSceneCameraPivot(scene, camera)).toEqual(
+            Cartesian3.fromDegrees(sample.longitude, sample.latitude, sample.altitude, Ellipsoid.WGS84),
+        )
     })
 
     it('does not reorient or configure a cancelled preparation after rotation shutdown', async () => {

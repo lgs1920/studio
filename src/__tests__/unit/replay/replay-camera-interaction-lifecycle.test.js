@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-28
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,6 +24,7 @@ import {
 } from '@Core/ui/replay/JourneyReplayCameraState'
 import {applyCameraFrame} from '@Core/ui/replay/JourneyReplayCameraTransition'
 import {JOURNEY_REPLAY_INTERNAL_CALL, JOURNEY_REPLAY_INTERNAL_STATE} from '@Core/ui/replay/JourneyReplayInternal'
+import {syncPreparationCameraComposition} from '@Core/ui/replay/JourneyReplaySessionPlaybackController'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 describe('JourneyReplay camera interaction lifecycle', () => {
@@ -190,9 +191,11 @@ describe('JourneyReplay camera interaction lifecycle', () => {
                 updateCameraFromCesiumControls: vi.fn(),
                 trackingWindowPositionForSample: () => ({...screenPositions}),
                 viewportRectForCesiumSurface: () => ({width: 1000, height: 1000}),
+                syncPreparationCameraComposition: () => syncPreparationCameraComposition(mode),
             },
             [JOURNEY_REPLAY_INTERNAL_STATE]: state,
         }
+        state.preparationExitCameraState = {}
         globalThis.lgs = {
             settings: {ui: {replay: {...defaultJourneyReplaySettings(), userMode: 'basic'}}},
             stores: {
@@ -200,7 +203,7 @@ describe('JourneyReplay camera interaction lifecycle', () => {
                 replay: {active: false, playing: false, paused: false},
                 ui: {video: {editing: true}},
             },
-            viewer: {camera, canvas},
+            viewer: {camera, canvas, scene: {}},
             theJourney: journey,
         }
 

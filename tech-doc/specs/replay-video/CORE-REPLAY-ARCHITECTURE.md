@@ -277,6 +277,14 @@ The departure marker's crop-relative screen position is persisted separately in
 the active Journey's Basic or Expert Replay settings. Preparation and playback
 reuse it when framing the departure, while camera height, pitch, and angle keep
 their independent settings.
+Store the Replay preparation pivot separately from the active Journey's Basic
+or Expert world-space camera pose. The pivot stays fixed in world coordinates
+while the user moves the camera and map. Persist the final camera position,
+direction, up vector, and reference transform after preparation camera gestures,
+and save the departure marker's crop-relative position after the final camera
+translation. Restore this Journey-owned preparation view on re-entry and flush
+pending camera and composition writes before Expert preparation closes. Keep
+the normal-camera exit snapshot separate from the saved Replay preparation view.
 The normal camera manager suspends reads and persistence while the main camera
 is leased. A lifecycle revision rejects asynchronous reads that overlap a lease.
 Isolated export cameras acquire their own leases and leave main-view persistence

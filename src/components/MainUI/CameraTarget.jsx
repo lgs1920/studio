@@ -105,6 +105,16 @@ const mapCameraContext = () => {
     return scene && camera && canvas ? {scene, camera, canvas, viewer: studio?.viewer} : null
 }
 
+/** Detect an active Replay preparation that owns the visible map composition. */
+const isReplayPreparationActive = studio => {
+    const video = studio?.stores?.ui?.video
+    const replay = studio?.stores?.replay
+    return !video?.preRecording && !video?.exporting && !video?.snapshot && !video?.finalizing
+        && (video?.replayExpertEditorActive === true
+            || (video?.editing === true && (replay?.basicPreparationActive === true
+                || (video.timelinePreviewActive === true && replay?.recordingSync === true))))
+}
+
 /**
  * Resolve the Replay departure anchor on rendered terrain without changing the saved map pivot.
  * Use ellipsoid height until its rendered terrain tile supplies a surface height.
@@ -150,11 +160,13 @@ const mainCameraContext = () => {
     const {scene, camera, canvas} = context
     const controller = scene?.screenSpaceCameraController
     const video = studio?.stores?.ui?.video
-    if (!scene || !camera || !canvas || !controller?.enableInputs || scene.mode !== SceneMode.SCENE3D
-        || video?.editing || video?.preRecording || video?.exporting || video?.snapshot || video?.finalizing
+    const replayPreparation = isReplayPreparationActive(studio)
+    if (!scene || !camera || !canvas || !controller || scene.mode !== SceneMode.SCENE3D
+        || (video?.editing && !replayPreparation)
+        || video?.preRecording || video?.exporting || video?.snapshot || video?.finalizing
         || studio?.stores?.ui?.mainUI?.panorama?.active || studio?.stores?.ui?.mainUI?.cameraFlight?.running
         || isCameraOwnedByReplay(camera)) return null
-    return {scene, camera, canvas}
+    return {scene, camera, canvas, replayPreparation}
 }
 
 const clientToCanvasPosition = (canvas, clientX, clientY) => {
@@ -436,6 +448,21 @@ export const CameraTarget = ({forceVisible = false}) => {
             updateMarkerPosition()
         }
 
+        /** Translate the preparation camera so its fixed Replay pivot follows the pointer. */
+        const recenterReplayPivotAtClientPosition = (clientX, clientY, currentDrag) => {
+            const {canvas, pointerOffsetX, pointerOffsetY} = currentDrag
+            const canvasRect = canvas.getBoundingClientRect()
+            const centerX = CesiumMath.clamp(clientX + pointerOffsetX, canvasRect.left, canvasRect.right)
+            const centerY = CesiumMath.clamp(clientY + pointerOffsetY, canvasRect.top, canvasRect.bottom)
+            currentDrag.lastClientX = clientX
+            currentDrag.lastClientY = clientY
+            const screenPosition = clientToCanvasPosition(canvas, centerX, centerY)
+            if (screenPosition) {
+                recenterMainSceneCameraPivot(currentDrag.scene, currentDrag.camera, screenPosition)
+            }
+            updateMarkerPosition()
+        }
+
         /** Play one pulse when a pivot gesture starts or is recognized. */
         const playPivotPulse = () => {
             const element = box.current
@@ -498,7 +525,8 @@ export const CameraTarget = ({forceVisible = false}) => {
         const beginTouchPivotSelection = currentDrag => {
             if (drag.current !== currentDrag) return
             const context = mainCameraContext()
-            if (!context || context.scene !== currentDrag.scene || context.camera !== currentDrag.camera) {
+            if (!context || context.scene !== currentDrag.scene || context.camera !== currentDrag.camera
+                || context.replayPreparation !== currentDrag.replayPreparation) {
                 clearGesture(currentDrag, {cancelCesiumPointer: true})
                 return
             }
@@ -556,7 +584,12 @@ export const CameraTarget = ({forceVisible = false}) => {
                 markerElement?.classList.remove('is-pivot-grabbed', 'is-pivot-pulse')
                 markerElement?.classList.add('is-pivot-dragging')
             }
-            placeAtClientPosition(event.clientX, event.clientY, currentDrag)
+            if (currentDrag.replayPreparation) {
+                recenterReplayPivotAtClientPosition(event.clientX, event.clientY, currentDrag)
+            }
+            else {
+                placeAtClientPosition(event.clientX, event.clientY, currentDrag)
+            }
         }
 
         /** Finish an owned gesture, committing its final dragged pivot on pointer release. */
@@ -568,7 +601,8 @@ export const CameraTarget = ({forceVisible = false}) => {
                 const hasSelectedPivot = getMainSceneCameraPivot(currentDrag.scene, currentDrag.camera)
                 const context = mainCameraContext()
                 if (repeatedTap && hasSelectedPivot && context?.scene === currentDrag.scene
-                    && context.camera === currentDrag.camera) {
+                    && context.camera === currentDrag.camera
+                    && context.replayPreparation === currentDrag.replayPreparation) {
                     event.preventDefault()
                     event.stopPropagation()
                     event.stopImmediatePropagation?.()
@@ -586,33 +620,63 @@ export const CameraTarget = ({forceVisible = false}) => {
             const hasSelectedPivot = getMainSceneCameraPivot(currentDrag.scene, currentDrag.camera)
             const context = mainCameraContext()
             if (repeatedClick && hasSelectedPivot && context?.scene === currentDrag.scene
-                && context.camera === currentDrag.camera) {
+                && context.camera === currentDrag.camera
+                && context.replayPreparation === currentDrag.replayPreparation) {
                 event.preventDefault()
                 event.stopPropagation()
                 event.stopImmediatePropagation?.()
                 recenterMainSceneCameraPivot(currentDrag.scene, currentDrag.camera)
+                __.ui.replay?.syncPreparationCameraComposition?.()
                 clearGesture(currentDrag, {releasePointerCapture: false})
                 return
             }
             event.preventDefault()
             event.stopPropagation()
             event.stopImmediatePropagation?.()
-            if (event.type === 'pointerup' && currentDrag.dragging && context?.scene === currentDrag.scene
-                && context.camera === currentDrag.camera) {
-                if (currentDrag.pointerType === 'touch' || event.shiftKey) {
-                    placeAtClientPosition(event.clientX, event.clientY, currentDrag)
-                }
-                const canvasRect = currentDrag.canvas.getBoundingClientRect()
-                const clientX = currentDrag.lastClientX + currentDrag.pointerOffsetX
-                const clientY = currentDrag.lastClientY + currentDrag.pointerOffsetY
-                const centerX = CesiumMath.clamp(clientX, canvasRect.left, canvasRect.right)
-                const centerY = CesiumMath.clamp(clientY, canvasRect.top, canvasRect.bottom)
-                const screenPosition = clientToCanvasPosition(currentDrag.canvas, centerX, centerY)
+            if (event.type === 'pointerup' && currentDrag.initialPivotSelection && !currentDrag.dragging
+                && context?.scene === currentDrag.scene && context.camera === currentDrag.camera
+                && context.replayPreparation === currentDrag.replayPreparation) {
+                const screenPosition = clientToCanvasPosition(
+                    currentDrag.canvas,
+                    event.clientX,
+                    event.clientY,
+                )
                 const position = screenPosition
                     ? pickMainSceneWorldPosition(currentDrag.scene, currentDrag.camera, screenPosition)
                     : null
-                if (position && setMainSceneCameraPivot(currentDrag.scene, currentDrag.camera, position)) {
+                const pivotSelected = position
+                    && setMainSceneCameraPivot(currentDrag.scene, currentDrag.camera, position)
+                if (pivotSelected) {
                     __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
+                }
+                clearGesture(currentDrag, {releasePointerCapture: false})
+                if (pivotSelected) playPivotPulse()
+                return
+            }
+            if (event.type === 'pointerup' && currentDrag.dragging && context?.scene === currentDrag.scene
+                && context.camera === currentDrag.camera
+                && context.replayPreparation === currentDrag.replayPreparation) {
+                if (currentDrag.replayPreparation) {
+                    recenterReplayPivotAtClientPosition(event.clientX, event.clientY, currentDrag)
+                    __.ui.replay?.syncPreparationCameraComposition?.()
+                }
+                else {
+                    if (currentDrag.pointerType === 'touch' || event.shiftKey) {
+                        placeAtClientPosition(event.clientX, event.clientY, currentDrag)
+                    }
+                    const canvasRect = currentDrag.canvas.getBoundingClientRect()
+                    const clientX = currentDrag.lastClientX + currentDrag.pointerOffsetX
+                    const clientY = currentDrag.lastClientY + currentDrag.pointerOffsetY
+                    const centerX = CesiumMath.clamp(clientX, canvasRect.left, canvasRect.right)
+                    const centerY = CesiumMath.clamp(clientY, canvasRect.top, canvasRect.bottom)
+                    const screenPosition = clientToCanvasPosition(currentDrag.canvas, centerX, centerY)
+                    const position = screenPosition
+                        ? pickMainSceneWorldPosition(currentDrag.scene, currentDrag.camera, screenPosition)
+                        : null
+                    if (position && setMainSceneCameraPivot(currentDrag.scene, currentDrag.camera, position)) {
+                        __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
+                        __.ui.replay?.syncPreparationCameraComposition?.()
+                    }
                 }
             }
             const completedDrag = event.type === 'pointerup' && currentDrag.dragging
@@ -652,13 +716,37 @@ export const CameraTarget = ({forceVisible = false}) => {
             const path = event.composedPath?.() ?? []
             const pointerType = event.pointerType || 'mouse'
             const isTouch = pointerType === 'touch'
+            const pivot = context
+                ? getMainSceneCameraPivot(context.scene, context.camera)
+                    ?? (forceVisible ? replayCameraPivotPosition(context.scene) : null)
+                : null
+            const initialPivotSelection = Boolean(context && !pivot && !context.replayPreparation && !isTouch)
+            const pivotScreenPosition = context
+                ? pivot
+                    ? context.scene.cartesianToCanvasCoordinates?.(pivot)
+                    : new Cartesian2(
+                        context.canvas.clientWidth / 2,
+                        context.canvas.clientHeight / 2,
+                    )
+                : null
+            const projectedPivotPosition = pivotScreenPosition
+                ? canvasToClientCoordinates(context.canvas, pivotScreenPosition)
+                : null
+            const markerCenterX = projectedPivotPosition?.x
+                ?? (markerRect ? markerRect.left + markerRect.width / 2 : 0)
+            const markerCenterY = projectedPivotPosition?.y
+                ?? (markerRect ? markerRect.top + markerRect.height / 2 : 0)
+            const markerHalfWidth = (element?.offsetWidth || markerRect?.width || 0) / 2
+            const markerHalfHeight = (element?.offsetHeight || markerRect?.height || 0) / 2
             if (!context || !element || element.getAttribute('show') !== 'true' || !markerRect
                 || !path.includes(context.canvas) || (!isTouch && !event.shiftKey)
                 || event.ctrlKey || event.altKey || event.metaKey || event.button !== 0
-                || event.clientX < markerRect.left - PIVOT_DRAG_HIT_SLOP
-                || event.clientX > markerRect.right + PIVOT_DRAG_HIT_SLOP
-                || event.clientY < markerRect.top - PIVOT_DRAG_HIT_SLOP
-                || event.clientY > markerRect.bottom + PIVOT_DRAG_HIT_SLOP) return
+                || (!initialPivotSelection && (
+                    event.clientX < markerCenterX - markerHalfWidth - PIVOT_DRAG_HIT_SLOP
+                    || event.clientX > markerCenterX + markerHalfWidth + PIVOT_DRAG_HIT_SLOP
+                    || event.clientY < markerCenterY - markerHalfHeight - PIVOT_DRAG_HIT_SLOP
+                    || event.clientY > markerCenterY + markerHalfHeight + PIVOT_DRAG_HIT_SLOP
+                ))) return
             const parent = element.offsetParent ?? element.parentElement
             if (!parent) return
             const currentDrag = {
@@ -672,8 +760,10 @@ export const CameraTarget = ({forceVisible = false}) => {
                 startClientY: event.clientY,
                 lastClientX: event.clientX,
                 lastClientY: event.clientY,
-                pointerOffsetX: markerRect.left + markerRect.width / 2 - event.clientX,
-                pointerOffsetY: markerRect.top + markerRect.height / 2 - event.clientY,
+                pointerOffsetX: initialPivotSelection ? 0 : markerCenterX - event.clientX,
+                pointerOffsetY: initialPivotSelection ? 0 : markerCenterY - event.clientY,
+                replayPreparation: context.replayPreparation,
+                initialPivotSelection,
                 active: !isTouch,
                 dragging: false,
                 cesiumPointerCancelled: false,
@@ -706,6 +796,9 @@ export const CameraTarget = ({forceVisible = false}) => {
             window.addEventListener('pointercancel', onPointerCancel, {capture: true, passive: false})
             window.addEventListener('lostpointercapture', onPointerCancel, {capture: true, passive: false})
             window.addEventListener('blur', onWindowBlur)
+            if (initialPivotSelection) {
+                placeAtClientPosition(event.clientX, event.clientY, currentDrag)
+            }
         }
 
         window.addEventListener('pointerdown', onPointerDown, {capture: true, passive: false})
@@ -719,7 +812,7 @@ export const CameraTarget = ({forceVisible = false}) => {
                 clearGesture(currentDrag, {cancelCesiumPointer: true})
             }
         }
-    }, [updateMarkerPosition])
+    }, [forceVisible, updateMarkerPosition])
 
     return (
         <div show={camera.targetIcon.show || forceVisible ? 'true' : 'false'}
@@ -729,7 +822,7 @@ export const CameraTarget = ({forceVisible = false}) => {
             height: camera.targetIcon.size,
             color: camera.targetIcon.color,
             background: 'transparent',
-        }} aria-label="Map camera pivot. Hold Shift and drag or Shift-double-click to center it on desktop. Long-press and drag or double-tap on touch devices.">
+        }} aria-label="Map camera pivot. Shift-click or hold Shift and drag on desktop to place or move it. Shift-double-click centers it. Long-press and drag or double-tap on touch devices.">
             <svg className="camera-target__marker" width="48" height="48" viewBox="0 0 48 48"
                  aria-hidden="true" focusable="false">
                 <circle className="camera-target__marker-halo" cx="24" cy="24" r="15.2"

@@ -29,7 +29,10 @@ import {
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {CameraTarget} from '@Components/MainUI/CameraTarget'
-import {clearMainSceneCameraPivot, getMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
+import {
+    clearMainSceneCameraPivot,
+    getMainSceneCameraPivot,
+} from '@Core/ui/MainSceneCameraPivot'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaIcon: ({name, ...props}) => <span data-icon={name} {...props}/>,
@@ -130,7 +133,14 @@ describe('Cesium camera pivot marker', () => {
             stores: {ui: {video: {}, mainUI: {}, replay: {}}, replay: {}},
             settings: {ui: proxy({camera: {targetIcon: {show: true, size: '3rem', color: 'white', background: 'black'}}})},
         })
-        vi.stubGlobal('__', {ui: {cameraManager: {retargetActiveRotationToMapPivot: vi.fn()}}})
+        const retargetActiveRotationToMapPivot = vi.fn()
+        const syncPreparationCameraComposition = vi.fn()
+        vi.stubGlobal('__', {
+            ui: {
+                cameraManager: {retargetActiveRotationToMapPivot},
+                replay: {syncPreparationCameraComposition},
+            },
+        })
 
         const view = render(<CameraTarget/>, {container: mainUI})
         const marker = view.container.querySelector('#camera-target')
@@ -172,9 +182,16 @@ describe('Cesium camera pivot marker', () => {
         expect(marker.style.top).toBe('386px')
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
 
+        marker.getBoundingClientRect = () => ({left: 100, top: 100, right: 148, bottom: 148, width: 48, height: 48})
+        pointer(canvas, 'pointerdown', 610, 410, {pointerId: 8, shiftKey: true})
+        expect(marker.classList.contains('is-pivot-grabbed')).toBe(true)
+        pointer(canvas, 'pointercancel', 610, 410, {pointerId: 8, shiftKey: true})
+
         cleanup()
         lgs.stores.ui.video.editing = true
+        lgs.stores.replay.basicPreparationActive = true
         lgs.stores.replay.replayStartSample = {longitude: 7.3, latitude: 46.75, altitude: 900}
+        scene.screenSpaceCameraController.enableInputs = false
         projectedPivot = new Cartesian2(430, 330)
         const preparationView = render(<CameraTarget forceVisible/>, {container: mainUI})
         const preparationMarker = preparationView.container.querySelector('#camera-target')
@@ -186,9 +203,27 @@ describe('Cesium camera pivot marker', () => {
             offsetWidth: {value: 48},
             offsetHeight: {value: 48},
         })
+        preparationMarker.getBoundingClientRect = () => ({
+            left: 100, top: 100, right: 148, bottom: 148, width: 48, height: 48,
+        })
         await act(async () => refreshMarker?.())
         expect(Cartesian3.equals(projectedWorldPosition, selectedPosition)).toBe(true)
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
+
+        const pivotBeforeReplayDrag = getMainSceneCameraPivot(scene, camera)
+        const cameraPositionBeforeReplayDrag = Cartesian3.clone(camera.positionWC)
+        retargetActiveRotationToMapPivot.mockClear()
+        syncPreparationCameraComposition.mockClear()
+        pointer(canvas, 'pointerdown', 530, 380, {pointerId: 9, shiftKey: true})
+        expect(preparationMarker.classList.contains('is-pivot-grabbed')).toBe(true)
+        pointer(canvas, 'pointermove', 560, 400, {pointerId: 9, shiftKey: true})
+        expect(preparationMarker.classList.contains('is-pivot-dragging')).toBe(true)
+        pointer(canvas, 'pointerup', 560, 400, {pointerId: 9, shiftKey: true})
+
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), pivotBeforeReplayDrag)).toBe(true)
+        expect(Cartesian3.equals(camera.positionWC, cameraPositionBeforeReplayDrag)).toBe(false)
+        expect(retargetActiveRotationToMapPivot).not.toHaveBeenCalled()
+        expect(syncPreparationCameraComposition).toHaveBeenCalledOnce()
 
         clearMainSceneCameraPivot(scene, camera)
         scene.globe.getHeight.mockReturnValueOnce(undefined)
