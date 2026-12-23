@@ -699,8 +699,8 @@
 }
 
 .replay-clips-section-title {
-    font-size: 1rem;
-    font-weight: 600;
+    font-size: var(--lgs-font-size);
+    font-weight: 700;
     flex: 1 1 auto;
     min-width: 0;
 }
