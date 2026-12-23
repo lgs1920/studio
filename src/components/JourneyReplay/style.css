@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -142,6 +142,45 @@
 .replay-fieldset--two-column > :is(wa-number-input, wa-select) {
     min-width: 0;
     width: 100%;
+}
+
+.replay-expert-duration-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lgs-gutter-xxs);
+    min-width: 0;
+    width: 100%;
+
+    & > wa-button {
+        flex: 1 1 2rem;
+        min-width: 0;
+    }
+
+    & > wa-button::part(base) {
+        width: 100%;
+        padding-inline: var(--lgs-gutter-xs);
+        border: 1px solid var(--wa-color-border-normal, var(--lgs-card-on-map-border-color)) !important;
+    }
+
+    & > wa-button[aria-pressed='true']::part(base) {
+        border-color: var(--lgs-card-on-map-selected-border-color, var(--wa-color-brand-border-normal)) !important;
+        background-color: var(--lgs-card-on-map-selected-bg-color, var(--wa-color-brand-fill-quiet)) !important;
+        background-image: var(--lgs-card-on-map-selected-bg-image, none) !important;
+        color: var(--lgs-card-on-map-selected-color, var(--wa-color-brand-on-normal));
+    }
+}
+
+.replay-expert-duration-label {
+    align-items: center;
+    display: inline-flex;
+    gap: var(--lgs-gutter-xs);
+    min-width: 0;
+
+    & > wa-icon {
+        flex: 0 0 var(--lgs-dimension-s);
+        font-size: var(--lgs-font-size-s);
+        text-align: center;
+    }
 }
 
 .replay-poi-header {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import DrawerFooter from '@Components/DrawerFooter'
 import { JourneyReplayClipsTab } from '@Components/JourneyReplay/JourneyReplayClipsTab'
 import {JourneyReplayTileReadinessSettings} from '@Components/JourneyReplay/JourneyReplayTileReadinessSettings'
 import {JourneyReplayVideoSettings} from '@Components/JourneyReplay/JourneyReplayVideoSettings'
+import {ReplayDurationControls} from '@Components/JourneyReplay/ReplayDurationControls'
 import {
     ReplayExpertAppearanceSettings,
     ReplayExpertSamplingSettings,
@@ -1181,11 +1182,9 @@ export const JourneyReplayDrawer = memo(({
         return true
     }, [camera.pitch, updateCamera])
 
-    const updateDuration = useCallback((event) => {
-        if (durationLocked) {
-            return
-        }
-        const duration = clampDuration(event.target.value)
+    /** Store a Replay duration after a field edit settles or a preset is selected. */
+    const updateDuration = useCallback(value => {
+        const duration = clampDuration(value)
         if (!isExpertMode) {
             const journeyDuration = syncJourneyBasicReplayDuration(duration)
             if (journeyDuration === null) {
@@ -1203,7 +1202,7 @@ export const JourneyReplayDrawer = memo(({
             lgs.settings.ui.replay.duration = duration
         }
         lgs.stores.replay.duration = duration
-    }, [durationLocked, isExpertMode])
+    }, [isExpertMode])
 
     const updatePOIDistance = useCallback((event) => {
         const distance = clampJourneyReplayNumber(event.target.value, replaySettings.poiDistance, 1, 100000, true)
@@ -1689,20 +1688,6 @@ export const JourneyReplayDrawer = memo(({
                                              <div className="replay-tab-panel">
                                                 <section className="replay-style-subsection" aria-label="Replay">
                                                     <div className="replay-fieldset">
-                                                        <WaNumberInput
-                                                            className="replay-duration-input half-width"
-                                                            label="Duration (s)"
-                                                            size="s"
-                                                            appearance="filled"
-                                                            min="1"
-                                                            step="1"
-                                                            value={effectiveReplaySettings.duration}
-                                                            disabled={durationLocked}
-                                                            onInput={updateDuration}
-                                                            label-at-start
-                                                        />
-                                                    </div>
-                                                    <div className="replay-fieldset">
                                                         <WaSelect appearance="filled"
                                                             label="Tracking"
                                                             label-at-start
@@ -1717,8 +1702,18 @@ export const JourneyReplayDrawer = memo(({
                                                     </div>
                                                 </section>
                                                 {embeddedPanel === 'expert' && (
-                                                    <ReplayExpertSamplingSettings/>
+                                                    <>
+                                                        <ReplayExpertSamplingSettings/>
+                                                        <WaDivider/>
+                                                    </>
                                                 )}
+                                                <section className="replay-style-subsection" aria-label="Duration settings">
+                                                    <ReplayDurationControls
+                                                        duration={effectiveReplaySettings.duration}
+                                                        durationLocked={durationLocked}
+                                                        onDurationChange={updateDuration}
+                                                    />
+                                                </section>
                                                 {isExpertMode && replayState.recordingSync === true && (
                                                     <>
                                                         <WaDivider/>
