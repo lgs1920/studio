@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -475,8 +475,12 @@ export const UI_ACTIONS = Object.freeze({
         icon: UI_ICONS.mapLocation,
     },
     mapPointDetails: {
-        label: 'Location info',
+        label: 'Location Info',
         icon: iconProps('location-question', 'solid'),
+    },
+    focusMapPivot: {
+        label: 'Focus',
+        icon: iconProps('bullseye', 'solid'),
     },
     setMapPivotHere: {
         label: 'Map Pivot here',

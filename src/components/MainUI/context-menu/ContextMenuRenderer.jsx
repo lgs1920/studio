@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-01
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,6 +37,8 @@ export const ContextMenuRenderer = () => {
     const video = useSnapshot(lgs.stores.ui.video)
     const replay = useSnapshot(lgs.stores.replay)
     const videoPreparationActive = video.editing === true || video.preRecording === true
+    const replayPreparationActive = replay.basicPreparationActive === true
+                                      || video.replayExpertEditorActive === true
     const synchronizedRecording = video.exporting === true
                                   && replay.recordingSync === true
     const monitorContextMenu = contextMenu.type === 'widget'
@@ -79,7 +81,8 @@ export const ContextMenuRenderer = () => {
             return <MapPointContextMenu
                 target={contextMenu.targetId}
                 menuRef={_menu}
-                hideVideoActions={videoPreparationActive}/>
+                hideVideoActions={videoPreparationActive || replayPreparationActive}
+                replayPreparationActive={replayPreparationActive}/>
         default:
             return null
     }

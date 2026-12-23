@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,7 +29,7 @@ import {
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {CameraTarget} from '@Components/MainUI/CameraTarget'
-import {getMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
+import {clearMainSceneCameraPivot, getMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaIcon: ({name, ...props}) => <span data-icon={name} {...props}/>,
@@ -107,9 +107,13 @@ describe('Cesium camera pivot marker', () => {
         camera.lookAt(Cartesian3.fromDegrees(7.25, 46.7), new HeadingPitchRange(0.7, -0.8, 17000))
         camera.lookAtTransform(Matrix4.IDENTITY)
         const selectedPosition = Cartesian3.fromDegrees(7.3, 46.75, 500)
+        let projectedWorldPosition = null
         let projectedPivot = new Cartesian2(430, 330)
         scene.pickPosition = vi.fn(() => selectedPosition)
-        scene.cartesianToCanvasCoordinates = vi.fn(() => projectedPivot)
+        scene.cartesianToCanvasCoordinates = vi.fn(position => {
+            projectedWorldPosition = Cartesian3.clone(position)
+            return projectedPivot
+        })
         const entities = {
             add: vi.fn(entity => entity),
             remove: vi.fn(),
@@ -182,6 +186,11 @@ describe('Cesium camera pivot marker', () => {
             offsetWidth: {value: 48},
             offsetHeight: {value: 48},
         })
+        await act(async () => refreshMarker?.())
+        expect(Cartesian3.equals(projectedWorldPosition, selectedPosition)).toBe(true)
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
+
+        clearMainSceneCameraPivot(scene, camera)
         scene.globe.getHeight.mockReturnValueOnce(undefined)
         await act(async () => refreshMarker?.())
         const ellipsoidFallback = scene.cartesianToCanvasCoordinates.mock.calls.at(-1)[0]

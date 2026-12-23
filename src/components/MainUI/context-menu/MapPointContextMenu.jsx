@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-27
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,8 +16,7 @@
 
 import {
     CURRENT_MAP_POINT, JOURNEY_EDITOR_DRAWER, POI_NEW_BADGE_DURATION, POI_STANDARD_TYPE, POIS_EDITOR_DRAWER,
-    SCENE_WIDGETS_BOARD,
-    VIDEO_CROP_ZONE,
+    SCENE_WIDGETS_BOARD, VIDEO_CROP_ZONE,
 } from '@Core/constants'
 import { requestCameraTargetPivotCompletionAnimation } from '@Components/MainUI/CameraTarget'
 import { openPOIEditor } from '@Components/MainUI/MapPOI/openPOIEditor'
@@ -28,26 +27,31 @@ import {
     getManageableWidgets,
     openWidgetManagementDrawer,
 }                                                                                  from '@Components/MainUI/widgets/openWidgetManagementDrawer'
+import { getReplayExpertCropZoneElement }                                            from '@Components/JourneyReplay/replayExpertCropBounds'
 import { getOrbitSettings, setOrbitStoreSettings }                                 from '@Core/OrbitSettings'
-import { setMainSceneCameraPivot }                                                  from '@Core/ui/MainSceneCameraPivot'
+import {
+    ensureMainSceneCameraPivot,
+    recenterMainSceneCameraPivot,
+    setMainSceneCameraPivot,
+}                                                                                  from '@Core/ui/MainSceneCameraPivot'
 import { UI_ACTIONS }                                                              from '@Core/ui/metadata/uiActionCatalog'
+import { clientToCanvasCoordinates }                                               from '@Utils/cesium/CanvasCoordinateUtils'
 import { ELEVATION_UNITS, UnitUtils }                                              from '@Utils/UnitUtils'
 import { POIUtils }                                                                from '@Utils/cesium/POIUtils'
 import { UIToast }                                                                 from '@Utils/UIToast'
 import { useProxyValue }                                                            from '@Utils/ValtioUtils'
 import { WaButton, WaCopyButton, WaDivider, WaIcon }                                from '@awesome.me/webawesome/dist/react'
-import { Cartesian3 }                                                               from 'cesium'
+import { Cartesian2, Cartesian3 }                                                  from 'cesium'
 import { useCallback, useMemo }                                                     from 'react'
 import { useSnapshot }                                                             from 'valtio'
 
 const DEFAULT_POI_TITLE = 'Point Of Interest'
 
-export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false}) => {
+export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false, replayPreparationActive = false}) => {
     const toolbars = useSnapshot(lgs.settings.ui.toolbars)
     const rotateState = useSnapshot(lgs.stores.ui.mainUI.rotate)
     const panoramaState = useSnapshot(lgs.stores.ui.mainUI.panorama)
     const widget = useSnapshot(lgs.stores.ui.widget)
-    const video = useSnapshot(lgs.stores.ui.video)
     const coordinateSystem = lgs.settings.coordinateSystem.current
     const unitSystem = lgs.settings.unitSystem.current
     const canManageSceneWidgets = useMemo(
@@ -59,7 +63,7 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
         editor => editor?.fixPathEditorOpen !== true && (editor?.journey?.tracks?.size ?? 0) > 0,
         false,
     )
-    const canResizeVideo = video.editing === true && video.preRecording !== true
+    const showFixPath = !replayPreparationActive && canFixPath
 
     const hideMenu = useCallback(() => __.ui.contextMenu.hide(), [])
     const openFixPathEditor = useCallback(() => {
@@ -210,6 +214,26 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
         hideMenu()
     }, [hideMenu, target])
 
+    /** Center the existing camera pivot in the crop zone without changing its world position. */
+    const focusMapPivot = useCallback(() => {
+        const scene = lgs.scene ?? lgs.viewer?.scene
+        const camera = lgs.camera ?? lgs.viewer?.camera
+        const cropZone = getReplayExpertCropZoneElement()
+            ?? __.ui.widgetManager.getElementById?.(VIDEO_CROP_ZONE)?.querySelector?.('.crop-zone')
+        const bounds = cropZone?.getBoundingClientRect?.()
+        if (bounds?.width > 0 && bounds?.height > 0) {
+            const cropCenter = clientToCanvasCoordinates(scene?.canvas, {
+                x: bounds.left + bounds.width / 2,
+                y: bounds.top + bounds.height / 2,
+            })
+            const pivot = cropCenter && ensureMainSceneCameraPivot(scene, camera)
+            if (pivot && recenterMainSceneCameraPivot(scene, camera, new Cartesian2(cropCenter.x, cropCenter.y))) {
+                requestCameraTargetPivotCompletionAnimation(scene, camera)
+            }
+        }
+        hideMenu()
+    }, [hideMenu])
+
     const rotateAroundPoint = useCallback(async () => {
         if (!target) {
             return
@@ -260,34 +284,6 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
         await __.ui.poiManager.stopRotationAndSync()
         hideMenu()
     }, [hideMenu])
-
-    /**
-     * Opens the video crop editor and selects the crop zone.
-     */
-    const resizeVideo = useCallback(() => {
-        if (!canResizeVideo) {
-            return
-        }
-
-        const cropper = lgs.stores.ui.video?.cropper
-        if (cropper) {
-            Object.assign(cropper, {
-                presetEditor: true,
-                ratioEditor:  true,
-                resizable:     true,
-                selectionRequestKey: (cropper.selectionRequestKey ?? 0) + 1,
-                widgetEditor: true,
-            })
-        }
-
-        const rotation = Number(__.ui.widgetManager.getWidgetConfig?.(VIDEO_CROP_ZONE)?.rotate)
-        lgs.stores.ui.widget.current = {
-            ...(lgs.stores.ui.widget.current ?? {}),
-            id:     VIDEO_CROP_ZONE,
-            rotate: Number.isFinite(rotation) ? rotation : 0,
-        }
-        hideMenu()
-    }, [canResizeVideo, hideMenu])
 
     const isPointRotating = target
         && rotateState.running
@@ -375,7 +371,12 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
                         </WaCopyButton>
                     </wa-popover>
                 </li>
-                {!hideVideoActions && (
+                {replayPreparationActive && (
+                    <li onClick={focusMapPivot}>
+                        <WaIcon {...UI_ACTIONS.focusMapPivot.icon}/>{UI_ACTIONS.focusMapPivot.label}
+                    </li>
+                )}
+                {!hideVideoActions && !replayPreparationActive && (
                     <li onClick={setMapPivotHere}>
                         <WaIcon {...UI_ACTIONS.setMapPivotHere.icon}/>{UI_ACTIONS.setMapPivotHere.label}
                     </li>
@@ -402,7 +403,7 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
                          )}
                     </>
                 )}
-                {(canManageSceneWidgets || canFixPath) && (
+                {(canManageSceneWidgets || showFixPath) && (
                     <>
                         <li className="widget-no-hover">
                             <WaDivider/>
@@ -416,22 +417,12 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false})
                                 <span>{'Manage widgets'}</span>
                             </li>
                         )}
-                        {canFixPath && (
+                        {showFixPath && (
                             <li className="fix-path-context-menu-item" onClick={openFixPathEditor}>
                                 <WaIcon name="draw-polygon" variant="regular"/>
                                 <span>{'Fix Path'}</span>
                             </li>
                         )}
-                    </>
-                )}
-                {canResizeVideo && (
-                    <>
-                        <li className="widget-no-hover">
-                            <WaDivider/>
-                        </li>
-                        <li id="resize-video-map-context" onClick={resizeVideo}>
-                            <WaIcon name="expand" variant="regular"/>{'Resize Video'}
-                        </li>
                     </>
                 )}
             </ul>

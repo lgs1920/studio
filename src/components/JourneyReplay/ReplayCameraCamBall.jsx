@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,11 @@
 
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {requestCameraTargetPivotCompletionAnimation} from '@Components/MainUI/CameraTarget'
-import {getMainSceneCameraPivot, pickMainSceneWorldPosition} from '@Core/ui/MainSceneCameraPivot'
+import {
+    getMainSceneCameraPivot,
+    pickMainSceneWorldPosition,
+    recenterMainSceneCameraPivot,
+} from '@Core/ui/MainSceneCameraPivot'
 import {VIDEO_CROP_ZONE} from '@Core/constants'
 import {normalizeJourneyReplayCamera} from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {currentJourneyReplayCameraSettings, isJourneyReplayCameraActive} from '@Core/ui/replay/JourneyReplayRuntime'
@@ -493,6 +497,8 @@ const adjustMainCamera = (x, y, scale, gesture) => {
     const context = mainCameraContext()
     if (!context) return
     const {scene, camera, controller} = context
+    const pivot = getMainSceneCameraPivot(scene, camera)
+    const pivotScreenPosition = pivot && scene.cartesianToCanvasCoordinates?.(pivot)
     let changed = false
     if (y && scene.mode === SceneMode.SCENE3D && (controller.enableTilt || context.camBallPreviewInput)) {
         const orbit = gesture?.mainOrbit ?? resolveMainCameraOrbit(context)
@@ -509,12 +515,28 @@ const adjustMainCamera = (x, y, scale, gesture) => {
                 Math.min(distance, minimum), Math.max(distance, maximum))
             if (next !== distance) {
                 const zoomDistance = distance - next
-                if (zoomDistance > 0) camera.zoomIn(zoomDistance)
+                if (pivot) {
+                    // Scale around the selected pivot so zoom keeps it pinned on screen.
+                    const zoomScale = next / distance
+                    const pivotOffset = Cartesian3.subtract(camera.positionWC, pivot, new Cartesian3())
+                    const destination = Cartesian3.add(
+                        pivot,
+                        Cartesian3.multiplyByScalar(pivotOffset, zoomScale, new Cartesian3()),
+                        new Cartesian3(),
+                    )
+                    Matrix4.multiplyByPoint(camera.inverseTransform, destination, camera.position)
+                }
+                else if (zoomDistance > 0) camera.zoomIn(zoomDistance)
                 else if (camera.zoomOut) camera.zoomOut(-zoomDistance)
                 else camera.zoomIn(zoomDistance)
                 changed = true
             }
         }
+    }
+    // Keep the pivot at its existing screen position after any CamBall camera adjustment.
+    if (changed && pivotScreenPosition
+        && Number.isFinite(pivotScreenPosition.x) && Number.isFinite(pivotScreenPosition.y)) {
+        recenterMainSceneCameraPivot(scene, camera, pivotScreenPosition)
     }
     if (changed) scene.requestRender()
 }

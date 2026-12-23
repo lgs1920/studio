@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -156,19 +156,38 @@ export const pickMainSceneWorldPosition = (scene, camera, screenPosition, pickRa
     return picked && ellipsoid ? Cartesian3.clone(picked) : null
 }
 
-/** Translate the camera so its selected world pivot lies on the viewport center ray. */
-export const recenterMainSceneCameraPivot = (scene, camera) => {
+/**
+ * Translate the camera so its selected world pivot lies on a chosen viewer screen position.
+ * @param {Object} scene - Cesium scene that owns the camera and canvas.
+ * @param {Object} camera - Cesium camera that owns the stored pivot.
+ * @param {Cartesian2|null} [screenPosition=null] - Canvas-local position for the pivot.
+ * @returns {boolean} Whether the camera was translated.
+ */
+export const recenterMainSceneCameraPivot = (scene, camera, screenPosition = null) => {
     if (!scene || !camera || scene.mode !== SceneMode.SCENE3D) return false
     const pivot = getMainSceneCameraPivot(scene, camera)
     const canvas = scene.canvas
     const width = canvas?.clientWidth ?? 0
     const height = canvas?.clientHeight ?? 0
     if (!pivot || !(width > 0 && height > 0)) return false
-    const center = new Cartesian2(width / 2, height / 2)
-    const centerSurface = pickMainSceneWorldPosition(scene, camera, center)
+    const targetScreenPosition = screenPosition ?? new Cartesian2(width / 2, height / 2)
+    if (!Number.isFinite(targetScreenPosition.x) || !Number.isFinite(targetScreenPosition.y)) return false
+    const targetRay = camera.getPickRay?.(targetScreenPosition)
+    const cameraDirection = camera.directionWC
+    if (!targetRay?.origin || !targetRay?.direction || !cameraDirection) return false
+    const rayDirectionDepth = Cartesian3.dot(targetRay.direction, cameraDirection)
+    if (Math.abs(rayDirectionDepth) <= 1e-8) return false
+    const pivotFromRayOrigin = Cartesian3.subtract(pivot, targetRay.origin, new Cartesian3())
+    const pivotDepth = Cartesian3.dot(pivotFromRayOrigin, cameraDirection) / rayDirectionDepth
+    if (!Number.isFinite(pivotDepth) || pivotDepth <= 0) return false
+    const targetRayPoint = Cartesian3.add(
+        targetRay.origin,
+        Cartesian3.multiplyByScalar(targetRay.direction, pivotDepth, new Cartesian3()),
+        new Cartesian3(),
+    )
     const cameraPosition = camera.positionWC ?? camera.position
-    if (!centerSurface || !cameraPosition) return false
-    const displacement = Cartesian3.subtract(pivot, centerSurface, new Cartesian3())
+    if (!cameraPosition) return false
+    const displacement = Cartesian3.subtract(pivot, targetRayPoint, new Cartesian3())
     if (Cartesian3.magnitudeSquared(displacement) <= 1e-8) return false
     const destination = Cartesian3.add(cameraPosition, displacement, new Cartesian3())
     Matrix4.multiplyByPoint(camera.inverseTransform, destination, camera.position)

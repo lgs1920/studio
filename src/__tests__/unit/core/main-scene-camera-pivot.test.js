@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-09
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {Camera, Cartesian2, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, SceneMode} from 'cesium'
 import {describe, expect, it, vi} from 'vitest'
 import {
+    ensureMainSceneCameraPivot,
     getMainSceneCameraPivot,
     pickMainSceneWorldPosition,
     recenterMainSceneCameraPivot,
@@ -115,5 +116,79 @@ describe('main-scene camera pivot picking', () => {
         expect(Cartesian3.distance(after, pivot)).toBeLessThan(Cartesian3.distance(before, pivot))
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), pivot)).toBe(true)
         expect(scene.requestRender).toHaveBeenCalled()
+    })
+
+    it('recenters a real Cesium camera on a specified canvas position without moving the stored pivot', () => {
+        const canvas = {clientWidth: 800, clientHeight: 600}
+        const scene = {
+            canvas,
+            drawingBufferHeight: 600,
+            drawingBufferWidth: 800,
+            ellipsoid: Ellipsoid.WGS84,
+            frameState: {mode: SceneMode.SCENE3D},
+            mapProjection: new GeographicProjection(),
+            mode: SceneMode.SCENE3D,
+            pixelRatio: 1,
+            pickPositionSupported: false,
+            requestRender: vi.fn(),
+        }
+        const camera = new Camera(scene)
+        scene.camera = camera
+        camera.update(SceneMode.SCENE3D)
+        camera.lookAt(Cartesian3.fromDegrees(7.25, 46.7), new HeadingPitchRange(0.7, -0.8, 17000))
+        camera.lookAtTransform(Matrix4.IDENTITY)
+        const pivot = Cartesian3.fromDegrees(7.3, 46.75, 500)
+        const screenPosition = new Cartesian2(260, 220)
+        const before = camera.pickEllipsoid(screenPosition, Ellipsoid.WGS84)
+        setMainSceneCameraPivot(scene, camera, pivot)
+
+        expect(recenterMainSceneCameraPivot(scene, camera, screenPosition)).toBe(true)
+
+        const targetRay = camera.getPickRay(screenPosition)
+        const pivotFromRayOrigin = Cartesian3.subtract(pivot, targetRay.origin, new Cartesian3())
+        const pivotDistanceAlongRay = Cartesian3.dot(pivotFromRayOrigin, targetRay.direction)
+        const projectedPivot = Cartesian3.add(
+            targetRay.origin,
+            Cartesian3.multiplyByScalar(targetRay.direction, pivotDistanceAlongRay, new Cartesian3()),
+            new Cartesian3(),
+        )
+        expect(Cartesian3.distance(projectedPivot, pivot)).toBeLessThan(1e-5)
+        const after = camera.pickEllipsoid(screenPosition, Ellipsoid.WGS84)
+        expect(after).not.toBeNull()
+        expect(Cartesian3.distance(after, pivot)).toBeLessThan(Cartesian3.distance(before, pivot))
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), pivot)).toBe(true)
+    })
+
+    it('seeds a missing pivot from the viewer and keeps it fixed when recentering in the crop zone', () => {
+        const canvas = {clientWidth: 800, clientHeight: 600}
+        const scene = {
+            canvas,
+            drawingBufferHeight: 600,
+            drawingBufferWidth: 800,
+            ellipsoid: Ellipsoid.WGS84,
+            frameState: {mode: SceneMode.SCENE3D},
+            mapProjection: new GeographicProjection(),
+            mode: SceneMode.SCENE3D,
+            pixelRatio: 1,
+            pickPositionSupported: false,
+            requestRender: vi.fn(),
+        }
+        const camera = new Camera(scene)
+        scene.camera = camera
+        camera.update(SceneMode.SCENE3D)
+        camera.lookAt(Cartesian3.fromDegrees(7.25, 46.7), new HeadingPitchRange(0.7, -0.8, 17000))
+        camera.lookAtTransform(Matrix4.IDENTITY)
+        const cropCenter = new Cartesian2(220, 180)
+        const before = camera.pickEllipsoid(cropCenter, Ellipsoid.WGS84)
+
+        const seededPivot = ensureMainSceneCameraPivot(scene, camera)
+
+        expect(seededPivot).not.toBeNull()
+        expect(recenterMainSceneCameraPivot(scene, camera, cropCenter)).toBe(true)
+
+        const after = camera.pickEllipsoid(cropCenter, Ellipsoid.WGS84)
+        expect(after).not.toBeNull()
+        expect(Cartesian3.distance(after, seededPivot)).toBeLessThan(Cartesian3.distance(before, seededPivot))
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), seededPivot)).toBe(true)
     })
 })

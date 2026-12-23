@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-30
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -30,6 +30,12 @@ vi.mock('@Components/MainUI/widgets/openWidgetManagementDrawer', () => ({
 
 vi.mock('@Core/MapPOI', () => ({
     MapPOI: class {},
+}))
+
+vi.mock('@Core/ui/MainSceneCameraPivot', () => ({
+    ensureMainSceneCameraPivot: vi.fn(() => ({})),
+    recenterMainSceneCameraPivot: vi.fn(() => true),
+    setMainSceneCameraPivot: vi.fn(() => true),
 }))
 
 vi.mock('@Core/OrbitSettings', () => ({
@@ -60,8 +66,11 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
 }))
 
 import { MapPointContextMenu } from '@Components/MainUI/context-menu/MapPointContextMenu'
+import { ensureMainSceneCameraPivot, recenterMainSceneCameraPivot } from '@Core/ui/MainSceneCameraPivot'
 
-describe('MapPointContextMenu video preparation actions', () => {
+describe('MapPointContextMenu Replay preparation actions', () => {
+    let expertEditorRoot
+
     const target = {
         latitude:        48.8566,
         longitude:       2.3522,
@@ -69,7 +78,25 @@ describe('MapPointContextMenu video preparation actions', () => {
     }
 
     beforeEach(() => {
+        ensureMainSceneCameraPivot.mockClear()
+        recenterMainSceneCameraPivot.mockClear()
+        const scene = {
+            canvas: {
+                clientWidth:  800,
+                clientHeight: 600,
+                getBoundingClientRect: () => ({left: 20, top: 30, width: 1600, height: 1200}),
+            },
+        }
+        const camera = {}
+        const viewerCamera = {}
+        const cropZone = {
+            getBoundingClientRect: () => ({left: 120, top: 180, width: 300, height: 100}),
+        }
+        const cropZoneWidget = {querySelector: vi.fn(() => cropZone)}
         globalThis.lgs = {
+            scene,
+            camera,
+            viewer: {camera: viewerCamera, scene},
             settings: {
                 ui: proxy({toolbars: {opacity: 1}}),
                 scene: proxy({mode: {value: 3}}),
@@ -115,6 +142,7 @@ describe('MapPointContextMenu video preparation actions', () => {
                 contextMenu: {hide: vi.fn()},
                 widgetManager: {
                     getWidgetConfig: vi.fn(() => ({rotate: 0})),
+                    getElementById: vi.fn(() => cropZoneWidget),
                 },
             },
         }
@@ -122,39 +150,83 @@ describe('MapPointContextMenu video preparation actions', () => {
 
     afterEach(() => {
         cleanup()
+        expertEditorRoot?.remove()
+        expertEditorRoot = null
         globalThis.__ = undefined
         globalThis.lgs = undefined
     })
 
-    it('shows Resize Video in the Cesium map context menu during preparation', () => {
-        render(<MapPointContextMenu target={target} menuRef={{current: null}} hideVideoActions/>)
+    it('shows Location Info and Focus during Replay preparation and hides Fix Path and Resize Video', () => {
+        render(
+            <MapPointContextMenu
+                target={target}
+                menuRef={{current: null}}
+                hideVideoActions
+                replayPreparationActive
+            />,
+        )
 
-        const resizeItem = screen.getByText('Resize Video').closest('li')
-
-        expect(resizeItem).not.toBeNull()
-        expect(resizeItem?.previousElementSibling?.querySelector('hr')).not.toBeNull()
+        expect(screen.getByText('Location Info')).not.toBeNull()
+        const focusItem = screen.getByText('Focus').closest('li')
+        expect(focusItem?.querySelector('[data-icon="bullseye"]')).not.toBeNull()
+        expect(screen.queryByText('Fix Path')).toBeNull()
+        expect(screen.queryByText('Resize Video')).toBeNull()
+        expect(screen.queryByText('Map Pivot here')).toBeNull()
     })
 
-    it('activates crop editing and selects the crop zone from Resize Video', () => {
-        render(<MapPointContextMenu target={target} menuRef={{current: null}} hideVideoActions/>)
+    it('centers the existing camera pivot on the crop zone and closes the context menu', () => {
+        render(
+            <MapPointContextMenu
+                target={target}
+                menuRef={{current: null}}
+                hideVideoActions
+                replayPreparationActive
+            />,
+        )
 
-        fireEvent.click(screen.getByText('Resize Video'))
+        fireEvent.click(screen.getByText('Focus'))
 
-        expect(lgs.stores.ui.video.cropper.ratioEditor).toBe(true)
-        expect(lgs.stores.ui.video.cropper.presetEditor).toBe(true)
-        expect(lgs.stores.ui.video.cropper.resizable).toBe(true)
-        expect(lgs.stores.ui.video.cropper.widgetEditor).toBe(true)
-        expect(lgs.stores.ui.video.cropper.selectionRequestKey).toBe(1)
-        expect(lgs.stores.ui.widget.current.id).toBe('video-crop-zone')
+        expect(ensureMainSceneCameraPivot).toHaveBeenCalledWith(lgs.scene, lgs.camera)
+        expect(recenterMainSceneCameraPivot).toHaveBeenCalledWith(
+            lgs.scene,
+            lgs.camera,
+            expect.objectContaining({x: 125, y: 100}),
+        )
         expect(__.ui.contextMenu.hide).toHaveBeenCalledOnce()
     })
 
-    it('hides Resize Video outside video preparation', () => {
-        lgs.stores.ui.video.editing = false
+    it('uses the transformed crop zone rendered inside the Expert preview', () => {
+        expertEditorRoot = document.createElement('div')
+        expertEditorRoot.className = 'replay-expert-editor'
+        const cropperContent = document.createElement('div')
+        cropperContent.className = 'replay-expert-editor__cropper-content'
+        const cropWidget = document.createElement('div')
+        cropWidget.setAttribute('data-widget-id', 'video-crop-zone')
+        const expertCropZone = document.createElement('div')
+        expertCropZone.className = 'crop-zone'
+        expertCropZone.getBoundingClientRect = () => ({left: 420, top: 230, width: 300, height: 160})
+        cropWidget.append(expertCropZone)
+        cropperContent.append(cropWidget)
+        expertEditorRoot.append(cropperContent)
+        document.body.append(expertEditorRoot)
 
-        render(<MapPointContextMenu target={target} menuRef={{current: null}} hideVideoActions/>)
+        render(
+            <MapPointContextMenu
+                target={target}
+                menuRef={{current: null}}
+                hideVideoActions
+                replayPreparationActive
+            />,
+        )
 
-        expect(screen.queryByText('Resize Video')).toBeNull()
+        fireEvent.click(screen.getByText('Focus'))
+
+        expect(__.ui.widgetManager.getElementById).not.toHaveBeenCalled()
+        expect(recenterMainSceneCameraPivot).toHaveBeenCalledWith(
+            lgs.scene,
+            lgs.camera,
+            expect.objectContaining({x: 275, y: 140}),
+        )
     })
 
     it('hides Fix Path while the editor is already open', () => {
@@ -165,7 +237,7 @@ describe('MapPointContextMenu video preparation actions', () => {
         expect(screen.queryByText('Fix Path')).toBeNull()
     })
 
-    it('offers Fix Path when the editor is closed and the current Journey has tracks', () => {
+    it('offers Fix Path outside Replay preparation when the editor is closed and the current Journey has tracks', () => {
         render(<MapPointContextMenu target={target} menuRef={{current: null}} hideVideoActions/>)
 
         expect(screen.getByText('Fix Path')).not.toBeNull()

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -196,10 +196,8 @@ export const CameraTarget = ({forceVisible = false}) => {
         const currentDrag = drag.current
         const pivot = currentDrag
             ? null
-            : forceVisible
-                ? replayCameraPivotPosition(context.scene)
-                    ?? getMainSceneCameraPivot(context.scene, context.camera)
-                : getMainSceneCameraPivot(context.scene, context.camera)
+            : getMainSceneCameraPivot(context.scene, context.camera)
+                ?? (forceVisible ? replayCameraPivotPosition(context.scene) : null)
         const screenPosition = currentDrag
             ? clientToCanvasPosition(
                 canvas,

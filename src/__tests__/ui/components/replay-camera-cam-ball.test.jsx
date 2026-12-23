@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,7 +20,11 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 import {proxy} from 'valtio'
 import {ReplayCameraCamBall} from '@Components/JourneyReplay/ReplayCameraCamBall'
 import {CamBallSettings} from '@Components/Settings/application/style/CamBallSettings'
-import {getMainSceneCameraPivot, setMainSceneCameraPivot} from '@Core/ui/MainSceneCameraPivot'
+import {
+    getMainSceneCameraPivot,
+    recenterMainSceneCameraPivot,
+    setMainSceneCameraPivot,
+} from '@Core/ui/MainSceneCameraPivot'
 
 const camBallSceneMock = vi.hoisted(() => {
     const scene = {dispose: vi.fn(), setCrownAngle: vi.fn(), setPosition: vi.fn()}
@@ -299,6 +303,74 @@ describe('Replay camera CamBall', () => {
         expect(controller.enableZoom).toBe(true)
         expect(controller.enableRotate).toBe(true)
         expect(controller.enableTilt).toBe(true)
+    })
+
+    it('keeps the selected pivot inside the Expert crop zone through CamBall zoom and rotation', async () => {
+        const {frame, video} = install()
+        video.editing = false
+        video.replayExpertEditorActive = true
+        const canvas = {clientWidth: 800, clientHeight: 600}
+        const pivot = Cartesian3.fromDegrees(7.25, 46.7, 550)
+        const scene = {
+            mode: SceneMode.SCENE3D,
+            frameState: {mode: SceneMode.SCENE3D},
+            canvas,
+            drawingBufferWidth: 800,
+            drawingBufferHeight: 600,
+            pixelRatio: 1,
+            mapProjection: new GeographicProjection(),
+            ellipsoid: Ellipsoid.WGS84,
+            globe: {ellipsoid: Ellipsoid.WGS84, getHeight: () => 0},
+            screenSpaceCameraController: {
+                enableInputs: true,
+                enableZoom: true,
+                enableRotate: true,
+                enableTilt: true,
+                minimumZoomDistance: 1,
+                maximumZoomDistance: Infinity,
+                enableCollisionDetection: false,
+            },
+            requestRender: vi.fn(),
+        }
+        const camera = new Camera(scene)
+        scene.camera = camera
+        camera.update(SceneMode.SCENE3D)
+        camera.lookAt(pivot, new HeadingPitchRange(0.7, -0.8, 17000))
+        camera.lookAtTransform(Matrix4.IDENTITY)
+        scene.cartesianToCanvasCoordinates = position => SceneTransforms.worldToWindowCoordinates(scene, position)
+        lgs.scene = scene
+        lgs.camera = camera
+        setMainSceneCameraPivot(scene, camera, pivot)
+        const cropCenter = new Cartesian2(245, 205)
+        expect(recenterMainSceneCameraPivot(scene, camera, cropCenter)).toBe(true)
+        const initialRange = Cartesian3.distance(camera.positionWC, pivot)
+
+        const view = render(<ReplayCameraCamBall mainScene/>)
+        const pad = view.getByRole('group', {name: /adjust pitch/})
+        const ring = view.getByRole('group', {name: 'Rotate camera with the grip ring'})
+        pad.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100})
+        const expectPivotAtCropCenter = () => {
+            const projectedPivot = SceneTransforms.worldToWindowCoordinates(scene, pivot)
+            expect(Cartesian2.distance(projectedPivot, cropCenter)).toBeLessThan(0.001)
+        }
+        pointer(pad, 'pointerdown', 50, 50)
+        pointer(pad, 'pointermove', 70, 50)
+        pointer(pad, 'pointerup', 70, 50)
+        expectPivotAtCropCenter()
+
+        expect(Cartesian3.distance(camera.positionWC, pivot)).toBeLessThan(initialRange)
+        expect(getMainSceneCameraPivot(scene, camera)).toEqual(pivot)
+
+        pointer(pad, 'pointerdown', 50, 50)
+        pointer(pad, 'pointermove', 50, 30)
+        await frame(40)
+        pointer(pad, 'pointerup', 50, 30)
+        expectPivotAtCropCenter()
+
+        pointer(ring, 'pointerdown', 76, 54)
+        pointer(ring, 'pointermove', 50, 79)
+        pointer(ring, 'pointerup', 50, 79)
+        expectPivotAtCropCenter()
     })
 
     it('moves the dedicated CamBall across the full viewer and clamps it at both corners', () => {

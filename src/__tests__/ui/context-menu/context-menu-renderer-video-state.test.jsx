@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-10-01
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,8 +20,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 
 vi.mock('@Components/MainUI/context-menu/MapPointContextMenu', () => ({
-    MapPointContextMenu: ({hideVideoActions}) => (
-        <div data-testid="map-point-context-menu" data-hide-video-actions={String(hideVideoActions)}/>
+    MapPointContextMenu: ({hideVideoActions, replayPreparationActive}) => (
+        <div
+            data-testid="map-point-context-menu"
+            data-hide-video-actions={String(hideVideoActions)}
+            data-replay-preparation-active={String(replayPreparationActive)}
+        />
     ),
 }))
 
@@ -50,7 +54,7 @@ describe('ContextMenuRenderer video state', () => {
         }
         globalThis.lgs = {
             stores: {
-                replay: proxy({recordingSync: false}),
+                replay: proxy({basicPreparationActive: false, recordingSync: false}),
                 ui: proxy({
                     contextMenu: proxy({
                         type:     'map-point',
@@ -60,6 +64,7 @@ describe('ContextMenuRenderer video state', () => {
                     }),
                     video: proxy({
                         editing:      false,
+                        replayExpertEditorActive: false,
                         preRecording: false,
                         recording:    false,
                         exporting:  false,
@@ -83,6 +88,27 @@ describe('ContextMenuRenderer video state', () => {
         render(<ContextMenuRenderer/>)
 
         expect(screen.getByTestId('map-point-context-menu').dataset.hideVideoActions).toBe('true')
+    })
+
+    it('marks Basic Replay as an active map-point preparation', () => {
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+
+        render(<ContextMenuRenderer/>)
+
+        const contextMenu = screen.getByTestId('map-point-context-menu')
+        expect(contextMenu.dataset.hideVideoActions).toBe('true')
+        expect(contextMenu.dataset.replayPreparationActive).toBe('true')
+    })
+
+    it('marks Expert Replay as an active map-point preparation', () => {
+        globalThis.lgs.stores.ui.video.editing = true
+        globalThis.lgs.stores.ui.video.replayExpertEditorActive = true
+
+        render(<ContextMenuRenderer/>)
+
+        const contextMenu = screen.getByTestId('map-point-context-menu')
+        expect(contextMenu.dataset.hideVideoActions).toBe('true')
+        expect(contextMenu.dataset.replayPreparationActive).toBe('true')
     })
 
     it('does not render a context menu during synchronized recording', () => {
@@ -111,6 +137,7 @@ describe('ContextMenuRenderer video state', () => {
         render(<ContextMenuRenderer/>)
 
         expect(screen.getByTestId('map-point-context-menu').dataset.hideVideoActions).toBe('false')
+        expect(screen.getByTestId('map-point-context-menu').dataset.replayPreparationActive).toBe('false')
         expect(hideContextMenu).not.toHaveBeenCalled()
     })
 
