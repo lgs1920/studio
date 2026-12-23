@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -91,7 +91,7 @@ export const BasicReplayVideoPreparationHeader = () => {
                         width: window.innerWidth,
                         height: window.innerHeight - headerBounds.bottom,
                     }
-                const layout = fitReplayExpertPreview(viewport, area, null)
+                const layout = fitReplayExpertPreview(viewport, area, area.width / area.height)
                 if (!layout) {
                     return
                 }

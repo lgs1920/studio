@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -100,7 +100,7 @@ describe('Replay Expert editor view switch', () => {
         fireEvent.click(sceneButton)
 
         const editingButton = screen.getByRole('button', {name: 'Edit'})
-        expect(container.querySelector('.replay-expert-editor__frame-backdrop')).toBeNull()
+        expect(container.querySelector('.replay-expert-editor__frame-backdrop')).not.toBeNull()
         expect(editingButton.querySelector('[data-icon="pen-to-square"]')).not.toBeNull()
         fireEvent.click(editingButton)
         expect(screen.getByRole('button', {name: 'Scene'})).not.toBeNull()

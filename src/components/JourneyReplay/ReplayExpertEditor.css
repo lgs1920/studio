@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -68,33 +68,13 @@ body.lgs-replay-expert-editor-active {
     }
 
     & .replay-expert-editor__frame-backdrop {
-        /* Fill the reduced workspace behind Cesium's clipped, sharp preview. */
+        /* Fill the reduced workspace with the same surface as the preparation header. */
         position: absolute;
         z-index: 0;
         inset: 0;
         overflow: hidden;
-        background-color: var(--lgs-dark-color-95);
+        background-color: var(--wa-color-surface-raised);
         pointer-events: none;
-    }
-
-    & .replay-expert-editor__frame-backdrop > canvas {
-        position: absolute;
-        inset: -2%;
-        width: 104%;
-        height: 104%;
-        object-fit: cover;
-        opacity: 0.5;
-        filter: blur(12px);
-    }
-
-    & .replay-expert-editor__frame-backdrop::after {
-        /* Match the dark green brand wash used behind the sharing dialog. */
-        position: absolute;
-        inset: 0;
-        content: '';
-        background-color: var(--lgs-dark-color-80);
-        background-image: var(--lgs-brand-overlay-gradient);
-        background-blend-mode: screen, soft-light, normal;
     }
 
     & .replay-camera-cam-ball-layer {
@@ -592,6 +572,53 @@ body.lgs-replay-expert-editor-active #drawer-root {
         /* Use insets measured from this box so resized shells cannot shift the mask. */
         clip-path: var(--replay-expert-preview-cropper-clip, inset(50%));
         pointer-events: none;
+    }
+
+    & .replay-expert-editor__viewer-frame {
+        /* Keep the theme-colored bevel outside the clipped crop-mask layer. */
+        position: fixed;
+        z-index: calc(var(--replay-expert-preview-crop-zindex) + 1);
+        box-sizing: border-box;
+        display: none;
+        pointer-events: none;
+    }
+
+    & .replay-expert-editor__viewer-frame-edge {
+        position: absolute;
+        display: block;
+        pointer-events: none;
+    }
+
+    & .replay-expert-editor__viewer-frame-edge--top,
+    & .replay-expert-editor__viewer-frame-edge--bottom {
+        inset-inline: 0;
+        height: 5px;
+    }
+
+    & .replay-expert-editor__viewer-frame-edge--top {
+        inset-block-start: 0;
+        background-color: var(--lgs-panel-bevel-edge-color);
+    }
+
+    & .replay-expert-editor__viewer-frame-edge--bottom {
+        inset-block-end: 0;
+        background-color: var(--lgs-panel-bevel-edge-color);
+    }
+
+    & .replay-expert-editor__viewer-frame-edge--right,
+    & .replay-expert-editor__viewer-frame-edge--left {
+        inset-block: 0;
+        width: 5px;
+    }
+
+    & .replay-expert-editor__viewer-frame-edge--right {
+        inset-inline-end: 0;
+        background-color: var(--lgs-panel-bevel-edge-color);
+    }
+
+    & .replay-expert-editor__viewer-frame-edge--left {
+        inset-inline-start: 0;
+        background-color: var(--lgs-panel-bevel-edge-color);
     }
 
     & :is(.replay-expert-editor__cropper-bounds, .replay-expert-editor__cropper-content) {

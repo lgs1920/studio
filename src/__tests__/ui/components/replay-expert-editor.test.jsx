@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {ReplayExpertEditor} from '@Components/JourneyReplay/ReplayExpertEditor'
-import {SETTINGS_EDITOR_DRAWER} from '@Core/constants'
+import {resolveReplayExpertPreviewFrameEdges} from '@Components/JourneyReplay/replayExpertPreviewLayout'
 import {CesiumInputGate} from '@Core/events/CesiumInputGate'
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {Camera, Cartesian2, Cartesian3, ControllerHost, Ellipsoid, GeographicProjection, Matrix4, SceneMode} from 'cesium'
@@ -317,6 +317,40 @@ describe('Replay Expert editor preview', () => {
         await act(() => observerCallbacks.forEach(callback => callback()))
     }
 
+    it('computes frame edges from the viewer gaps inside the preview area', () => {
+        const previewBounds = new DOMRect(100, 50, 800, 500)
+        expect(resolveReplayExpertPreviewFrameEdges(previewBounds, previewBounds)).toEqual({
+            top: false,
+            right: false,
+            bottom: false,
+            left: false,
+        })
+        expect(resolveReplayExpertPreviewFrameEdges(new DOMRect(120, 50, 760, 500), previewBounds)).toEqual({
+            top: false,
+            right: true,
+            bottom: false,
+            left: true,
+        })
+        expect(resolveReplayExpertPreviewFrameEdges(new DOMRect(100, 100, 800, 400), previewBounds)).toEqual({
+            top: true,
+            right: false,
+            bottom: true,
+            left: false,
+        })
+        expect(resolveReplayExpertPreviewFrameEdges(new DOMRect(105, 50, 795, 500), previewBounds)).toEqual({
+            top: false,
+            right: false,
+            bottom: false,
+            left: false,
+        })
+        expect(resolveReplayExpertPreviewFrameEdges(new DOMRect(106, 50, 794, 500), previewBounds)).toEqual({
+            top: false,
+            right: false,
+            bottom: false,
+            left: true,
+        })
+    })
+
     it('keeps the CamBall available in reduced and fullscreen preview modes', () => {
         const {unmount} = render(<ReplayExpertEditor/>, {container: root})
         const camBall = screen.getByTestId('expert-preview-cam-ball')
@@ -383,7 +417,7 @@ describe('Replay Expert editor preview', () => {
         expect(within(header).getByTestId('expert-recording-action-labels').dataset.visible).toBe('true')
     })
 
-    it('opens the Settings drawer from Scene view and keeps Dry Run beside Record', () => {
+    it('returns to the Replay Expert drawer from Scene view and keeps Dry Run beside Record', () => {
         lgs.stores.ui.video.replayExpertEditorActive = true
         render(<ReplayExpertEditor/>, {container: root})
 
@@ -407,7 +441,9 @@ describe('Replay Expert editor preview', () => {
 
         fireEvent.click(settingsButton)
 
-        expect(__.ui.drawerManager.toggle).toHaveBeenCalledWith(SETTINGS_EDITOR_DRAWER)
+        expect(screen.getByTestId('expert-settings-panel')).not.toBeNull()
+        expect(screen.getByRole('button', {name: 'Scene'})).not.toBeNull()
+        expect(__.ui.drawerManager.toggle).not.toHaveBeenCalled()
     })
 
     it('connects disabled widget activation to the mounted Expert timeline', () => {
@@ -506,6 +542,10 @@ describe('Replay Expert editor preview', () => {
     it('uses viewer-sized crop bounds and publishes edits to the video widgets', async () => {
         render(<ReplayExpertEditor/>, {container: root})
         await resize(bounds)
+        const viewerFrame = root.querySelector('.replay-expert-editor__viewer-frame')
+        expect(viewerFrame?.style.display).toBe('none')
+        expect(viewerFrame?.closest('.replay-expert-editor__cropper-surface')).toBeNull()
+        expect(viewerFrame?.querySelectorAll('[data-viewer-frame-edge]')).toHaveLength(4)
         expect(screen.getByTestId('live-crop').dataset).toMatchObject({interactive: 'true', hasBounds: 'true'})
         expect(screen.getByTestId('live-crop').dataset.boundsClass).toBe('replay-expert-editor__cropper-bounds')
         expect(screen.getByTestId('live-crop').dataset).toMatchObject({
@@ -531,6 +571,46 @@ describe('Replay Expert editor preview', () => {
         })
         expect(screen.getByRole('img', {name: 'Format: Story'})).not.toBeNull()
         expect(lgs.stores.ui.video.ratio).toBe('9x16')
+    })
+
+    it('shows only frame edges with preview space and joins corners without leftover dashes', async () => {
+        let canvasBounds = new DOMRect(320, 100, 520, 400)
+        Object.defineProperty(viewer.scene.canvas, 'getBoundingClientRect', {
+            configurable: true,
+            value: () => canvasBounds,
+        })
+        render(<ReplayExpertEditor/>, {container: root})
+        await resize(bounds)
+
+        const viewerFrame = root.querySelector('.replay-expert-editor__viewer-frame')
+        const readFrameEdges = () => Object.fromEntries(
+            [...viewerFrame.querySelectorAll('[data-viewer-frame-edge]')]
+                .map(edge => [edge.dataset.viewerFrameEdge, edge.style.display]),
+        )
+
+        expect(canvasBounds).toMatchObject({left: 320, top: 100, width: 520, height: 400})
+        expect(resolveReplayExpertPreviewFrameEdges(canvasBounds, bounds))
+            .toEqual({top: true, right: true, bottom: true, left: true})
+        expect(readFrameEdges()).toEqual({top: 'block', right: 'block', bottom: 'block', left: 'block'})
+        expect(viewerFrame.style.display).toBe('block')
+        expect(viewerFrame.querySelector('[data-viewer-frame-edge="top"]').style.insetInlineStart).toBe('5px')
+
+        canvasBounds = new DOMRect(220, 100, 720, 400)
+        await resize(bounds)
+        expect(readFrameEdges()).toEqual({top: 'block', right: 'none', bottom: 'block', left: 'none'})
+        expect(viewerFrame.querySelector('[data-viewer-frame-edge="top"]').style.insetInlineStart).toBe('0px')
+        expect(viewerFrame.querySelector('[data-viewer-frame-edge="top"]').style.insetInlineEnd).toBe('0px')
+
+        canvasBounds = new DOMRect(320, 60, 520, 480)
+        await resize(bounds)
+        expect(readFrameEdges()).toEqual({top: 'none', right: 'block', bottom: 'none', left: 'block'})
+        expect(viewerFrame.querySelector('[data-viewer-frame-edge="left"]').style.insetBlockStart).toBe('0px')
+        expect(viewerFrame.querySelector('[data-viewer-frame-edge="left"]').style.insetBlockEnd).toBe('0px')
+
+        canvasBounds = bounds
+        await resize(bounds)
+        expect(viewerFrame.style.display).toBe('none')
+        expect(readFrameEdges()).toEqual({top: 'none', right: 'none', bottom: 'none', left: 'none'})
     })
 
     it('does not reframe the Journey when the startup flight finishes inside the editor', async () => {

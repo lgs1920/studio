@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,7 +31,7 @@ import {
 import {WidgetContextMenu} from '@Components/MainUI/widgets/WidgetContextMenu'
 import {WidgetGridOverlay} from '@Components/MainUI/widgets/WidgetGridOverlay'
 import {WidgetsOrderingPanelContent} from '@Components/MainUI/widgets/ordering/WidgetsOrderingPanelContent'
-import {END, JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS, REPLAY_TIMELINE_WIDGET, SETTINGS_EDITOR_DRAWER, START, VIDEO_WIDGETS_BOARD} from '@Core/constants'
+import {END, JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS, REPLAY_TIMELINE_WIDGET, START, VIDEO_WIDGETS_BOARD} from '@Core/constants'
 import {createPortal} from 'react-dom'
 import {ReplayTimelineContent} from '@Components/MainUI/widgets/list/ReplayTimelineContent'
 import {ReplayExpertPreviewCropZone} from './ReplayExpertPreviewCropZone'
@@ -51,7 +51,7 @@ import {
     REPLAY_VIDEO_QUALITY,
 } from '@Core/ui/replay/ReplayVideoSettings'
 import {REPLAY_VIDEO_RESOLUTION_PROFILES} from '@Core/ui/replay/ReplayVideoRenderSpec'
-import {fitReplayExpertPreview} from './replayExpertPreviewLayout'
+import {fitReplayExpertPreview, resolveReplayExpertPreviewFrameEdges} from './replayExpertPreviewLayout'
 import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
 import {traceReplayExpertPreparationStage} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
@@ -122,9 +122,11 @@ const positionCameraAdjustmentReadout = (area, surface, layout) => {
     return true
 }
 
-/** Fit the viewer and size its overlay from the rendered Cesium canvas bounds. */
+/** Fit Cesium and frame the visible viewer edge above the crop mask. */
 const applyPreviewLayout = (area, surface, aspectRatio) => {
+    const viewerFrame = document.querySelector('.replay-expert-editor__viewer-frame')
     if (!area || !surface) {
+        if (viewerFrame) viewerFrame.style.display = 'none'
         return
     }
 
@@ -132,6 +134,7 @@ const applyPreviewLayout = (area, surface, aspectRatio) => {
     const areaBounds = area.getBoundingClientRect()
     const layout = fitReplayExpertPreview(surface.viewport, areaBounds, aspectRatio)
     if (!layout) {
+        if (viewerFrame) viewerFrame.style.display = 'none'
         surfaceStyle.removeProperty('--replay-expert-preview-surface-clip')
         for (const property of [
             '--replay-expert-preview-viewer-left',
@@ -192,6 +195,36 @@ const applyPreviewLayout = (area, surface, aspectRatio) => {
         bottom: Math.min(window.innerHeight, canvasBounds.bottom, previewBounds.bottom),
     }
     const hasVisibleViewer = visibleViewer.right > visibleViewer.left && visibleViewer.bottom > visibleViewer.top
+    const frameEdges = resolveReplayExpertPreviewFrameEdges(canvasBounds, previewBounds)
+    const hasFrameEdges = Object.values(frameEdges).some(Boolean)
+    if (viewerFrame) {
+        viewerFrame.style.display = hasVisibleViewer && hasFrameEdges ? 'block' : 'none'
+        const frameEdgeElements = Object.fromEntries(
+            [...viewerFrame.querySelectorAll('[data-viewer-frame-edge]')]
+                .map(edgeElement => [edgeElement.dataset.viewerFrameEdge, edgeElement]),
+        )
+        for (const edgeElement of viewerFrame.querySelectorAll('[data-viewer-frame-edge]')) {
+            edgeElement.style.display = frameEdges[edgeElement.dataset.viewerFrameEdge] ? 'block' : 'none'
+        }
+        for (const edge of ['top', 'bottom']) {
+            if (frameEdgeElements[edge]) {
+                frameEdgeElements[edge].style.insetInlineStart = frameEdges.left ? '5px' : '0px'
+                frameEdgeElements[edge].style.insetInlineEnd = frameEdges.right ? '5px' : '0px'
+            }
+        }
+        for (const edge of ['left', 'right']) {
+            if (frameEdgeElements[edge]) {
+                frameEdgeElements[edge].style.insetBlockStart = frameEdges.top ? '5px' : '0px'
+                frameEdgeElements[edge].style.insetBlockEnd = frameEdges.bottom ? '5px' : '0px'
+            }
+        }
+        if (hasVisibleViewer) {
+            viewerFrame.style.left = `${visibleViewer.left}px`
+            viewerFrame.style.top = `${visibleViewer.top}px`
+            viewerFrame.style.width = `${visibleViewer.right - visibleViewer.left}px`
+            viewerFrame.style.height = `${visibleViewer.bottom - visibleViewer.top}px`
+        }
+    }
     const visibleViewerClip = hasVisibleViewer
         ? `inset(${visibleViewer.top}px ${window.innerWidth - visibleViewer.right}px ${window.innerHeight - visibleViewer.bottom}px ${visibleViewer.left}px)`
         : 'inset(50%)'
@@ -434,7 +467,7 @@ export const ReplayExpertEditor = () => {
     const previewAspectRatio = selectedFormat?.locked === true && Number.isFinite(selectedRatio) && selectedRatio > 0
         ? selectedRatio
         : null
-    const previewBackdropContainer = !isPreviewFullscreen && typeof document !== 'undefined'
+    const previewBackdropContainer = typeof document !== 'undefined'
         ? document.getElementById('lgs1920-container')
         : null
     /** Flush the latest panel layout to browser storage. */
@@ -723,7 +756,7 @@ export const ReplayExpertEditor = () => {
                                             variant="brand"
                                             appearance="plain"
                                             aria-label={UI_ACTIONS.openReplayExpertSceneSettings.label}
-                                            onClick={() => __.ui.drawerManager.toggle(SETTINGS_EDITOR_DRAWER)}
+                                            onClick={togglePreviewMode}
                                         >
                                             <WaIcon {...UI_ACTIONS.openReplayExpertSceneSettings.icon} aria-hidden="true"/>
                                         </WaButton>

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-30
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -111,6 +111,12 @@ export const ReplayExpertPreviewCropZone = ({context}) => {
                         />
                     </div>
                 )}
+            </div>
+            <div className="replay-expert-editor__viewer-frame" aria-hidden="true">
+                <span className="replay-expert-editor__viewer-frame-edge replay-expert-editor__viewer-frame-edge--top" data-viewer-frame-edge="top"/>
+                <span className="replay-expert-editor__viewer-frame-edge replay-expert-editor__viewer-frame-edge--right" data-viewer-frame-edge="right"/>
+                <span className="replay-expert-editor__viewer-frame-edge replay-expert-editor__viewer-frame-edge--bottom" data-viewer-frame-edge="bottom"/>
+                <span className="replay-expert-editor__viewer-frame-edge replay-expert-editor__viewer-frame-edge--left" data-viewer-frame-edge="left"/>
             </div>
             <div
                 className="replay-expert-editor__video-widget-bounds defined"

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-29
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -51,4 +51,20 @@ export const fitReplayExpertPreview = (viewport, area, aspectRatio) => {
     }
 
     return {width, height, scale, crop, viewer}
+}
+
+/**
+ * Identify preview edges where the viewer leaves surrounding panel space.
+ * @param {DOMRect} viewerBounds - Visible Cesium canvas bounds in window coordinates.
+ * @param {DOMRect} previewBounds - Available preview bounds in window coordinates.
+ * @returns {{top: boolean, right: boolean, bottom: boolean, left: boolean}} Edges requiring a frame.
+ */
+export const resolveReplayExpertPreviewFrameEdges = (viewerBounds, previewBounds) => {
+    const edgeTolerance = 5
+    return {
+        top: viewerBounds.top - previewBounds.top > edgeTolerance,
+        right: previewBounds.right - viewerBounds.right > edgeTolerance,
+        bottom: previewBounds.bottom - viewerBounds.bottom > edgeTolerance,
+        left: viewerBounds.left - previewBounds.left > edgeTolerance,
+    }
 }
