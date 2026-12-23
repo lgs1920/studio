@@ -399,7 +399,7 @@ body.lgs-replay-expert-editor-active #drawer-root {
 
         & .basic-replay-appearance :is(.basic-replay-appearance__border-mode, .basic-replay-appearance__sizes) wa-radio:not(.is-selected):hover {
             border-color: var(--wa-color-brand-border-normal);
-            background: var(--wa-color-brand-fill-quiet);
+            background: var(--lgs-brand-hover-fill-color);
         }
     }
 

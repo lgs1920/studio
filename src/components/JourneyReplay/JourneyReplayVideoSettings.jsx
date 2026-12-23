@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-27
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,7 +26,7 @@ export const JourneyReplayVideoSettings = () => {
 
     return (
         <div className="basic-replay-settings-drawer wa-theme-lgs1920">
-            <div className="video-recording-settings-popup video-recording-settings-popup--basic lgs-card wa-theme-lgs1920">
+            <div className="video-recording-settings-popup video-recording-settings-popup--basic wa-theme-lgs1920">
                 <div className="basic-replay-settings-scroll-content">
                     <div className="basic-replay-settings-core">
                         <section className="basic-replay-settings-video" aria-label="Video settings">

@@ -1598,7 +1598,6 @@ export const JourneyReplayDrawer = memo(({
                                          <div className="replay-drawer-pinned-row">
                                              <WaSwitch
                                                  label-at-start
-                                                 width-auto
                                                  size="xs"
                                                  className="replay-hide-other-journeys-switch"
                                                  checked={hideOtherJourneys}

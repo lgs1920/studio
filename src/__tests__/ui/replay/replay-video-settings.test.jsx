@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-27
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -65,8 +65,12 @@ describe('JourneyReplayVideoSettings', () => {
             '.basic-replay-settings-drawer .video-recording-settings-popup--basic .basic-replay-settings-core',
         )
         expect(settingsPopup).not.toBeNull()
-        expect(settingsPopup?.parentElement?.parentElement?.classList.contains('wa-theme-lgs1920')).toBe(true)
-        expect(settingsPopup?.parentElement?.parentElement?.classList.contains('lgs-card')).toBe(true)
+        const settingsContainer = settingsPopup?.closest('.basic-replay-settings-drawer')
+        const settingsSurface = settingsPopup?.closest('.video-recording-settings-popup--basic')
+        expect(settingsContainer?.classList.contains('wa-theme-lgs1920')).toBe(true)
+        expect(settingsSurface?.classList.contains('video-recording-settings-popup')).toBe(true)
+        expect(settingsSurface?.classList.contains('wa-theme-lgs1920')).toBe(true)
+        expect(settingsSurface?.classList.contains('lgs-card')).toBe(false)
         const ratioRow = screen.getByRole('group', {name: 'Ratio'})
         const qualityRow = screen.getByRole('group', {name: 'Quality'})
         expect(ratioRow.classList.contains('basic-replay-settings-row--split')).toBe(true)
