@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-23
  *
  *
  * Copyright © 2026 LGS1920
@@ -265,6 +265,8 @@ body.lgs-basic-replay-preparation-preview-active {
 
 .lgs-basic-replay-preparation-cropper-surface {
     position: fixed;
+    /* Keep the Replay crop mask and border above Cesium and its map overlays. */
+    z-index: calc(var(--lgs-video-widgets-zindex) + 1);
     inset: 0;
     pointer-events: none;
 }
@@ -288,6 +290,13 @@ body.lgs-basic-replay-preparation-preview-active {
     transform: var(--lgs-basic-replay-preview-surface-transform, none);
     transform-origin: top left;
     clip-path: var(--lgs-basic-replay-preview-surface-clip, none);
+}
+
+body.lgs-basic-replay-preparation-preview-active {
+    & .lgs-widget-control-box.crop-moveable-on-map {
+        /* Keep crop handles above the mask while application panels stay above this layer. */
+        z-index: var(--lgs-ui-layer-zindex) !important;
+    }
 }
 
 @container replay-video-preparation-header (max-width: 1440px) {
