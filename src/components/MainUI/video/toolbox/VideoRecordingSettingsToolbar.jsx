@@ -83,6 +83,7 @@ import {useOptionalSnapshot} from '@Utils/ValtioUtils'
 import { VideoRecordingSettingsMenuContent } from './VideoRecordingSettingsMenus'
 import {VideoExportRenderOptions} from './VideoExportRenderOptions'
 import {BasicReplaySettingsRow} from './BasicReplaySettingsRow'
+import {BasicReplayWidgetSettings} from './BasicReplayWidgetSettings'
 import {BasicReplaySamplingSettings} from './BasicReplaySamplingSettings'
 import {BasicReplayAppearanceSettings} from './BasicReplayAppearanceSettings'
 import {BasicReplayPOISettings} from './BasicReplayPOISettings'
@@ -628,36 +629,10 @@ export const VideoRecordingSettingsToolbar = memo(({
                         <BasicReplayPOISettings/>
                     </WaTabPanel>
                     <WaTabPanel name="basic-replay-widgets">
-                        <section className="basic-replay-widget-settings" aria-label={UI_LABELS.widgets}>
-                            <BasicReplaySettingsRow
-                                label={UI_ACTIONS.showCompassWidget.label}
-                                labelFor="basic-replay-show-compass"
-                                icon={UI_ACTIONS.showCompassWidget.icon}
-                            >
-                                <WaSwitch
-                                    id="basic-replay-show-compass"
-                                    className="basic-replay-widget-settings__switch"
-                                    size="xs"
-                                    aria-labelledby="basic-replay-show-compass-label"
-                                    checked={basicWidgetVisibility.showCompass}
-                                    onChange={event => handleBasicWidgetVisibilityChange('showCompass', event)}
-                                />
-                            </BasicReplaySettingsRow>
-                            <BasicReplaySettingsRow
-                                label={UI_ACTIONS.showProfileWidget.label}
-                                labelFor="basic-replay-show-profile"
-                                icon={UI_ACTIONS.showProfileWidget.icon}
-                            >
-                                <WaSwitch
-                                    id="basic-replay-show-profile"
-                                    className="basic-replay-widget-settings__switch"
-                                    size="xs"
-                                    aria-labelledby="basic-replay-show-profile-label"
-                                    checked={basicWidgetVisibility.showProfile}
-                                    onChange={event => handleBasicWidgetVisibilityChange('showProfile', event)}
-                                />
-                            </BasicReplaySettingsRow>
-                        </section>
+                        <BasicReplayWidgetSettings
+                            visibility={basicWidgetVisibility}
+                            onVisibilityChange={handleBasicWidgetVisibilityChange}
+                        />
                     </WaTabPanel>
                     <WaTabPanel name="basic-replay-stop-clip">
                         <section className="basic-replay-stop-clip-settings" aria-label={UI_LABELS.introOutro}>

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-14
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,7 @@
 
 import {
     filterReplayVideoWidgetKeys,
+    getBasicReplayWidgetVisibility,
     getReplayVideoWidgetTypes,
     getReplayVideoWidgetKeys,
     getReplayVideoWidgetRegistrationId,
@@ -25,6 +26,7 @@ import {
     REPLAY_VIDEO_WIDGET_TYPES,
     REPLAY_VIDEO_BASIC_WIDGET_TYPES,
 } from '@Core/ui/replay/ReplayVideoWidgetPolicy'
+import {DYNAMIC_STATS_WIDGET} from '@Core/constants'
 import {afterEach, describe, expect, it} from 'vitest'
 
 describe('Replay video widget policy', () => {
@@ -41,11 +43,21 @@ describe('Replay video widget policy', () => {
         expect(REPLAY_VIDEO_BASIC_WIDGET_TYPES).toEqual([
             'compass-widget',
             'credits-widget',
+            DYNAMIC_STATS_WIDGET,
             'logo-widget',
             'profile-widget',
         ])
         expect(getReplayVideoWidgetTypes({basicReplay: false})).toEqual(REPLAY_VIDEO_WIDGET_TYPES)
         expect(getReplayVideoWidgetTypes({basicReplay: true})).toEqual(REPLAY_VIDEO_BASIC_WIDGET_TYPES)
+        expect(getReplayVideoWidgetTypes({
+            basicReplay: true,
+            widgetVisibility: {showCompass: true, showDynamicStats: false, showProfile: true},
+        })).not.toContain(DYNAMIC_STATS_WIDGET)
+    })
+
+    it('defaults Dynamic Stats on and reads its visibility from the Journey', () => {
+        expect(getBasicReplayWidgetVisibility({replay: {basic: {}}}).showDynamicStats).toBe(true)
+        expect(getBasicReplayWidgetVisibility({replay: {basic: {showDynamicStats: false}}}).showDynamicStats).toBe(false)
     })
 
     it('keeps only one Compass instance visible in Basic Replay', () => {
@@ -58,6 +70,20 @@ describe('Replay video widget policy', () => {
             'compass-widget#basic-replay#top',
             'credits-widget#basic-replay',
         ])
+    })
+
+    it('keeps one Basic-owned Dynamic Stats instance only when enabled', () => {
+        const widgetVisibility = {showCompass: true, showDynamicStats: true, showProfile: true}
+        expect(filterReplayVideoWidgetKeys([
+            `${DYNAMIC_STATS_WIDGET}#basic-replay#top`,
+            `${DYNAMIC_STATS_WIDGET}#expert-replay#expert`,
+            `${DYNAMIC_STATS_WIDGET}#basic-replay#bottom`,
+        ], {basicReplay: true, widgetVisibility})).toEqual([
+            `${DYNAMIC_STATS_WIDGET}#basic-replay#top`,
+        ])
+        expect(filterReplayVideoWidgetKeys([
+            `${DYNAMIC_STATS_WIDGET}#basic-replay`,
+        ], {basicReplay: true, widgetVisibility: {...widgetVisibility, showDynamicStats: false}})).toEqual([])
     })
 
     it('keeps one copy of the mandatory brand and attribution widgets in Expert Replay', () => {
@@ -198,6 +224,8 @@ describe('Replay video widget policy', () => {
 
         expect(getReplayVideoWidgetRegistrationId('profile-widget', {basicReplay: true}))
             .toBe('profile-widget#basic-replay')
+        expect(getReplayVideoWidgetRegistrationId(DYNAMIC_STATS_WIDGET, {basicReplay: true}))
+            .toBe(`${DYNAMIC_STATS_WIDGET}#basic-replay`)
         expect(getReplayVideoWidgetRegistrationId('profile-widget', {basicReplay: false}))
             .toBe('profile-widget#expert-replay')
         expect(resolveReplayVideoWidgetMode(basicId)).toBe('basic')

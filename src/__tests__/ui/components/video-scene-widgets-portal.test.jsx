@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -78,6 +78,7 @@ describe('VideoSceneWidgetsPortal', () => {
                     ['logo-widget', {name: 'Logo'}],
                 ])}],
                 ['journey-widgets', {widgets: new Map([
+                    ['dynamic-stats-widget', {name: 'Dynamic Stats'}],
                     ['profile-widget', {name: 'Elevation Profile'}],
                 ])}],
             ]),
@@ -90,6 +91,7 @@ describe('VideoSceneWidgetsPortal', () => {
             },
         }
         globalThis.lgs = {
+            theJourney: {slug: 'journey-a', replay: {basic: {showDynamicStats: false}}},
             settings: {
                 ui: {
                     replay: {
@@ -243,6 +245,25 @@ describe('VideoSceneWidgetsPortal', () => {
             expect(portalHarness.renderWidget).toHaveBeenCalledWith(
                 'journey-widgets',
                 'profile-widget#basic-replay',
+                {
+                    forceRefresh: true,
+                    widgetsBoard: 'video-crop-zone',
+                    replayMode: 'basic',
+                },
+            )
+        })
+    })
+
+    it('registers Dynamic Stats by default under a Basic-owned stable instance ID', async () => {
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+        globalThis.lgs.theJourney.replay = {basic: {}}
+
+        render(<VideoSceneWidgetsPortal context={proxy({})}/>)
+
+        await waitFor(() => {
+            expect(portalHarness.renderWidget).toHaveBeenCalledWith(
+                'journey-widgets',
+                'dynamic-stats-widget#basic-replay',
                 {
                     forceRefresh: true,
                     widgetsBoard: 'video-crop-zone',

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -781,6 +781,7 @@ export const defaultBasicReplaySettings = () => {
         preparationCameraView: null,
         dryRun: false,
         showCompass: true,
+        showDynamicStats: true,
         showProfile: true,
     }
 }
@@ -789,7 +790,7 @@ export const defaultBasicReplaySettings = () => {
  * Persist Basic Replay widget visibility on the active Journey after edits settle.
  * @param {Object} visibility - Widget visibility updates.
  * @param {Object|null} [journey=currentReplayJourney()] - Journey receiving the settings.
- * @returns {{showCompass: boolean, showProfile: boolean}|null} Saved visibility or null without a Journey.
+ * @returns {{showCompass: boolean, showDynamicStats: boolean, showProfile: boolean}|null} Saved visibility or null without a Journey.
  */
 export const syncJourneyBasicReplayWidgetVisibility = (visibility = {}, journey = currentReplayJourney()) => {
     if (!journey) {
@@ -800,6 +801,9 @@ export const syncJourneyBasicReplayWidgetVisibility = (visibility = {}, journey 
     const basic = getBasicReplaySettings(replay) ?? {}
     const nextVisibility = {
         showCompass: visibility.showCompass === undefined ? basic.showCompass !== false : visibility.showCompass === true,
+        showDynamicStats: visibility.showDynamicStats === undefined
+            ? basic.showDynamicStats !== false
+            : visibility.showDynamicStats === true,
         showProfile: visibility.showProfile === undefined ? basic.showProfile !== false : visibility.showProfile === true,
     }
     journey.replay = writeBasicReplaySettings(replay, {
@@ -896,6 +900,7 @@ export const normalizeBasicReplaySettings = (settings = {}) => {
         ),
         sampleIntervalSeconds: normalizeReplaySampleIntervalSeconds(settings?.sampleIntervalSeconds),
         showCompass: settings?.showCompass !== false,
+        showDynamicStats: settings?.showDynamicStats !== false,
         showProfile: settings?.showProfile !== false,
         dryRun: settings?.dryRun === true,
         camera,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {
     COMPASS_WIDGET,
     CREDITS_WIDGET,
+    DYNAMIC_STATS_WIDGET,
     LOGO_WIDGET,
     PROFILE_WIDGET,
     REPLAY_RECORDING_MONITOR_WIDGET_ID,
@@ -41,11 +42,12 @@ export const REPLAY_VIDEO_WIDGET_TYPES = Object.freeze([
 ])
 
 /**
- * Widget types required by Basic Replay video composition.
+ * Widget types available in Basic Replay video composition.
  */
 export const REPLAY_VIDEO_BASIC_WIDGET_TYPES = Object.freeze([
     COMPASS_WIDGET,
     CREDITS_WIDGET,
+    DYNAMIC_STATS_WIDGET,
     LOGO_WIDGET,
     PROFILE_WIDGET,
 ])
@@ -55,9 +57,12 @@ export const REPLAY_VIDEO_MODE_EXPERT = 'expert'
 
 /** Stable instance ID for the profile widget automatically added to Basic Replay. */
 export const BASIC_REPLAY_PROFILE_WIDGET_ID = `${PROFILE_WIDGET}#basic-replay`
+/** Stable instance ID for Dynamic Stats automatically added to Basic Replay. */
+export const BASIC_REPLAY_DYNAMIC_STATS_WIDGET_ID = `${DYNAMIC_STATS_WIDGET}#basic-replay`
 
 const REPLAY_VIDEO_BASIC_WIDGET_TYPE_SET = new Set(REPLAY_VIDEO_BASIC_WIDGET_TYPES)
 const REPLAY_VIDEO_WIDGET_TYPE_SET = new Set(REPLAY_VIDEO_WIDGET_TYPES)
+const BASIC_REPLAY_STABLE_WIDGET_TYPE_SET = new Set([DYNAMIC_STATS_WIDGET, PROFILE_WIDGET])
 
 const REPLAY_VIDEO_NON_CONTENT_TYPES = new Set([
     VIDEO_CROP_ZONE,
@@ -132,12 +137,13 @@ export const isReplayVideoWidgetOwnedByMode = (widgetId, replayMode, entry = nul
 /**
  * Resolve the per-Journey visibility preferences for Basic Replay widgets.
  * @param {Object|null} [journey=currentReplayJourney()] - Journey supplying Replay settings.
- * @returns {{showCompass: boolean, showProfile: boolean}} Basic widget visibility.
+ * @returns {{showCompass: boolean, showDynamicStats: boolean, showProfile: boolean}} Basic widget visibility.
  */
 export const getBasicReplayWidgetVisibility = (journey = currentReplayJourney()) => {
     const basic = getBasicReplaySettings(journey?.replay)
     return {
         showCompass: basic?.showCompass !== false,
+        showDynamicStats: basic?.showDynamicStats !== false,
         showProfile: basic?.showProfile !== false,
     }
 }
@@ -151,18 +157,18 @@ export const getBasicReplayWidgetVisibility = (journey = currentReplayJourney())
  * @returns {string} Widget type or mode-specific instance ID.
  */
 export const getReplayVideoWidgetRegistrationId = (widgetType, {basicReplay = isBasicReplayActive()} = {}) => (
-    basicReplay && widgetType === PROFILE_WIDGET
-        ? BASIC_REPLAY_PROFILE_WIDGET_ID
+    basicReplay && BASIC_REPLAY_STABLE_WIDGET_TYPE_SET.has(widgetType)
+        ? (widgetType === DYNAMIC_STATS_WIDGET ? BASIC_REPLAY_DYNAMIC_STATS_WIDGET_ID : BASIC_REPLAY_PROFILE_WIDGET_ID)
         : scopeReplayVideoWidgetId(widgetType, basicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT)
 )
 
 /**
- * Return the widget types that Replay must register for the active mode.
+ * Return the widget types Replay must register for the active mode and visibility settings.
  *
  * @param {Object} options - Replay widget policy options.
  * @param {boolean} [options.basicReplay] - Whether Basic Replay is active.
- * @param {{showCompass: boolean, showProfile: boolean}} [options.widgetVisibility] - Per-Journey widget visibility.
- * @returns {string[]} Required widget type identifiers.
+ * @param {{showCompass: boolean, showDynamicStats: boolean, showProfile: boolean}} [options.widgetVisibility] - Per-Journey widget visibility.
+ * @returns {string[]} Widget type identifiers to register.
  */
 export const getReplayVideoWidgetTypes = ({
     basicReplay = isBasicReplayActive(),
@@ -170,6 +176,7 @@ export const getReplayVideoWidgetTypes = ({
 } = {}) => basicReplay
     ? REPLAY_VIDEO_BASIC_WIDGET_TYPES.filter(widgetType => (
         (widgetType !== COMPASS_WIDGET || widgetVisibility.showCompass)
+        && (widgetType !== DYNAMIC_STATS_WIDGET || widgetVisibility.showDynamicStats)
         && (widgetType !== PROFILE_WIDGET || widgetVisibility.showProfile)
     ))
     : REPLAY_VIDEO_WIDGET_TYPES
@@ -179,7 +186,7 @@ export const getReplayVideoWidgetTypes = ({
  * @param {string} widgetId - Widget type or instance identifier.
  * @param {Object} options - Replay mode and widget visibility options.
  * @param {boolean} [options.basicReplay] - Whether Basic Replay restrictions apply.
- * @param {{showCompass: boolean, showProfile: boolean}} [options.widgetVisibility] - Per-Journey widget visibility.
+ * @param {{showCompass: boolean, showDynamicStats: boolean, showProfile: boolean}} [options.widgetVisibility] - Per-Journey widget visibility.
  * @returns {boolean} Whether the widget is included in Replay.
  */
 export const isReplayVideoWidgetAllowed = (widgetId, {
@@ -195,6 +202,7 @@ export const isReplayVideoWidgetAllowed = (widgetId, {
             entry,
         )
         || (basicReplay && widgetType === COMPASS_WIDGET && !widgetVisibility.showCompass)
+        || (basicReplay && widgetType === DYNAMIC_STATS_WIDGET && !widgetVisibility.showDynamicStats)
         || (basicReplay && widgetType === PROFILE_WIDGET && !widgetVisibility.showProfile)) {
         return false
     }
@@ -209,7 +217,7 @@ export const isReplayVideoWidgetAllowed = (widgetId, {
  * @param {string[]} widgetKeys - Registered widget identifiers.
  * @param {Object} options - Replay mode and widget visibility options.
  * @param {boolean} [options.basicReplay] - Whether Basic Replay restrictions apply.
- * @param {{showCompass: boolean, showProfile: boolean}} [options.widgetVisibility] - Per-Journey widget visibility.
+ * @param {{showCompass: boolean, showDynamicStats: boolean, showProfile: boolean}} [options.widgetVisibility] - Per-Journey widget visibility.
  * @returns {string[]} Widget identifiers allowed for Replay.
  */
 export const filterReplayVideoWidgetKeys = (widgetKeys, options = {}) => {

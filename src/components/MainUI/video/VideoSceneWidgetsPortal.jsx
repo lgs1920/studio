@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-28
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -86,8 +86,6 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const basicReplay = !expertPreview && isJourneyReplayBasicMode({replay})
     const replayMode = basicReplay ? REPLAY_VIDEO_MODE_BASIC : REPLAY_VIDEO_MODE_EXPERT
     const widgetVisibility = getBasicReplayWidgetVisibility(main?.theJourney)
-    const showBasicCompass = widgetVisibility.showCompass
-    const showBasicProfile = widgetVisibility.showProfile
     const previewOnly = videoCaptureActive || synchronizedRecording
     const _rehydrateKey = useRef('')
     const allWidgetEntries = Array.from(list.entries())
@@ -101,7 +99,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         widgetIdsForPolicy,
         {
             basicReplay,
-            widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
+            widgetVisibility,
             widgetEntries: widgetEntryById,
         },
     ))
@@ -126,7 +124,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
         ])
         : rawSavedTimelineWidgetIds, {
         basicReplay,
-        widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
+        widgetVisibility,
         widgetEntries: widgetEntryById,
     }).join('|')
     const registeredIds = new Set(widgetIds.split('|').filter(Boolean))
@@ -134,7 +132,7 @@ export const VideoSceneWidgetsPortal = memo(({context, hidden = false}) => {
     const savedTimelineWidgetIds = timelineWidgetIds.split('|').filter(Boolean)
     const requiredWidgetTypes = getReplayVideoWidgetTypes({
         basicReplay,
-        widgetVisibility: {showCompass: showBasicCompass, showProfile: showBasicProfile},
+        widgetVisibility,
     })
     const missingRequiredWidgetIds = requiredWidgetTypes.filter(type => !registeredTypes.has(type))
         .map(type => savedTimelineWidgetIds.find(id => id.split('#')[0] === type)

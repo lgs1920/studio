@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,6 +32,7 @@ import {
     syncJourneyBasicReplayEndFocus,
     syncJourneyBasicReplaySampleCount,
     syncJourneyBasicReplaySampling,
+    syncJourneyBasicReplayWidgetVisibility,
     syncJourneyReplayStartPosition,
     REPLAY_USER_MODE_BASIC,
     REPLAY_USER_MODE_EXPERT,
@@ -121,6 +122,23 @@ describe('Replay user modes', () => {
         finally {
             vi.unstubAllGlobals()
         }
+    })
+
+    it('defaults Dynamic Stats on and persists Basic widget visibility on the Journey', () => {
+        expect(defaultBasicReplaySettings().showDynamicStats).toBe(true)
+        expect(normalizeBasicReplaySettings({}).showDynamicStats).toBe(true)
+        expect(normalizeBasicReplaySettings({showDynamicStats: false}).showDynamicStats).toBe(false)
+
+        const journey = {
+            replay: {simple: {showDynamicStats: false}},
+        }
+        expect(syncJourneyBasicReplayWidgetVisibility({showDynamicStats: true}, journey)).toEqual({
+            showCompass: true,
+            showDynamicStats: true,
+            showProfile: true,
+        })
+        expect(journey.replay.basic.showDynamicStats).toBe(true)
+        expect(journey.replay).not.toHaveProperty('simple')
     })
 
     it('keeps active Basic preparation authoritative over the saved Expert mode', () => {

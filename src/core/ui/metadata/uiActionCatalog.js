@@ -416,6 +416,10 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Show Profile',
         icon: UI_ICONS.elevationProfile,
     },
+    showDynamicStatsWidget: {
+        label: 'Show Dynamic Stats',
+        icon: UI_ICONS.elevationProfile,
+    },
     expand: {
         label: 'Expand',
         icon: UI_ICONS.expand,
