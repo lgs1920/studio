@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -1633,6 +1633,27 @@ wa-input, wa-number-input {
     color: var(--lgs-brand-text-color);
 }
 
+wa-input {
+    &::part(input-wrapper) {
+        background-color: var(--wa-color-surface-default);
+        border-color: transparent;
+    }
+}
+
+wa-number-input {
+    &::part(number-input) {
+        background-color: var(--wa-color-surface-default);
+        border-color: transparent;
+    }
+}
+
+wa-textarea {
+    &::part(textarea-wrapper) {
+        background-color: var(--wa-color-surface-default);
+        border-color: transparent;
+    }
+}
+
 wa-input.lgs--short-input::part(input), wa-number-input.lgs--short-input::part(input) {
     width: 3rem;
     padding: 0
@@ -2846,13 +2867,22 @@ wa-select::part(listbox) {
     box-sizing: border-box;
     padding-block: var(--lgs-select-listbox-padding-block);
     padding-inline: var(--lgs-select-listbox-padding-inline);
+    background-color: var(--wa-form-control-background-color);
     scrollbar-width: thin;
     scrollbar-color: var(--lgs-scrollbar-thumb-color) var(--lgs-scrollbar-track-color);
+}
+
+wa-dropdown {
+    &::part(menu) {
+        background-color: var(--wa-form-control-background-color);
+    }
 }
 
 wa-select::part(combobox) {
     color: var(--lgs-select-color);
     border-color: var(--lgs-select-border-color);
+    border-style: var(--wa-form-control-border-style);
+    border-width: var(--wa-form-control-border-width);
     background-color: var(--lgs-select-bg-color);
 }
 
