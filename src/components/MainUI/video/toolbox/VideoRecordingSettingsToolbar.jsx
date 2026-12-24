@@ -497,9 +497,15 @@ export const VideoRecordingSettingsToolbar = memo(({
     }, [replay.recordingSync, shouldShowToolbar, syncCropFrame])
 
     useEffect(() => {
-        if ((!shouldShowToolbar || !basicPreparation)
-            && __.ui.drawerManager.isCurrent(BASIC_REPLAY_SETTINGS_DRAWER)) {
-            __.ui.drawerManager.close()
+        const drawerManager = __.ui.drawerManager
+        if (shouldShowToolbar && basicPreparation) {
+            if (!drawerManager.isCurrent(BASIC_REPLAY_SETTINGS_DRAWER)) {
+                drawerManager.open(BASIC_REPLAY_SETTINGS_DRAWER)
+            }
+            return
+        }
+        if (drawerManager.isCurrent(BASIC_REPLAY_SETTINGS_DRAWER)) {
+            drawerManager.close()
         }
     }, [basicPreparation, shouldShowToolbar])
 
@@ -617,7 +623,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                 >
                     <WaTab slot="nav" panel="basic-replay-pois">{UI_LABELS.pois}</WaTab>
                     <WaTab slot="nav" panel="basic-replay-widgets">{UI_LABELS.widgets}</WaTab>
-                    <WaTab slot="nav" panel="basic-replay-stop-clip">{UI_LABELS.clips}</WaTab>
+                    <WaTab slot="nav" panel="basic-replay-stop-clip">{UI_LABELS.introOutro}</WaTab>
                     <WaTabPanel name="basic-replay-pois">
                         <BasicReplayPOISettings/>
                     </WaTabPanel>
@@ -654,7 +660,7 @@ export const VideoRecordingSettingsToolbar = memo(({
                         </section>
                     </WaTabPanel>
                     <WaTabPanel name="basic-replay-stop-clip">
-                        <section className="basic-replay-stop-clip-settings" aria-label={UI_LABELS.clips}>
+                        <section className="basic-replay-stop-clip-settings" aria-label={UI_LABELS.introOutro}>
                             <BasicReplaySettingsRow label="End Focus" labelFor="basic-replay-end-focus" icon="rotate">
                                 <WaSwitch
                                     id="basic-replay-end-focus"
