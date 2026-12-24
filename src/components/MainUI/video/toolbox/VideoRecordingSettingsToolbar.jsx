@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -293,6 +293,9 @@ export const VideoRecordingSettingsToolbar = memo(({
             return
         }
 
+        const revision = $video.mediaHandoffRevision
+        /** Closing preparation invalidates pending work even if another editor opens immediately. */
+        const isCurrentPreparation = () => $video.editing === true && revision === $video.mediaHandoffRevision
         const replayPreparationActive = basicPreparation
             || $video.timelinePreviewActive === true
             || $video.replayExpertEditorActive === true
@@ -304,12 +307,21 @@ export const VideoRecordingSettingsToolbar = memo(({
             // Finish map rotation and its position update before freezing preparation/crop state.
             updateReplaySceneTransitionStep(sceneTransitionRevision, 'Stopping map rotation…')
             await __.ui.cameraManager?.stopRotate?.()
+            if (!isCurrentPreparation()) {
+                return
+            }
             traceReplayRecordingStage('rotation-stopped')
             updateReplaySceneTransitionStep(sceneTransitionRevision, 'Synchronizing Replay crop…')
             await syncCropFrame('before-recording')
+            if (!isCurrentPreparation()) {
+                return
+            }
             traceReplayRecordingStage('pre-recording-crop-synced')
             updateReplaySceneTransitionStep(sceneTransitionRevision, 'Preparing Replay camera…')
             const prepared = await __.ui.replay?.prepareReplayCamera?.({journey: lgs.theJourney})
+            if (!isCurrentPreparation()) {
+                return
+            }
             if (prepared === false) {
                 finishReplayRecordingTrace({status: 'camera-preparation-rejected'})
                 finishReplaySceneTransition(sceneTransitionRevision, {force: true})

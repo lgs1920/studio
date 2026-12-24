@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -298,6 +298,29 @@ describe('Replay recording media handoff', () => {
         expect(lgs.stores.ui.video.editing).toBe(true)
         expect(stopReplayRecordingMonitor).toHaveBeenLastCalledWith({dryRunCompleted: frameCount === 3})
         expect(readyListener).not.toHaveBeenCalled()
+    })
+
+    it('leaves editing closed when capture starts without Replay preparation', async () => {
+        lgs.stores.replay.recordingSync = false
+        render(<VideoRecordingScreenArea/>)
+        await waitFor(() => expect(UIToast.error).toHaveBeenCalledOnce())
+        expect(lgs.stores.ui.video).toMatchObject({preRecording: false, editing: false})
+        expect(exportReplayDeferredMp4).not.toHaveBeenCalled()
+    })
+
+    it('keeps editing closed when cancellation supersedes an export before unmount', async () => {
+        const recording = pendingExport()
+        exportReplayDeferredMp4.mockReturnValueOnce(recording.promise)
+        render(<VideoRecordingScreenArea/>)
+        await waitFor(() => expect(exportReplayDeferredMp4).toHaveBeenCalledOnce())
+        await act(async () => {
+            const $video = lgs.stores.ui.video
+            $video.mediaHandoffRevision += 1
+            $video.editing = false
+            recording.resolve(videoResult('obsolete.mp4'))
+        })
+        expect(readyListener).not.toHaveBeenCalled()
+        expect(lgs.stores.ui.video.editing).toBe(false)
     })
 
     it('does not deliver an export resolved after cancellation', async () => {

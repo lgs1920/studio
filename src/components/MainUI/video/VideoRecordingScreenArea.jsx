@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-30
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -401,7 +401,7 @@ export const VideoRecordingScreenArea = memo(() => {
             }
         }
         finally {
-            if (startToken === _recordingStartToken.current && _mediaHandoffToken.current !== startToken) {
+            if (ownsRecordingAttempt() && _mediaHandoffToken.current !== startToken) {
                 Object.assign($video, {
                     preRecording: false,
                     exporting:  false,
@@ -448,10 +448,13 @@ export const VideoRecordingScreenArea = memo(() => {
         // Completed media belongs to the dialog. Only a new capture or explicit cancellation supersedes it.
         const mediaHandoffRevision = ($video.mediaHandoffRevision ?? 0) + 1
         $video.mediaHandoffRevision = mediaHandoffRevision
+        /** Check cancellation before applying asynchronous crop results to the shared screen. */
+        const ownsSetup = () => startToken === _recordingStartToken.current
+            && mediaHandoffRevision === $video.mediaHandoffRevision
         if (!isJourneyReplaySyncRequested()) {
             finishReplaySceneTransition(sceneTransitionRevision, {force: true})
             finishReplayRecordingTrace({status: 'replay-preparation-inactive'})
-            Object.assign($video, {preRecording: false, finalizing: false, editing: true})
+            Object.assign($video, {preRecording: false, finalizing: false, editing: false})
             UIToast.error({caption: 'Replay video', text: 'Video export requires an active Replay preparation.'})
             return
         }
@@ -461,22 +464,21 @@ export const VideoRecordingScreenArea = memo(() => {
             traceReplayRecordingStage('capture-ui-prepared')
             $video.settings = {quality: $video.quality, fps: $video.fps}
             const videoFrame = await syncVideoCropFrame('before-replay-export')
+            if (!ownsSetup()) {
+                return
+            }
             traceReplayRecordingStage('export-crop-synced', {cropAvailable: Boolean(videoFrame)})
-            if (!videoFrame || startToken !== _recordingStartToken.current) {
-                if (!videoFrame) {
-                    finishReplaySceneTransition(sceneTransitionRevision, {force: true})
-                    finishReplayRecordingTrace({status: 'export-crop-unavailable'})
-                }
-                if (startToken === _recordingStartToken.current) {
-                    Object.assign($video, {
-                        preRecording: false,
-                        exporting: false,
-                        finalizing: false,
-                        editing: true,
-                        dryRun: false,
-                    })
-                    restoreVideoCaptureUi()
-                }
+            if (!videoFrame) {
+                finishReplaySceneTransition(sceneTransitionRevision, {force: true})
+                finishReplayRecordingTrace({status: 'export-crop-unavailable'})
+                Object.assign($video, {
+                    preRecording: false,
+                    exporting: false,
+                    finalizing: false,
+                    editing: true,
+                    dryRun: false,
+                })
+                restoreVideoCaptureUi()
                 return
             }
 
@@ -506,6 +508,9 @@ export const VideoRecordingScreenArea = memo(() => {
             })
         }
         catch (error) {
+            if (!ownsSetup()) {
+                return
+            }
             finishReplaySceneTransition(sceneTransitionRevision, {force: true})
             finishReplayRecordingTrace({
                 status: error?.name === 'AbortError'
@@ -514,10 +519,8 @@ export const VideoRecordingScreenArea = memo(() => {
                 errorName: error?.name ?? null,
                 errorMessage: error?.message ?? String(error),
             })
-            if (startToken === _recordingStartToken.current) {
-                Object.assign($video, {preRecording: false, exporting: false, finalizing: false, editing: true, dryRun: false})
-                restoreVideoCaptureUi()
-            }
+            Object.assign($video, {preRecording: false, exporting: false, finalizing: false, editing: true, dryRun: false})
+            restoreVideoCaptureUi()
             UIToast.error({caption: 'Replay video', text: error?.message ?? 'Replay video could not be started.'})
         }
     }, [$video, exportJourneyReplayFrameByFrame, invalidateRecording, isJourneyReplaySyncRequested, syncVideoCropFrame])

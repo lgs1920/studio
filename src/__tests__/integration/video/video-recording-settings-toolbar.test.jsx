@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -509,7 +509,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         await act(async () => vi.advanceTimersByTime(250))
         expect(persistToDatabase).toHaveBeenCalledOnce()
 
-        const dryRunSwitch = document.getElementById('basic-replay-dry-run')
+        const dryRunSwitch = screen.getByRole('button', {name: 'Dry run'})
         await act(async () => fireEvent.click(dryRunSwitch))
         expect(screen.queryByRole('combobox', {name: 'Relay Sampling'})).toBeNull()
         expect(screen.getByText('Dry run · 15 FPS')).toBeTruthy()
@@ -786,6 +786,22 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(screen.queryByRole('button', {name: 'Video Settings'})).toBeNull()
         expect(screen.queryByTestId('settings-popup')).toBeNull()
         expect(screen.queryByText('Duration')).toBeNull()
+    })
+
+    it('ignores a pending recording start after closing preparation', async () => {
+        lgs.stores.replay.basicPreparationActive = true
+        let finishRotation
+        __.ui.cameraManager.stopRotate.mockImplementation(() => new Promise(resolve => { finishRotation = resolve }))
+        render(<VideoRecordingSettingsToolbar/>)
+        fireEvent.click(screen.getByRole('button', {name: 'Record'}))
+        await vi.waitFor(() => expect(__.ui.cameraManager.stopRotate).toHaveBeenCalledOnce())
+        await act(async () => {
+            lgs.stores.replay.basicPreparationActive = false
+            Object.assign(lgs.stores.ui.video, {editing: false, mediaHandoffRevision: 1})
+            finishRotation()
+        })
+        expect(__.ui.replay.prepareReplayCamera).not.toHaveBeenCalled()
+        expect(lgs.stores.ui.video.preRecording).toBe(false)
     })
 
     it('waits for map rotation to stop before preparing a recording', async () => {
