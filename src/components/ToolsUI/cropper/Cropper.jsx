@@ -8,13 +8,12 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-14
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { WidgetsPanel } from '@Components/MainUI/widgets/WidgetsPanel'
 import { CropRatioEditorWidget } from '@Components/ToolsUI/cropper/widgets/CropRatioEditorWidget'
 /**
  * Cropper component for interactive crop region selection over canvas, video, or image elements.
@@ -34,7 +33,6 @@ import { CropRatioEditorWidget } from '@Components/ToolsUI/cropper/widgets/CropR
  * @returns {JSX.Element|null} Cropper UI or null if source is not loaded
  */
 import { DefinedCropZone }                                                                  from '@Components/ToolsUI/cropper/widgets/DefinedCropZone'
-import { JOURNEY_WIDGETS, MULTI_PURPOSE_WIDGETS } from '@Core/constants'
 import { memo, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { buildCropOverlayBlockers } from './cropOverlayBlockers'
@@ -42,7 +40,7 @@ import { CropZoneWidget }        from './widgets/CropZoneWidget'
 import { CropZoneInfoPopup }     from './widgets/CropZoneInfoPopup'
 import './style.css'
 
-export const Cropper = memo(({overlay = false, hideWidgetPanel = false, basicPreparationActive = false, className = '', context, options = {}, children, renderRatioWidget = true, boundsContainer = null, forceInteractiveCrop = false, blockOutsideCrop = true}) => {
+export const Cropper = memo(({overlay = false, basicPreparationActive = false, className = '', context, options = {}, children, renderRatioWidget = true, boundsContainer = null, forceInteractiveCrop = false, blockOutsideCrop = true}) => {
 
     const _cropperContainer = useRef(null)
     const _overlay = useRef(null)
@@ -56,7 +54,6 @@ export const Cropper = memo(({overlay = false, hideWidgetPanel = false, basicPre
                ? {...config.cropDimensions}
                : {left: 0, top: 0, width: 0, height: 0}
     })
-    const captureActive = Boolean(video.preRecording || video.exporting || video.snapshot || video.finalizing)
     const interactiveCrop = forceInteractiveCrop
                             || cropper.ratioEditor === true
                             || basicPreparationActive === true
@@ -152,9 +149,6 @@ export const Cropper = memo(({overlay = false, hideWidgetPanel = false, basicPre
                     </div>
                 )}
                 {children}
-                {!captureActive && !hideWidgetPanel && !basicPreparationActive && (
-                    <WidgetsPanel id="widget-deck" context={context} groups={[MULTI_PURPOSE_WIDGETS, JOURNEY_WIDGETS]}/>
-                )}
             </div>
             {(options.infoPosition || options.infoComponent) && (
                 <CropZoneInfoPopup id={context.id} infoComponent={options.infoComponent} showDimensions={options.infoPosition}/>

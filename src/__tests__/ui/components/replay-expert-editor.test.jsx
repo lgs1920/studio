@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -39,12 +39,11 @@ vi.mock('@Components/MainUI/widgets/list/ReplayTimelineContent', async () => {
 })
 
 vi.mock('@Components/ToolsUI/cropper/Cropper', () => ({
-    Cropper: ({forceInteractiveCrop, boundsContainer, overlay, blockOutsideCrop, hideWidgetPanel, renderRatioWidget, options}) => (
+    Cropper: ({forceInteractiveCrop, boundsContainer, overlay, blockOutsideCrop, renderRatioWidget, options}) => (
         <div data-testid="live-crop"
              data-interactive={forceInteractiveCrop}
              data-overlay={overlay}
              data-block-outside-crop={blockOutsideCrop}
-             data-hide-widget-panel={hideWidgetPanel}
              data-render-ratio-widget={renderRatioWidget}
              data-has-info={Boolean(options?.infoComponent)}
              data-bounds-class={boundsContainer?.className}
@@ -551,7 +550,6 @@ describe('Replay Expert editor preview', () => {
         expect(screen.getByTestId('live-crop').dataset).toMatchObject({
             blockOutsideCrop: 'false',
             hasInfo: 'true',
-            hideWidgetPanel: 'true',
             overlay: 'true',
             renderRatioWidget: 'false',
         })

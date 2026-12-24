@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-22
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,7 +38,6 @@ export const BasicReplayPreparationCropperSurface = ({context, source}) => {
                         source={source}
                         boundsContainer={boundsContainer}
                         overlay
-                        hideWidgetPanel
                         basicPreparationActive
                         renderRatioWidget={false}
                         className="video-cropper"

@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-28
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,7 +22,7 @@ import { proxy } from 'valtio'
 const cropZoneWidgetHarness = vi.hoisted(() => ({props: null}))
 
 vi.mock('@Components/MainUI/widgets/WidgetsPanel', () => ({
-    WidgetsPanel: () => null,
+    WidgetsPanel: () => <div id="widget-deck"/>,
 }))
 
 vi.mock('@Components/ToolsUI/cropper/widgets/CropRatioEditorWidget', () => ({
@@ -94,6 +94,7 @@ describe('Cropper pointer pass-through', () => {
 
     it('lets Cesium receive pointer events through the crop window and blocks the overlay shell', () => {
         const context = proxy({
+            widgetEditor: true,
             id: 'video-crop-zone',
         })
 
@@ -102,6 +103,7 @@ describe('Cropper pointer pass-through', () => {
         const cropOverlay = container.querySelector('.crop-overlay')
         const blockers = container.querySelectorAll('.crop-overlay-blocker')
 
+        expect(container.querySelector('#widget-deck')).toBeNull()
         expect(cropperContainer).not.toBeNull()
         expect(cropperContainer.style.pointerEvents).toBe('none')
         expect(cropOverlay).not.toBeNull()

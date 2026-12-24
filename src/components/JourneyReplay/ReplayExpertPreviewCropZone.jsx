@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-30
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -104,7 +104,6 @@ export const ReplayExpertPreviewCropZone = ({context}) => {
                             overlay
                             blockOutsideCrop={false}
                             forceInteractiveCrop
-                            hideWidgetPanel
                             renderRatioWidget={false}
                             className="video-cropper"
                             options={{infoComponent: <VideoSettingsInfo/>}}
