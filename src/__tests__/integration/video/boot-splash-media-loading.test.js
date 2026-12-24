@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-21
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -140,7 +140,20 @@ const registerBootSplashMediaLoadingTests = () => {
         expect(lgs1920Source).toContain('showMedia={appReady}')
     }
 
+    /**
+     * Verifies that the splash keeps its dark theme independently from the application theme.
+     *
+     * @returns {void}
+     */
+    const verifySplashThemeScope = () => {
+        const splashElement = indexDocument.querySelector('#lgs-boot-splash')
+
+        expect(splashElement?.classList.contains('wa-theme-lgs1920')).toBe(true)
+        expect(splashElement?.classList.contains('wa-dark')).toBe(true)
+    }
+
     it('uses the video element preload mechanism supported by browsers', verifySupportedMediaPreloading)
+    it('keeps the boot splash on the dark theme regardless of the application theme', verifySplashThemeScope)
 }
 
 describe('boot splash media loading', registerBootSplashMediaLoadingTests)
