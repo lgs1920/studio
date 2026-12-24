@@ -8,14 +8,25 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-10
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {Camera, Cartesian3, Ellipsoid, Event, GeographicProjection, HeadingPitchRange, Matrix4, SceneMode, Transforms} from 'cesium'
+import {
+    Camera,
+    Cartesian2,
+    Cartesian3,
+    Ellipsoid,
+    Event,
+    GeographicProjection,
+    HeadingPitchRange,
+    Matrix4,
+    SceneMode,
+    Transforms,
+} from 'cesium'
 import {proxy} from 'valtio'
 import {JourneyReplayMode} from '@Core/ui/replay/JourneyReplayMode'
 import {applyCameraView} from '@Core/ui/replay/JourneyReplayCameraState'
@@ -26,6 +37,11 @@ import {isCameraOwnedByReplay} from '@Core/ui/replay/ReplayCameraOwnership'
 import {resolveJourneyReplayCameraAngleGuide} from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
 import {defaultJourneyReplaySettings} from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {JOURNEY_REPLAY_INTERNAL_CALL, JOURNEY_REPLAY_INTERNAL_STATE} from '@Core/ui/replay/JourneyReplayInternal'
+import {
+    getMainSceneCameraPivot,
+    getMainSceneCameraPivotScreenPosition,
+    recenterMainSceneCameraPivot,
+} from '@Core/ui/MainSceneCameraPivot'
 import {makeJourney, makeTrack} from '../../unit/replay/replay-phase1-fixtures'
 import {
     projectReplayTargetInCameraFrame,
@@ -264,6 +280,72 @@ describe('Replay with the real Cesium camera', () => {
             lgs.stores.ui.video.exporting = false
             mode.leaveReplayPreparation()
             expectPose(camera, normal)
+        }
+        finally {
+            mode.dispose()
+            await mode.waitForSceneRestore()
+        }
+    })
+
+    it.each(['basic', 'expert'])('keeps the moved %s preparation pivot in place during a CamBall update', async userMode => {
+        const {camera, mode, journey} = installScene({userMode})
+        const scene = mode[JOURNEY_REPLAY_INTERNAL_CALL].cesiumScene()
+        const call = mode[JOURNEY_REPLAY_INTERNAL_CALL]
+        const width = 1000
+        const height = 800
+        const canvas = document.createElement('canvas')
+        Object.defineProperties(canvas, {
+            clientHeight: {configurable: true, value: height},
+            clientWidth: {configurable: true, value: width},
+        })
+        scene.canvas = canvas
+        scene.cartesianToCanvasCoordinates = position => {
+            const offset = Cartesian3.subtract(position, camera.positionWC, new Cartesian3())
+            const depth = Cartesian3.dot(offset, camera.directionWC)
+            if (!(depth > 0)) return null
+            const tangent = Math.tan(camera.frustum.fovy / 2)
+            const halfHeight = height / 2
+            return new Cartesian2(
+                width / 2 + Cartesian3.dot(offset, camera.rightWC) * halfHeight * camera.frustum.aspectRatio / (depth * tangent),
+                height / 2 - Cartesian3.dot(offset, camera.upWC) * halfHeight / (depth * tangent),
+            )
+        }
+        const viewport = {left: 0, top: 0, width, height, canvasWidth: width, canvasHeight: height}
+        call.viewportRectForCesiumSurface = () => viewport
+        call.trackingWindowPositionForSample = sample => scene.cartesianToCanvasCoordinates(
+            call.markerRenderCartesianForSample(sample),
+        )
+
+        try {
+            await mode.enterReplayPreparation({journey})
+            const pivot = getMainSceneCameraPivot(scene, camera)
+            expect(pivot).not.toBeNull()
+            expect(recenterMainSceneCameraPivot(scene, camera, new Cartesian2(660, 350))).toBe(true)
+            const previousPivotScreenPosition = getMainSceneCameraPivotScreenPosition(scene, camera)
+            camera.moveRight(240)
+            camera.moveUp(80)
+            const beforeCamBall = scene.cartesianToCanvasCoordinates(pivot)
+            expect(beforeCamBall).not.toBeNull()
+            expect(Math.hypot(
+                beforeCamBall.x - previousPivotScreenPosition.x,
+                beforeCamBall.y - previousPivotScreenPosition.y,
+            )).toBeGreaterThan(10)
+
+            expect(mode.updatePreparationCamera(
+                {altitude: 2400, pitch: -50},
+                {preserveCameraRange: true},
+            )).toMatchObject({pitch: -50})
+
+            const rayThroughMovedPivot = camera.getPickRay(beforeCamBall)
+            const pivotAfterCamBall = getMainSceneCameraPivot(scene, camera)
+            const pivotOffset = Cartesian3.subtract(pivotAfterCamBall, rayThroughMovedPivot.origin, new Cartesian3())
+            const pivotDepth = Cartesian3.dot(pivotOffset, rayThroughMovedPivot.direction)
+            const closestPointOnRay = Cartesian3.add(
+                rayThroughMovedPivot.origin,
+                Cartesian3.multiplyByScalar(rayThroughMovedPivot.direction, pivotDepth, new Cartesian3()),
+                new Cartesian3(),
+            )
+            expect(Cartesian3.distance(pivotAfterCamBall, closestPointOnRay)).toBeLessThan(0.01)
         }
         finally {
             mode.dispose()

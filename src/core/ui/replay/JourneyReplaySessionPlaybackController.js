@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -1446,7 +1446,7 @@ const refreshPreparationCamera = (mode, sample, options = {}) => {
  * @param {Object} mode - Replay session.
  * @param {Object} updates - Prepared camera settings to merge.
  * @param {Object} [options] - Preparation camera framing options.
- * @param {boolean} [options.preserveCameraRange=false] - Preserve CamBall range and the selected pivot's screen position.
+ * @param {boolean} [options.preserveCameraRange=false] - Preserve CamBall range and the pivot's current screen position.
  * @param {boolean} [options.animateCamera=false] - Smoothly transition the prepared camera view.
  * @returns {Object|null} Saved pose, or null outside idle video preparation.
  */
@@ -1498,14 +1498,19 @@ export const updatePreparationCamera = (mode, updates, {preserveCameraRange = fa
         }
     }
 
-    call.cancelPreparationCameraGesture?.()
     const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
     const activeCamera = globalThis.lgs?.camera ?? globalThis.lgs?.viewer?.camera
     const pivot = preserveCameraRange ? getMainSceneCameraPivot(scene, activeCamera) : null
-    const pivotScreenPosition = pivot
-        ? getMainSceneCameraPivotScreenPosition(scene, activeCamera)
-            ?? scene?.cartesianToCanvasCoordinates?.(pivot)
-        : null
+    const projectedPivotPosition = pivot ? scene?.cartesianToCanvasCoordinates?.(pivot) : null
+    const pivotScreenPosition = projectedPivotPosition
+        && Number.isFinite(projectedPivotPosition.x) && Number.isFinite(projectedPivotPosition.y)
+        ? projectedPivotPosition
+        : pivot ? getMainSceneCameraPivotScreenPosition(scene, activeCamera) : null
+    if (preserveCameraRange) {
+        // Capture the latest manual camera composition before cancelling its settle gesture.
+        syncPreparationCameraComposition(mode)
+    }
+    call.cancelPreparationCameraGesture?.()
     const camera = call.persistCameraSettings?.(cameraUpdates)
     if (camera) {
         refreshCamera(mode, {
