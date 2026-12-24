@@ -12,6 +12,7 @@ to provide a readable dependency snapshot for contributors and maintainers.
 - Valtio
 - Cesium
 - Web Awesome
+- Font Awesome kit `@awesome.me/kit-eb5c406148` ^1.0.105 for Replay visibility icons
 - `@lgs1920/timeline` 1.5.0 for parent-bounded clips and controlled background zones
 - Shoelace
 - ECharts

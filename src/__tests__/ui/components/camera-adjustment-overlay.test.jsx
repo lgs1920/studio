@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-27
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -86,7 +86,7 @@ afterEach(() => {
 
 describe('CameraAdjustmentOverlay', () => {
     it.each(['basic', 'expert'])('keeps the drone preview mounted while %s Replay View hides and restores it', async userMode => {
-        const replaySettings = proxy({camPreviewVisible: false})
+        const replaySettings = proxy({camPreviewVisible: false, camBallVisibility: {[userMode]: true}})
         globalThis.lgs = {
             settings: {
                 ui: {replay: replaySettings},
@@ -106,11 +106,13 @@ describe('CameraAdjustmentOverlay', () => {
 
         expect(view.getByLabelText('3D preview yaw')).toBe(preview)
         expect(preview.dataset.previewVisible).toBe('true')
+        expect(replaySettings.camBallVisibility[userMode]).toBe(true)
 
         await act(async () => { replaySettings.camPreviewVisible = false })
 
         expect(view.getByLabelText('3D preview yaw')).toBe(preview)
         expect(preview.dataset.previewVisible).toBe('false')
+        expect(replaySettings.camBallVisibility[userMode]).toBe(true)
     })
 
     it.each([

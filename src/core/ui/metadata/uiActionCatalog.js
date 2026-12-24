@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -344,11 +344,13 @@ export const UI_ACTIONS = Object.freeze({
     },
     replayCamPreview: {
         label: 'Cam preview',
-        icon: UI_ICONS.drone,
+        icon: iconProps('drone', 'solid', {library: 'lgs1920'}),
+        iconWhenVisible: iconProps('drone-slash', 'solid', {library: 'lgs1920'}),
     },
     replayCamBall: {
         label: 'CamBall',
-        icon: iconProps('circle-dot', 'regular'),
+        icon: iconProps('circle-dot', 'regular', {library: 'lgs1920'}),
+        iconWhenVisible: iconProps('circle-dot-slash', 'regular', {library: 'lgs1920'}),
     },
     camBallFollowPitch: {
         label: 'Follow camera pitch',

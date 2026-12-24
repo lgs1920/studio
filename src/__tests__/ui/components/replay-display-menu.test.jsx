@@ -8,14 +8,18 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-22
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {act, cleanup, fireEvent, render} from '@testing-library/react'
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react'
+import '@awesome.me/webawesome/dist/components/icon/icon.js'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {getIconLibrary, registerIconLibrary, unregisterIconLibrary} from '@awesome.me/webawesome/dist/components/icon/library.js'
+import {registerLGS1920IconLibrary} from '@Utils/LGS1920IconLibrary'
+import {LGS1920_ICON_LIBRARY} from '@Utils/useWebAwesomeKits'
 import {proxy} from 'valtio'
 import {ReplayDisplayMenu} from '@Components/MainUI/widgets/ReplayDisplayMenu'
 
@@ -27,20 +31,42 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
             {children}
         </button>
     ),
-    WaIcon: () => null,
+    WaIcon: props => <wa-icon {...props}/>,
     WaPopover: ({children}) => <div>{children}</div>,
 }))
 
 const initialLgs = globalThis.lgs
+const defaultIconLibrary = getIconLibrary('default')
+
+beforeEach(() => {
+    registerLGS1920IconLibrary()
+    vi.stubGlobal('fetch', async source => {
+        const sourceUrl = String(source)
+        if (!sourceUrl.startsWith('data:image/svg+xml,')) {
+            return {ok: false, status: 404, text: async () => ''}
+        }
+
+        const encodedSvg = sourceUrl.slice('data:image/svg+xml,'.length)
+        return {ok: true, text: async () => decodeURIComponent(encodedSvg)}
+    })
+})
 
 afterEach(() => {
     cleanup()
     globalThis.lgs = initialLgs
+    vi.unstubAllGlobals()
+    unregisterIconLibrary(LGS1920_ICON_LIBRARY)
+    registerIconLibrary('default', defaultIconLibrary)
 })
 
 describe('ReplayDisplayMenu', () => {
-    it.each(['basic', 'expert'])('toggles Replay overlays for %s mode', async mode => {
-        const replaySettings = proxy({userMode: mode})
+    it.each(['basic', 'expert'])('keeps the CamBall and drone preview toggles independent in %s mode', async mode => {
+        const otherMode = mode === 'basic' ? 'expert' : 'basic'
+        const replaySettings = proxy({
+            userMode: mode,
+            camBallVisibility: {basic: true, expert: true},
+            camPreviewVisible: true,
+        })
         globalThis.lgs = {
             settings: {ui: {replay: replaySettings}},
             stores: {replay: proxy({})},
@@ -49,19 +75,74 @@ describe('ReplayDisplayMenu', () => {
         const view = render(<ReplayDisplayMenu/>)
         const camBallButton = view.getByRole('button', {name: 'CamBall'})
         const camPreviewButton = view.getByRole('button', {name: 'Cam preview'})
+        /** Return the real Web Awesome icon rendered inside a Replay visibility control. */
+        const getIcon = button => button.querySelector('wa-icon')
+        const getIconName = button => getIcon(button)?.name
+        const getIconPath = button => getIcon(button)?.shadowRoot?.querySelector('svg[part="svg"] path[d]')
+            ?.getAttribute('d')
+
+        await Promise.all([camBallButton, camPreviewButton].map(button => waitFor(() => {
+            expect(getIconPath(button)).toBeTruthy()
+        })))
 
         expect(camBallButton.getAttribute('aria-pressed')).toBe('true')
         expect(camPreviewButton.getAttribute('aria-pressed')).toBe('true')
+        expect(getIconName(camBallButton)).toBe('circle-dot-slash')
+        expect(getIconName(camPreviewButton)).toBe('drone-slash')
+        expect(getIcon(camBallButton)?.library).toBe(LGS1920_ICON_LIBRARY)
+        expect(getIcon(camPreviewButton)?.library).toBe(LGS1920_ICON_LIBRARY)
+        const visibleCamBallIcon = getIcon(camBallButton)
+        const visibleCamPreviewIcon = getIcon(camPreviewButton)
+        const visibleCamBallPath = getIconPath(camBallButton)
+        const visibleCamPreviewPath = getIconPath(camPreviewButton)
 
-        await act(async () => {
-            fireEvent.click(camBallButton)
-            fireEvent.click(camPreviewButton)
-            await Promise.resolve()
+        await act(async () => fireEvent.click(camBallButton))
+
+        expect(replaySettings.camBallVisibility[mode]).toBe(false)
+        expect(replaySettings.camBallVisibility[otherMode]).toBe(true)
+        expect(replaySettings.camPreviewVisible).toBe(true)
+        expect(camBallButton.getAttribute('aria-pressed')).toBe('false')
+        expect(camPreviewButton.getAttribute('aria-pressed')).toBe('true')
+        expect(getIconName(camBallButton)).toBe('circle-dot')
+        expect(getIconName(camPreviewButton)).toBe('drone-slash')
+        expect(getIcon(camBallButton)).not.toBe(visibleCamBallIcon)
+        expect(getIcon(camPreviewButton)).toBe(visibleCamPreviewIcon)
+        await waitFor(() => {
+            expect(getIconPath(camBallButton)).not.toBe(visibleCamBallPath)
         })
+        expect(getIconPath(camPreviewButton)).toBe(visibleCamPreviewPath)
+
+        await act(async () => fireEvent.click(camPreviewButton))
 
         expect(replaySettings.camBallVisibility[mode]).toBe(false)
         expect(replaySettings.camPreviewVisible).toBe(false)
         expect(camBallButton.getAttribute('aria-pressed')).toBe('false')
         expect(camPreviewButton.getAttribute('aria-pressed')).toBe('false')
+        expect(getIconName(camBallButton)).toBe('circle-dot')
+        expect(getIconName(camPreviewButton)).toBe('drone')
+        expect(getIcon(camPreviewButton)).not.toBe(visibleCamPreviewIcon)
+        await waitFor(() => {
+            expect(getIconPath(camPreviewButton)).not.toBe(visibleCamPreviewPath)
+        })
+
+        await act(async () => fireEvent.click(camBallButton))
+
+        expect(replaySettings.camBallVisibility[mode]).toBe(true)
+        expect(replaySettings.camPreviewVisible).toBe(false)
+        expect(camBallButton.getAttribute('aria-pressed')).toBe('true')
+        expect(camPreviewButton.getAttribute('aria-pressed')).toBe('false')
+        expect(getIconName(camBallButton)).toBe('circle-dot-slash')
+        expect(getIconName(camPreviewButton)).toBe('drone')
+
+        await act(async () => fireEvent.click(camPreviewButton))
+
+        expect(replaySettings.camBallVisibility[mode]).toBe(true)
+        expect(replaySettings.camPreviewVisible).toBe(true)
+        expect(getIconName(camBallButton)).toBe('circle-dot-slash')
+        expect(getIconName(camPreviewButton)).toBe('drone-slash')
+        await waitFor(() => {
+            expect(getIconPath(camBallButton)).toBe(visibleCamBallPath)
+            expect(getIconPath(camPreviewButton)).toBe(visibleCamPreviewPath)
+        })
     })
 })

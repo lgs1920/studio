@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-23
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -282,6 +282,10 @@ export default defineConfig({
     optimizeDeps: {
         // Pre-bundle lazy timeline dependencies so Vite applies CommonJS interop to their imports.
         include: [
+            // Optimize the custom kit and icon registry together before the first Replay render.
+            '@awesome.me/kit-eb5c406148/icons/kit/custom',
+            '@awesome.me/webawesome/dist/components/icon/library.js',
+            '@awesome.me/webawesome/dist/react',
             'interactjs',
             'react-virtualized',
         ],

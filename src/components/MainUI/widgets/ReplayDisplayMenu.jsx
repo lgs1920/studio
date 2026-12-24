@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -93,7 +93,14 @@ export const ReplayDisplayMenu = ({placement = 'bottom-start', showCamPreview = 
                             aria-pressed={camBallVisibility}
                             onClick={toggleCamBall}
                         >
-                            <WaIcon slot="start" {...UI_ACTIONS.replayCamBall.icon} aria-hidden="true"/>
+                            <WaIcon
+                                key={camBallVisibility ? 'cam-ball-visible' : 'cam-ball-hidden'}
+                                slot="start"
+                                {...(camBallVisibility
+                                    ? UI_ACTIONS.replayCamBall.iconWhenVisible
+                                    : UI_ACTIONS.replayCamBall.icon)}
+                                aria-hidden="true"
+                            />
                             {UI_ACTIONS.replayCamBall.label}
                         </WaButton>
                     </div>
@@ -109,7 +116,14 @@ export const ReplayDisplayMenu = ({placement = 'bottom-start', showCamPreview = 
                                 aria-pressed={camPreviewVisible}
                                 onClick={toggleCamPreview}
                             >
-                                <WaIcon slot="start" {...UI_ACTIONS.replayCamPreview.icon} aria-hidden="true"/>
+                                <WaIcon
+                                    key={camPreviewVisible ? 'cam-preview-visible' : 'cam-preview-hidden'}
+                                    slot="start"
+                                    {...(camPreviewVisible
+                                        ? UI_ACTIONS.replayCamPreview.iconWhenVisible
+                                        : UI_ACTIONS.replayCamPreview.icon)}
+                                    aria-hidden="true"
+                                />
                                 {UI_ACTIONS.replayCamPreview.label}
                             </WaButton>
                         </div>

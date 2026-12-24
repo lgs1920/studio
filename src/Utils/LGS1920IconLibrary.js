@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-11
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,11 +17,11 @@
 import * as kitIcons from '@awesome.me/kit-eb5c406148/icons/kit/custom'
 import * as kitDuotoneIcons from '@awesome.me/kit-eb5c406148/icons/kit-duotone/custom'
 import {
-    faArrowRightArrowLeft, faBuilding, faCirclePlus, faFrame, faGlassesRound, faMagnet, faPaintbrushFine, faQuestion, faRulerVertical, faSpinnerScale, faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM,
+    faArrowRightArrowLeft, faBuilding, faCircleDot, faCirclePlus, faFrame, faGlassesRound, faMagnet, faPaintbrushFine, faQuestion, faRulerVertical, faSpinnerScale, faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM,
 } from '@fortawesome/pro-regular-svg-icons'
 import {
     faArrowsLeftRight, faArrowsUpDown, faBasketShopping, faBottleWater, faBridge, faBusStop, faCableCar,
-    faCamera, faDroplet, faDropletDegree, faFaucetDrip, faFlask, faGrillFire, faKitMedical, faLasso, faLocationDot, faLocationPin,
+    faCamera, faDrone, faDroplet, faDropletDegree, faFaucetDrip, faFlask, faGrillFire, faKitMedical, faLasso, faLocationDot, faLocationPin,
     faMugHot, faPersonShelter, faPersonSwimmingWater, faRestroom, faSignPost, faSignsPost,
     faSnowflake, faSquareDashed, faMagnifyingGlassMinus, faMagnifyingGlassPlus, faArrowRotateLeft, faArrowRotateRight,
     faSquareFull, faTent, faTrain, faTriangleExclamation, faUtensils, faWater,
@@ -35,7 +35,7 @@ export const LGS1920_ICON_KITS = [
     {family: 'classic', icons: kitIcons},
     {family: 'duotone', icons: kitDuotoneIcons},
     {family: 'duotone', variant: 'regular', icons: {faCircle, faDiamond}},
-    {family: 'classic', variant: 'regular', icons: {faFrame, faMagnet, faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM}},
+    {family: 'classic', variant: 'regular', icons: {faCircleDot, faFrame, faMagnet, faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM}},
     {
         family: 'classic',
         variant: 'solid',
@@ -46,6 +46,7 @@ export const LGS1920_ICON_KITS = [
             faBusStop,
             faCableCar,
             faCamera,
+            faDrone,
             faDroplet,
             faDropletDegree,
             faFaucetDrip,

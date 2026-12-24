@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -111,7 +111,7 @@ describe('Replay camera CamBall', () => {
     it.each(['basic', 'expert'])('keeps the Replay CamBall scene mounted while the %s View menu hides and restores it', async mode => {
         const {replay} = install()
         replay.userMode = mode
-        const replaySettings = proxy({camBallVisibility: {[mode]: true}})
+        const replaySettings = proxy({camBallVisibility: {[mode]: true}, camPreviewVisible: true})
         lgs.settings.ui.replay = replaySettings
         const view = render(<ReplayCameraCamBall/>)
         await waitFor(() => expect(camBallSceneMock.create).toHaveBeenCalledOnce())
@@ -126,6 +126,7 @@ describe('Replay camera CamBall', () => {
         expect(view.container.querySelector('.replay-camera-cam-ball-layer')).toBe(layer)
         expect(layer.getAttribute('aria-hidden')).toBe('true')
         expect(shell.style.visibility).toBe('hidden')
+        expect(replaySettings.camPreviewVisible).toBe(true)
         expect(camBallSceneMock.scene.dispose).not.toHaveBeenCalled()
 
         await act(async () => { replaySettings.camBallVisibility[mode] = true })
@@ -133,6 +134,7 @@ describe('Replay camera CamBall', () => {
         expect(view.container.querySelector('.replay-camera-cam-ball-layer')).toBe(layer)
         expect(layer.getAttribute('aria-hidden')).toBe('false')
         expect(shell.style.visibility).toBe('visible')
+        expect(replaySettings.camPreviewVisible).toBe(true)
         expect(camBallSceneMock.create).toHaveBeenCalledOnce()
         expect(camBallSceneMock.scene.dispose).not.toHaveBeenCalled()
     })
