@@ -1197,7 +1197,7 @@ body.mobile .orbit-widget-body {
     gap: var(--lgs-gutter-xs);
 }
 
-.welcome-hero-controls .lgs--theme-selector > wa-button::part(base) {
+.welcome-hero-controls .lgs--theme-selector-trigger::part(base) {
     min-width: 2rem;
     min-height: 2rem;
     padding: var(--lgs-gutter-xs);
@@ -1206,7 +1206,7 @@ body.mobile .orbit-widget-body {
     background: transparent;
 }
 
-.welcome-hero-controls .lgs--theme-selector > wa-button:hover::part(base) {
+.welcome-hero-controls .lgs--theme-selector-trigger:hover::part(base) {
     color: var(--lgs-text-on-color);
     border-color: color-mix(in oklab, var(--lgs-text-on-color) 22%, transparent);
     background: color-mix(in oklab, var(--lgs-text-on-color) 12%, transparent);

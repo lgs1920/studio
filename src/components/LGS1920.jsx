@@ -22,6 +22,7 @@ import { AppUpdate }    from '@Components/AppUpdate'
  * @returns {JSX.Element} The LGS1920 component
  */
 import {AppMapLayers, AppSurface} from '@Components/AppSurface'
+import {ThemeSettingsPopup} from '@Components/ThemeSelector'
 import {watchInitialMapTiles} from '@Core/ui/startup/initialMapTiles'
 import {ensureViewer, restoreVisibleViewerResolution} from '@Components/cesium/Viewer'
 import {
@@ -547,6 +548,7 @@ export const LGS1920 = () => {
 
     return (
         <>
+            <ThemeSettingsPopup/>
             {!initStatus && initError && <InitErrorMessage error={initError}/>}
 
             <AppUpdate updateDialogEnabled={appVisible}/>

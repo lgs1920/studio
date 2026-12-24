@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import {
     CURRENT_MAP_POINT, CURRENT_POI, REPLAY_DRAWER, SETTINGS_EDITOR_DRAWER, SHORTCUTS_CATALOG,
 }                                                       from '@Core/constants'
 import { hasActiveAppShortcutBlocker }                  from '@Core/events/shortcutBlockers'
+import { dispatchThemeSettingsToggle }                   from '@Core/events/themeSettings'
 import { MapTarget }                                    from '@Core/MapTarget'
 import { getOrbitSettings, setOrbitStoreSettings }      from '@Core/OrbitSettings'
 import { getGlobalHideOtherJourneys, setGlobalHideOtherJourneys } from '@Core/ui/JourneyVisibility'
@@ -908,12 +909,20 @@ const loadShortcutCatalog = async () => {
 /** Validated shortcut definitions shared by registration and the information panel. */
 export const SHORTCUTS = await loadShortcutCatalog()
 
+/**
+ * Toggle the theme settings popup from the application shortcut.
+ *
+ * @returns {boolean} Whether the toggle request was dispatched.
+ */
+const toggleThemeSettings = () => dispatchThemeSettingsToggle({source: 'shortcut'})
+
 const SHORTCUT_ACTIONS = {
     'journey-import':       openJourneyImporter,
     'journey-groups-show':  openJourneyGroups,
     'journey-toolbar-show': toggleJourneyToolbar,
     'journey-hide-others-toggle': toggleHideOtherJourneys,
     'profile-settings-show': openUserProfileSettings,
+    'theme-settings-toggle': toggleThemeSettings,
     'fix-path-show':        openFixPathEditor,
     'replay-management-show': openJourneyReplayManagement,
     'widget-management-show': openWidgetManagement,

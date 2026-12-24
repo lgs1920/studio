@@ -63,6 +63,7 @@ export const UI_LABELS = Object.freeze({
     pointsOfInterest: 'Points of Interest',
     pois: 'POIs',
     widgets: 'Widgets',
+    colorsAndTheme: 'Colors and Theme',
     replayTimelinePosition: 'Replay timeline position',
     clips: 'Clips',
     introOutro: 'Intro / Outro',
@@ -73,6 +74,10 @@ export const UI_ACTIONS = Object.freeze({
     close: {
         label: 'Close',
         icon: UI_ICONS.close,
+    },
+    toggleThemeSettings: {
+        label: 'Choose colors and theme settings',
+        icon: iconProps('palette'),
     },
     openReplayTerrainSettings: {
         label: 'Settings',

@@ -51,6 +51,15 @@
 # Application commands
 ########################################
 
+## Appearance
+
+- action: Toggle color and theme menu
+  description: Opens or closes the color and theme menu in the top-right corner of the window.
+  id: theme-settings-toggle
+  keys:
+    - T
+  scope: App
+
 ## Journey and profile
 
 - action: Import journey

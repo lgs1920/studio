@@ -8,17 +8,23 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-03-08
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { WaButton, WaDivider, WaDropdown, WaDropdownItem, WaIcon } from '@awesome.me/webawesome/dist/react'
-import { useEffect, useState } from 'react'
-import { useSnapshot }         from 'valtio'
-import { AppUtils }            from '@Utils/AppUtils'
+import { PopupDrawer } from '@Components/PopupDrawer'
+import { UI_ACTIONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
+import {
+    dispatchThemeSettingsToggle,
+    THEME_SETTINGS_SHORTCUT_ANCHOR_ID,
+    THEME_SETTINGS_TOGGLE_EVENT,
+} from '@Core/events/themeSettings'
+import { AppUtils } from '@Utils/AppUtils'
 import { attachMediaQueryChangeListener } from '@Utils/mediaQuery'
+import { WaButton, WaDivider, WaIcon, WaTooltip } from '@awesome.me/webawesome/dist/react'
+import { useEffect, useId, useState } from 'react'
 
 const BRAND_OPTIONS = [
     {value: 'yellow', label: 'Yellow', swatch: 'var(--wa-color-yellow)'},
@@ -44,117 +50,268 @@ const ON_MAP_THEME_OPTIONS = [
     {value: 'winter', label: 'Winter', swatch: '#dbeafe'},
 ]
 
-const getSystemThemeIcon = (device) => {
-    if (device.mobile) {
-        return 'mobile'
+/**
+ * Render the palette action placed in drawer headers and the welcome hero.
+ *
+ * @returns {JSX.Element} Palette trigger and its tooltip.
+ */
+export const ThemeSelector = () => {
+    const triggerId = 'lgs-theme-settings-trigger-' + useId().replaceAll(':', '')
+
+    /**
+     * Toggle the shared theme settings popup from this trigger.
+     *
+     * @returns {void} No return value.
+     */
+    const handleTriggerClick = () => {
+        dispatchThemeSettingsToggle({source: 'drawer'})
     }
-    if (device.tablet) {
-        return 'tablet'
-    }
-    return 'desktop'
+
+    return (
+        <div className="lgs--theme-controls">
+            <WaButton
+                id={triggerId}
+                className="lgs--theme-selector-trigger"
+                appearance="plain"
+                variant="neutral"
+                size="s"
+                aria-label={UI_ACTIONS.toggleThemeSettings.label}
+                aria-keyshortcuts="T"
+                onClick={handleTriggerClick}
+            >
+                <WaIcon {...UI_ACTIONS.toggleThemeSettings.icon} aria-hidden="true"/>
+            </WaButton>
+            <WaTooltip for={triggerId} placement="top">
+                {UI_ACTIONS.toggleThemeSettings.label}
+            </WaTooltip>
+        </div>
+    )
 }
 
 /**
- * Theme Selector component.
+ * Render and manage the shared appearance popup opened by a drawer action or T.
  *
- * @param {{paletteOnly?: boolean}} props - Whether to render only brand and season choices.
- * @returns {JSX.Element} Theme controls.
+ * @returns {JSX.Element} The popup anchor and appearance settings panel.
  */
-export const ThemeSelector = ({paletteOnly = false}) => {
-    const device = useSnapshot(lgs.stores.ui.device)
+export const ThemeSettingsPopup = () => {
     const [theme, setTheme] = useState(localStorage.getItem(AppUtils.THEME_STORAGE_KEY) || 'system')
     const [brandColor, setBrandColor] = useState(AppUtils.resolveBrandColor())
     const [onMapTheme, setOnMapTheme] = useState(AppUtils.resolveOnMapTheme())
-    const currentBrand = BRAND_OPTIONS.find(option => option.value === brandColor) || BRAND_OPTIONS[0]
-    const currentOnMapTheme = ON_MAP_THEME_OPTIONS.find(option => option.value === onMapTheme) || ON_MAP_THEME_OPTIONS[0]
-    const systemThemeIcon = getSystemThemeIcon(device)
-    const currentThemeIcon = theme === 'system' ? systemThemeIcon : theme === 'dark' ? 'moon-stars' : 'sun-bright'
-
+    const [popup, setPopup] = useState({open: false, hasHeader: false})
     useEffect(() => {
-        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-
-        const updateTheme = () => {
+        /**
+         * Apply the selected application and on-map themes.
+         *
+         * @returns {void} No return value.
+         */
+        const applyCurrentTheme = () => {
             AppUtils.setTheme(theme, brandColor, onMapTheme)
         }
 
-        updateTheme()
+        applyCurrentTheme()
         localStorage.setItem(AppUtils.THEME_STORAGE_KEY, theme)
         localStorage.setItem(AppUtils.BRAND_COLOR_STORAGE_KEY, brandColor)
         localStorage.setItem(AppUtils.ON_MAP_THEME_STORAGE_KEY, onMapTheme)
 
         if (theme === 'system') {
-            return attachMediaQueryChangeListener(mediaQuery, updateTheme)
+            const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+            return attachMediaQueryChangeListener(mediaQuery, applyCurrentTheme)
         }
     }, [theme, brandColor, onMapTheme])
 
+    useEffect(() => {
+        /**
+         * Toggle the popup and choose its header from the request source.
+         *
+         * @param {CustomEvent} event - Popup toggle request.
+         * @returns {void} No return value.
+         */
+        const handleToggleRequest = event => {
+            setPopup(current => {
+                if (current.open) {
+                    return {...current, open: false, hasHeader: false}
+                }
+
+                const openedByShortcut = event.detail?.source === 'shortcut'
+                return {
+                    open: true,
+                    hasHeader: openedByShortcut,
+                }
+            })
+        }
+
+        window.addEventListener(THEME_SETTINGS_TOGGLE_EVENT, handleToggleRequest)
+        return () => window.removeEventListener(THEME_SETTINGS_TOGGLE_EVENT, handleToggleRequest)
+    }, [])
+
+    useEffect(() => {
+        if (!popup.open) {
+            return undefined
+        }
+
+        /**
+         * Close the popup for outside clicks while allowing palette triggers to toggle it.
+         *
+         * @param {PointerEvent} event - Outside pointer event.
+         * @returns {void} No return value.
+         */
+        const handleOutsidePointerDown = event => {
+            const path = event.composedPath?.() ?? [event.target]
+            const clickedPopup = path.some(target => target?.matches?.('.lgs--theme-settings-popup'))
+            const clickedTrigger = path.some(target => target?.matches?.('.lgs--theme-selector-trigger'))
+
+            if (!clickedPopup && !clickedTrigger) {
+                setPopup(current => ({...current, open: false, hasHeader: false}))
+            }
+        }
+
+        document.addEventListener('pointerdown', handleOutsidePointerDown, true)
+        return () => document.removeEventListener('pointerdown', handleOutsidePointerDown, true)
+    }, [popup.open])
+
     /**
-     * Handle the selection event
-     * @param {CustomEvent} event
+     * Close the shared appearance popup.
+     *
+     * @returns {void} No return value.
      */
-    const handleSelect = (event) => {
-        const {value} = event.detail.item
-        if (THEME_OPTIONS.some(option => option.value === value)) {
-            setTheme(value)
-            return
-        }
-        if (ON_MAP_THEME_OPTIONS.some(option => option.value === value)) {
-            setOnMapTheme(value)
-        }
+    const closePopup = () => {
+        setPopup(current => ({...current, open: false, hasHeader: false}))
     }
 
-    const handleBrandSelect = (event) => {
-        const {value} = event.detail.item
-        if (BRAND_OPTIONS.some(option => option.value === value)) {
-            setBrandColor(value)
-            return
-        }
-        if (ON_MAP_THEME_OPTIONS.some(option => option.value === value)) {
-            setOnMapTheme(value)
-        }
+    /**
+     * Apply a brand color and close the popup.
+     *
+     * @param {string} value - Selected brand color.
+     * @returns {void} No return value.
+     */
+    const handleBrandSelect = value => {
+        setBrandColor(value)
+        closePopup()
+    }
+
+    /**
+     * Apply a seasonal palette and close the popup.
+     *
+     * @param {string} value - Selected seasonal palette.
+     * @returns {void} No return value.
+     */
+    const handleSeasonSelect = value => {
+        setOnMapTheme(value)
+        closePopup()
+    }
+
+    /**
+     * Apply an application theme mode and close the popup.
+     *
+     * @param {string} value - Selected theme mode.
+     * @returns {void} No return value.
+     */
+    const handleThemeSelect = value => {
+        setTheme(value)
+        closePopup()
     }
 
     return (
-        <div className="lgs--theme-controls">
-            <WaDropdown onWaSelect={handleBrandSelect} className="lgs--theme-selector">
-                <WaButton slot={'trigger'} appearance="plain" variant={'neutral'} size="s">
-                    <span className="lgs--theme-trigger-swatches">
-                        <span className="lgs-brand-color-swatch" style={{'--swatch-color': currentBrand.swatch}}/>
-                        <span className="lgs-theme-color-swatch" style={{'--swatch-color': currentOnMapTheme.swatch}}/>
-                    </span>
-                </WaButton>
-
-                {BRAND_OPTIONS.map((option) => (
-                    <WaDropdownItem value={option.value} key={option.value}>
-                        <span className="lgs--brand-option">
-                            <span className="lgs-brand-color-swatch" style={{'--swatch-color': option.swatch}}/>
-                            <span>{option.label}</span>
-                        </span>
-                    </WaDropdownItem>
-                ))}
-                <WaDivider/>
-                {ON_MAP_THEME_OPTIONS.map(option => (
-                    <WaDropdownItem value={option.value} key={option.value}>
-                        <span className="lgs--brand-option">
-                            <span className="lgs-theme-color-swatch" style={{'--swatch-color': option.swatch}}/>
-                            <span>{option.label}</span>
-                        </span>
-                    </WaDropdownItem>
-                ))}
-            </WaDropdown>
-
-            {!paletteOnly && (
-                <WaDropdown onWaSelect={handleSelect} className="lgs--theme-selector">
-                    <WaButton slot={'trigger'} appearance="plain" variant={'neutral'} size="s">
-                        <WaIcon name={currentThemeIcon} variant="regular"/>
+        <>
+            <span
+                id={THEME_SETTINGS_SHORTCUT_ANCHOR_ID}
+                className="lgs--theme-settings-anchor"
+                aria-hidden="true"
+            />
+            <PopupDrawer
+                active={popup.open}
+                anchor={THEME_SETTINGS_SHORTCUT_ANCHOR_ID}
+                onRequestClose={closePopup}
+                closeOnOutsidePointerDown={false}
+                popupProps={{placement: 'bottom-end', distance: 8}}
+                header={popup.hasHeader ? UI_LABELS.colorsAndTheme : null}
+                headerActions={popup.hasHeader ? (
+                    <WaButton
+                        id="lgs-theme-settings-close"
+                        appearance="plain"
+                        slot="header-actions"
+                        aria-label={UI_ACTIONS.close.label}
+                        onClick={closePopup}
+                    >
+                        <WaIcon size="s" {...UI_ACTIONS.close.icon}/>
                     </WaButton>
-
-                    {THEME_OPTIONS.map(option => (
-                        <WaDropdownItem value={option.value} key={option.value}>
-                            <WaIcon slot="icon" name={option.icon} variant="regular"/>{` ${option.label} `}
-                        </WaDropdownItem>
-                    ))}
-                </WaDropdown>
+                ) : null}
+                cardClassName="lgs--theme-settings-popup"
+            >
+                <div className="lgs--theme-settings-layout">
+                    <section className="lgs--theme-settings-group lgs--theme-settings-brand-group">
+                        <h3>{'Brand'}</h3>
+                        <div className="lgs--theme-settings-options">
+                            {BRAND_OPTIONS.map(option => (
+                                <WaButton
+                                    key={option.value}
+                                    size="s"
+                                    variant={option.value === brandColor ? 'brand' : 'neutral'}
+                                    appearance={option.value === brandColor ? 'outlined' : 'plain'}
+                                    aria-pressed={option.value === brandColor}
+                                    onClick={() => handleBrandSelect(option.value)}
+                                >
+                                    <span className="lgs--brand-option">
+                                        <span className="lgs-brand-color-swatch" style={{'--swatch-color': option.swatch}}/>
+                                        <span>{option.label}</span>
+                                    </span>
+                                </WaButton>
+                            ))}
+                        </div>
+                    </section>
+                    <WaDivider
+                        className="lgs--theme-settings-column-divider"
+                        orientation="vertical"
+                    />
+                    <WaDivider className="lgs--theme-settings-mobile-divider"/>
+                    <section className="lgs--theme-settings-group lgs--theme-settings-season-group">
+                        <h3>{'Season'}</h3>
+                        <div className="lgs--theme-settings-options">
+                            {ON_MAP_THEME_OPTIONS.map(option => (
+                                <WaButton
+                                    key={option.value}
+                                    size="s"
+                                    variant={option.value === onMapTheme ? 'brand' : 'neutral'}
+                                    appearance={option.value === onMapTheme ? 'outlined' : 'plain'}
+                                    aria-pressed={option.value === onMapTheme}
+                                    onClick={() => handleSeasonSelect(option.value)}
+                                >
+                                    <span className="lgs--brand-option">
+                                        <span className="lgs-theme-color-swatch" style={{'--swatch-color': option.swatch}}/>
+                                        <span>{option.label}</span>
+                                    </span>
+                                </WaButton>
+                            ))}
+                        </div>
+                        <WaDivider className="lgs--theme-settings-section-divider"/>
+                        <h3>{'Theme'}</h3>
+                        <div className="lgs--theme-settings-options">
+                            {THEME_OPTIONS.map(option => (
+                                <WaButton
+                                    key={option.value}
+                                    size="s"
+                                    variant={option.value === theme ? 'brand' : 'neutral'}
+                                    appearance={option.value === theme ? 'outlined' : 'plain'}
+                                    aria-pressed={option.value === theme}
+                                    onClick={() => handleThemeSelect(option.value)}
+                                >
+                                    <WaIcon
+                                        name={option.icon}
+                                        variant="regular"
+                                        aria-hidden="true"
+                                    />
+                                    <span>{option.label}</span>
+                                </WaButton>
+                            ))}
+                        </div>
+                    </section>
+                </div>
+            </PopupDrawer>
+            {popup.hasHeader && (
+                <WaTooltip for="lgs-theme-settings-close" placement="left">
+                    {UI_ACTIONS.close.label}
+                </WaTooltip>
             )}
-        </div>
+        </>
     )
 }
