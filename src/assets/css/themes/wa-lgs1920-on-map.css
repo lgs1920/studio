@@ -218,7 +218,8 @@
 }
 
 .wa-theme-lgs1920-on-map wa-dropdown::part(menu),
-.wa-theme-lgs1920-on-map wa-select::part(listbox) {
+.wa-theme-lgs1920-on-map wa-select::part(listbox),
+.wa-theme-lgs1920-on-map .replay-display-menu__popover::part(body) {
     border-color: var(--lgs-card-on-map-border-color);
     background-color: var(--lgs-card-on-map-bg-color);
     background-image: var(--lgs-card-on-map-bg-image);
@@ -298,7 +299,8 @@
 .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button:not(.is-selected):hover,
 .wa-theme-lgs1920-on-map.lgs-context-menu li:hover,
 .wa-theme-lgs1920-on-map .lgs-context-menu li:hover,
-.wa-theme-lgs1920-on-map wa-option:not([disabled]):not([aria-selected="true"]):not(:state(current)):hover {
+.wa-theme-lgs1920-on-map wa-option:not([disabled]):not([aria-selected="true"]):not(:state(current)):hover,
+.wa-theme-lgs1920-on-map .replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger):not([disabled]):not([aria-pressed="true"]):hover::part(button) {
     color: var(--lgs-card-on-map-hover-color);
     border-color: transparent !important;
     outline-color: var(--lgs-card-on-map-hover-outline-color);
@@ -356,7 +358,9 @@
 }
 
 .wa-theme-lgs1920-on-map wa-option[aria-selected="true"],
-.wa-theme-lgs1920-on-map wa-option:state(current) {
+.wa-theme-lgs1920-on-map wa-option:state(current),
+.wa-theme-lgs1920-on-map .replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger)[aria-pressed="true"]::part(button),
+.wa-theme-lgs1920-on-map .replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger)::part(button):focus-visible {
     color: var(--lgs-select-option-current-color);
     outline-color: var(--lgs-select-option-current-outline-color);
     background-color: var(--lgs-select-option-current-bg-color);

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-18
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,45 +18,48 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    font-size: var(--wa-font-size-s);
+    font-size: var(--lgs-font-size);
 
     & .replay-display-menu__content {
         display: flex;
         flex-direction: column;
         min-width: min(12rem, calc(100vw - 2rem));
-        gap: 0.125em;
-        font-size: var(--wa-font-size-s);
+        font-size: var(--lgs-font-size);
     }
 
     & .replay-display-menu__popover::part(body) {
-        box-sizing: border-box;
-        padding-block: var(--lgs-select-listbox-padding-block);
-        padding-inline: var(--lgs-select-listbox-padding-inline);
         color: var(--wa-color-text-normal);
         border: var(--wa-border-style) var(--wa-border-width-s) var(--wa-color-surface-border);
         border-radius: var(--wa-border-radius-m);
-        background-color: var(--wa-color-surface-raised);
         box-shadow: var(--wa-shadow-m);
     }
 
-    & .replay-display-menu__guide-submenu {
-        display: block;
-        width: 100%;
+    & .replay-display-menu__trigger::part(button) {
+        font-size: var(--lgs-font-size);
+        border-radius: var(--wa-form-control-border-radius);
     }
 
-    & .replay-display-menu__guide-trigger {
+    & :is(.replay-display-menu__guide-submenu, .replay-display-menu__guide-trigger, .replay-display-menu__action) {
         display: block;
         width: 100%;
         min-width: 0;
-        font-size: var(--wa-font-size-s);
+        font-size: inherit;
     }
 
-    & :is(.replay-display-menu__guide-trigger, .replay-display-menu__action):not([disabled])::part(label) {
-        color: var(--lgs-select-color);
-    }
-
-    & .replay-display-menu__guide-trigger::part(button) {
+    & :is(.replay-display-menu__guide-trigger, .replay-display-menu__action)::part(button) {
+        display: flex;
         justify-content: flex-start;
+        width: 100%;
+        height: auto;
+        font-size: inherit;
+        font-weight: var(--wa-font-weight-normal);
+        color: var(--lgs-select-color);
+        background: transparent;
+    }
+
+    & :is(.replay-display-menu__guide-trigger, .replay-display-menu__action)[aria-pressed="true"]::part(button),
+    & :is(.replay-display-menu__guide-trigger, .replay-display-menu__action)::part(button):focus-visible {
+        width: calc(100% + 2 * var(--lgs-select-option-current-expand));
     }
 
     & .replay-display-menu__guide-trigger::part(end) {
@@ -66,32 +69,6 @@
     & .replay-display-menu__grid-controls {
         display: flex;
         flex-direction: column;
-        min-width: 0;
-        gap: 0.125em;
-    }
-
-    & .replay-display-menu__option-row {
-        display: flex;
-        align-items: center;
-        min-width: 0;
-    }
-
-    & .replay-display-menu__option-row .replay-display-menu__action {
-        display: block;
-        width: 100%;
-        min-width: 0;
-        flex: 1 1 auto;
-        font-size: var(--wa-font-size-s);
-    }
-
-    & .replay-display-menu__option-row .replay-display-menu__action::part(button) {
-        justify-content: flex-start;
-        width: 100%;
-    }
-
-    & .replay-display-menu__action {
-        display: block;
-        width: 100%;
         min-width: 0;
     }
 

@@ -23,7 +23,6 @@ import {LGS1920_ICON_LIBRARY} from '@Utils/useWebAwesomeKits'
 import {proxy} from 'valtio'
 import {ReplayDisplayMenu} from '@Components/MainUI/widgets/ReplayDisplayMenu'
 
-vi.mock('@Components/MainUI/widgets/ReplayExpertGridControls', () => ({ReplayExpertGridControls: () => null}))
 vi.mock('@Components/MainUI/widgets/ReplayWidgetGuideDropdown', () => ({ReplayWidgetGuideDropdown: () => null}))
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, id, className, onClick, 'aria-label': ariaLabel, 'aria-pressed': ariaPressed}) => (
@@ -31,6 +30,8 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
             {children}
         </button>
     ),
+    WaTooltip: () => null,
+    WaNumberInput: ({value, onInput}) => <input type="number" value={value} onInput={onInput} readOnly/>,
     WaIcon: props => <wa-icon {...props}/>,
     WaPopover: ({children}) => <div>{children}</div>,
 }))
@@ -60,6 +61,27 @@ afterEach(() => {
 })
 
 describe('ReplayDisplayMenu', () => {
+    it('shows the size field only while the Grid option is pressed', async () => {
+        const grid = proxy({enabled: false, snap: false, size: 20})
+        globalThis.lgs = {
+            settings: {ui: {widgets: {grid}, replay: proxy({})}},
+            stores: {replay: proxy({})},
+        }
+        const view = render(<ReplayDisplayMenu/>)
+        const toggle = view.getByText('Grid')
+        expect(view.getByRole('button', {name: 'View'}).classList.contains('replay-display-menu__trigger')).toBe(true)
+        expect(toggle.classList.contains('replay-display-menu__action')).toBe(true)
+        expect(view.queryByRole('spinbutton')).toBeNull()
+
+        await act(async () => fireEvent.click(toggle))
+        expect(toggle.getAttribute('aria-pressed')).toBe('true')
+        expect(view.getByRole('spinbutton').value).toBe('20')
+
+        await act(async () => fireEvent.click(toggle))
+        expect(toggle.getAttribute('aria-pressed')).toBe('false')
+        expect(view.queryByRole('spinbutton')).toBeNull()
+    })
+
     it.each(['basic', 'expert'])('keeps the CamBall and drone preview toggles independent in %s mode', async mode => {
         const otherMode = mode === 'basic' ? 'expert' : 'basic'
         const replaySettings = proxy({

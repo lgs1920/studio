@@ -442,13 +442,13 @@ canvas {
     background-color: var(--lgs-button-plain-bg-hover-color) !important;
 }
 
-:is(wa-button, .wa-button):is(:not([variant]), [variant="neutral"], [variant="brand"]):is([appearance="plain"], [appearance="Plain"])::part(base) {
+:is(wa-button, .wa-button):is(:not([variant]), [variant="neutral"], [variant="brand"]):is([appearance="plain"], [appearance="Plain"]):where(:not(.replay-display-menu wa-button))::part(base) {
     color: var(--lgs-button-plain-color);
     border-color: transparent;
     background-color: transparent !important;
 }
 
-:is(wa-button, .wa-button):is(:not([variant]), [variant="neutral"], [variant="brand"]):is([appearance="plain"], [appearance="Plain"]):not(.button--disabled):hover::part(base) {
+:is(wa-button, .wa-button):is(:not([variant]), [variant="neutral"], [variant="brand"]):is([appearance="plain"], [appearance="Plain"]):where(:not(.replay-display-menu wa-button)):not(.button--disabled):hover::part(base) {
     color: var(--lgs-button-plain-hover-color);
     border-color: transparent;
     background-color: var(--lgs-button-plain-bg-hover-color) !important;
@@ -2862,7 +2862,8 @@ wa-select[label-at-start]::part(form-control) {
     gap: var(--lgs-gutter-s);
 }
 
-wa-select::part(listbox) {
+wa-select::part(listbox),
+.replay-display-menu__popover::part(body) {
     font-size: var(--lgs-font-size);
     box-sizing: border-box;
     padding-block: var(--lgs-select-listbox-padding-block);
@@ -2878,7 +2879,8 @@ wa-dropdown {
     }
 }
 
-wa-select::part(combobox) {
+wa-select::part(combobox),
+.replay-display-menu .replay-display-menu__trigger::part(button) {
     color: var(--lgs-select-color);
     border-color: var(--lgs-select-border-color);
     border-style: var(--wa-form-control-border-style);
@@ -2898,7 +2900,8 @@ wa-select::part(tag__content) {
     font-size: var(--lgs-font-size);
 }
 
-wa-option {
+wa-option,
+.replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger)::part(button) {
     line-height: var(--wa-line-height-normal);
     box-sizing: border-box;
     transition: background-color 120ms ease, color 120ms ease, outline-color 120ms ease, margin 120ms ease;
@@ -2911,14 +2914,17 @@ wa-option {
 }
 
 @media (hover: hover) {
-    wa-option:not([disabled]):not([aria-selected="true"]):not(:state(current)):hover {
+    wa-option:not([disabled]):not([aria-selected="true"]):not(:state(current)):hover,
+    .replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger):not([disabled]):not([aria-pressed="true"]):hover::part(button) {
         color: var(--lgs-select-option-hover-color);
         background-color: var(--lgs-select-option-hover-bg-color);
     }
 }
 
 wa-option[aria-selected="true"],
-wa-option:state(current) {
+wa-option:state(current),
+.replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger)[aria-pressed="true"]::part(button),
+.replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger)::part(button):focus-visible {
     color: var(--lgs-select-option-current-color);
     outline-color: var(--lgs-select-option-current-outline-color);
     background-color: var(--lgs-select-option-current-bg-color);
