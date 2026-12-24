@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-19
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -42,13 +42,17 @@ export const ErrorDiagnosticDetails = ({diagnostic, id, summary = 'Complete diag
             <span slot="summary" className="error-diagnostic-summary">
                 <span>{summary}</span>
                 {open && (
-                    <WaCopyButton
-                        from={id}
-                        copy-label="Copy error details"
-                        success-label="Error details copied"
-                        error-label="Unable to copy error details"
+                    <span
                         onClick={event => event.stopPropagation()}
-                    />
+                        onKeyDown={event => event.stopPropagation()}
+                    >
+                        <WaCopyButton
+                            from={id}
+                            copy-label="Copy error details"
+                            success-label="Error details copied"
+                            error-label="Unable to copy error details"
+                        />
+                    </span>
                 )}
             </span>
             <div className="error-diagnostic-report">
