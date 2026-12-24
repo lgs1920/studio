@@ -681,6 +681,18 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Could not copy error message',
         icon: UI_ICONS.error,
     },
+    copyErrorDetails: {
+        label: 'Copy error details',
+        icon: UI_ICONS.copyCoordinates,
+    },
+    errorDetailsCopied: {
+        label: 'Error details copied',
+        icon: UI_ICONS.success,
+    },
+    errorDetailsCopyFailed: {
+        label: 'Unable to copy error details',
+        icon: UI_ICONS.error,
+    },
     copyPOIStyle: {
         label: 'Copy POI style',
         icon: UI_ICONS.copyCoordinates,

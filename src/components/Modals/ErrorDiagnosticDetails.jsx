@@ -15,9 +15,21 @@
  ******************************************************************************/
 
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
-import { WaCopyButton, WaDetails } from '@awesome.me/webawesome/dist/react'
-import { useState } from 'react'
+import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
+import { WaCopyButton, WaDetails, WaIcon } from '@awesome.me/webawesome/dist/react'
+import { useEffect, useRef, useState } from 'react'
 import './style.css'
+
+/**
+ * Keep slotted copy control events from activating the surrounding details summary.
+ * @param {Event} event - Native click or keyboard event from the copy control.
+ */
+const stopDetailsInteraction = event => {
+    event.stopPropagation()
+    if (event.type === 'click') {
+        event.preventDefault()
+    }
+}
 
 /**
  * Renders an expandable and copyable diagnostic report inside an error dialog.
@@ -29,7 +41,24 @@ import './style.css'
  */
 export const ErrorDiagnosticDetails = ({diagnostic, id, summary = 'Complete diagnostic report'}) => {
     const [open, setOpen] = useState(false)
+    const _copyBoundary = useRef(null)
     const details = diagnostic?.details ?? ''
+
+    useEffect(() => {
+        const element = _copyBoundary.current
+        if (!open || !element) {
+            return undefined
+        }
+
+        // Native listeners run at the slotted boundary before wa-details handles its shadow-root summary events.
+        element.addEventListener('click', stopDetailsInteraction)
+        element.addEventListener('keydown', stopDetailsInteraction)
+
+        return () => {
+            element.removeEventListener('click', stopDetailsInteraction)
+            element.removeEventListener('keydown', stopDetailsInteraction)
+        }
+    }, [open])
 
     return (
         <WaDetails
@@ -42,16 +71,17 @@ export const ErrorDiagnosticDetails = ({diagnostic, id, summary = 'Complete diag
             <span slot="summary" className="error-diagnostic-summary">
                 <span>{summary}</span>
                 {open && (
-                    <span
-                        onClick={event => event.stopPropagation()}
-                        onKeyDown={event => event.stopPropagation()}
-                    >
+                    <span ref={_copyBoundary}>
                         <WaCopyButton
                             from={id}
-                            copy-label="Copy error details"
-                            success-label="Error details copied"
-                            error-label="Unable to copy error details"
-                        />
+                            copyLabel={UI_ACTIONS.copyErrorDetails.label}
+                            successLabel={UI_ACTIONS.errorDetailsCopied.label}
+                            errorLabel={UI_ACTIONS.errorDetailsCopyFailed.label}
+                        >
+                            <WaIcon slot="copy-icon" size="s" {...UI_ACTIONS.copyErrorDetails.icon}/>
+                            <WaIcon slot="success-icon" size="s" {...UI_ACTIONS.errorDetailsCopied.icon}/>
+                            <WaIcon slot="error-icon" size="s" {...UI_ACTIONS.errorDetailsCopyFailed.icon}/>
+                        </WaCopyButton>
                     </span>
                 )}
             </span>
