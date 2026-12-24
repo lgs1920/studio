@@ -18,13 +18,13 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    font-size: var(--lgs-font-size);
+    font-size: var(--lgs-font-size-s);
 
     & .replay-display-menu__content {
         display: flex;
         flex-direction: column;
         min-width: min(12rem, calc(100vw - 2rem));
-        font-size: var(--lgs-font-size);
+        font-size: var(--lgs-font-size-s);
     }
 
     & .replay-display-menu__popover::part(body) {
@@ -35,7 +35,8 @@
     }
 
     & .replay-display-menu__trigger::part(button) {
-        font-size: var(--lgs-font-size);
+        font-weight: var(--wa-font-weight-normal);
+        font-size: var(--lgs-font-size-s);
         border-radius: var(--wa-form-control-border-radius);
     }
 
@@ -60,6 +61,11 @@
     & :is(.replay-display-menu__guide-trigger, .replay-display-menu__action)[aria-pressed="true"]::part(button),
     & :is(.replay-display-menu__guide-trigger, .replay-display-menu__action)::part(button):focus-visible {
         width: calc(100% + 2 * var(--lgs-select-option-current-expand));
+    }
+
+    & wa-button::part(label),
+    & .replay-display-menu__grid-size-input::part(input) {
+        font-size: var(--lgs-font-size-s);
     }
 
     & .replay-display-menu__guide-trigger::part(end) {
