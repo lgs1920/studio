@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-23
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,9 +23,13 @@ describe('WidgetResizable crop lifecycle', () => {
         globalThis.lgs = undefined
     })
 
-    it('masks crop widgets only after dimensions change and dispatches only the final resize update', async () => {
+    it('masks changed crops, publishes live geometry, and keeps the final crop update', async () => {
         const originalRequestAnimationFrame = globalThis.requestAnimationFrame
         let pendingFrame = null
+        const cropResizeEvents = []
+        /** Collect geometry notifications emitted during an active crop resize. */
+        const handleCropResize = event => cropResizeEvents.push(event.detail)
+        document.addEventListener('onCropResize', handleCropResize)
         globalThis.requestAnimationFrame = vi.fn(callback => {
             pendingFrame = callback
             return 1
@@ -102,6 +106,7 @@ describe('WidgetResizable crop lifecycle', () => {
                 child:  {current: null},
             }, vi.fn())
             expect(lgs.stores.ui.video.cropper.resizing).toBe(false)
+            expect(cropResizeEvents).toHaveLength(0)
 
             resizable.onResize({
                 width:     240,
@@ -114,6 +119,11 @@ describe('WidgetResizable crop lifecycle', () => {
             }, vi.fn())
 
             expect(lgs.stores.ui.video.cropper.resizing).toBe(true)
+            expect(cropResizeEvents).toEqual([{
+                id:           'video-crop-zone',
+                crop:         {...config.cropDimensions},
+                previousCrop: {left: 10, top: 20, width: 200, height: 112},
+            }])
             expect(pendingFrame).toEqual(expect.any(Function))
             pendingFrame()
             expect(widgetCropper.applyCropToOverlay).toHaveBeenCalledWith(config)
@@ -143,6 +153,7 @@ describe('WidgetResizable crop lifecycle', () => {
         }
         finally {
             globalThis.requestAnimationFrame = originalRequestAnimationFrame
+            document.removeEventListener('onCropResize', handleCropResize)
         }
     })
 })

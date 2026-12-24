@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-10-12
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -151,6 +151,7 @@ export class WidgetResizable {
         WidgetResizable.#instance = this
     }
 
+    /** Apply the latest crop overlay geometry once per animation frame. */
     #runPendingCropUpdate = () => {
         this.#pendingCropUpdateFrame = null
         const config = this.#pendingCropUpdateConfig
@@ -165,6 +166,7 @@ export class WidgetResizable {
         this.#widgetCropper.applyCropToOverlay(config)
     }
 
+    /** Queue a crop overlay update without repeating layout work in one frame. */
     #schedulePendingCropUpdate = config => {
         this.#pendingCropUpdateConfig = config
         if (this.#pendingCropUpdateFrame !== null) {
@@ -173,6 +175,7 @@ export class WidgetResizable {
         this.#pendingCropUpdateFrame = requestAnimationFrame(this.#runPendingCropUpdate)
     }
 
+    /** Apply any queued crop overlay update before the resize ends. */
     #flushPendingCropUpdate = () => {
         if (!this.#pendingCropUpdateConfig) {
             return
@@ -183,12 +186,28 @@ export class WidgetResizable {
         this.#runPendingCropUpdate()
     }
 
+    /** Cancel a queued crop overlay update when a new gesture starts. */
     #clearPendingCropUpdate = () => {
         if (this.#pendingCropUpdateFrame !== null) {
             cancelAnimationFrame(this.#pendingCropUpdateFrame)
         }
         this.#pendingCropUpdateFrame = null
         this.#pendingCropUpdateConfig = null
+    }
+
+    /** Notify live crop consumers after an in-progress crop geometry change. */
+    #dispatchCropResize = (config, previousCrop) => {
+        if (typeof document === 'undefined' || typeof CustomEvent === 'undefined') {
+            return
+        }
+
+        document.dispatchEvent(new CustomEvent('onCropResize', {
+            detail: {
+                id:          config.id,
+                crop:        {...config.cropDimensions},
+                previousCrop: {...previousCrop},
+            },
+        }))
     }
 
     /**
@@ -345,6 +364,7 @@ export class WidgetResizable {
                 prevCropDimensions.width !== after.width ||
                 prevCropDimensions.height !== after.height) {
                 this.#schedulePendingCropUpdate(config)
+                this.#dispatchCropResize(config, prevCropDimensions)
             }
         }
         else {
