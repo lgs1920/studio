@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-21
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import {memo} from 'react'
 import {createPortal} from 'react-dom'
 import {useSnapshot} from 'valtio'
+import {WelcomeHeroRoute} from '@Components/MainUI/WelcomeHeroRoute'
 import './style.css'
 
 /**
@@ -47,48 +48,57 @@ const RollingSplashLabels = ({current, previous, revision, className = ''}) => (
 export const ReplaySceneLoadingOverlay = memo(() => {
     const video = useSnapshot(lgs.stores.ui.video)
     const transition = video.replaySceneTransition
-    if (!transition?.active || transition.visible === false
-        || typeof document === 'undefined' || !document.body) {
+    if (typeof document === 'undefined' || !document.body) {
         return null
     }
 
-    const isUnloading = transition.phase === 'unloading'
-    const stageMessage = transition.stageMessage ?? 'Preparing Replay scene…'
-    const previousStageMessage = transition.previousStageMessage
-    const stageRevision = transition.stageRevision ?? 0
-    const widgetMessage = transition.widgetMessage
+    const isVisible = Boolean(transition?.active && transition.visible !== false)
+    const isUnloading = transition?.phase === 'unloading'
+    const stageMessage = transition?.stageMessage ?? 'Preparing Replay scene…'
+    const previousStageMessage = transition?.previousStageMessage
+    const stageRevision = transition?.stageRevision ?? 0
+    const widgetMessage = transition?.widgetMessage
     const currentWidget = widgetMessage?.current
     const previousWidget = widgetMessage?.previous
     const widgetRevision = widgetMessage?.revision ?? 0
     const showWidgetLoading = !isUnloading
-        && transition.widgetLoadingActive === true
+        && transition?.widgetLoadingActive === true
         && Boolean(currentWidget)
     const accessibilityStatus = isUnloading || !showWidgetLoading ? stageMessage
         : `${stageMessage} Loading ${currentWidget}…`
 
     return createPortal(
-        <div className="replay-scene-loading-overlay" role="status" aria-live="polite" aria-busy="true"
-             aria-label={accessibilityStatus}>
-            <div className="replay-scene-loading-steps" aria-hidden="true">
-                <p className="replay-scene-loading-line replay-scene-loading-step">
-                    <RollingSplashLabels
-                        current={stageMessage}
-                        previous={previousStageMessage}
-                        revision={stageRevision}
-                    />
-                </p>
-                {showWidgetLoading && (
-                    <p className="replay-scene-loading-line replay-scene-loading-widget-step">
-                        <span>Loading</span>
+        <div
+            className={`replay-scene-loading-overlay${isVisible ? ' is-active' : ''}`}
+            role={isVisible ? 'status' : undefined}
+            aria-live={isVisible ? 'polite' : undefined}
+            aria-busy={isVisible ? 'true' : undefined}
+            aria-label={isVisible ? accessibilityStatus : undefined}
+            aria-hidden={!isVisible}
+        >
+            <div className="replay-scene-loading-content">
+                <div className="replay-scene-loading-steps" aria-hidden="true">
+                    <p className="replay-scene-loading-line replay-scene-loading-step">
                         <RollingSplashLabels
-                            current={currentWidget}
-                            previous={previousWidget}
-                            revision={widgetRevision}
-                            className="replay-scene-loading-widget-name"
+                            current={stageMessage}
+                            previous={previousStageMessage}
+                            revision={stageRevision}
                         />
-                        <span>…</span>
                     </p>
-                )}
+                    {showWidgetLoading && (
+                        <p className="replay-scene-loading-line replay-scene-loading-widget-step">
+                            <span>Loading</span>
+                            <RollingSplashLabels
+                                current={currentWidget}
+                                previous={previousWidget}
+                                revision={widgetRevision}
+                                className="replay-scene-loading-widget-name"
+                            />
+                            <span>…</span>
+                        </p>
+                    )}
+                </div>
+                <WelcomeHeroRoute active={isVisible} showPoiMarkers={false}/>
             </div>
         </div>,
         document.body,

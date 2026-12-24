@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-10
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -1897,18 +1897,52 @@
     display: grid;
     place-items: center;
     padding: var(--wa-space-l);
+    overflow: visible;
+    background: transparent;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 140ms ease, visibility 0s linear 140ms;
+    pointer-events: none;
+}
+
+.replay-scene-loading-overlay.is-active {
     background: color-mix(in oklab, var(--wa-color-surface-default) 28%, transparent);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 140ms ease;
     pointer-events: auto;
+}
+
+.replay-scene-loading-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: min(28rem, calc(100vw - var(--wa-space-l) - var(--wa-space-l)));
+    gap: var(--wa-space-s);
+    overflow: visible;
 }
 
 .replay-scene-loading-steps {
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: min(28rem, calc(100vw - var(--wa-space-l) - var(--wa-space-l)));
+    width: 100%;
     gap: var(--wa-space-s);
+}
+
+.replay-scene-loading-content > .welcome-hero-route {
+    --hero-route-path-color: var(--wa-color-brand, rgb(234, 198, 115));
+    --hero-route-glow-color: var(--wa-color-brand, rgb(234, 198, 115));
+    position: relative;
+    inset: auto;
+    z-index: 20001;
+    flex: none;
+    width: min(400px, 100%);
+    height: auto;
+    aspect-ratio: 16 / 9;
+    overflow: visible;
 }
 
 .replay-scene-loading-line {

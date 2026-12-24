@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-12-20
+Date: 2026-12-24
 
 ## Purpose
 
@@ -23,6 +23,13 @@ references. Both preparation headers expose a shared View menu for video-board
 grid visibility and size, grid snapping, crop-relative alignment guides, and a
 persistent Replay-only camera preview toggle independent of the normal map
 CamBall preference.
+
+The Replay scene transition overlay keeps a compact WelcomeHeroRoute worker
+initialized while hidden, then shows the route animation under its status text
+for visible preparation transitions. Its canvas is capped at 400 CSS pixels,
+uses the active Brand color for its neon path and glow, and omits the location
+annotations.
+
 Basic preparation uses those guides for the same widget alignment snapping as
 Expert. Both modes use the active mode's normalized
 camera settings for interactive preparation/playback and the same deterministic

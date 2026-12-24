@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-10-19
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -312,7 +312,9 @@ const createRoute = (routeColor, glowColor, {previousExitEdge = null, entryEdge:
         markerMaterial,
         neonMaterials,
         pathPoints,
-        poiPositions: POI_PROGRESS.map(progress => curve.getPointAt(progress)),
+        poiPositions: showPoiMarkers
+            ? POI_PROGRESS.map(progress => curve.getPointAt(progress))
+            : [],
         routeMaterial,
         entryEdge,
         exitEdge,
@@ -326,6 +328,7 @@ let sceneRoot
 let route
 let routeColor
 let glowColor
+let showPoiMarkers = true
 let reducedMotion = false
 let visible = true
 let animationFrame = null
@@ -348,6 +351,16 @@ const clearPoiHideTimers = () => {
             poiHideTimers[index] = null
         }
     })
+}
+
+const resetPoiVisibility = () => {
+    if (!showPoiMarkers) {
+        return
+    }
+
+    clearPoiHideTimers()
+    poiReached = POI_PROGRESS.map(() => false)
+    POI_PROGRESS.forEach((_, index) => self.postMessage({type: 'poi', index, revealed: false}))
 }
 
 /**
@@ -385,7 +398,8 @@ const resize = (width, height, pixelRatio) => {
 }
 
 const projectPois = (timestamp) => {
-    if (!route || !viewportWidth || !viewportHeight || timestamp - lastPoiProjectionAt < POI_PROJECTION_INTERVAL) {
+    if (!showPoiMarkers || !route || !viewportWidth || !viewportHeight
+        || timestamp - lastPoiProjectionAt < POI_PROJECTION_INTERVAL) {
         return
     }
 
@@ -423,7 +437,7 @@ const projectPois = (timestamp) => {
  * @returns {void}
  */
 const rebuild = (edgeOptions = {}, resetPois = true) => {
-    if (resetPois) {
+    if (resetPois && showPoiMarkers) {
         clearPoiHideTimers()
         poiReached = POI_PROGRESS.map(() => false)
         POI_PROGRESS.forEach((_, index) => self.postMessage({type: 'poi', index, revealed: false}))
@@ -493,16 +507,18 @@ const render = (timestamp) => {
     const cycleFade = Math.max(0, Math.min(1, elapsed / ROUTE_CYCLE_FADE_DURATION, (ROUTE_DURATION - elapsed) / ROUTE_CYCLE_FADE_DURATION))
     const cycleOpacity = reducedMotion ? 1 : cycleFade
     const traceOpacity = ROUTE_CYCLE_MIN_TRACE_OPACITY + (1 - ROUTE_CYCLE_MIN_TRACE_OPACITY) * cycleOpacity
-    POI_PROGRESS.forEach((poiProgress, index) => {
-        if ((reducedMotion || progress >= Math.max(0, poiProgress - POI_REVEAL_LEAD)) && !poiReached[index]) {
-            poiReached[index] = true
-            self.postMessage({type: 'poi', index, revealed: true})
-            poiHideTimers[index] = globalThis.setTimeout(() => {
-                poiHideTimers[index] = null
-                self.postMessage({type: 'poi', index, revealed: false})
-            }, POI_DISPLAY_DURATION)
-        }
-    })
+    if (showPoiMarkers) {
+        POI_PROGRESS.forEach((poiProgress, index) => {
+            if ((reducedMotion || progress >= Math.max(0, poiProgress - POI_REVEAL_LEAD)) && !poiReached[index]) {
+                poiReached[index] = true
+                self.postMessage({type: 'poi', index, revealed: true})
+                poiHideTimers[index] = globalThis.setTimeout(() => {
+                    poiHideTimers[index] = null
+                    self.postMessage({type: 'poi', index, revealed: false})
+                }, POI_DISPLAY_DURATION)
+            }
+        })
+    }
     route.neonMaterials.forEach(material => {
         material.uniforms.uProgress.value = progress
         material.uniforms.uCycleOpacity.value = traceOpacity
@@ -537,6 +553,9 @@ self.onmessage = ({data}) => {
     if (data.type === 'init') {
         routeColor = data.routeColor
         glowColor = data.glowColor
+        showPoiMarkers = data.showPoiMarkers !== false
+        poiReached = showPoiMarkers ? POI_PROGRESS.map(() => false) : []
+        visible = data.visible !== false
         reducedMotion = data.reducedMotion
         renderer = new THREE.WebGLRenderer({alpha: true, antialias: true, canvas: data.canvas, powerPreference: 'low-power'})
         scene = new THREE.Scene()
@@ -563,12 +582,27 @@ self.onmessage = ({data}) => {
         schedule()
     }
     if (data.type === 'visibility') {
-        visible = data.visible
-        if (visible) schedule()
+        const wasVisible = visible
+        visible = data.visible === true
+
+        if (visible) {
+            if (!wasVisible) {
+                startedAt = null
+                routeEndFrameRendered = false
+                resetPoiVisibility()
+            }
+            schedule()
+        } else {
+            if (animationFrame !== null) {
+                cancelFrame(animationFrame)
+                animationFrame = null
+            }
+            clearPoiHideTimers()
+        }
     }
     if (data.type === 'reduced-motion') {
         reducedMotion = data.value
-        if (reducedMotion) render(0)
+        if (reducedMotion && visible) render(0)
         else schedule()
     }
     if (data.type === 'dispose') {

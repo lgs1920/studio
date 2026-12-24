@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-10-19
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -206,11 +206,17 @@ const readThemeColor = (layer, property, fallback) => {
  * @param {HTMLElement} layer - Hero route layer.
  * @param {HTMLCanvasElement} canvas - WebGL canvas.
  * @param {() => void} [onError] - Callback used to start the main-thread fallback.
- * @returns {() => void} Cleanup callback.
+ * @param {boolean} active - Whether the route should animate.
+ * @param {boolean} showPoiMarkers - Whether route location markers should render.
+ * @returns {{dispose: () => void, setActive: (active: boolean) => void}} Route controls.
  */
-const setupRouteWorker = (layer, canvas, onError) => {
+const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers) => {
     const worker = new Worker(new URL('./WelcomeHeroRoute.worker.js', import.meta.url), {type: 'module'})
     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let isActive = active === true
+    let isIntersecting = true
+    let isDisposed = false
+    let disposeWorker = () => {}
     const getPalette = () => ({
         glowColor: readThemeColor(layer, '--hero-route-glow-color', {r: 0.4, g: 0.65, b: 0.05}),
         routeColor: readThemeColor(layer, '--hero-route-path-color', {r: 0.25, g: 0.38, b: 0.07}),
@@ -230,7 +236,9 @@ const setupRouteWorker = (layer, canvas, onError) => {
         })
     }
     const postVisibility = () => {
-        worker.postMessage({type: 'visibility', visible: !document.hidden})
+        if (!isDisposed) {
+            worker.postMessage({type: 'visibility', visible: isActive && isIntersecting && !document.hidden})
+        }
     }
     const onWorkerMessage = ({data}) => {
         if (data.type === 'ready') {
@@ -258,9 +266,10 @@ const setupRouteWorker = (layer, canvas, onError) => {
         const poi = layer.querySelector(`[data-route-poi-index="${data.index}"]`)
         poi?.classList.toggle('is-revealed', data.revealed)
     }
-    const onWorkerError = (event) => {
+    const onWorkerError = () => {
         layer.dataset.routeError = 'worker'
         layer.dataset.routeStatus = 'error'
+        disposeWorker()
         onError?.()
     }
     const offscreenCanvas = canvas.transferControlToOffscreen()
@@ -275,6 +284,8 @@ const setupRouteWorker = (layer, canvas, onError) => {
         height: bounds.height,
         pixelRatio: window.devicePixelRatio || 1,
         reducedMotion: reducedMotionQuery.matches,
+        showPoiMarkers,
+        visible: isActive && isIntersecting && !document.hidden,
         width: bounds.width,
         ...palette,
     }, [offscreenCanvas])
@@ -282,7 +293,8 @@ const setupRouteWorker = (layer, canvas, onError) => {
     const resizeObserver = new ResizeObserver(postResize)
     resizeObserver.observe(layer)
     const intersectionObserver = new IntersectionObserver(([entry]) => {
-        worker.postMessage({type: 'visibility', visible: entry.isIntersecting && !document.hidden})
+        isIntersecting = entry.isIntersecting
+        postVisibility()
     }, {threshold: 0.01})
     intersectionObserver.observe(layer)
     const paletteObserver = new MutationObserver(() => {
@@ -296,7 +308,12 @@ const setupRouteWorker = (layer, canvas, onError) => {
     reducedMotionQuery.addEventListener('change', onReducedMotionChange)
     layer.dataset.renderMode = 'worker'
 
-    return () => {
+    disposeWorker = () => {
+        if (isDisposed) {
+            return
+        }
+
+        isDisposed = true
         resizeObserver.disconnect()
         intersectionObserver.disconnect()
         paletteObserver.disconnect()
@@ -311,6 +328,14 @@ const setupRouteWorker = (layer, canvas, onError) => {
         }
         worker.terminate()
     }
+
+    return {
+        dispose: disposeWorker,
+        setActive: (nextActive) => {
+            isActive = nextActive === true
+            postVisibility()
+        },
+    }
 }
 
 /**
@@ -319,9 +344,11 @@ const setupRouteWorker = (layer, canvas, onError) => {
  * @param {HTMLElement} layer - Hero route layer.
  * @param {HTMLCanvasElement} canvas - WebGL canvas.
  * @param {object} modules - Three.js modules.
- * @returns {() => void} Cleanup callback.
+ * @param {boolean} active - Whether the route should animate.
+ * @param {boolean} showPoiMarkers - Whether route location markers should render.
+ * @returns {{dispose: () => void, setActive: (active: boolean) => void}} Route controls.
  */
-const setupRouteAnimation = (layer, canvas, modules) => {
+const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers) => {
     const THREE = modules.three
     const {Line2} = modules.line2
     const {LineGeometry} = modules.lineGeometry
@@ -345,12 +372,17 @@ const setupRouteAnimation = (layer, canvas, modules) => {
     let routeEndFrameRendered = false
     let animationFrame = null
     let isVisible = true
+    let isActive = active === true
     const dimensions = {width: 0, height: 0}
     const worldPosition = new THREE.Vector3()
-    const poiReached = ROUTE_POIS.map(() => false)
+    const poiReached = showPoiMarkers ? ROUTE_POIS.map(() => false) : []
     const poiHideTimers = new Map()
 
     const resetPoiVisibility = () => {
+        if (!showPoiMarkers) {
+            return
+        }
+
         ROUTE_POIS.forEach(({index}) => {
             const timer = poiHideTimers.get(index)
             if (timer !== undefined) {
@@ -576,10 +608,12 @@ const setupRouteAnimation = (layer, canvas, modules) => {
             marker,
             markerMaterial,
             neonMaterials,
-            poiItems: ROUTE_POIS.map(({index, point}) => ({
-                element: layer.querySelector(`[data-route-poi-index="${index}"]`),
-                position: routeCurve.getPointAt(point),
-            })),
+            poiItems: showPoiMarkers
+                ? ROUTE_POIS.map(({index, point}) => ({
+                    element: layer.querySelector(`[data-route-poi-index="${index}"]`),
+                    position: routeCurve.getPointAt(point),
+                }))
+                : [],
             routeCurve,
             routeGroup,
             routeMaterial,
@@ -759,7 +793,7 @@ const setupRouteAnimation = (layer, canvas, modules) => {
     const draw = (timestamp) => {
         animationFrame = null
 
-        if (!isVisible || document.hidden) {
+        if (!isActive || !isVisible || document.hidden) {
             return
         }
 
@@ -771,6 +805,14 @@ const setupRouteAnimation = (layer, canvas, modules) => {
     }
 
     const restart = () => {
+        if (!isActive || !isVisible || document.hidden) {
+            if (animationFrame !== null) {
+                window.cancelAnimationFrame(animationFrame)
+                animationFrame = null
+            }
+            return
+        }
+
         if (reducedMotionQuery.matches) {
             render(0)
             return
@@ -815,41 +857,64 @@ const setupRouteAnimation = (layer, canvas, modules) => {
     intersectionObserver.observe(layer)
     const paletteObserver = new MutationObserver(() => {
         applyPalette()
-        render(window.performance.now())
+        if (isActive && isVisible && !document.hidden) {
+            render(window.performance.now())
+        }
     })
     paletteObserver.observe(root, {attributes: true, attributeFilter: ['class', 'data-brand-color', 'data-season-theme']})
     document.addEventListener('visibilitychange', restart)
     reducedMotionQuery.addEventListener('change', restart)
     restart()
 
-    return () => {
-        if (animationFrame !== null) {
-            window.cancelAnimationFrame(animationFrame)
-        }
+    return {
+        dispose: () => {
+            if (animationFrame !== null) {
+                window.cancelAnimationFrame(animationFrame)
+            }
 
-        resizeObserver.disconnect()
-        intersectionObserver.disconnect()
-        paletteObserver.disconnect()
-        document.removeEventListener('visibilitychange', restart)
-        reducedMotionQuery.removeEventListener('change', restart)
-        resetPoiVisibility()
-        disposeRouteState()
-        renderer.dispose()
-        renderer.forceContextLoss?.()
+            resizeObserver.disconnect()
+            intersectionObserver.disconnect()
+            paletteObserver.disconnect()
+            document.removeEventListener('visibilitychange', restart)
+            reducedMotionQuery.removeEventListener('change', restart)
+            resetPoiVisibility()
+            disposeRouteState()
+            renderer.dispose()
+            renderer.forceContextLoss?.()
+        },
+        setActive: (nextActive) => {
+            const shouldActivate = nextActive === true
+            if (isActive === shouldActivate) {
+                return
+            }
+
+            isActive = shouldActivate
+            resetPoiVisibility()
+            animationStartedAt = null
+            routeEndFrameRendered = false
+            restart()
+        },
     }
 }
 
 /**
  * Renders the persistent Three.js route backdrop used by the Studio welcome hero.
  *
- * @param {{mountInSplash?: boolean, useWorker?: boolean}} props - Route mounting options.
+ * @param {{active?: boolean, mountInSplash?: boolean, showPoiMarkers?: boolean, useWorker?: boolean}} props - Route mounting options.
  * @returns {JSX.Element} Decorative route canvas.
  */
-export const WelcomeHeroRoute = ({mountInSplash = false, useWorker = true}) => {
+export const WelcomeHeroRoute = ({active = true, mountInSplash = false, showPoiMarkers = true, useWorker = true}) => {
     const suppressRoute = mountInSplash
         && typeof document !== 'undefined'
         && Boolean(document.querySelector('[data-lgs-boot-route-host]'))
     const _canvas = useRef(null)
+    const activeRef = useRef(active)
+    const routeController = useRef(null)
+
+    useLayoutEffect(() => {
+        activeRef.current = active
+        routeController.current?.setActive(active)
+    }, [active])
 
     useLayoutEffect(() => {
         let disposed = false
@@ -880,7 +945,9 @@ export const WelcomeHeroRoute = ({mountInSplash = false, useWorker = true}) => {
                     return
                 }
 
-                cleanup = setupRouteAnimation(layer, fallbackCanvas, modules)
+                const controller = setupRouteAnimation(layer, fallbackCanvas, modules, activeRef.current, showPoiMarkers)
+                cleanup = controller.dispose
+                routeController.current = controller
                 delete layer.dataset.routeError
                 layer.dataset.renderMode = 'fallback'
                 layer.dataset.routeStatus = 'ready'
@@ -905,7 +972,9 @@ export const WelcomeHeroRoute = ({mountInSplash = false, useWorker = true}) => {
 
             try {
                 if (useWorker && typeof Worker !== 'undefined' && typeof canvas.transferControlToOffscreen === 'function') {
-                    cleanup = setupRouteWorker(layer, canvas, startMainThreadFallback)
+                    const controller = setupRouteWorker(layer, canvas, startMainThreadFallback, activeRef.current, showPoiMarkers)
+                    cleanup = controller.dispose
+                    routeController.current = controller
                     return
                 }
 
@@ -922,9 +991,10 @@ export const WelcomeHeroRoute = ({mountInSplash = false, useWorker = true}) => {
 
         return () => {
             disposed = true
+            routeController.current = null
             cleanup()
         }
-    }, [useWorker])
+    }, [showPoiMarkers, useWorker])
 
     if (suppressRoute) {
         return null
@@ -933,31 +1003,33 @@ export const WelcomeHeroRoute = ({mountInSplash = false, useWorker = true}) => {
     const route = (
         <div className="welcome-hero-route" data-render-mode="initializing">
             <canvas ref={_canvas} className="welcome-hero-route-canvas" aria-hidden="true"/>
-            <div className="welcome-hero-route-annotations" aria-label="Route points">
-                {ROUTE_POIS.map(({index, label, point}) => (
-                    <div
-                        className="welcome-hero-poi"
-                        data-route-point={point}
-                        data-route-poi
-                        data-route-poi-index={index}
-                        key={index}
-                        role="img"
-                        aria-label={label}
-                    >
-                        <svg
-                            className="welcome-hero-poi-marker"
-                            aria-hidden="true"
-                            viewBox="0 0 384 512"
-                            xmlns="http://www.w3.org/2000/svg"
+            {showPoiMarkers && (
+                <div className="welcome-hero-route-annotations" aria-label="Route points">
+                    {ROUTE_POIS.map(({index, label, point}) => (
+                        <div
+                            className="welcome-hero-poi"
+                            data-route-point={point}
+                            data-route-poi
+                            data-route-poi-index={index}
+                            key={index}
+                            role="img"
+                            aria-label={label}
                         >
-                            <path
-                                fill="currentColor"
-                                d="M215.7 499.2C267 435 384 279.4 384 192C384 86 297.9 0 192 0S0 86 0 192c0 87.4 117 243 168.3 307.2c12.3 15.3 35.1 15.3 47.4 0zM192 128a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"
-                            />
-                        </svg>
-                    </div>
-                ))}
-            </div>
+                            <svg
+                                className="welcome-hero-poi-marker"
+                                aria-hidden="true"
+                                viewBox="0 0 384 512"
+                                xmlns="http://www.w3.org/2000/svg"
+                            >
+                                <path
+                                    fill="currentColor"
+                                    d="M215.7 499.2C267 435 384 279.4 384 192C384 86 297.9 0 192 0S0 86 0 192c0 87.4 117 243 168.3 307.2c12.3 15.3 35.1 15.3 47.4 0zM192 128a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"
+                                />
+                            </svg>
+                        </div>
+                    ))}
+                </div>
+            )}
         </div>
     )
 
