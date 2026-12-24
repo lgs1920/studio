@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-08
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -33,13 +33,19 @@ import {
 import { CameraUtils } from "@Utils/cesium/CameraUtils.js";
 import { getSceneRenderScheduler, requestSceneRender } from "@Utils/cesium/SceneRenderScheduler";
 import { UIToast } from "@Utils/UIToast";
-import {getMainSceneCameraPivot} from "@Core/ui/MainSceneCameraPivot"
+import {
+  getMainSceneCameraPivot,
+  getMainSceneCameraPivotScreenPosition,
+  recenterMainSceneCameraPivot,
+  setMainSceneCameraPivot,
+} from "@Core/ui/MainSceneCameraPivot"
 import {normalizeGpuRenderingSettings, terrainMaximumScreenSpaceError} from "@Core/ui/GpuRenderingSettings"
-import { Cartesian3, Cartographic, HeadingPitchRange, Math as CesiumMath, Matrix4 } from "cesium"
+import { Cartesian2, Cartesian3, Cartographic, HeadingPitchRange, Math as CesiumMath, Matrix4 } from "cesium"
 import { snapshot } from "valtio";
 import { deepClone } from "valtio/utils";
 import { Journey } from "../Journey";
 import {isCameraOwnedByReplay, replayCameraOwnershipRevision} from "./replay/ReplayCameraOwnership"
+import {isReplayVideoPreparationActive} from "./replay/ReplayUserModeConstants"
 
 const finiteNumber = (value) => {
   if (value === null || value === undefined || value === "") {
@@ -61,6 +67,21 @@ const hasCameraCoordinates = (position) =>
   finiteNumber(position?.longitude) !== null &&
   finiteNumber(position?.latitude) !== null &&
   finiteNumber(position?.height) !== null;
+
+/** Validate the geographic coordinate in a persisted main-scene camera pivot. */
+const hasCameraPivotCoordinates = pivot =>
+  finiteNumber(pivot?.longitude) !== null &&
+  finiteNumber(pivot?.latitude) !== null &&
+  finiteNumber(pivot?.height) !== null &&
+  Number(pivot.latitude) >= -90 &&
+  Number(pivot.latitude) <= 90;
+
+/** Check that saved pivot pixels can be scaled from their original canvas size. */
+const hasCameraPivotScreenPosition = pivot =>
+  finiteNumber(pivot?.screenPosition?.x) !== null &&
+  finiteNumber(pivot?.screenPosition?.y) !== null &&
+  Number(pivot?.viewport?.width) > 0 &&
+  Number(pivot?.viewport?.height) > 0;
 
 const CAMERA_LOCAL_STORAGE_KEY = 'lgs1920.camera.snapshot';
 const readLocalCamera = () => {
@@ -102,6 +123,7 @@ export class CameraManager {
 
   target = {};
   position = {};
+  pivot = null
   orbitalInPause = false;
   saveTimer = null;
   flightLocks = 0;
@@ -144,6 +166,9 @@ export class CameraManager {
   }
 
   set settings(settings) {
+    if (settings?.pivot !== undefined) {
+      this.pivot = deepClone(settings.pivot)
+    }
     this.target.longitude = settings?.target?.longitude; //?? lgs.settings.getStarter.longitude
     this.target.latitude = settings?.target?.latitude; //?? lgs.settings.getStarter.latitude
     this.target.height = settings?.target?.height; //?? lgs.settings.getStarter.height;
@@ -169,7 +194,101 @@ export class CameraManager {
     return {
       position: this.position,
       target: this.target,
+      pivot: this.pivot,
     };
+  }
+
+  /** Persist the active normal-map pivot with its world and canvas coordinates. */
+  persistMainSceneCameraPivot = async (scene = lgs.scene ?? lgs.viewer?.scene, camera = lgs.camera ?? lgs.viewer?.camera) => {
+    if (!scene || !camera || camera !== (lgs.camera ?? lgs.viewer?.camera)
+      || isCameraOwnedByReplay(camera) || isReplayVideoPreparationActive()) {
+      return false
+    }
+
+    const position = getMainSceneCameraPivot(scene, camera)
+    const cartographic = position ? Cartographic.fromCartesian(position) : null
+    if (!cartographic) return false
+
+    const canvas = scene.canvas
+    const bounds = canvas?.getBoundingClientRect?.()
+    const width = Number(canvas?.clientWidth || bounds?.width)
+    const height = Number(canvas?.clientHeight || bounds?.height)
+    const storedScreenPosition = getMainSceneCameraPivotScreenPosition(scene, camera)
+    const projectedPosition = storedScreenPosition ?? scene.cartesianToCanvasCoordinates?.(position)
+    const screenPosition = projectedPosition
+      && Number.isFinite(projectedPosition.x)
+      && Number.isFinite(projectedPosition.y)
+      ? {x: projectedPosition.x, y: projectedPosition.y}
+      : null
+
+    this.pivot = {
+      longitude: CesiumMath.toDegrees(cartographic.longitude),
+      latitude: CesiumMath.toDegrees(cartographic.latitude),
+      height: cartographic.height,
+      screenPosition,
+      viewport: width > 0 && height > 0 ? {width, height} : null,
+    }
+
+    try {
+      await this.saveInformation(Date.now())
+      return true
+    }
+    catch {
+      return false
+    }
+  }
+
+  /** Restore the saved normal-map pivot after startup camera framing has settled. */
+  restoreMainSceneCameraPivot = (pivot = this.pivot, scene = lgs.scene ?? lgs.viewer?.scene, camera = lgs.camera ?? lgs.viewer?.camera) => {
+    if (!scene || !camera || camera !== (lgs.camera ?? lgs.viewer?.camera)
+      || isCameraOwnedByReplay(camera) || isReplayVideoPreparationActive()
+      || !hasCameraPivotCoordinates(pivot)) {
+      return false
+    }
+
+    const canvas = scene.canvas
+    const bounds = canvas?.getBoundingClientRect?.()
+    const width = Number(canvas?.clientWidth || bounds?.width)
+    const height = Number(canvas?.clientHeight || bounds?.height)
+    const savedScreenPosition = pivot.screenPosition
+    const savedViewport = pivot.viewport
+    const screenPosition = savedScreenPosition
+      && Number.isFinite(savedScreenPosition.x)
+      && Number.isFinite(savedScreenPosition.y)
+      && Number(savedViewport?.width) > 0
+      && Number(savedViewport?.height) > 0
+      && width > 0
+      && height > 0
+      ? new Cartesian2(
+        Number(savedScreenPosition.x) * width / Number(savedViewport.width),
+        Number(savedScreenPosition.y) * height / Number(savedViewport.height),
+      )
+      : null
+    const position = Cartesian3.fromDegrees(
+      Number(pivot.longitude),
+      Number(pivot.latitude),
+      Number(pivot.height),
+    )
+    const projectedPosition = screenPosition ?? scene.cartesianToCanvasCoordinates?.(position)
+    const restoredScreenPosition = projectedPosition
+      && Number.isFinite(projectedPosition.x)
+      && Number.isFinite(projectedPosition.y)
+      ? new Cartesian2(projectedPosition.x, projectedPosition.y)
+      : null
+
+    if (!setMainSceneCameraPivot(scene, camera, position, {
+      screenPosition: restoredScreenPosition,
+      snapMarker: true,
+    })) {
+      return false
+    }
+
+    this.pivot = deepClone(pivot)
+    if (screenPosition) {
+      recenterMainSceneCameraPivot(scene, camera, screenPosition)
+    }
+    void this.persistMainSceneCameraPivot(scene, camera)
+    return true
   }
 
   targetInPixels = () => {
@@ -178,20 +297,18 @@ export class CameraManager {
     this.target.y = pixels?.y;
   };
 
-  /** Retarget a running map-wide orbit when the user selects a new camera pivot. */
-  retargetActiveRotationToMapPivot = position => {
+  /** Build a map target from the active normal-scene pivot for pivot-centered orbits. */
+  getMainSceneCameraPivotTarget = (position = null) => {
+    const scene = lgs.scene ?? lgs.viewer?.scene;
     const camera = lgs.camera ?? lgs.viewer?.camera;
-    const rotate = lgs.stores?.ui?.mainUI?.rotate;
-    if (!position || !camera || !rotate || !this.activeOrbitRetarget || !this.isRotating()
-      || rotate.target?.element === CURRENT_POI || isCameraOwnedByReplay(camera)) {
-      return false;
-    }
+    const pivot = position ?? getMainSceneCameraPivot(scene, camera);
+    if (!camera || !pivot || isCameraOwnedByReplay(camera)) return null;
 
-    const cartographic = Cartographic.fromCartesian(position);
-    if (!cartographic) return false;
+    const cartographic = Cartographic.fromCartesian(pivot);
+    if (!cartographic) return null;
     const longitude = CesiumMath.toDegrees(cartographic.longitude);
     const latitude = CesiumMath.toDegrees(cartographic.latitude);
-    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return false;
+    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
 
     const height = __.ui.sceneManager?.noRelief?.() ? 0 : cartographic.height;
     const target = new MapTarget(CURRENT_MAP_POINT, {
@@ -202,7 +319,20 @@ export class CameraManager {
     });
     target.simulatedHeight = height;
     target.title = "Map pivot";
-    return this.activeOrbitRetarget(target);
+    return target;
+  }
+
+  /** Retarget a running map-wide orbit when the user selects a new camera pivot. */
+  retargetActiveRotationToMapPivot = position => {
+    const camera = lgs.camera ?? lgs.viewer?.camera;
+    const rotate = lgs.stores?.ui?.mainUI?.rotate;
+    if (!position || !camera || !rotate || !this.activeOrbitRetarget || !this.isRotating()
+      || rotate.target?.element === CURRENT_POI || isCameraOwnedByReplay(camera)) {
+      return false;
+    }
+
+    const target = this.getMainSceneCameraPivotTarget(position);
+    return target ? this.activeOrbitRetarget(target) : false;
   };
 
   /**
@@ -294,7 +424,10 @@ export class CameraManager {
       clearInterval(this.saveTimer)
       this.saveTimer = null
     }
-    const currentCamera = snapshot(this.store)
+    const currentCamera = {
+      ...snapshot(this.store),
+      pivot: deepClone(this.pivot),
+    }
     if (!hasMapCoordinates(currentCamera.target) || !hasCameraCoordinates(currentCamera.position)) {
       return
     }
@@ -342,6 +475,17 @@ export class CameraManager {
     let data = readLocalCamera();
     if (!data || !hasMapCoordinates(data.target) || !hasCameraCoordinates(data.position)) {
       data = await lgs.db.lgs1920.get(CURRENT_CAMERA, CURRENT_STORE);
+    } else if (data.pivot !== null && (!hasCameraPivotCoordinates(data.pivot)
+      || !hasCameraPivotScreenPosition(data.pivot))) {
+      try {
+        const databaseCamera = await lgs.db.lgs1920.get(CURRENT_CAMERA, CURRENT_STORE)
+        if (hasCameraPivotCoordinates(databaseCamera?.pivot)) {
+          data = {...data, pivot: databaseCamera.pivot}
+        }
+      }
+      catch {
+        // Keep the valid local camera when the optional pivot fallback is unavailable.
+      }
     }
     if (!data || __.app.isEmpty(data.target)) {
       return fallback ? this.focusToStarterPOI() : null;

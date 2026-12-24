@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-13
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {acquireReplayCameraOwnership, releaseReplayCameraOwnership} from '@Core/ui/replay/ReplayCameraOwnership'
-import {CURRENT_CAMERA, CURRENT_STORE} from '@Core/constants'
+import {CURRENT_CAMERA, CURRENT_MAP_POINT, CURRENT_STORE} from '@Core/constants'
 import {getOrCreateSceneRenderScheduler, getSceneRenderScheduler} from '@Utils/cesium/SceneRenderScheduler'
 
 
@@ -23,6 +23,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 import { Cartesian3 }    from 'cesium'
 import { CameraManager } from '@Core/ui/CameraManager'
+import {
+    getMainSceneCameraPivot,
+    getMainSceneCameraPivotScreenPosition,
+    setMainSceneCameraPivot,
+} from '@Core/ui/MainSceneCameraPivot'
 
 vi.mock('@Utils/UIToast', () => ({
     UIToast: {
@@ -446,6 +451,7 @@ describe('CameraManager Replay isolation', () => {
             manager.enableMapDragging()
             await manager.updatePositionInformation()
             expect(manager.syncPositionInformation()).toBeNull()
+            expect(await manager.persistMainSceneCameraPivot(lgs.scene, lgs.camera)).toBe(false)
             await manager.saveInformation(Date.now())
             expect(lgs.camera.changed.addEventListener).not.toHaveBeenCalled()
             expect(manager.proxy.updatePositionInformation).not.toHaveBeenCalled()
@@ -477,5 +483,130 @@ describe('CameraManager Replay isolation', () => {
         manager.proxy.updatePositionInformation = vi.fn(async () => ({position: {height: 1200}, target: {longitude: 2, latitude: 48, height: 0}}))
         await manager.updatePositionInformation()
         expect(clone).toHaveBeenCalledOnce()
+    })
+})
+
+describe('CameraManager pivot persistence', () => {
+    beforeEach(() => {
+        vi.restoreAllMocks()
+        CameraManager.instance = null
+        window.localStorage.clear()
+    })
+
+    afterEach(() => {
+        CameraManager.instance = null
+        window.localStorage.clear()
+        vi.unstubAllGlobals()
+    })
+
+    it('saves the normal pivot world coordinate and canvas pixel position to local and IndexedDB snapshots', async () => {
+        installCameraManagerGlobals()
+        const scene = lgs.scene
+        const camera = lgs.camera
+        scene.canvas = {
+            clientHeight: 600,
+            clientWidth: 800,
+            getBoundingClientRect: () => ({height: 600, width: 800}),
+        }
+        scene.cartesianToCanvasCoordinates = vi.fn(() => ({x: 340, y: 210}))
+        const manager = new CameraManager()
+        const cameraData = {
+            position: {heading: 0.2, height: 3000, latitude: 0.8, longitude: 0.1, pitch: -0.5, range: 2500, roll: 0},
+            target: {height: 0, latitude: 45, longitude: 5},
+        }
+        manager.proxy = {
+            getTargetPositionInPixels: vi.fn(() => null),
+            updatePositionInformationSync: vi.fn(() => cameraData),
+        }
+        const pivot = Cartesian3.fromDegrees(7.3, 46.75, 640)
+        setMainSceneCameraPivot(scene, camera, pivot)
+        const pivotTarget = manager.getMainSceneCameraPivotTarget()
+
+        expect(pivotTarget.element).toBe(CURRENT_MAP_POINT)
+        expect(pivotTarget.longitude).toBeCloseTo(7.3, 5)
+        expect(pivotTarget.latitude).toBeCloseTo(46.75, 5)
+        expect(pivotTarget.height).toBeCloseTo(640, 3)
+
+        expect(await manager.persistMainSceneCameraPivot(scene, camera)).toBe(true)
+
+        const localCamera = JSON.parse(window.localStorage.getItem('lgs1920.camera.snapshot'))
+        expect(localCamera.pivot.longitude).toBeCloseTo(7.3, 5)
+        expect(localCamera.pivot.latitude).toBeCloseTo(46.75, 5)
+        expect(localCamera.pivot.height).toBeCloseTo(640, 3)
+        expect(localCamera.pivot.screenPosition).toEqual({x: 340, y: 210})
+        expect(localCamera.pivot.viewport).toEqual({width: 800, height: 600})
+        expect(lgs.db.lgs1920.put).toHaveBeenCalledWith(
+            CURRENT_CAMERA,
+            expect.objectContaining({pivot: localCamera.pivot}),
+            CURRENT_STORE,
+        )
+    })
+
+    it('restores a saved pivot and scales its screen position to the current canvas', async () => {
+        installCameraManagerGlobals()
+        const scene = lgs.scene
+        const camera = lgs.camera
+        scene.canvas = {
+            clientHeight: 600,
+            clientWidth: 800,
+            getBoundingClientRect: () => ({height: 600, width: 800}),
+        }
+        scene.cartesianToCanvasCoordinates = vi.fn(() => ({x: 10, y: 15}))
+        const manager = new CameraManager()
+        manager.proxy = {
+            getTargetPositionInPixels: vi.fn(() => null),
+            updatePositionInformationSync: vi.fn(() => ({
+                position: {heading: 0.2, height: 3000, latitude: 0.8, longitude: 0.1, pitch: -0.5, range: 2500, roll: 0},
+                target: {height: 0, latitude: 45, longitude: 5},
+            })),
+        }
+        const savedPivot = {
+            height: 640,
+            latitude: 46.75,
+            longitude: 7.3,
+            screenPosition: {x: 170, y: 105},
+            viewport: {height: 300, width: 400},
+        }
+
+        expect(manager.restoreMainSceneCameraPivot(savedPivot, scene, camera)).toBe(true)
+        expect(Cartesian3.equals(
+            getMainSceneCameraPivot(scene, camera),
+            Cartesian3.fromDegrees(savedPivot.longitude, savedPivot.latitude, savedPivot.height),
+        )).toBe(true)
+        expect(getMainSceneCameraPivotScreenPosition(scene, camera)).toEqual({x: 340, y: 210})
+    })
+
+    it('uses a complete IndexedDB pivot when an older local camera snapshot has no pivot field', async () => {
+        installCameraManagerGlobals()
+        const localCamera = {
+            position: {heading: 0.2, height: 3000, latitude: 0.8, longitude: 0.1, pitch: -0.5, range: 2500, roll: 0},
+            target: {height: 0, latitude: 45, longitude: 5},
+        }
+        const databasePivot = {
+            height: 640,
+            latitude: 46.75,
+            longitude: 7.3,
+            screenPosition: {x: 340, y: 210},
+            viewport: {height: 600, width: 800},
+        }
+        window.localStorage.setItem('lgs1920.camera.snapshot', JSON.stringify(localCamera))
+        lgs.db.lgs1920.get.mockResolvedValue({...localCamera, pivot: databasePivot})
+        const manager = new CameraManager()
+
+        await expect(manager.readCameraInformation({fallback: false})).resolves.toMatchObject({pivot: databasePivot})
+        expect(lgs.db.lgs1920.get).toHaveBeenCalledWith(CURRENT_CAMERA, CURRENT_STORE)
+    })
+
+    it('keeps a valid local camera when the optional IndexedDB pivot fallback fails', async () => {
+        installCameraManagerGlobals()
+        const localCamera = {
+            position: {heading: 0.2, height: 3000, latitude: 0.8, longitude: 0.1, pitch: -0.5, range: 2500, roll: 0},
+            target: {height: 0, latitude: 45, longitude: 5},
+        }
+        window.localStorage.setItem('lgs1920.camera.snapshot', JSON.stringify(localCamera))
+        lgs.db.lgs1920.get.mockRejectedValue(new Error('database unavailable'))
+        const manager = new CameraManager()
+
+        await expect(manager.readCameraInformation({fallback: false})).resolves.toMatchObject(localCamera)
     })
 })

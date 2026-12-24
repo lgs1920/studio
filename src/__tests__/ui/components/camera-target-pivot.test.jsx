@@ -141,10 +141,11 @@ describe('Cesium camera pivot marker', () => {
             settings: {ui: proxy({camera: {targetIcon: {show: true, size: '3rem', color: 'white', background: 'black'}}})},
         })
         const retargetActiveRotationToMapPivot = vi.fn()
+        const persistMainSceneCameraPivot = vi.fn()
         const syncPreparationCameraComposition = vi.fn()
         vi.stubGlobal('__', {
             ui: {
-                cameraManager: {retargetActiveRotationToMapPivot},
+                cameraManager: {persistMainSceneCameraPivot, retargetActiveRotationToMapPivot},
                 replay: {syncPreparationCameraComposition},
             },
         })
@@ -177,6 +178,7 @@ describe('Cesium camera pivot marker', () => {
         expect(scene.pickPosition.mock.calls.at(-1)[0].x).toBeCloseTo(460)
         expect(scene.pickPosition.mock.calls.at(-1)[0].y).toBeCloseTo(330)
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
+        expect(persistMainSceneCameraPivot).toHaveBeenCalledWith(scene, camera)
         expect(marker.classList.contains('is-pivot-dragging')).toBe(false)
         expect(scene.requestRender).toHaveBeenCalledOnce()
 
@@ -299,6 +301,7 @@ describe('Cesium camera pivot marker', () => {
 
         const pivotBeforeReplayDrag = getMainSceneCameraPivot(scene, camera)
         const cameraPositionBeforeReplayDrag = Cartesian3.clone(camera.positionWC)
+        const normalPivotPersistCount = persistMainSceneCameraPivot.mock.calls.length
         retargetActiveRotationToMapPivot.mockClear()
         syncPreparationCameraComposition.mockClear()
         pointer(canvas, 'pointerdown', 530, 380, {pointerId: 9, shiftKey: true})
@@ -310,6 +313,7 @@ describe('Cesium camera pivot marker', () => {
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), pivotBeforeReplayDrag)).toBe(true)
         expect(Cartesian3.equals(camera.positionWC, cameraPositionBeforeReplayDrag)).toBe(false)
         expect(retargetActiveRotationToMapPivot).not.toHaveBeenCalled()
+        expect(persistMainSceneCameraPivot).toHaveBeenCalledTimes(normalPivotPersistCount)
         expect(syncPreparationCameraComposition).toHaveBeenCalledOnce()
 
         clearMainSceneCameraPivot(scene, camera)

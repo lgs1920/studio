@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-06
- * Last modified: 2026-12-01
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -478,6 +478,7 @@ export class SceneUtils {
             if (activeScene && activeCamera && !isCameraOwnedByReplay(activeCamera)
                 && options.preserveCameraPivot !== true) {
                 setMainSceneCameraPivot(activeScene, activeCamera, targetCartesian)
+                void __.ui.cameraManager?.persistMainSceneCameraPivot?.(activeScene, activeCamera)
             }
 
             if (options?.bbox && options.bbox.show) {

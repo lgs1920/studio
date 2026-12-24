@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-27
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -210,9 +210,12 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false, 
         }
 
         __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
+        if (!replayPreparationActive) {
+            void __.ui.cameraManager?.persistMainSceneCameraPivot?.(scene, camera)
+        }
         requestCameraTargetPivotCompletionAnimation(scene, camera)
         hideMenu()
-    }, [hideMenu, target])
+    }, [hideMenu, replayPreparationActive, target])
 
     /** Center the existing camera pivot in the crop zone without changing its world position. */
     const focusMapPivot = useCallback(() => {
@@ -231,11 +234,14 @@ export const MapPointContextMenu = ({target, menuRef, hideVideoActions = false, 
                 if (recenterMainSceneCameraPivot(scene, camera, new Cartesian2(cropCenter.x, cropCenter.y))) {
                     requestCameraTargetPivotCompletionAnimation(scene, camera)
                 }
+                if (!replayPreparationActive) {
+                    void __.ui.cameraManager?.persistMainSceneCameraPivot?.(scene, camera)
+                }
                 __.ui.replay?.syncPreparationCameraComposition?.()
             }
         }
         hideMenu()
-    }, [hideMenu])
+    }, [hideMenu, replayPreparationActive])
 
     const rotateAroundPoint = useCallback(async () => {
         if (!target) {

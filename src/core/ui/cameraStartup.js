@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-01
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -63,6 +63,11 @@ export const cameraTargetIsValid = cameraStore => {
 export const cameraPositionIsValid = position => finiteCameraNumber(position?.longitude) !== null
     && cameraLatitude(position?.latitude) !== null
     && cameraPositionHeight(position?.height) !== null
+
+/** Validate a saved geographic main-scene pivot before restoring it. */
+export const cameraPivotIsValid = pivot => finiteCameraNumber(pivot?.longitude) !== null
+    && cameraLatitude(pivot?.latitude) !== null
+    && finiteCameraNumber(pivot?.height) !== null
 
 const defaultCameraSettings = cameraSettings => ({
     heading: finiteCameraNumber(cameraSettings?.heading) ?? 0,
@@ -344,29 +349,30 @@ export const configureStartupCamera = async ({
                                                  cameraSettings = {},
                                                  distanceCalculator = cesiumDistance,
                                              }) => {
+    const savedCamera = await readSavedCameraInformation(cameraManager)
+    let configuration
+
     if (cameraManager?.isAppFocusOn?.(FOCUS_LAST)) {
-        return lastCameraConfiguration({
-                                           context,
-                                           starter,
-                                           cameraManager,
-                                           sceneManager,
-                                           cameraSettings,
-                                           distanceCalculator,
-                                       })
+        configuration = await lastCameraConfiguration({
+                                                          context,
+                                                          starter,
+                                                          cameraManager,
+                                                          sceneManager,
+                                                          cameraSettings,
+                                                          distanceCalculator,
+                                                      })
     }
-
-    if (cameraManager?.isAppFocusOn?.(FOCUS_CENTROID)) {
-        return fallbackCameraConfiguration({
-                                               context,
-                                               starter,
-                                               sceneManager,
-                                               cameraManager,
-                                               cameraSettings,
-                                               distanceCalculator,
-                                           })
+    else if (cameraManager?.isAppFocusOn?.(FOCUS_CENTROID)) {
+        configuration = await fallbackCameraConfiguration({
+                                                              context,
+                                                              starter,
+                                                              sceneManager,
+                                                              cameraManager,
+                                                              cameraSettings,
+                                                              distanceCalculator,
+                                                          })
     }
-
-    if (cameraManager?.isAppFocusOn?.(FOCUS_STARTER) && !context?.theJourney) {
+    else if (cameraManager?.isAppFocusOn?.(FOCUS_STARTER) && !context?.theJourney) {
         const savedCameraConfiguration = await lastCameraConfiguration({
                                                                           context,
                                                                           starter,
@@ -376,23 +382,34 @@ export const configureStartupCamera = async ({
                                                                           distanceCalculator,
                                                                       })
         if (savedCameraConfiguration.cameraStore.restoreCameraPosition) {
-            return savedCameraConfiguration
-        }
-
-        return {
-            focusTarget: starter,
-            cameraStore: starterCameraStore(starter, cameraSettings, distanceCalculator),
+            configuration = savedCameraConfiguration
+        } else {
+            configuration = {
+                focusTarget: starter,
+                cameraStore: starterCameraStore(starter, cameraSettings, distanceCalculator),
+            }
         }
     }
+    else {
+        configuration = await fallbackCameraConfiguration({
+                                                              context,
+                                                              starter,
+                                                              sceneManager,
+                                                              cameraManager,
+                                                              cameraSettings,
+                                                              distanceCalculator,
+                                                          })
+    }
 
-    return fallbackCameraConfiguration({
-                                           context,
-                                           starter,
-                                           sceneManager,
-                                           cameraManager,
-                                           cameraSettings,
-                                           distanceCalculator,
-                                       })
+    if (!configuration) return configuration
+    const savedPivot = cameraPivotIsValid(savedCamera?.pivot) ? savedCamera.pivot : null
+    return {
+        ...configuration,
+        cameraStore: {
+            ...configuration.cameraStore,
+            pivot: savedPivot ?? configuration.cameraStore.pivot ?? null,
+        },
+    }
 }
 
 export const buildStartupCameraFocusOptions = ({
@@ -416,6 +433,7 @@ export const buildStartupCameraFocusOptions = ({
         rotate,
         lookAt:         true,
         cameraPosition: restoreCameraPosition ? cameraStore.position : null,
+        preserveCameraPivot: cameraPivotIsValid(cameraStore.pivot),
         rpm,
         callback,
     }

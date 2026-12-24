@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-01
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,7 @@
 
 import { DEFAULT_FLAT_SCENE_FOCUS_PITCH, FOCUS_CENTROID, FOCUS_LAST, FOCUS_STARTER } from '@Core/constants'
 import {
-    buildStartupCameraFocusOptions, cameraPositionIsValid, cameraPositionWithDefaults, cameraRangeFromStoredPosition,
+    buildStartupCameraFocusOptions, cameraPivotIsValid, cameraPositionIsValid, cameraPositionWithDefaults, cameraRangeFromStoredPosition,
     cameraStoreForTarget, cameraTargetIsValid, configureStartupCamera, getStartupOrbitSettings,
 }                                                    from '@Core/ui/cameraStartup'
 import { focusablePOI }                              from '@Core/ui/POIManager'
@@ -79,10 +79,24 @@ const validSavedTarget = {
 }
 
 describe('startup camera positioning', () => {
+    const savedPivot = {
+        height: 640,
+        latitude: 46.75,
+        longitude: 7.3,
+        screenPosition: {x: 340, y: 210},
+        viewport: {height: 600, width: 800},
+    }
+
     describe('camera position normalization', () => {
         it('rejects stored camera positions and targets outside the valid latitude range', () => {
             expect(cameraPositionIsValid({...validSavedPosition, latitude: 91})).toBe(false)
             expect(cameraTargetIsValid({target: {...validSavedTarget, latitude: -91}})).toBe(false)
+        })
+
+        it('rejects a saved pivot with invalid geographic coordinates', () => {
+            expect(cameraPivotIsValid(savedPivot)).toBe(true)
+            expect(cameraPivotIsValid({...savedPivot, latitude: 91})).toBe(false)
+            expect(cameraPivotIsValid({...savedPivot, longitude: null})).toBe(false)
         })
 
         it('uses defaults when heading, pitch, roll, and range are missing or invalid', () => {
@@ -135,7 +149,7 @@ describe('startup camera positioning', () => {
 
     describe('focus mode: last camera location', () => {
         it('restores a complete saved camera without replacing the target', async () => {
-            const savedCamera = {position: validSavedPosition, target: validSavedTarget}
+            const savedCamera = {position: validSavedPosition, target: validSavedTarget, pivot: savedPivot}
             const manager = cameraManager({focusMode: FOCUS_LAST, savedCamera})
             const result = await configureStartupCamera({
                                                             context:            context(journey),
@@ -151,6 +165,10 @@ describe('startup camera positioning', () => {
             expect(result.cameraStore.restoreCameraPosition).toBe(true)
             expect(result.cameraStore.target).toEqual(validSavedTarget)
             expect(result.cameraStore.position.range).toBe(5555)
+            expect(result.cameraStore.pivot).toEqual(savedPivot)
+
+            const options = buildStartupCameraFocusOptions({cameraStore: result.cameraStore})
+            expect(options.preserveCameraPivot).toBe(true)
         })
 
         it('restores saved position but replaces an invalid saved target with journey centroid', async () => {
@@ -601,6 +619,24 @@ describe('startup camera positioning', () => {
                                                                 height:          starter.height,
                                                                 simulatedHeight: starter.simulatedHeight,
                                                             })
+        })
+
+        it('keeps the saved global pivot when another startup focus mode chooses the camera target', async () => {
+            const result = await configureStartupCamera({
+                context: context(journey),
+                starter,
+                cameraManager: cameraManager({
+                    focusMode: FOCUS_CENTROID,
+                    savedCamera: {position: validSavedPosition, target: validSavedTarget, pivot: savedPivot},
+                }),
+                sceneManager: sceneManager(centroid),
+                cameraSettings,
+            })
+
+            expect(result.focusTarget).toBe(journey)
+            expect(result.cameraStore.target).toMatchObject(centroid)
+            expect(result.cameraStore.pivot).toEqual(savedPivot)
+            expect(buildStartupCameraFocusOptions({cameraStore: result.cameraStore}).preserveCameraPivot).toBe(true)
         })
     })
 

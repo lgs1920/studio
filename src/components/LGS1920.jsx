@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -50,6 +50,7 @@ import {
     runDeferredJourneyDataLoad,
 } from '@Core/ui/deferredJourneyData'
 import { StartupDataLoader } from '@Core/ui/startup/StartupDataLoader'
+import { StartupOrbitCoordinator } from '@Core/ui/startup/StartupOrbitCoordinator'
 import { useStartupReadinessFallback } from '@Core/ui/startup/useStartupReadinessFallback'
 import {markStartup, measureStartup} from '@Core/ui/startup/startupTelemetry'
 import {
@@ -59,7 +60,7 @@ import {
     UIToast,
 }                       from '@Utils/UIToast'
 import {
-    useCallback, useEffect, useRef, useState,
+    useCallback, useEffect, useMemo, useRef, useState,
 }                       from 'react'
 import { useSnapshot } from 'valtio'
 
@@ -76,11 +77,13 @@ export const LGS1920 = () => {
     const [currentJourneyReady, setCurrentJourneyReady] = useState(false)
     const [appSurfaceReady, setAppSurfaceReady] = useState(false)
     const [mapLayersMounted, setMapLayersMounted] = useState(false)
-    const [initialTilesReady, setInitialTilesReady] = useState(false)
     const [initialMapAvailable, setInitialMapAvailable] = useState(false)
+    const [startupOrbitRevision, setStartupOrbitRevision] = useState(0)
     const appUpdateStore = globalThis.__?.updater?.store
         ?? globalThis.lgs?.stores?.ui?.appUpdate
     const appUpdate = useSnapshot(appUpdateStore)
+    const cameraStartupUI = useSnapshot(globalThis.lgs?.stores?.ui?.mainUI)
+    const cameraStartupReplay = useSnapshot(globalThis.lgs?.stores?.replay)
     const startupSceneReady = initialMapAvailable && deferredJourneyDataReady
     const startupReadinessFallback = useStartupReadinessFallback({
         active: initStatus === true
@@ -89,7 +92,7 @@ export const LGS1920 = () => {
         ready: startupSceneReady,
     })
     const startupReadinessWarningShown = useRef(false)
-    const startupOrbit = useRef(null)
+    const startupOrbitCoordinator = useMemo(() => new StartupOrbitCoordinator(), [])
     const deferredJourneyDataStarted = useRef(false)
     const startupReadyNotified = useRef(false)
     const startupDataLoader = useRef(null)
@@ -334,11 +337,19 @@ export const LGS1920 = () => {
                                                                 noRelief: __.ui.sceneManager.noRelief(),
             rpm:      startupOrbitSettings.rpm,
             callback: point => {
+                if (cameraStore.pivot) {
+                    __.ui.cameraManager?.restoreMainSceneCameraPivot?.(cameraStore.pivot)
+                }
                 if (rotate) {
-                    startupOrbit.current = () => __.ui.cameraManager.rotateAround(point, {
-                        ...startupOrbitSettings,
-                        preserveView: true,
+                    startupOrbitCoordinator.queue(() => {
+                        const pivotTarget = __.ui.cameraManager.getMainSceneCameraPivotTarget?.()
+                        if (!pivotTarget) return false
+                        return __.ui.cameraManager.rotateAround(pivotTarget, {
+                            ...startupOrbitSettings,
+                            preserveView: true,
+                        })
                     })
+                    setStartupOrbitRevision(revision => revision + 1)
                 }
                 markInitialFocusReady(point)
             },
@@ -457,11 +468,7 @@ export const LGS1920 = () => {
             else if (status === 'ready') {
                 markStartup('initial-tiles-wait-end')
                 measureStartup('initial-tiles-wait', 'initial-tiles-wait-start', 'initial-tiles-wait-end')
-                if (document.body.classList.contains('lgs-app-visible')) {
-                    startupOrbit.current = null
-                }
                 setInitialMapAvailable(true)
-                setInitialTilesReady(true)
             }
             else {
                 markStartup('initial-tiles-wait-timeout')
@@ -470,15 +477,37 @@ export const LGS1920 = () => {
     }, [appSurfaceReady, initialFocusReady, initStatus])
 
     useEffect(() => {
-        if (!appVisible || !initialTilesReady || !startupOrbit.current) {
-            return
+        const cameraManager = globalThis.__?.ui?.cameraManager
+        const cameraBusy = cameraStartupUI?.cameraFlight?.running === true
+            || cameraStartupUI?.rotate?.running === true
+            || cameraManager?.isFlying?.() === true
+            || cameraManager?.isRotating?.() === true
+        const replayActive = cameraStartupReplay?.active === true
+            || globalThis.lgs?.stores?.replay?.active === true
+        const startOrbit = startupOrbitCoordinator.takeWhenReady({
+            appVisible,
+            mapReady: initialMapAvailable || startupReadinessFallback,
+            cameraBusy,
+            replayActive,
+        })
+        if (!startOrbit) return
+
+        try {
+            void Promise.resolve(startOrbit()).catch(() => undefined)
         }
-        const startOrbit = startupOrbit.current
-        startupOrbit.current = null
-        if (!__.ui.cameraManager.isFlying() && !__.ui.cameraManager.isRotating() && !lgs.stores.replay.active) {
-            void startOrbit().catch(() => undefined)
+        catch {
+            // Startup orbit is optional and must not interrupt application readiness.
         }
-    }, [appVisible, initialTilesReady])
+    }, [
+        appVisible,
+        cameraStartupReplay?.active,
+        cameraStartupUI?.cameraFlight?.running,
+        cameraStartupUI?.rotate?.running,
+        initialMapAvailable,
+        startupReadinessFallback,
+        startupOrbitCoordinator,
+        startupOrbitRevision,
+    ])
 
     useEffect(() => {
         if (!appReady || startupReadyNotified.current) {

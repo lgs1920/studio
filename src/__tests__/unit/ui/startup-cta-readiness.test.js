@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-22
- * Last modified: 2026-11-27
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -55,10 +55,17 @@ describe('startup CTA readiness', () => {
         expect(warningEffect).toContain('UIToast.warning({')
     })
 
-    it('waits for fully loaded tiles before starting the startup orbit', () => {
-        const orbitEffect = lgs1920Source.match(/if \(!appVisible \|\| !initialTilesReady \|\| !startupOrbit\.current\)[\s\S]*?\}, \[appVisible, initialTilesReady\]\)/u)?.[0] ?? ''
+    it('starts the startup orbit when the map or its startup fallback is available', () => {
+        const orbitEffect = lgs1920Source.match(/const startOrbit = startupOrbitCoordinator\.takeWhenReady\([\s\S]*?startupOrbitRevision,[\s\S]*?\]\)/u)?.[0] ?? ''
 
-        expect(orbitEffect).toContain('!initialTilesReady')
-        expect(orbitEffect).not.toContain('initialMapAvailable')
+        expect(orbitEffect).toContain('mapReady: initialMapAvailable || startupReadinessFallback')
+        expect(orbitEffect).toContain('startupOrbitRevision')
+        expect(orbitEffect).toContain('initialMapAvailable,')
+        expect(orbitEffect).toContain('startupReadinessFallback,')
+    })
+
+    it('starts the startup orbit from the restored map pivot', () => {
+        expect(lgs1920Source).toContain('getMainSceneCameraPivotTarget?.()')
+        expect(lgs1920Source).not.toContain('rotateAround(point')
     })
 })

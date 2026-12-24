@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-30
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -66,7 +66,11 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
 }))
 
 import { MapPointContextMenu } from '@Components/MainUI/context-menu/MapPointContextMenu'
-import { ensureMainSceneCameraPivot, recenterMainSceneCameraPivot } from '@Core/ui/MainSceneCameraPivot'
+import {
+    ensureMainSceneCameraPivot,
+    recenterMainSceneCameraPivot,
+    setMainSceneCameraPivot,
+} from '@Core/ui/MainSceneCameraPivot'
 
 describe('MapPointContextMenu Replay preparation actions', () => {
     let expertEditorRoot
@@ -80,6 +84,7 @@ describe('MapPointContextMenu Replay preparation actions', () => {
     beforeEach(() => {
         ensureMainSceneCameraPivot.mockClear()
         recenterMainSceneCameraPivot.mockClear()
+        setMainSceneCameraPivot.mockClear()
         const scene = {
             canvas: {
                 clientWidth:  800,
@@ -139,6 +144,7 @@ describe('MapPointContextMenu Replay preparation actions', () => {
         globalThis.__ = {
             convert: vi.fn(() => ({to: vi.fn(() => '0')})),
             ui: {
+                cameraManager: {persistMainSceneCameraPivot: vi.fn()},
                 contextMenu: {hide: vi.fn()},
                 widgetManager: {
                     getWidgetConfig: vi.fn(() => ({rotate: 0})),
@@ -192,7 +198,17 @@ describe('MapPointContextMenu Replay preparation actions', () => {
             lgs.camera,
             expect.objectContaining({x: 125, y: 100}),
         )
+        expect(__.ui.cameraManager.persistMainSceneCameraPivot).not.toHaveBeenCalled()
         expect(__.ui.contextMenu.hide).toHaveBeenCalledOnce()
+    })
+
+    it('persists a normal map pivot selected from the context menu', () => {
+        render(<MapPointContextMenu target={target} menuRef={{current: null}}/>)
+
+        fireEvent.click(screen.getByText('Map Pivot here'))
+
+        expect(setMainSceneCameraPivot).toHaveBeenCalledWith(lgs.scene, lgs.camera, expect.any(Object))
+        expect(__.ui.cameraManager.persistMainSceneCameraPivot).toHaveBeenCalledWith(lgs.scene, lgs.camera)
     })
 
     it('uses the transformed crop zone rendered inside the Expert preview', () => {

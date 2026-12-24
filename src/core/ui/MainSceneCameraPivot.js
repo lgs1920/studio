@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -78,18 +78,24 @@ export const withMainSceneCameraPivotBillboardHidden = async (scene, capture) =>
  * @param {Object} scene - Cesium scene that owns the pivot.
  * @param {Object} camera - Cesium camera that owns the pivot.
  * @param {Cartesian3} position - World-space pivot position.
- * @param {Object} [options] - Marker placement options.
+ * @param {Object} [options] - Marker placement and saved screen-position options.
+ * @param {Cartesian2|null} [options.screenPosition] - Canvas position to retain during camera adjustments.
  * @param {boolean} [options.snapMarker=false] - Skip the marker's CSS position transition once.
  * @returns {boolean} Whether the pivot was stored.
  */
-export const setMainSceneCameraPivot = (scene, camera, position, {snapMarker = false} = {}) => {
+export const setMainSceneCameraPivot = (scene, camera, position, {screenPosition = null, snapMarker = false} = {}) => {
     if (!scene || !camera || !position) return false
     const pivot = Cartesian3.clone(position)
     if (!pivot) return false
+    const savedScreenPosition = screenPosition
+        && Number.isFinite(screenPosition.x)
+        && Number.isFinite(screenPosition.y)
+        ? Cartesian2.clone(screenPosition)
+        : null
     pivotsByScene.set(scene, {
         camera,
         position: pivot,
-        screenPosition: null,
+        screenPosition: savedScreenPosition,
         snapMarker: snapMarker === true,
     })
     scene.requestRender?.()

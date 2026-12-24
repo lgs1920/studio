@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -86,6 +86,7 @@ const installFocusGlobals = journey => {
                 isJourneyFocusOn: vi.fn(() => false),
                 raiseUpdateEvent: vi.fn(),
                 saveInformation:  vi.fn(),
+                persistMainSceneCameraPivot: vi.fn(),
                 unlock:           vi.fn(),
                 rotateAround:     vi.fn(),
                 beginFlight:      vi.fn(),
@@ -227,6 +228,7 @@ describe('camera focus defaults', () => {
             getMainSceneCameraPivot(lgs.scene, lgs.camera),
             Cartesian3.fromDegrees(focusedPoint.longitude, focusedPoint.latitude, focusedPoint.height),
         )).toBe(true)
+        expect(__.ui.cameraManager.persistMainSceneCameraPivot).toHaveBeenCalledWith(lgs.scene, lgs.camera)
     })
 
     it('preserves the geographic pivot when framing a Replay preview', async () => {
@@ -242,6 +244,7 @@ describe('camera focus defaults', () => {
         await lgs.camera.flyToBoundingSphere.mock.calls[0][1].complete()
 
         expect(Cartesian3.equals(getMainSceneCameraPivot(lgs.scene, lgs.camera), previousPivot)).toBe(true)
+        expect(__.ui.cameraManager.persistMainSceneCameraPivot).not.toHaveBeenCalled()
     })
 
     it('frames every track when focusing a full journey', async () => {

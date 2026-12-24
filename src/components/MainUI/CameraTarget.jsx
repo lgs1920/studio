@@ -715,6 +715,9 @@ export const CameraTarget = ({forceVisible = false}) => {
                     event.stopPropagation()
                     event.stopImmediatePropagation?.()
                     recenterMainSceneCameraPivot(currentDrag.scene, currentDrag.camera)
+                    if (!currentDrag.replayPreparation) {
+                        void __.ui.cameraManager?.persistMainSceneCameraPivot?.(currentDrag.scene, currentDrag.camera)
+                    }
                     currentDrag.cesiumPointerCancelled = true
                     currentDrag.canvas.dispatchEvent(createCesiumPointerCancelEvent(currentDrag))
                     clearGesture(currentDrag, {releasePointerCapture: false})
@@ -734,6 +737,9 @@ export const CameraTarget = ({forceVisible = false}) => {
                 event.stopPropagation()
                 event.stopImmediatePropagation?.()
                 recenterMainSceneCameraPivot(currentDrag.scene, currentDrag.camera)
+                if (!currentDrag.replayPreparation) {
+                    void __.ui.cameraManager?.persistMainSceneCameraPivot?.(currentDrag.scene, currentDrag.camera)
+                }
                 __.ui.replay?.syncPreparationCameraComposition?.()
                 clearGesture(currentDrag, {releasePointerCapture: false})
                 return
@@ -756,6 +762,9 @@ export const CameraTarget = ({forceVisible = false}) => {
                     && setMainSceneCameraPivot(currentDrag.scene, currentDrag.camera, position)
                 if (pivotSelected) {
                     __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
+                    if (!currentDrag.replayPreparation) {
+                        void __.ui.cameraManager?.persistMainSceneCameraPivot?.(currentDrag.scene, currentDrag.camera)
+                    }
                 }
                 clearGesture(currentDrag, {releasePointerCapture: false})
                 if (pivotSelected) playPivotPulse()
@@ -783,6 +792,7 @@ export const CameraTarget = ({forceVisible = false}) => {
                         : null
                     if (position && setMainSceneCameraPivot(currentDrag.scene, currentDrag.camera, position)) {
                         __.ui.cameraManager?.retargetActiveRotationToMapPivot?.(position)
+                        void __.ui.cameraManager?.persistMainSceneCameraPivot?.(currentDrag.scene, currentDrag.camera)
                         __.ui.replay?.syncPreparationCameraComposition?.()
                     }
                 }
