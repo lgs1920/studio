@@ -68,6 +68,12 @@
         --lgs-brand-hover-text-color: var(--wa-color-brand-30);
         /* Give light-theme hover states a clear brand fill. */
         --lgs-brand-hover-fill-color: var(--wa-color-brand-80);
+        /* Make filled-button hover overlays clearly lighter in the light theme. */
+        --lgs-button-filled-hover-bg-color: color-mix(
+                in oklab,
+                var(--wa-color-brand-80) 50%,
+                var(--wa-color-brand-95) 50%
+        );
         /* Use a darker label on light-theme selected surfaces. */
         --lgs-brand-selected-text-color: var(--wa-color-brand-20);
         /* Give light-theme selected states a stronger brand fill. */
@@ -211,6 +217,8 @@
         --lgs-button-plain-bg-hover-color: var(--lgs-brand-hover-fill-color);
         /* Keep plain-button hover labels aligned with the dark-theme brand text. */
         --lgs-button-plain-hover-color: var(--lgs-brand-hover-text-color);
+        /* Keep dark filled-button hover fills behind their readable hover labels. */
+        --lgs-button-filled-hover-bg-color: var(--lgs-button-plain-bg-hover-color);
         /* Preserve the existing dark-theme generic hover fill. */
         --lgs-hover-bg-color: var(--lgs-brand-hover-fill-color);
 

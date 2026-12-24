@@ -522,7 +522,7 @@ canvas {
 :is(wa-button, .wa-button):not(.map-poi-display-stick-anchor-point):is(:not([variant]), [variant="neutral"], [variant="brand"]):not([appearance="plain"]):not([appearance="Plain"]):not([appearance="outlined"]):not([appearance="Outlined"]):is([appearance="filled"], [appearance="Filled"]) {
     &:not(.button--disabled):hover::part(base) {
         color: var(--lgs-button-plain-hover-color);
-        background-color: var(--lgs-button-plain-bg-hover-color) !important;
+        background-color: var(--lgs-button-filled-hover-bg-color, var(--lgs-button-plain-bg-hover-color)) !important
     }
 }
 
