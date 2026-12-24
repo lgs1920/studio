@@ -1950,18 +1950,25 @@
     gap: var(--wa-space-s);
 }
 
-.replay-scene-loading-content > .welcome-hero-route {
-    --hero-route-path-color: var(--wa-color-brand, rgb(234, 198, 115));
-    --hero-route-glow-color: var(--wa-color-brand, rgb(234, 198, 115));
-    position: relative;
-    inset: auto;
-    z-index: 20001;
-    flex: none;
-    width: min(400px, 100vw);
-    max-width: 100%;
-    height: auto;
+.replay-scene-loading-route-frame {
+    display: grid;
+    place-items: center;
+    width: min(720px, calc(100vw - 2 * var(--wa-space-l)));
     aspect-ratio: 16 / 9;
-    overflow: visible;
+
+    & > .welcome-hero-route {
+        --hero-route-path-color: var(--wa-color-brand, rgb(234, 198, 115));
+        --hero-route-glow-color: var(--wa-color-brand, rgb(234, 198, 115));
+        position: relative;
+        inset: auto;
+        z-index: 20001;
+        flex: none;
+        width: 70%;
+        max-width: none;
+        height: auto;
+        aspect-ratio: 16 / 9;
+        overflow: visible;
+    }
 }
 
 .replay-scene-loading-line {

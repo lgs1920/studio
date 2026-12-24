@@ -98,7 +98,9 @@ export const ReplaySceneLoadingOverlay = memo(() => {
                         </p>
                     )}
                 </div>
-                <WelcomeHeroRoute active={isVisible} markerScale={0.65} showPoiMarkers={false}/>
+                <div className="replay-scene-loading-route-frame">
+                    <WelcomeHeroRoute active={isVisible} markerScale={0.65} showPoiMarkers={false}/>
+                </div>
             </div>
         </div>,
         document.body,
