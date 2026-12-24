@@ -208,9 +208,10 @@ const readThemeColor = (layer, property, fallback) => {
  * @param {() => void} [onError] - Callback used to start the main-thread fallback.
  * @param {boolean} active - Whether the route should animate.
  * @param {boolean} showPoiMarkers - Whether route location markers should render.
+ * @param {number} markerScale - Scale applied to the moving route marker.
  * @returns {{dispose: () => void, setActive: (active: boolean) => void}} Route controls.
  */
-const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers) => {
+const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers, markerScale) => {
     const worker = new Worker(new URL('./WelcomeHeroRoute.worker.js', import.meta.url), {type: 'module'})
     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
     let isActive = active === true
@@ -284,6 +285,7 @@ const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers) => {
         height: bounds.height,
         pixelRatio: window.devicePixelRatio || 1,
         reducedMotion: reducedMotionQuery.matches,
+        markerScale,
         showPoiMarkers,
         visible: isActive && isIntersecting && !document.hidden,
         width: bounds.width,
@@ -346,9 +348,10 @@ const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers) => {
  * @param {object} modules - Three.js modules.
  * @param {boolean} active - Whether the route should animate.
  * @param {boolean} showPoiMarkers - Whether route location markers should render.
+ * @param {number} markerScale - Scale applied to the moving route marker.
  * @returns {{dispose: () => void, setActive: (active: boolean) => void}} Route controls.
  */
-const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers) => {
+const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers, markerScale) => {
     const THREE = modules.three
     const {Line2} = modules.line2
     const {LineGeometry} = modules.lineGeometry
@@ -598,7 +601,7 @@ const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers) => 
         const markerGeometry = new THREE.BufferGeometry()
         markerGeometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3), 3))
         markerGeometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(new Float32Array([1]), 1))
-        const markerMaterial = createGlowMaterial(glowColor, 1.55)
+        const markerMaterial = createGlowMaterial(glowColor, 1.55 * markerScale)
         const marker = new THREE.Points(markerGeometry, markerMaterial)
         marker.renderOrder = 5
         routeGroup.add(neonOuter, neonMiddle, neonCore, routeLine, marker)
@@ -750,8 +753,8 @@ const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers) => 
         routeState.markerMaterial.uniforms.uOpacity.value = traceOpacity
         routeState.routeCurve.getPointAt(progress, routeState.marker.position)
         routeState.markerMaterial.uniforms.uSize.value = reducedMotionQuery.matches
-            ? 1.55
-            : 1.55 + Math.sin(timestamp * 0.008) * 0.1
+            ? 1.55 * markerScale
+            : (1.55 + Math.sin(timestamp * 0.008) * 0.1) * markerScale
         const routePhase = progress * Math.PI * 2
         sceneRoot.rotation.x = ROUTE_BASE_ROTATION_X + Math.sin(routePhase) * 0.18
         sceneRoot.rotation.y = ROUTE_BASE_ROTATION_Y * (0.5 + Math.cos(routePhase) * 0.5) + Math.sin(routePhase) * 0.68
@@ -900,10 +903,10 @@ const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers) => 
 /**
  * Renders the persistent Three.js route backdrop used by the Studio welcome hero.
  *
- * @param {{active?: boolean, mountInSplash?: boolean, showPoiMarkers?: boolean, useWorker?: boolean}} props - Route mounting options.
+ * @param {{active?: boolean, markerScale?: number, mountInSplash?: boolean, showPoiMarkers?: boolean, useWorker?: boolean}} props - Route mounting options.
  * @returns {JSX.Element} Decorative route canvas.
  */
-export const WelcomeHeroRoute = ({active = true, mountInSplash = false, showPoiMarkers = true, useWorker = true}) => {
+export const WelcomeHeroRoute = ({active = true, markerScale = 1, mountInSplash = false, showPoiMarkers = true, useWorker = true}) => {
     const suppressRoute = mountInSplash
         && typeof document !== 'undefined'
         && Boolean(document.querySelector('[data-lgs-boot-route-host]'))
@@ -945,7 +948,7 @@ export const WelcomeHeroRoute = ({active = true, mountInSplash = false, showPoiM
                     return
                 }
 
-                const controller = setupRouteAnimation(layer, fallbackCanvas, modules, activeRef.current, showPoiMarkers)
+                const controller = setupRouteAnimation(layer, fallbackCanvas, modules, activeRef.current, showPoiMarkers, markerScale)
                 cleanup = controller.dispose
                 routeController.current = controller
                 delete layer.dataset.routeError
@@ -972,7 +975,7 @@ export const WelcomeHeroRoute = ({active = true, mountInSplash = false, showPoiM
 
             try {
                 if (useWorker && typeof Worker !== 'undefined' && typeof canvas.transferControlToOffscreen === 'function') {
-                    const controller = setupRouteWorker(layer, canvas, startMainThreadFallback, activeRef.current, showPoiMarkers)
+                    const controller = setupRouteWorker(layer, canvas, startMainThreadFallback, activeRef.current, showPoiMarkers, markerScale)
                     cleanup = controller.dispose
                     routeController.current = controller
                     return
@@ -994,7 +997,7 @@ export const WelcomeHeroRoute = ({active = true, mountInSplash = false, showPoiM
             routeController.current = null
             cleanup()
         }
-    }, [showPoiMarkers, useWorker])
+    }, [markerScale, showPoiMarkers, useWorker])
 
     if (suppressRoute) {
         return null

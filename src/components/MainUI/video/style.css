@@ -1896,22 +1896,33 @@
     inset: 0;
     display: grid;
     place-items: center;
-    padding: var(--wa-space-l);
+    padding: 0;
     overflow: visible;
-    background: transparent;
+    background-color: transparent;
+    backdrop-filter: blur(0);
+    -webkit-backdrop-filter: blur(0);
     opacity: 0;
     visibility: hidden;
-    transition: opacity 140ms ease, visibility 0s linear 140ms;
+    transition:
+        opacity 260ms ease,
+        background-color 260ms ease,
+        backdrop-filter 260ms ease,
+        -webkit-backdrop-filter 260ms ease,
+        visibility 0s linear 280ms;
     pointer-events: none;
 }
 
 .replay-scene-loading-overlay.is-active {
-    background: color-mix(in oklab, var(--wa-color-surface-default) 28%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background-color: color-mix(in oklab, var(--wa-color-surface-default) 38%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     opacity: 1;
     visibility: visible;
-    transition: opacity 140ms ease;
+    transition:
+        opacity 260ms ease,
+        background-color 260ms ease,
+        backdrop-filter 260ms ease,
+        -webkit-backdrop-filter 260ms ease;
     pointer-events: auto;
 }
 
@@ -1919,16 +1930,23 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: min(28rem, calc(100vw - var(--wa-space-l) - var(--wa-space-l)));
+    width: 100%;
+    min-width: 0;
     gap: var(--wa-space-s);
     overflow: visible;
+    transform: translateY(12px) scale(.97);
+    transition: transform 280ms cubic-bezier(.2, .75, .3, 1);
+}
+
+.replay-scene-loading-overlay.is-active .replay-scene-loading-content {
+    transform: translateY(0) scale(1);
 }
 
 .replay-scene-loading-steps {
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: 100%;
+    width: min(28rem, calc(100vw - var(--wa-space-l) - var(--wa-space-l)));
     gap: var(--wa-space-s);
 }
 
@@ -1939,7 +1957,8 @@
     inset: auto;
     z-index: 20001;
     flex: none;
-    width: min(400px, 100%);
+    width: min(400px, 100vw);
+    max-width: 100%;
     height: auto;
     aspect-ratio: 16 / 9;
     overflow: visible;
@@ -2040,6 +2059,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .replay-scene-loading-overlay,
+    .replay-scene-loading-content {
+        transition-duration: 1ms;
+    }
+
+    .replay-scene-loading-overlay {
+        transition-delay: 0s;
+    }
+
     .replay-scene-loading-roller__label-in,
     .replay-scene-loading-roller__label-out {
         animation-duration: 1ms;

@@ -28,7 +28,9 @@ The Replay scene transition overlay keeps a compact WelcomeHeroRoute worker
 initialized while hidden, then shows the route animation under its status text
 for visible preparation transitions. Its canvas is capped at 400 CSS pixels,
 uses the active Brand color for its neon path and glow, and omits the location
-annotations.
+annotations. Its moving point is scaled to 65% of the welcome animation's
+default size. A full-window container centers a canvas no wider than 400 CSS
+pixels without clipping its overflow.
 
 Basic preparation uses those guides for the same widget alignment snapping as
 Expert. Both modes use the active mode's normalized

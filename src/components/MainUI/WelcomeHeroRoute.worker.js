@@ -299,7 +299,7 @@ const createRoute = (routeColor, glowColor, {previousExitEdge = null, entryEdge:
     const markerGeometry = new THREE.BufferGeometry()
     markerGeometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3), 3))
     markerGeometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(new Float32Array([1]), 1))
-    const markerMaterial = createGlowMaterial(glowColor)
+    const markerMaterial = createGlowMaterial(glowColor, 1.55 * markerScale)
     const marker = new THREE.Points(markerGeometry, markerMaterial)
     marker.renderOrder = 5
     const group = new THREE.Group()
@@ -329,6 +329,7 @@ let route
 let routeColor
 let glowColor
 let showPoiMarkers = true
+let markerScale = 1
 let reducedMotion = false
 let visible = true
 let animationFrame = null
@@ -526,7 +527,9 @@ const render = (timestamp) => {
     route.routeMaterial.opacity = ROUTE_LINE_OPACITY * cycleOpacity
     route.markerMaterial.uniforms.uOpacity.value = traceOpacity
     route.curve.getPointAt(progress, route.marker.position)
-    route.markerMaterial.uniforms.uSize.value = reducedMotion ? 1.55 : 1.55 + Math.sin(timestamp * 0.008) * 0.1
+    route.markerMaterial.uniforms.uSize.value = reducedMotion
+        ? 1.55 * markerScale
+        : (1.55 + Math.sin(timestamp * 0.008) * 0.1) * markerScale
     const routePhase = progress * Math.PI * 2
     sceneRoot.rotation.x = ROUTE_BASE_ROTATION_X + Math.sin(routePhase) * 0.18
     sceneRoot.rotation.y = ROUTE_BASE_ROTATION_Y * (0.5 + Math.cos(routePhase) * 0.5) + Math.sin(routePhase) * 0.68
@@ -553,6 +556,7 @@ self.onmessage = ({data}) => {
     if (data.type === 'init') {
         routeColor = data.routeColor
         glowColor = data.glowColor
+        markerScale = Number.isFinite(data.markerScale) ? Math.max(0, Math.min(1, data.markerScale)) : 1
         showPoiMarkers = data.showPoiMarkers !== false
         poiReached = showPoiMarkers ? POI_PROGRESS.map(() => false) : []
         visible = data.visible !== false
