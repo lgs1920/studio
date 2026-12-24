@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,6 +27,7 @@ import {
     SceneMode,
 } from 'cesium'
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {CURRENT_MAP_POINT, CURRENT_POI} from '@Core/constants'
 import {proxy} from 'valtio'
 import {CameraTarget} from '@Components/MainUI/CameraTarget'
 import {
@@ -42,17 +43,20 @@ vi.mock('@zumer/snapdom', () => ({
     snapdom: vi.fn(async () => ({toCanvas: async () => ({width: 96, height: 96})})),
 }))
 
-const pointer = (target, type, x, y, {pointerId = 1, shiftKey = false} = {}) => {
+/** Dispatch a synthetic pointer event with configurable modifier and timing state. */
+const pointer = (target, type, x, y, {pointerId = 1, shiftKey = false, timeStamp = performance.now()} = {}) => {
     const event = new Event(type, {bubbles: true, cancelable: true})
     Object.defineProperties(event, {
         pointerId: {value: pointerId},
         pointerType: {value: 'mouse'},
         button: {value: 0},
         shiftKey: {value: shiftKey},
+        timeStamp: {value: timeStamp},
         clientX: {value: x},
         clientY: {value: y},
     })
     fireEvent(target, event)
+    return event
 }
 
 afterEach(() => {
@@ -130,7 +134,10 @@ describe('Cesium camera pivot marker', () => {
             scene,
             camera,
             viewer: {scene, camera, entities},
-            stores: {ui: {video: {}, mainUI: {}, replay: {}}, replay: {}},
+            stores: {
+                ui: {video: {}, mainUI: {rotate: proxy({running: false, target: null})}, replay: {}},
+                replay: {},
+            },
             settings: {ui: proxy({camera: {targetIcon: {show: true, size: '3rem', color: 'white', background: 'black'}}})},
         })
         const retargetActiveRotationToMapPivot = vi.fn()
@@ -157,16 +164,17 @@ describe('Cesium camera pivot marker', () => {
         canvas.addEventListener('pointerdown', mapPointerDown)
         pointer(canvas, 'pointerdown', 530, 350, {pointerId: 7, shiftKey: true})
         expect(marker.classList.contains('is-pivot-grabbed')).toBe(true)
+        expect(marker.classList.contains('is-pivot-pulse')).toBe(true)
         expect(marker.classList.contains('is-pivot-dragging')).toBe(false)
         expect(mapPointerDown).not.toHaveBeenCalled()
 
-        pointer(canvas, 'pointermove', 560, 380, {pointerId: 7, shiftKey: true})
+        pointer(canvas, 'pointermove', 560, 380, {pointerId: 7, shiftKey: false})
         expect(marker.classList.contains('is-pivot-grabbed')).toBe(false)
         expect(marker.classList.contains('is-pivot-dragging')).toBe(true)
-        pointer(canvas, 'pointerup', 560, 380, {pointerId: 7, shiftKey: true})
+        pointer(canvas, 'pointerup', 560, 380, {pointerId: 7, shiftKey: false})
 
-        expect(scene.pickPosition).toHaveBeenCalledTimes(3)
-        expect(scene.pickPosition.mock.calls.at(-1)[0].x).toBeCloseTo(430)
+        expect(scene.pickPosition).toHaveBeenCalledTimes(4)
+        expect(scene.pickPosition.mock.calls.at(-1)[0].x).toBeCloseTo(460)
         expect(scene.pickPosition.mock.calls.at(-1)[0].y).toBeCloseTo(330)
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), selectedPosition)).toBe(true)
         expect(marker.classList.contains('is-pivot-dragging')).toBe(false)
@@ -186,6 +194,85 @@ describe('Cesium camera pivot marker', () => {
         pointer(canvas, 'pointerdown', 610, 410, {pointerId: 8, shiftKey: true})
         expect(marker.classList.contains('is-pivot-grabbed')).toBe(true)
         pointer(canvas, 'pointercancel', 610, 410, {pointerId: 8, shiftKey: true})
+
+        pointer(canvas, 'pointerdown', 610, 410, {pointerId: 9, shiftKey: true, timeStamp: 100})
+        pointer(canvas, 'pointerup', 610, 410, {pointerId: 9, shiftKey: true, timeStamp: 105})
+        marker.classList.remove('is-pivot-pulse')
+        pointer(canvas, 'pointerdown', 610, 410, {pointerId: 10, shiftKey: true, timeStamp: 110})
+        expect(marker.classList.contains('is-pivot-pulse')).toBe(true)
+        const cameraPositionBeforeSecondClick = Cartesian3.clone(camera.positionWC)
+        pointer(canvas, 'pointerup', 610, 410, {pointerId: 10, shiftKey: false, timeStamp: 115})
+        expect(Cartesian3.equals(camera.positionWC, cameraPositionBeforeSecondClick)).toBe(false)
+
+        const rotate = lgs.stores.ui.mainUI.rotate
+        rotate.running = true
+        rotate.target = {element: CURRENT_MAP_POINT}
+        retargetActiveRotationToMapPivot.mockClear()
+        scene.pickPosition.mockClear()
+        mapPointerDown.mockClear()
+        const plainPointerDown = pointer(canvas, 'pointerdown', 800, 600, {
+            pointerId: 11, shiftKey: false, timeStamp: 130,
+        })
+        const plainPointerUp = pointer(canvas, 'pointerup', 800, 600, {
+            pointerId: 11, shiftKey: false, timeStamp: 135,
+        })
+        expect(plainPointerDown.defaultPrevented).toBe(false)
+        expect(plainPointerUp.defaultPrevented).toBe(false)
+        expect(mapPointerDown).toHaveBeenCalledOnce()
+        expect(retargetActiveRotationToMapPivot).not.toHaveBeenCalled()
+
+        const outsideShiftPointerDown = pointer(canvas, 'pointerdown', 800, 600, {
+            pointerId: 12, shiftKey: true, timeStamp: 137,
+        })
+        const outsideShiftPointerUp = pointer(canvas, 'pointerup', 800, 600, {
+            pointerId: 12, shiftKey: true, timeStamp: 138,
+        })
+        expect(outsideShiftPointerDown.defaultPrevented).toBe(false)
+        expect(outsideShiftPointerUp.defaultPrevented).toBe(false)
+        expect(scene.pickPosition).not.toHaveBeenCalled()
+        expect(retargetActiveRotationToMapPivot).not.toHaveBeenCalled()
+
+        const cesiumPointerCancel = vi.fn()
+        canvas.addEventListener('pointercancel', cesiumPointerCancel)
+        mapPointerDown.mockClear()
+        const pendingShiftPointerDown = pointer(canvas, 'pointerdown', 610, 410, {
+            pointerId: 13, shiftKey: false, timeStamp: 140,
+        })
+        expect(pendingShiftPointerDown.defaultPrevented).toBe(false)
+        window.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, key: 'Shift', shiftKey: true}))
+        expect(cesiumPointerCancel).toHaveBeenCalledOnce()
+        expect(marker.classList.contains('is-pivot-pulse')).toBe(true)
+        pointer(canvas, 'pointermove', 650, 420, {pointerId: 13, shiftKey: false, timeStamp: 143})
+        const pendingShiftPointerUp = pointer(canvas, 'pointerup', 650, 420, {
+            pointerId: 13, shiftKey: false, timeStamp: 145,
+        })
+        expect(pendingShiftPointerUp.defaultPrevented).toBe(true)
+        expect(scene.pickPosition.mock.calls.at(-1)[0].x).toBeCloseTo(550)
+        expect(scene.pickPosition.mock.calls.at(-1)[0].y).toBeCloseTo(370)
+        expect(retargetActiveRotationToMapPivot).toHaveBeenCalledOnce()
+        expect(Cartesian3.equals(retargetActiveRotationToMapPivot.mock.calls[0][0], selectedPosition)).toBe(true)
+        canvas.removeEventListener('pointercancel', cesiumPointerCancel)
+
+        retargetActiveRotationToMapPivot.mockClear()
+        scene.pickPosition.mockClear()
+        const pivotMarkerLeftBeforeOrbitDrag = marker.style.left
+        pointer(canvas, 'pointerdown', 630, 410, {pointerId: 14, shiftKey: true, timeStamp: 150})
+        expect(marker.classList.contains('is-pivot-grabbed')).toBe(true)
+        expect(marker.style.left).toBe(pivotMarkerLeftBeforeOrbitDrag)
+        pointer(canvas, 'pointermove', 650, 420, {pointerId: 14, shiftKey: true, timeStamp: 155})
+        expect(marker.classList.contains('is-pivot-dragging')).toBe(true)
+        pointer(canvas, 'pointerup', 650, 420, {pointerId: 14, shiftKey: true, timeStamp: 160})
+        expect(scene.pickPosition.mock.calls.at(-1)[0].x).toBeCloseTo(530)
+        expect(scene.pickPosition.mock.calls.at(-1)[0].y).toBeCloseTo(370)
+        expect(retargetActiveRotationToMapPivot).toHaveBeenCalledOnce()
+
+        rotate.target = {element: CURRENT_POI}
+        retargetActiveRotationToMapPivot.mockClear()
+        const poiOrbitPointerDown = pointer(canvas, 'pointerdown', 800, 600, {
+            pointerId: 15, shiftKey: true, timeStamp: 165,
+        })
+        expect(poiOrbitPointerDown.defaultPrevented).toBe(false)
+        expect(retargetActiveRotationToMapPivot).not.toHaveBeenCalled()
 
         cleanup()
         lgs.stores.ui.video.editing = true

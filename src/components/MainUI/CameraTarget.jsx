@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -73,14 +73,14 @@ const getPointerDistance = (event, currentDrag) => Math.hypot(
     event.clientY - currentDrag.startClientY,
 )
 
-/** Build a cancellation event that clears Cesium's active touch pointer. */
-const createCesiumTouchCancelEvent = currentDrag => {
+/** Build a cancellation event that clears Cesium's active pointer state. */
+const createCesiumPointerCancelEvent = currentDrag => {
     const cancelEvent = typeof PointerEvent === 'function'
         ? new PointerEvent('pointercancel', {
             bubbles: true,
             cancelable: false,
             pointerId: currentDrag.pointerId,
-            pointerType: 'touch',
+            pointerType: currentDrag.pointerType,
             clientX: currentDrag.lastClientX,
             clientY: currentDrag.lastClientY,
         })
@@ -88,12 +88,12 @@ const createCesiumTouchCancelEvent = currentDrag => {
     if (typeof PointerEvent !== 'function') {
         Object.defineProperties(cancelEvent, {
             pointerId: {value: currentDrag.pointerId},
-            pointerType: {value: 'touch'},
+            pointerType: {value: currentDrag.pointerType},
             clientX: {value: currentDrag.lastClientX},
             clientY: {value: currentDrag.lastClientY},
         })
     }
-    Object.defineProperty(cancelEvent, 'cameraTargetLongPressCancel', {value: true})
+    Object.defineProperty(cancelEvent, 'cameraTargetPivotPointerCancel', {value: true})
     return cancelEvent
 }
 
@@ -185,6 +185,7 @@ const clientToCanvasPosition = (canvas, clientX, clientY) => {
 export const CameraTarget = ({forceVisible = false}) => {
     const box = useRef(null)
     const drag = useRef(null)
+    const pendingPivotPointer = useRef(null)
     const lastTap = useRef(null)
     const billboard = useRef(null)
     const billboardCaptureRequest = useRef(0)
@@ -472,6 +473,110 @@ export const CameraTarget = ({forceVisible = false}) => {
             element.classList.add('is-pivot-pulse')
         }
 
+        /** Remove temporary listeners while waiting for Shift after a map pointerdown. */
+        const removePendingPointerListeners = () => {
+            window.removeEventListener('pointermove', onPendingPointerMove, true)
+            window.removeEventListener('pointerup', onPendingPointerEnd, true)
+            window.removeEventListener('pointercancel', onPendingPointerCancel, true)
+            window.removeEventListener('keydown', onPendingShiftKeyDown, true)
+            window.removeEventListener('blur', onWindowBlur)
+        }
+
+        /** Clear a pending unmodified pointer gesture without consuming normal map input. */
+        const clearPendingPivotPointer = currentDrag => {
+            if (pendingPivotPointer.current !== currentDrag) return false
+            pendingPivotPointer.current = null
+            removePendingPointerListeners()
+            return true
+        }
+
+        /** Promote a pending pointerdown to a pivot gesture and cancel Cesium's pointer state. */
+        const promotePendingPivotPointer = currentDrag => {
+            if (pendingPivotPointer.current !== currentDrag) return false
+            const context = mainCameraContext()
+            const element = box.current
+            if (!context || context.scene !== currentDrag.scene || context.camera !== currentDrag.camera
+                || context.replayPreparation || !element) {
+                clearPendingPivotPointer(currentDrag)
+                return false
+            }
+
+            clearPendingPivotPointer(currentDrag)
+            currentDrag.shiftKeyOnStart = true
+            currentDrag.active = true
+            currentDrag.cesiumPointerCancelled = true
+            drag.current = currentDrag
+            const pointerDistance = Math.hypot(
+                currentDrag.lastClientX - currentDrag.startClientX,
+                currentDrag.lastClientY - currentDrag.startClientY,
+            )
+            currentDrag.dragging = pointerDistance >= PIVOT_DRAG_THRESHOLD
+            if (currentDrag.dragging) lastTap.current = null
+
+            window.addEventListener('pointermove', onPointerMove, {capture: true, passive: false})
+            window.addEventListener('pointerup', onPointerEnd, {capture: true, passive: false})
+            window.addEventListener('pointercancel', onPointerCancel, {capture: true, passive: false})
+            window.addEventListener('lostpointercapture', onPointerCancel, {capture: true, passive: false})
+            window.addEventListener('blur', onWindowBlur)
+
+            currentDrag.canvas.dispatchEvent(createCesiumPointerCancelEvent(currentDrag))
+            try {
+                currentDrag.canvas.setPointerCapture?.(currentDrag.pointerId)
+            }
+            catch {
+                // Keep the window-level gesture active for synthetic or unsupported pointer capture.
+            }
+
+            element.classList.remove('is-pivot-grabbed', 'is-pivot-dragging')
+            element.classList.add(currentDrag.dragging ? 'is-pivot-dragging' : 'is-pivot-grabbed')
+            playPivotPulse()
+            placeAtClientPosition(currentDrag.lastClientX, currentDrag.lastClientY, currentDrag)
+            return true
+        }
+
+        /** Track a candidate click without interrupting standard Cesium navigation. */
+        function onPendingPointerMove(event) {
+            const currentDrag = pendingPivotPointer.current
+            if (!currentDrag || currentDrag.pointerId !== event.pointerId) return
+            const context = mainCameraContext()
+            if (!context || context.scene !== currentDrag.scene || context.camera !== currentDrag.camera) {
+                clearPendingPivotPointer(currentDrag)
+                return
+            }
+            if (getPointerDistance(event, currentDrag) >= PIVOT_DRAG_THRESHOLD) {
+                clearPendingPivotPointer(currentDrag)
+                return
+            }
+            currentDrag.lastClientX = event.clientX
+            currentDrag.lastClientY = event.clientY
+        }
+
+        /** Activate a pending pivot gesture when Shift is pressed before pointer release. */
+        const onPendingShiftKeyDown = event => {
+            if (event.key !== 'Shift') return
+            const currentDrag = pendingPivotPointer.current
+            if (currentDrag) promotePendingPivotPointer(currentDrag)
+        }
+
+        /** Finish or cancel a pending click, promoting it if Shift is active on release. */
+        function onPendingPointerEnd(event) {
+            const currentDrag = pendingPivotPointer.current
+            if (!currentDrag || currentDrag.pointerId !== event.pointerId) return
+            if (event.type === 'pointerup' && event.shiftKey) {
+                currentDrag.lastClientX = event.clientX
+                currentDrag.lastClientY = event.clientY
+                if (promotePendingPivotPointer(currentDrag)) onPointerEnd(event)
+                return
+            }
+            clearPendingPivotPointer(currentDrag)
+        }
+
+        /** Clear a pending candidate when the platform cancels its pointer. */
+        function onPendingPointerCancel(event) {
+            const currentDrag = pendingPivotPointer.current
+            if (currentDrag?.pointerId === event.pointerId) clearPendingPivotPointer(currentDrag)
+        }
+
         /**
          * Reposition the marker and pulse it after a pivot is selected outside its pointer gesture.
          * @param {CustomEvent} event - The pivot completion animation request.
@@ -493,8 +598,11 @@ export const CameraTarget = ({forceVisible = false}) => {
 
         /** Recognize Shift-double-click on desktop and double-tap on touch screens. */
         const isPivotDoubleTap = (currentDrag, event) => {
+            const shiftGestureActive = currentDrag.replayPreparation
+                ? event.shiftKey
+                : currentDrag.shiftKeyOnStart
             if (event.type !== 'pointerup' || currentDrag.dragging
-                || (currentDrag.pointerType !== 'touch' && !event.shiftKey)) {
+                || (currentDrag.pointerType !== 'touch' && !shiftGestureActive)) {
                 lastTap.current = null
                 return false
             }
@@ -513,7 +621,7 @@ export const CameraTarget = ({forceVisible = false}) => {
             box.current?.classList.remove('is-pivot-grabbed', 'is-pivot-dragging')
             if (cancelCesiumPointer && currentDrag.pointerType === 'touch' && !currentDrag.cesiumPointerCancelled) {
                 currentDrag.cesiumPointerCancelled = true
-                currentDrag.canvas.dispatchEvent(createCesiumTouchCancelEvent(currentDrag))
+                currentDrag.canvas.dispatchEvent(createCesiumPointerCancelEvent(currentDrag))
             }
             if (releasePointerCapture && currentDrag.canvas.hasPointerCapture?.(currentDrag.pointerId)) {
                 currentDrag.canvas.releasePointerCapture(currentDrag.pointerId)
@@ -533,7 +641,7 @@ export const CameraTarget = ({forceVisible = false}) => {
             currentDrag.active = true
             lastTap.current = null
             currentDrag.cesiumPointerCancelled = true
-            currentDrag.canvas.dispatchEvent(createCesiumTouchCancelEvent(currentDrag))
+            currentDrag.canvas.dispatchEvent(createCesiumPointerCancelEvent(currentDrag))
             const element = box.current
             element?.classList.remove('is-pivot-pulse', 'is-pivot-grabbed')
             if (element) {
@@ -561,7 +669,7 @@ export const CameraTarget = ({forceVisible = false}) => {
                 return
             }
 
-            if (currentDrag.pointerType !== 'touch' && !event.shiftKey) {
+            if (currentDrag.pointerType !== 'touch' && currentDrag.replayPreparation && !event.shiftKey) {
                 event.preventDefault()
                 event.stopPropagation()
                 event.stopImmediatePropagation?.()
@@ -608,7 +716,7 @@ export const CameraTarget = ({forceVisible = false}) => {
                     event.stopImmediatePropagation?.()
                     recenterMainSceneCameraPivot(currentDrag.scene, currentDrag.camera)
                     currentDrag.cesiumPointerCancelled = true
-                    currentDrag.canvas.dispatchEvent(createCesiumTouchCancelEvent(currentDrag))
+                    currentDrag.canvas.dispatchEvent(createCesiumPointerCancelEvent(currentDrag))
                     clearGesture(currentDrag, {releasePointerCapture: false})
                     playPivotPulse()
                     return
@@ -633,7 +741,7 @@ export const CameraTarget = ({forceVisible = false}) => {
             event.preventDefault()
             event.stopPropagation()
             event.stopImmediatePropagation?.()
-            if (event.type === 'pointerup' && currentDrag.initialPivotSelection && !currentDrag.dragging
+            if (event.type === 'pointerup' && currentDrag.directPivotSelection && !currentDrag.dragging
                 && context?.scene === currentDrag.scene && context.camera === currentDrag.camera
                 && context.replayPreparation === currentDrag.replayPreparation) {
                 const screenPosition = clientToCanvasPosition(
@@ -661,7 +769,7 @@ export const CameraTarget = ({forceVisible = false}) => {
                     __.ui.replay?.syncPreparationCameraComposition?.()
                 }
                 else {
-                    if (currentDrag.pointerType === 'touch' || event.shiftKey) {
+                    if (currentDrag.pointerType === 'touch' || currentDrag.shiftKeyOnStart) {
                         placeAtClientPosition(event.clientX, event.clientY, currentDrag)
                     }
                     const canvasRect = currentDrag.canvas.getBoundingClientRect()
@@ -686,7 +794,7 @@ export const CameraTarget = ({forceVisible = false}) => {
 
         /** Clear touch or pointer state when the browser cancels capture. */
         function onPointerCancel(event) {
-            if (event.cameraTargetLongPressCancel) return
+            if (event.cameraTargetPivotPointerCancel) return
             lastTap.current = null
             const currentDrag = drag.current
             if (!currentDrag || event.pointerId !== currentDrag.pointerId) return
@@ -703,13 +811,16 @@ export const CameraTarget = ({forceVisible = false}) => {
         /** Release gesture resources if the browser window loses focus. */
         function onWindowBlur() {
             const currentDrag = drag.current
+            const currentPendingPointer = pendingPivotPointer.current
             lastTap.current = null
+            if (currentPendingPointer) clearPendingPivotPointer(currentPendingPointer)
             if (!currentDrag) return
             clearGesture(currentDrag, {cancelCesiumPointer: true})
         }
 
-        /** Start Shift-drag on desktop or arm the long-press gesture on touch devices. */
+        /** Start or defer a desktop Shift gesture, or arm the touch long-press gesture. */
         const onPointerDown = event => {
+            if (pendingPivotPointer.current) return
             const element = box.current
             const context = mainCameraContext()
             const markerRect = element?.getBoundingClientRect()
@@ -720,7 +831,6 @@ export const CameraTarget = ({forceVisible = false}) => {
                 ? getMainSceneCameraPivot(context.scene, context.camera)
                     ?? (forceVisible ? replayCameraPivotPosition(context.scene) : null)
                 : null
-            const initialPivotSelection = Boolean(context && !pivot && !context.replayPreparation && !isTouch)
             const pivotScreenPosition = context
                 ? pivot
                     ? context.scene.cartesianToCanvasCoordinates?.(pivot)
@@ -738,15 +848,18 @@ export const CameraTarget = ({forceVisible = false}) => {
                 ?? (markerRect ? markerRect.top + markerRect.height / 2 : 0)
             const markerHalfWidth = (element?.offsetWidth || markerRect?.width || 0) / 2
             const markerHalfHeight = (element?.offsetHeight || markerRect?.height || 0) / 2
+            const pointerHitsPivot = event.clientX >= markerCenterX - markerHalfWidth - PIVOT_DRAG_HIT_SLOP
+                && event.clientX <= markerCenterX + markerHalfWidth + PIVOT_DRAG_HIT_SLOP
+                && event.clientY >= markerCenterY - markerHalfHeight - PIVOT_DRAG_HIT_SLOP
+                && event.clientY <= markerCenterY + markerHalfHeight + PIVOT_DRAG_HIT_SLOP
+            const directPivotSelection = Boolean(context && !context.replayPreparation && !isTouch
+                && !pivot && pointerHitsPivot)
+            const lateShiftCandidate = Boolean(context && !context.replayPreparation && !isTouch
+                && pointerHitsPivot)
             if (!context || !element || element.getAttribute('show') !== 'true' || !markerRect
-                || !path.includes(context.canvas) || (!isTouch && !event.shiftKey)
+                || !path.includes(context.canvas) || (!isTouch && !event.shiftKey && !lateShiftCandidate)
                 || event.ctrlKey || event.altKey || event.metaKey || event.button !== 0
-                || (!initialPivotSelection && (
-                    event.clientX < markerCenterX - markerHalfWidth - PIVOT_DRAG_HIT_SLOP
-                    || event.clientX > markerCenterX + markerHalfWidth + PIVOT_DRAG_HIT_SLOP
-                    || event.clientY < markerCenterY - markerHalfHeight - PIVOT_DRAG_HIT_SLOP
-                    || event.clientY > markerCenterY + markerHalfHeight + PIVOT_DRAG_HIT_SLOP
-                ))) return
+                || !pointerHitsPivot) return
             const parent = element.offsetParent ?? element.parentElement
             if (!parent) return
             const currentDrag = {
@@ -756,17 +869,29 @@ export const CameraTarget = ({forceVisible = false}) => {
                 parent,
                 pointerId: event.pointerId,
                 pointerType,
+                shiftKeyOnStart: event.shiftKey === true,
                 startClientX: event.clientX,
                 startClientY: event.clientY,
                 lastClientX: event.clientX,
                 lastClientY: event.clientY,
-                pointerOffsetX: initialPivotSelection ? 0 : markerCenterX - event.clientX,
-                pointerOffsetY: initialPivotSelection ? 0 : markerCenterY - event.clientY,
+                pointerOffsetX: directPivotSelection ? 0 : markerCenterX - event.clientX,
+                pointerOffsetY: directPivotSelection ? 0 : markerCenterY - event.clientY,
                 replayPreparation: context.replayPreparation,
-                initialPivotSelection,
-                active: !isTouch,
+                directPivotSelection,
+                active: isTouch ? false : event.shiftKey === true,
                 dragging: false,
                 cesiumPointerCancelled: false,
+            }
+            if (!isTouch && !event.shiftKey) {
+                if (pendingPivotPointer.current) return
+                pendingPivotPointer.current = currentDrag
+                lastTap.current = null
+                window.addEventListener('pointermove', onPendingPointerMove, {capture: true, passive: true})
+                window.addEventListener('pointerup', onPendingPointerEnd, {capture: true, passive: false})
+                window.addEventListener('pointercancel', onPendingPointerCancel, {capture: true, passive: true})
+                window.addEventListener('keydown', onPendingShiftKeyDown, true)
+                window.addEventListener('blur', onWindowBlur)
+                return
             }
             drag.current = currentDrag
             if (isTouch) {
@@ -777,7 +902,7 @@ export const CameraTarget = ({forceVisible = false}) => {
                 )
             }
             else {
-                if (!isPotentialSecondTap(pointerType, event)) playPivotPulse()
+                if (!context.replayPreparation || !isPotentialSecondTap(pointerType, event)) playPivotPulse()
                 event.preventDefault()
                 event.stopPropagation()
                 event.stopImmediatePropagation?.()
@@ -796,7 +921,7 @@ export const CameraTarget = ({forceVisible = false}) => {
             window.addEventListener('pointercancel', onPointerCancel, {capture: true, passive: false})
             window.addEventListener('lostpointercapture', onPointerCancel, {capture: true, passive: false})
             window.addEventListener('blur', onWindowBlur)
-            if (initialPivotSelection) {
+            if (directPivotSelection) {
                 placeAtClientPosition(event.clientX, event.clientY, currentDrag)
             }
         }
@@ -807,6 +932,7 @@ export const CameraTarget = ({forceVisible = false}) => {
             window.removeEventListener('pointerdown', onPointerDown, true)
             window.removeEventListener(CAMERA_TARGET_PIVOT_COMPLETION_EVENT, handlePivotCompletionAnimation)
             lastTap.current = null
+            if (pendingPivotPointer.current) clearPendingPivotPointer(pendingPivotPointer.current)
             if (drag.current) {
                 const currentDrag = drag.current
                 clearGesture(currentDrag, {cancelCesiumPointer: true})
