@@ -21,6 +21,7 @@ import {getIconLibrary, registerIconLibrary, unregisterIconLibrary} from '@aweso
 import {registerLGS1920IconLibrary} from '@Utils/LGS1920IconLibrary'
 import {LGS1920_ICON_LIBRARY} from '@Utils/useWebAwesomeKits'
 import {proxy} from 'valtio'
+import {readFileSync} from 'node:fs'
 import {ReplayDisplayMenu} from '@Components/MainUI/widgets/ReplayDisplayMenu'
 
 vi.mock('@Components/MainUI/widgets/ReplayWidgetGuideDropdown', () => ({ReplayWidgetGuideDropdown: () => null}))
@@ -167,4 +168,21 @@ describe('ReplayDisplayMenu', () => {
             expect(getIconPath(camPreviewButton)).toBe(visibleCamPreviewPath)
         })
     })
+})
+
+it('keeps Display and select rows equally spaced across branded hover and selection states', () => {
+    const theme = readFileSync('src/assets/css/theme.css', 'utf8')
+    const mapTheme = readFileSync('src/assets/css/themes/wa-lgs1920-on-map.css', 'utf8')
+    const styles = theme.slice(theme.indexOf('wa-option,\n.replay-display-menu__content'))
+    const rows = styles.slice(0, styles.indexOf('@media'))
+    expect(rows).toContain('--lgs-select-option-hover-bg-color: color-mix(in oklab, var(--wa-color-brand-fill-loud)')
+    expect(rows).toContain('--lgs-select-option-current-bg-color: var(--wa-color-brand-fill-normal)')
+    expect(rows).toContain('--lgs-select-option-current-color: var(--wa-color-brand-on-normal)')
+    expect(rows).toContain('margin-block: 1px')
+    expect(rows).toContain('padding-block: 0.375em')
+    const selected = styles.slice(styles.indexOf('wa-option[aria-selected="true"]')).split('}')[0]
+    expect(selected).toContain('background-color: var(--lgs-select-option-current-bg-color)')
+    expect(selected).not.toContain('margin-block')
+    expect(mapTheme).toContain(':not(.replay-display-menu__action, .replay-display-menu__guide-trigger)')
+    expect(mapTheme).not.toMatch(/(?:wa-option|\.replay-display-menu :is\(\.replay-display-menu__action)[^{\n]*:hover[^{}]*\{[^}]*--lgs-card-on-map-hover-bg-color/)
 })

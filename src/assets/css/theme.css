@@ -2900,6 +2900,21 @@ wa-select::part(tag__content) {
     font-size: var(--lgs-font-size);
 }
 
+/* Resolve brand colors locally so nested themes keep their own contrast pairs. */
+wa-option,
+.replay-display-menu__content {
+    /* Tint the menu surface without obscuring it. */
+    --lgs-select-option-hover-bg-color: color-mix(in oklab, var(--wa-color-brand-fill-loud) 12%, transparent);
+    /* Preserve the normal text contrast over the light tint. */
+    --lgs-select-option-hover-color: var(--lgs-select-color);
+    /* Use the theme's paired brand fill and foreground for selected rows. */
+    --lgs-select-option-current-bg-color: var(--wa-color-brand-fill-normal);
+    /* Keep selected labels and icons legible in both color schemes. */
+    --lgs-select-option-current-color: var(--wa-color-brand-on-normal);
+    /* Separate the selected row from adjacent options. */
+    --lgs-select-option-current-outline-color: var(--wa-color-brand-border-normal);
+}
+
 wa-option,
 .replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger)::part(button) {
     line-height: var(--wa-line-height-normal);
@@ -2908,13 +2923,14 @@ wa-option,
     border: 1px solid transparent;
     border-radius: var(--lgs-border-radius-xs);
     outline: var(--lgs-select-option-current-outline-width) solid transparent;
-    padding-block: 0.625em;
+    margin-block: 1px;
+    padding-block: 0.375em;
     padding-inline-start: 0.25em;
     padding-inline-end: 1em;
 }
 
 @media (hover: hover) {
-    wa-option:not([disabled]):not([aria-selected="true"]):not(:state(current)):hover,
+    wa-option:not([disabled], :state(disabled), [aria-selected="true"], :state(current)):is(:hover, :state(hover)),
     .replay-display-menu :is(.replay-display-menu__action, .replay-display-menu__guide-trigger):not([disabled]):not([aria-pressed="true"]):hover::part(button) {
         color: var(--lgs-select-option-hover-color);
         background-color: var(--lgs-select-option-hover-bg-color);
@@ -2928,7 +2944,6 @@ wa-option:state(current),
     color: var(--lgs-select-option-current-color);
     outline-color: var(--lgs-select-option-current-outline-color);
     background-color: var(--lgs-select-option-current-bg-color);
-    margin-block: var(--lgs-select-option-current-gap-block);
     margin-inline: calc(-1 * var(--lgs-select-option-current-expand));
     padding-inline-start: calc(0.25em + var(--lgs-select-option-current-expand));
     padding-inline-end: calc(1em + var(--lgs-select-option-current-expand));
