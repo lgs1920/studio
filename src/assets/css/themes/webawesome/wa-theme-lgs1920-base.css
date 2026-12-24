@@ -42,6 +42,12 @@
                 var(--wa-color-neutral-90) 88%,
                 var(--wa-color-brand-fill-quiet) 12%
         );
+        /* Warm light-theme fields while keeping them between raised and lowered surfaces. */
+        --lgs-form-field-background-color: color-mix(
+                in oklab,
+                var(--wa-color-surface-default) 75%,
+                var(--wa-color-brand-fill-normal) 25%
+        );
         /* Give lowered light controls a deeper surface with a restrained brand tint. */
         --wa-color-surface-lowered: color-mix(
                 in oklab,
@@ -167,6 +173,12 @@
                 in oklab,
                 color-mix(in oklab, var(--wa-color-neutral-20) 72%, var(--wa-color-neutral-10)) 92%,
                 var(--wa-color-brand-fill-quiet) 8%
+        );
+        /* Add a stronger brand tint to dark fields while keeping them below raised surfaces. */
+        --lgs-form-field-background-color: color-mix(
+                in oklab,
+                var(--wa-color-surface-default) 70%,
+                var(--wa-color-brand-fill-normal) 30%
         );
         /* Blend the same restrained brand tone into the lowered dark surface. */
         --wa-color-surface-lowered: color-mix(

@@ -1635,21 +1635,21 @@ wa-input, wa-number-input {
 
 wa-input {
     &::part(input-wrapper) {
-        background-color: var(--wa-color-surface-default);
+        background-color: var(--lgs-form-field-background-color, var(--wa-color-surface-default));
         border-color: transparent;
     }
 }
 
 wa-number-input {
     &::part(number-input) {
-        background-color: var(--wa-color-surface-default);
+        background-color: var(--lgs-form-field-background-color, var(--wa-color-surface-default));
         border-color: transparent;
     }
 }
 
 wa-textarea {
     &::part(textarea-wrapper) {
-        background-color: var(--wa-color-surface-default);
+        background-color: var(--lgs-form-field-background-color, var(--wa-color-surface-default));
         border-color: transparent;
     }
 }
