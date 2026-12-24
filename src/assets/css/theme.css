@@ -430,6 +430,19 @@ canvas {
     background-color: var(--lgs-button-bg-hover-color);
 }
 
+:is(wa-button, .wa-button):is([appearance="filled"], [appearance="Filled"]) {
+    &::part(base) {
+        border-color: transparent !important;
+    }
+}
+
+:is(wa-button, .wa-button):not(.map-poi-display-stick-anchor-point):is(:not([variant]), [variant="neutral"], [variant="brand"]):not([appearance="plain"]):not([appearance="Plain"]):not([appearance="outlined"]):not([appearance="Outlined"]):is([appearance="filled"], [appearance="Filled"]) {
+    &:not(.button--disabled):hover::part(base) {
+        color: var(--lgs-button-plain-hover-color);
+        background-color: var(--lgs-button-plain-bg-hover-color) !important;
+    }
+}
+
 :is(wa-button, .wa-button):is(:not([variant]), [variant="neutral"], [variant="brand"]):is([appearance="outlined"], [appearance="Outlined"])::part(base) {
     color: var(--lgs-button-plain-color);
     border-color: var(--lgs-button-border-color);

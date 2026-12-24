@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-16
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -1412,6 +1412,14 @@
     width: min(100%, 16rem);
     min-width: 0;
     height: var(--map-poi-display-stick-anchor-picker-height);
+
+    & wa-button.map-poi-display-stick-anchor-point[aria-pressed="false"]::part(base) {
+        background-color: var(--map-poi-display-stick-anchor-fill-color) !important;
+    }
+
+    & wa-button.map-poi-display-stick-anchor-point[aria-pressed="false"]:not([disabled]):hover::part(base) {
+        background-color: var(--wa-color-neutral-fill-normal) !important;
+    }
 }
 
 .map-poi-display-stick-anchor-card {
@@ -1447,11 +1455,6 @@
     min-height: var(--map-poi-display-stick-anchor-point-size);
     padding: 0;
     border-radius: var(--lgs-border-radius-xs);
-}
-
-.map-poi-display-stick-anchor-picker wa-button.map-poi-display-stick-anchor-point[aria-pressed="false"]::part(base) {
-    border-color: var(--map-poi-display-stick-anchor-border-color) !important;
-    background-color: var(--map-poi-display-stick-anchor-fill-color) !important;
 }
 
 .map-poi-edit-preview-open .poi-card.poi-card--stick-left,
