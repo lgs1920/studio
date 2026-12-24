@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-09
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -193,7 +193,7 @@ export const RemoveJourney = (props) => {
                     <WaButton variant="neutral" appearance="outlined" size={'s'} onClick={hideRemoveDialog}>
                                 <WaIcon slot="start" {...UI_ACTIONS.cancel.icon}/> {'No'}
                             </WaButton>
-                    <WaButton variant="danger" appearance="filled-outlined" size={'s'}
+                    <WaButton variant="danger" appearance="filled" size={'s'}
                                       onClick={removeJourney}>
                                 <WaIcon slot="start" {...UI_ACTIONS.delete.icon}/> {'Yes'}
                             </WaButton>

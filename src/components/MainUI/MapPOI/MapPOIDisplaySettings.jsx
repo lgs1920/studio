@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-24
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -382,7 +382,7 @@ export const MapPOIDisplaySettings = memo(({
                                             }}
                                             size="xs"
                                             variant={selected ? 'brand' : 'neutral'}
-                                            appearance={selected ? 'accent' : 'filled-outlined'}
+                                            appearance={selected ? 'accent' : 'filled'}
                                             aria-label={label}
                                             aria-pressed={selected}
                                             onClick={() => handleStickAnchorChange(side.value, position)}

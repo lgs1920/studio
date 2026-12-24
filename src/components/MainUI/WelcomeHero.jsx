@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -628,6 +628,7 @@ export const WelcomeHero = ({
                 <WaButton
                     className="welcome-enter-button"
                     variant="brand"
+                    appearance="filled"
                     size="m"
                     disabled={!readyToEnter}
                     onClick={enterStudio}

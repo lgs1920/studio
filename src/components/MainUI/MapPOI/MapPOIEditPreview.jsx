@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-27
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -495,7 +495,7 @@ export const MapPOIEditPreview = ({poi}) => {
                         className="map-poi-edit-preview-fit square-button small"
                         size="s"
                         variant="brand"
-                        appearance="filled-outlined"
+                        appearance="filled"
                         aria-label={fitRequested ? 'Restore POI preview size' : 'Scale POI to fit preview'}
                         onClick={handleFitToggle}
                     >
@@ -513,7 +513,7 @@ export const MapPOIEditPreview = ({poi}) => {
                         className="map-poi-edit-preview-reset square-button small"
                         size="s"
                         variant="brand"
-                        appearance="filled-outlined"
+                        appearance="filled"
                         aria-label={`${UI_ACTIONS.restore.label} initial POI preview height`}
                         onClick={handleResetPreviewSize}
                     >

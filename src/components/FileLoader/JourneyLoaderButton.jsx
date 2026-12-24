@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-06-28
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-24
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,7 +37,7 @@ export const JourneyLoaderButton = (props) => {
             <WaTooltip placement={props.tooltip} for={buttonId}>{'Import journey'}</WaTooltip>
             <WaButton id={buttonId}
                       className={className}
-                      appearance="filled-outlined"
+                      appearance="filled"
                       variant="brand"
                       onClick={toggleVisibilityLoader}
                       aria-label="Import">
