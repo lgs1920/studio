@@ -876,12 +876,12 @@ body.mobile wa-popup:has(.lgs--popup-in-drawer)::part(popup) {
 
 .credits-pane-footer {
     flex-direction: row !important;
-    color: #ffffff;
+    color: var(--wa-color-text-normal);
     justify-content: flex-start;
 }
 
 .credits-pane-footer strong {
-    color: #ffffff;
+    color: inherit;
 }
 
 .credits-pane-footer span {
