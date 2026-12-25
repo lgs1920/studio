@@ -6108,3 +6108,243 @@
 ## 2026-12-22 — [`fix: keep Replay drawers clear of preparation headers`](https://github.com/lgs1920/studio/commit/4885ec5b04c8747aea6ccbbdbec536c90b0816d7)
 
 - Recorded automatically from Git history.
+
+## 2026-12-22 — [`fix: remove Replay endpoint caps`](https://github.com/lgs1920/studio/commit/3da20ee25669d5a60a4fffd1695b62c59c17eac1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`fix: open Replay timeline list targets`](https://github.com/lgs1920/studio/commit/03c1766e2e56f6729fdaf0fe7b865cf5fbe1dd91)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`refactor: remove unused core constants`](https://github.com/lgs1920/studio/commit/cd52c67fe741f427fbc27221e8c709dc3fa36177)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`feat: streamline Basic Replay controls`](https://github.com/lgs1920/studio/commit/b1a37cc27ddf6db12e7fbc82d14bff3fc101c060)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`fix: preserve Replay camera previews when hidden`](https://github.com/lgs1920/studio/commit/f3e99ada5fa40011ee6e751e31cd9c7863caec89)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`fix: fit Basic Replay preparation surface`](https://github.com/lgs1920/studio/commit/550773594da10eb82c714c168395595c154829bf)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`refactor: mount Replay Expert settings in drawer`](https://github.com/lgs1920/studio/commit/e3cd6d98b0958bf75de2e39ab3a0a0a88d9c078d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`refactor: share Replay video settings rows`](https://github.com/lgs1920/studio/commit/367248bd8eac0aa7611358a8ad5c631154f446ec)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`fix: align Replay preview canvas coordinates`](https://github.com/lgs1920/studio/commit/61ab917058d98121b5818dc57c193463613b68ab)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`fix: map interactions through scaled Cesium canvas`](https://github.com/lgs1920/studio/commit/dec297a5f59b0da741de8d453a5bb2951b7a1a1d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`test: cover Replay display menu toggles`](https://github.com/lgs1920/studio/commit/3b498f67198a46ab5de5596855f99038e5fcac77)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`test: cover scaled canvas POI menus`](https://github.com/lgs1920/studio/commit/7c37b3a8b4ee099fc341b1e4a8684af725c31ea0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`test: cover scaled canvas coordinates`](https://github.com/lgs1920/studio/commit/3d7cc07674f93342c34b8c3a634b06ada04b55c7)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`test: cover main scene camera pivot recentering`](https://github.com/lgs1920/studio/commit/0eb80c50555fcff750c0e23af6678f0a558701c2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`test: cover scaled canvas interaction coordinates`](https://github.com/lgs1920/studio/commit/7742db335bce233f2d751c31dcc889e643710345)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`test: align POI context menu target contract`](https://github.com/lgs1920/studio/commit/d5e6964c98ddd6af4f281c86875b93bcecedecde)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`test: cover Replay Expert preview resizing`](https://github.com/lgs1920/studio/commit/da9c82e074070961cd3f521fd9d366adc2eb6458)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`fix: allow tooltips to close inside the Replay Expert drawer`](https://github.com/lgs1920/studio/commit/a556ab7d0b076a9658150b6feefbab10a1d4cd74)
+
+- Recorded automatically from Git history.
+
+## 2026-12-22 — [`bkp`](https://github.com/lgs1920/studio/commit/5a8d75849ff8f0fc50e8bcec815baab5135eaf2f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: keep Basic Replay crop handles above mask`](https://github.com/lgs1920/studio/commit/b1a6f65c4aedd6072a36f89a32239414d2e6741d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: render drone preview labels with normal weight`](https://github.com/lgs1920/studio/commit/2ce2b53f81515663adbb4ceb684e7d0f56fd7b76)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`feat: add Replay duration presets and debounce input`](https://github.com/lgs1920/studio/commit/413cce0269ad6e4cff86ffe4820e746916cb5e1b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: align Replay duration controls in narrow panels`](https://github.com/lgs1920/studio/commit/46b125a8c30f645ea340d25cf3b57de3bf52a2af)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: keep Replay pivot in crop zone`](https://github.com/lgs1920/studio/commit/36b6be3385f9961949c8efdf5a832b7611e07bc0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: keep Replay pivot fixed during CamBall adjustments`](https://github.com/lgs1920/studio/commit/3d21f76ae6b04372669db0001135cd795e04d279)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: prevent Replay pivot drift during pitch changes`](https://github.com/lgs1920/studio/commit/173fe109cb7bdde59edaad1668f1bb235530e313)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`style: match replay intro and outro heading typography`](https://github.com/lgs1920/studio/commit/0961c157267a84a4d675f0b81376fe9323a5dcbc)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: align Replay preview frame with panel surfaces`](https://github.com/lgs1920/studio/commit/8b9c8cc64a5f31c1d9aff2a450b95a9213d88c2b)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: persist Replay preparation camera composition`](https://github.com/lgs1920/studio/commit/a5379335f589c9aa029980386df070b183b46691)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`style: improve theme contrast and Replay popovers`](https://github.com/lgs1920/studio/commit/d561bc7bee1254f30aeccee80245b635da272f50)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`style: refine Replay settings surface`](https://github.com/lgs1920/studio/commit/d582179d3e0205dfa836fbebbd3019bd7383c590)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`docs: define Replay pivot persistence rules`](https://github.com/lgs1920/studio/commit/45e4d25861e44e1ecc50ab659520b60e1c8be95f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-23 — [`fix: accumulate Replay CamBall pitch input`](https://github.com/lgs1920/studio/commit/fc042281aaaa6f0f21f692f8af801d05099fed73)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: keep splash text readable in light theme`](https://github.com/lgs1920/studio/commit/e73772b7e314f6457665351796211e25f36d2269)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: improve Web Awesome form field contrast`](https://github.com/lgs1920/studio/commit/5543f1bf54ad3975450e37c7d933259c6efc9253)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`style: refine form field background tint`](https://github.com/lgs1920/studio/commit/f7723c8fd767fe4e5755b2b83ffee765d45bcd23)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: stabilize pivot pointer gestures`](https://github.com/lgs1920/studio/commit/68d56020cc0a8cf47e1dfa76c027c3cf38b0bd9d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: show independent CamBall and drone visibility icons in Replay`](https://github.com/lgs1920/studio/commit/6eda38e9e97ad00278f9c439f709813159e0b850)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: preserve the moved pivot during Replay CamBall adjustments`](https://github.com/lgs1920/studio/commit/7a55a78f0471a34cf8586b5f91566183a8a89e3e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: scale the Replay preparation grid with the crop during resize`](https://github.com/lgs1920/studio/commit/5827689f08279696095202c3f2644f349ea4eeb8)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: persist camera pivot and restore startup orbit`](https://github.com/lgs1920/studio/commit/d94194ff2a07c886cebe7c77495184c78de7a7f9)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`chore: update project dependencies`](https://github.com/lgs1920/studio/commit/e56da3b0f10f877cac6b348314d08e4e1e171d7e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`refactor: remove widget panel from Cropper`](https://github.com/lgs1920/studio/commit/ee2fbb51763838afec8e5d2714e9c03bed85b97c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: cancel stale Replay recording setup`](https://github.com/lgs1920/studio/commit/4291463f6c09ee65b431ef6f75ada77d05f809e6)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`feat: animate route in Replay loading overlay`](https://github.com/lgs1920/studio/commit/22091c65c33dc50e78875208258f2adf66d8fc68)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`style: align Replay display menu controls`](https://github.com/lgs1920/studio/commit/bfc7855e424d010c687ec57ef374f3f135cb16fa)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/b99b572e17090490ed89a226948fc79cae2acbb0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`style: brand select and Display options`](https://github.com/lgs1920/studio/commit/620fbedc1ce7ed0d157c598029cce27a785b661f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`style: match Replay display menu text size`](https://github.com/lgs1920/studio/commit/3f493e173d3342aababbf00df21582da26d7d895)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: open and relabel Basic Replay settings drawer`](https://github.com/lgs1920/studio/commit/e994d09c4066d39d9235c53eeb96a1469cd1a053)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`style: refine Replay loading overlay animation`](https://github.com/lgs1920/studio/commit/40eb4ac8852ccc95e5d8aace2e03a41d1243ce4c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`feat: add Dynamic Stats visibility to Basic Replay`](https://github.com/lgs1920/studio/commit/ec98d88bf17a5c2c5126baf73dd6f57efc75f1de)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: keep error details open when copying`](https://github.com/lgs1920/studio/commit/149e49950eae38f10c9157643190080891e969c8)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`style: use theme colors for credits footer`](https://github.com/lgs1920/studio/commit/5664ea38d0922923b6094a34ed2f63beb9b0ce0f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`style: standardize button appearances`](https://github.com/lgs1920/studio/commit/87b773e2585eed0b18bcd232850cc52e63337b15)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`style: align filled button hover with outlined`](https://github.com/lgs1920/studio/commit/7743a65472be767a654e682d372e24b2206a713d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: widen Replay transition route animation`](https://github.com/lgs1920/studio/commit/5e320e4fc735c1afe070028a25b77add8fd1ab75)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`feat: unify brand, season, and theme controls`](https://github.com/lgs1920/studio/commit/a2738a7c2c0b65a7485da049784f15fa447f5414)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: preserve filled button hover contrast`](https://github.com/lgs1920/studio/commit/245d0916e6725c9debc349a731c55d4572728706)
+
+- Recorded automatically from Git history.
+
+## 2026-12-24 — [`fix: keep error details open when copying`](https://github.com/lgs1920/studio/commit/aaa9bfbdcedeefb13cd0a9b639aba058b5771f1f)
+
+- Recorded automatically from Git history.
