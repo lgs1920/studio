@@ -436,6 +436,17 @@ describe('JourneyReplayDrawer', () => {
         expect(view.queryByTestId('wa-drawer')).toBeNull()
     })
 
+    it('preserves the Replay settings proxy when the Expert editor renders its tools panel', () => {
+        const $replay = lgs.settings.ui.replay
+        $replay.userMode = 'expert'
+        lgs.stores.ui.video.replayExpertEditorActive = true
+        const view = render(<JourneyReplayDrawer embedded embeddedPanel="tools"/>)
+        expect(lgs.settings.ui.replay).toBe($replay)
+
+        view.rerender(<JourneyReplayDrawer embedded embeddedPanel="tools" embeddedWidgetsContent={<div/>}/>)
+        expect(lgs.settings.ui.replay).toBe($replay)
+    })
+
     it('groups Widgets, Intro and Outro, and POIs in the embedded tools side panel', () => {
         const view = render(
             <JourneyReplayDrawer

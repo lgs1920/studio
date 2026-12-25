@@ -43,7 +43,7 @@ import {
 import { UI_ACTIONS, UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import classNames from 'classnames'
 import {
-    clampJourneyReplayNumber, DEFAULT_REPLAY_SCOPE, ensureJourneyReplaySettings, REPLAY_CAMERA_ALTITUDE_CONSTANT,
+    clampJourneyReplayNumber, DEFAULT_REPLAY_SCOPE, REPLAY_CAMERA_ALTITUDE_CONSTANT,
     REPLAY_CAMERA_ALTITUDE_GROUND_OFFSET, REPLAY_CAMERA_ANGLE_MAX, REPLAY_CAMERA_ANGLE_MIN,
     REPLAY_LABEL, REPLAY_MARKER_MODE_HYSTERESIS,
     REPLAY_MARKER_MODE_NAVIGATION, REPLAY_MARKER_MODE_TRACE, REPLAY_PROFILE_MARKER_BORDER_MAX_WIDTH,
@@ -506,7 +506,7 @@ export const JourneyReplayDrawer = memo(({
     const currentJourney = currentReplayJourney()
     const poiList = lgs.stores.main.components.pois.list
     const replayState = useSnapshot(lgs.stores.replay)
-    ensureJourneyReplaySettings()
+    // Startup normalizes Replay settings. Replacing them here would invalidate the parent editor during render.
     const replaySettings = useSnapshot(lgs.settings.ui.replay)
     const effectiveReplaySettings = getJourneyReplaySettings({journey: currentJourney})
     const {current: unitSystem} = useSnapshot(lgs.settings.unitSystem)
