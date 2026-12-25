@@ -15,7 +15,7 @@
  ******************************************************************************/
 
 import { act, cleanup, fireEvent, render, waitFor }       from '@testing-library/react'
-import { forwardRef, useState }                            from 'react'
+import { forwardRef }                                      from 'react'
 import { REPLAY_DRAWER, REPLAY_TERRAIN_CORRECTION_CONTROL_ID }                               from '@Core/constants'
 import {
     defaultJourneyReplaySettings, REPLAY_CAMERA_PRESET_ULTRA_SMOOTH, REPLAY_MARKER_MODE_HYSTERESIS,
@@ -406,7 +406,7 @@ describe('JourneyReplayDrawer', () => {
     it('keeps the drawer limited to Replay configuration', () => {
         const view = render(<JourneyReplayDrawer/>)
 
-        const titleIcon = document.body.querySelector('.replay-drawer-title [data-icon="drone-expert"]')
+        const titleIcon = document.body.querySelector('.replay-drawer-title [data-icon="drone-star"]')
         expect(titleIcon).not.toBeNull()
         expect(titleIcon.getAttribute('library')).toBe('lgs1920')
         expect(view.queryByTestId('replay-progress')).toBeNull()

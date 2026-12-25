@@ -166,7 +166,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         expect(globalThis.lgs.stores.replay.userMode).toBe('expert')
     })
 
-    it('uses the Expert drone kit icon', () => {
+    it('uses the Expert drone-star kit icon', () => {
         render(
             <JourneyReplayButton
                 id="launch-expert-replay-icon"
@@ -174,7 +174,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             />,
         )
 
-        const icon = screen.getByRole('button', {name: 'Expert Replay'}).querySelector('[data-icon="drone-expert"]')
+        const icon = screen.getByRole('button', {name: 'Expert Replay'}).querySelector('[data-icon="drone-star"]')
         expect(icon).not.toBeNull()
         expect(icon.getAttribute('data-library')).toBe('lgs1920')
         expect(icon.getAttribute('data-variant')).toBe('solid')
@@ -195,7 +195,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             />,
         )
 
-        const icon = screen.getByRole('button', {name: 'Expert Replay'}).querySelector('[data-icon="drone-expert"]')
+        const icon = screen.getByRole('button', {name: 'Expert Replay'}).querySelector('[data-icon="drone-star"]')
         expect(icon).not.toBeNull()
         expect(icon.getAttribute('data-library')).toBe('lgs1920')
 

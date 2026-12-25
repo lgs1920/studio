@@ -42,7 +42,7 @@ export const UI_ICONS = Object.freeze({
     paste: iconProps('paste'),
     compass: iconProps('compass'),
     drone: iconProps('drone', 'solid'),
-    droneExpert: iconProps('drone-expert', 'solid', {library: 'lgs1920'}),
+    droneExpert: iconProps('drone-star', 'solid', {library: 'lgs1920'}),
     elevationProfile: iconProps('chart-fft'),
     add: iconProps('plus'),
     orbit: iconProps('arrows-rotate'),

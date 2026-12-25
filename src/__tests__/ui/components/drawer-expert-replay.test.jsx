@@ -66,7 +66,7 @@ describe('DrawerExpertReplay', () => {
         expect(drawer?.classList.contains('wa-theme-lgs1920')).toBe(true)
         const title = drawer.querySelector('.drawer-expert-replay__title')
         expect(title?.textContent).toBe('Replay Expert')
-        expect(title.querySelector('wa-icon')?.getAttribute('name')).toBe('drone-expert')
+        expect(title.querySelector('wa-icon')?.getAttribute('name')).toBe('drone-star')
         expect(title.querySelector('wa-icon')?.getAttribute('variant')).toBe('solid')
         expect(title.querySelector('wa-icon')?.getAttribute('library')).toBe('lgs1920')
 

@@ -114,13 +114,13 @@ describe('Tunnel', () => {
             <TunnelTooltip
                 anchorId="expert-replay-tooltip"
                 tooltip="Expert Replay"
-                icon={{name: 'drone-expert', variant: 'solid', library: 'lgs1920'}}
+                icon={{name: 'drone-star', variant: 'solid', library: 'lgs1920'}}
             >
                 <button type="button">Expert Replay</button>
             </TunnelTooltip>,
         )
 
-        const icon = document.querySelector('.lgs-tunnel-tooltip [data-icon="drone-expert"]')
+        const icon = document.querySelector('.lgs-tunnel-tooltip [data-icon="drone-star"]')
         expect(icon?.getAttribute('data-library')).toBe('lgs1920')
         expect(icon?.getAttribute('data-variant')).toBe('solid')
     })

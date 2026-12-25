@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-11
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -75,7 +75,8 @@ describe('useWebAwesomeKits', () => {
     it.each([
         ['circle-dot-slash', 'regular'],
         ['drone-slash', 'solid'],
-    ])('resolves the Replay visibility icon %s from the custom kit', (name, variant) => {
+        ['drone-star', 'solid'],
+    ])('resolves a Replay icon %s from the custom kit', (name, variant) => {
         registerIconLibraryFromKits(LGS1920_ICON_LIBRARY, testKits)
 
         const [, options] = mocks.registerIconLibrary.mock.calls.find(
