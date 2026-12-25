@@ -56,11 +56,16 @@ import {
 } from '@Core/ui/replay/ReplayVideoSettings'
 import {REPLAY_VIDEO_RESOLUTION_PROFILES} from '@Core/ui/replay/ReplayVideoRenderSpec'
 import {fitReplayExpertPreview, resolveReplayExpertPreviewFrameEdges} from './replayExpertPreviewLayout'
-import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositions} from './replayExpertEditorLayoutStore'
+import {
+    applyReplayExpertEditorSplitPositions,
+    listenForReplayExpertEditorSplitReposition,
+    readReplayExpertEditorSplitPositions,
+    writeReplayExpertEditorSplitPositions,
+} from './replayExpertEditorLayoutStore'
 import {traceReplayExpertPreparationStage} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
 import {formatReplayVideoSummaryDuration} from '@Core/ui/replay/ReplayVideoPreparationSummary'
-import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
+import {useOptionalSnapshot} from '@Utils/ValtioUtils'
 import {WaButton, WaIcon, WaSlider, WaSplitPanel, WaSwitch, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
@@ -280,19 +285,14 @@ export const ReplayExpertEditor = () => {
     const video = useSnapshot($video)
     const main = useSnapshot(lgs.stores.main)
     const replay = useSnapshot(lgs.stores.replay)
-    const $uiSettings = lgs.settings.ui
-    /** Select a stable nested Replay settings proxy when the root settings change. */
-    const selectReplaySettings = useCallback(settings => settings?.replay, [])
-    /** Select a stable nested video settings proxy when the root settings change. */
-    const selectVideoSettings = useCallback(settings => settings?.video, [])
-    const $replaySettings = useProxyValue($uiSettings, selectReplaySettings)
-    const $videoSettings = useProxyValue($uiSettings, selectVideoSettings)
-    const replaySettings = useOptionalSnapshot($replaySettings)
-    const videoSettings = useOptionalSnapshot($videoSettings)
+    const uiSettings = useOptionalSnapshot(lgs.settings.ui)
+    const replaySettings = uiSettings.replay
+    const videoSettings = uiSettings.video
     const preparationHeaderPosition = replaySettings.preparationHeaderPosition === 'bottom' ? 'bottom' : 'top'
     const {drawer: replayDrawerPlacement} = useSnapshot(lgs.editorSettingsProxy.menu)
     const expertPanelSlot = replayDrawerPlacement === END ? END : START
     const toolsPanelSlot = expertPanelSlot === START ? END : START
+    const _layout = useRef(null)
     const _previewArea = useRef(null)
     const _previewSurface = useRef(null)
     const _timelinePreview = useRef(null)
@@ -300,6 +300,7 @@ export const ReplayExpertEditor = () => {
     const _splitPositions = useRef(splitPositions)
     const _splitPositionSaveTimer = useRef(null)
     const _splitPositionSavePending = useRef(false)
+    const _splitPositionSavePromise = useRef(Promise.resolve(splitPositions))
     const [isPreviewFullscreen, setPreviewFullscreen] = useState(false)
     const [sceneSeekRange, setSceneSeekRange] = useState(null)
     const [includeIntroOutroInSceneSeek, setIncludeIntroOutroInSceneSeek] = useState(false)
@@ -482,16 +483,22 @@ export const ReplayExpertEditor = () => {
     const previewBackdropContainer = typeof document !== 'undefined'
         ? document.getElementById('lgs1920-container')
         : null
-    /** Flush the latest panel layout to browser storage. */
+    /** Flush the latest panel layout and serialize writes to browser storage. */
     const flushSplitPositionPersistence = useCallback(() => {
         if (_splitPositionSaveTimer.current !== null) {
             globalThis.clearTimeout(_splitPositionSaveTimer.current)
             _splitPositionSaveTimer.current = null
         }
-        if (_splitPositionSavePending.current) {
-            _splitPositions.current = writeReplayExpertEditorSplitPositions(_splitPositions.current)
-            _splitPositionSavePending.current = false
+        if (!_splitPositionSavePending.current) {
+            return _splitPositionSavePromise.current
         }
+
+        const positions = {..._splitPositions.current}
+        _splitPositionSavePending.current = false
+        _splitPositionSavePromise.current = _splitPositionSavePromise.current
+            .catch(() => undefined)
+            .then(() => writeReplayExpertEditorSplitPositions(positions))
+        return _splitPositionSavePromise.current
     }, [])
 
     /** Debounce layout writes while a splitter is moving. */
@@ -501,7 +508,7 @@ export const ReplayExpertEditor = () => {
         }
         _splitPositionSaveTimer.current = globalThis.setTimeout(() => {
             _splitPositionSaveTimer.current = null
-            flushSplitPositionPersistence()
+            void flushSplitPositionPersistence().catch(() => undefined)
         }, 150)
     }, [flushSplitPositionPersistence])
 
@@ -526,12 +533,40 @@ export const ReplayExpertEditor = () => {
             return undefined
         }
 
-        window.addEventListener('pagehide', flushSplitPositionPersistence)
+        /** Flush the latest layout before the browser leaves the page. */
+        const flushOnPageHide = () => {
+            void flushSplitPositionPersistence().catch(() => undefined)
+        }
+        /** Commit a panel drag as soon as its pointer is released. */
+        const flushAfterPointerInteraction = () => {
+            if (_splitPositionSavePending.current) {
+                void flushSplitPositionPersistence().catch(() => undefined)
+            }
+        }
+        window.addEventListener('pagehide', flushOnPageHide)
+        window.addEventListener('pointerup', flushAfterPointerInteraction)
+        window.addEventListener('pointercancel', flushAfterPointerInteraction)
         return () => {
-            window.removeEventListener('pagehide', flushSplitPositionPersistence)
-            flushSplitPositionPersistence()
+            window.removeEventListener('pagehide', flushOnPageHide)
+            window.removeEventListener('pointerup', flushAfterPointerInteraction)
+            window.removeEventListener('pointercancel', flushAfterPointerInteraction)
+            flushOnPageHide()
         }
     }, [flushSplitPositionPersistence])
+
+    useLayoutEffect(() => {
+        if (isPreviewFullscreen) {
+            return undefined
+        }
+
+        return listenForReplayExpertEditorSplitReposition(_layout.current, updateSplitPanelPosition)
+    }, [isPreviewFullscreen, updateSplitPanelPosition])
+
+    useLayoutEffect(() => {
+        if (!isPreviewFullscreen) {
+            applyReplayExpertEditorSplitPositions(_layout.current, splitPositions)
+        }
+    }, [isPreviewFullscreen, splitPositions])
 
     useLayoutEffect(() => {
         const container = document.getElementById('lgs1920-container')
@@ -845,7 +880,7 @@ export const ReplayExpertEditor = () => {
                 <CameraAdjustmentOverlay/>
             )}
 
-            <div className="replay-expert-editor__layout">
+            <div ref={_layout} className="replay-expert-editor__layout">
                 {isPreviewFullscreen ? (
                     previewArea
                 ) : (
@@ -854,15 +889,13 @@ export const ReplayExpertEditor = () => {
                                   position={splitPositions.timeline}
                                   primary="end"
                                   aria-label="Resize Replay timeline"
-                                  data-replay-expert-split="timeline"
-                                  onWaReposition={updateSplitPanelPosition}>
+                                  data-replay-expert-split="timeline">
                         <div slot="start" className="replay-expert-editor__workspace">
                             <WaSplitPanel className="replay-expert-editor__expert-split"
                                           position={splitPositions.settings}
                                           primary={expertPanelSlot}
                                           aria-label="Resize Replay Expert settings panel"
-                                          data-replay-expert-split="settings"
-                                          onWaReposition={updateSplitPanelPosition}>
+                                          data-replay-expert-split="settings">
                                 <DrawerExpertReplay
                                     panelSlot={expertPanelSlot}
                                     advancedCameraActionPortalTarget={advancedCameraActionPortalTarget}
@@ -873,8 +906,7 @@ export const ReplayExpertEditor = () => {
                                               position={splitPositions.widgets}
                                               primary={toolsPanelSlot}
                                               aria-label="Resize video widgets panel"
-                                              data-replay-expert-split="widgets"
-                                              onWaReposition={updateSplitPanelPosition}>
+                                              data-replay-expert-split="widgets">
                                     {previewArea}
                                     {widgetPanel}
                                 </WaSplitPanel>

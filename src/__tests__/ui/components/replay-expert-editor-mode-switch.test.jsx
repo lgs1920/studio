@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,6 +43,7 @@ vi.mock('@Components/JourneyReplay/ReplayExpertPreviewCropZone', () => ({ReplayE
 vi.mock('@Components/JourneyReplay/replayExpertPreviewLayout', () => ({fitReplayExpertPreview: () => null}))
 vi.mock('@Components/JourneyReplay/replayExpertEditorLayoutStore', () => ({
     readReplayExpertEditorSplitPositions: () => ({timeline: 50, settings: 50, widgets: 50}),
+    listenForReplayExpertEditorSplitReposition: () => undefined,
     writeReplayExpertEditorSplitPositions: positions => positions,
 }))
 vi.mock('@Utils/cesium/SceneRenderScheduler', () => ({requestSceneRender: vi.fn()}))

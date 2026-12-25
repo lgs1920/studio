@@ -8,11 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-11-28
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
+
+import {SETTINGS_STORE} from '@Core/constants'
 
 /** Default split positions in Web Awesome's percentage-based position units. */
 const DEFAULT_SPLIT_POSITIONS = Object.freeze({
@@ -57,20 +59,63 @@ export const readReplayExpertEditorSplitPositions = () => {
     }
 }
 
-/** Persist split positions through the existing settings subscription to IndexedDB. */
-export const writeReplayExpertEditorSplitPositions = positions => {
+/** Apply saved values to the native split panel properties after React mounts them. */
+export const applyReplayExpertEditorSplitPositions = (layout, positions) => {
     const normalized = normalizeReplayExpertEditorSplitPositions(positions)
-    try {
-        const uiSettings = globalThis.lgs?.settings?.ui
-        if (uiSettings) {
-            uiSettings.replayExpertEditor = {
-                ...uiSettings.replayExpertEditor,
-                splitPositions: normalized,
-            }
+    const splitPanels = layout?.querySelectorAll('wa-split-panel[data-replay-expert-split]')
+    splitPanels?.forEach(splitPanel => {
+        const splitKey = splitPanel.dataset.replayExpertSplit
+        if (Object.hasOwn(normalized, splitKey) && Number(splitPanel.position) !== normalized[splitKey]) {
+            splitPanel.position = normalized[splitKey]
+        }
+    })
+
+    return normalized
+}
+
+/** Attach a native reposition listener to every split panel in one editor layout. */
+export const listenForReplayExpertEditorSplitReposition = (layout, onReposition) => {
+    const splitPanels = layout?.querySelectorAll('wa-split-panel[data-replay-expert-split]')
+    if (!splitPanels?.length || typeof onReposition !== 'function') {
+        return undefined
+    }
+
+    /** Ignore bubbled events from nested split panels at their ancestor panels. */
+    const handleReposition = event => {
+        if (event.target === event.currentTarget) {
+            onReposition(event)
         }
     }
-    catch {
-        // Keep the editor usable when settings have not finished hydrating.
+    splitPanels.forEach(splitPanel => {
+        splitPanel.addEventListener('wa-reposition', handleReposition)
+    })
+
+    return () => {
+        splitPanels.forEach(splitPanel => {
+            splitPanel.removeEventListener('wa-reposition', handleReposition)
+        })
+    }
+}
+
+/** Persist normalized split positions and wait for the UI settings database write. */
+export const writeReplayExpertEditorSplitPositions = async positions => {
+    const normalized = normalizeReplayExpertEditorSplitPositions(positions)
+    const settings = globalThis.lgs?.settings
+    const uiSettings = settings?.ui
+    if (uiSettings) {
+        uiSettings.replayExpertEditor = {
+            ...uiSettings.replayExpertEditor,
+            splitPositions: normalized,
+        }
+
+        const persisted = await settings.persist?.('ui')
+        if (persisted !== true && typeof globalThis.lgs?.db?.settings?.put === 'function') {
+            const snapshot = JSON.parse(JSON.stringify(uiSettings))
+            await globalThis.lgs.db.settings.put('ui', snapshot, SETTINGS_STORE)
+            if (globalThis.lgs.configuration) {
+                globalThis.lgs.configuration.ui = snapshot
+            }
+        }
     }
 
     return normalized

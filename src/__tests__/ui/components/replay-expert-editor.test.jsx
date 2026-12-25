@@ -148,32 +148,49 @@ vi.mock('@Components/MainUI/CameraAdjustmentOverlay', () => ({
     CameraAdjustmentOverlay: () => null,
 }))
 
-vi.mock('@awesome.me/webawesome/dist/react', () => ({
-    WaButton: ({children, onClick, disabled, appearance, variant, className, id, 'aria-label': ariaLabel}) => (
-        <button id={id}
-                className={className}
-                aria-label={ariaLabel}
-                data-appearance={appearance}
-                data-variant={variant}
-                disabled={disabled}
-                onClick={onClick}>
-            {children}
-        </button>
-    ),
-    WaIcon: ({name, slot, 'aria-hidden': ariaHidden}) => (
-        <span data-icon={name} data-slot={slot} aria-hidden={ariaHidden}/>
-    ),
-    WaOption: ({children, value}) => <option value={value}>{children}</option>,
-    WaSelect: ({children, value, onChange, label}) => <select aria-label={label} value={value} onChange={onChange}>{children}</select>,
-    WaSlider: ({'aria-label': ariaLabel}) => <input type="range" aria-label={ariaLabel}/>,
-    WaSplitPanel: ({children, ...props}) => <div {...props}>{children}</div>,
-    WaPopover: () => null,
-    WaTooltip: ({children, for: targetId, placement}) => (
-        <span data-testid={`tooltip-${targetId}`} data-for={targetId} data-placement={placement}>
-            {children}
-        </span>
-    ),
-}))
+vi.mock('@awesome.me/webawesome/dist/react', async () => {
+    const React = await import('react')
+
+    /** Model the split panel host while the production event is covered separately. */
+    const WaSplitPanel = ({children, position: _position, ...props}) => {
+        const _panel = React.useRef(null)
+
+        React.useLayoutEffect(() => {
+            if (_panel.current && _panel.current.position === undefined) {
+                _panel.current.position = 50
+            }
+        }, [])
+
+        return <wa-split-panel ref={_panel} {...props}>{children}</wa-split-panel>
+    }
+
+    return {
+        WaButton: ({children, onClick, disabled, appearance, variant, className, id, 'aria-label': ariaLabel}) => (
+            <button id={id}
+                    className={className}
+                    aria-label={ariaLabel}
+                    data-appearance={appearance}
+                    data-variant={variant}
+                    disabled={disabled}
+                    onClick={onClick}>
+                {children}
+            </button>
+        ),
+        WaIcon: ({name, slot, 'aria-hidden': ariaHidden}) => (
+            <span data-icon={name} data-slot={slot} aria-hidden={ariaHidden}/>
+        ),
+        WaOption: ({children, value}) => <option value={value}>{children}</option>,
+        WaSelect: ({children, value, onChange, label}) => <select aria-label={label} value={value} onChange={onChange}>{children}</select>,
+        WaSlider: ({'aria-label': ariaLabel}) => <input type="range" aria-label={ariaLabel}/>,
+        WaSplitPanel,
+        WaPopover: () => null,
+        WaTooltip: ({children, for: targetId, placement}) => (
+            <span data-testid={`tooltip-${targetId}`} data-for={targetId} data-placement={placement}>
+                {children}
+            </span>
+        ),
+    }
+})
 
 describe('Replay Expert editor preview', () => {
     let root
@@ -185,9 +202,11 @@ describe('Replay Expert editor preview', () => {
     let bounds
     let cropMask
     let cropConfig
+    let persistedUiSettings
 
     beforeEach(() => {
         replayTimelineHarness.activateWidgetTrack.mockClear()
+        persistedUiSettings = null
         root = document.createElement('div')
         root.id = 'lgs1920-container'
         container = document.createElement('div')
@@ -232,9 +251,23 @@ describe('Replay Expert editor preview', () => {
             cropDimensions: {left: 100, top: 60, width: 640, height: 360},
             runtimeReady: true,
         }
+        const settings = {
+            ui: proxy({
+                replay: {},
+                video: {},
+                replayExpertEditor: {
+                    splitPositions: {timeline: 30, settings: 25, widgets: 32},
+                },
+            }),
+            persist: vi.fn(async key => {
+                if (key === 'ui') {
+                    persistedUiSettings = JSON.parse(JSON.stringify(settings.ui))
+                }
+            }),
+        }
         vi.stubGlobal('lgs', {
             viewer,
-            settings: proxy({ui: {replay: {}, video: {}}}),
+            settings,
             editorSettingsProxy: {menu: proxy({drawer: 'start'})},
             configuration: {
                 videoFormats: [
@@ -290,6 +323,7 @@ describe('Replay Expert editor preview', () => {
         gate?.destroy()
         root?.remove()
         container?.remove()
+        vi.useRealTimers()
         vi.restoreAllMocks()
         vi.unstubAllGlobals()
     })
@@ -429,6 +463,56 @@ describe('Replay Expert editor preview', () => {
         expect(exitButton.dataset.appearance).toBe('outlined')
         expect(exitButton.querySelector('[data-icon="xmark"][data-slot="start"]')?.parentElement).toBe(exitButton)
         expect(within(header).getByTestId('expert-recording-action-labels').dataset.visible).toBe('true')
+    })
+
+    it('persists all three split positions and restores them after a settings reload', async () => {
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+        const editorContainer = document.createElement('div')
+        root.append(editorContainer)
+        const editor = render(<ReplayExpertEditor/>, {container: editorContainer})
+        const positions = {timeline: 41, settings: 36, widgets: 47}
+
+        await act(async () => {
+            for (const [splitKey, position] of Object.entries(positions)) {
+                const splitPanel = root.querySelector(`[data-replay-expert-split="${splitKey}"]`)
+                splitPanel.position = position
+                fireEvent(splitPanel, new Event('wa-reposition', {bubbles: true}))
+            }
+            await vi.advanceTimersByTimeAsync(150)
+        })
+
+        expect(globalThis.lgs.settings.persist).toHaveBeenCalledOnce()
+        expect(persistedUiSettings.replayExpertEditor.splitPositions).toEqual(positions)
+
+        editor.unmount()
+        globalThis.lgs.settings.ui = proxy(persistedUiSettings)
+        const reloadedEditorContainer = document.createElement('div')
+        root.append(reloadedEditorContainer)
+        render(<ReplayExpertEditor/>, {container: reloadedEditorContainer})
+
+        for (const [splitKey, position] of Object.entries(positions)) {
+            expect(root.querySelector(`[data-replay-expert-split="${splitKey}"]`).position).toBe(position)
+        }
+    })
+
+    it('flushes a pending split position when a drag is released', async () => {
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+        const editorContainer = document.createElement('div')
+        root.append(editorContainer)
+        render(<ReplayExpertEditor/>, {container: editorContainer})
+
+        const splitPanel = root.querySelector('[data-replay-expert-split="timeline"]')
+        splitPanel.position = 43
+        fireEvent(splitPanel, new Event('wa-reposition', {bubbles: true, composed: true}))
+        expect(globalThis.lgs.settings.persist).not.toHaveBeenCalled()
+
+        await act(async () => {
+            window.dispatchEvent(new Event('pointerup'))
+            await Promise.resolve()
+        })
+
+        expect(globalThis.lgs.settings.persist).toHaveBeenCalledOnce()
+        expect(persistedUiSettings.replayExpertEditor.splitPositions.timeline).toBe(43)
     })
 
     it('returns to the Replay Expert drawer from Scene view and keeps Dry Run beside Record', () => {

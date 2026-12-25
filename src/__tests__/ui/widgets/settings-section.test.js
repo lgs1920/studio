@@ -8,13 +8,15 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {writeReplayExpertEditorSplitPositions}              from '@Components/JourneyReplay/replayExpertEditorLayoutStore'
 import { SETTINGS_STORE }                                  from '@Core/constants'
+import { Settings }                                       from '@Core/settings/Settings'
 import { SettingsSection }                                 from '@Core/settings/SettingsSection'
 import { Track }                                           from '@Core/Track'
 import {readFileSync}                                      from 'node:fs'
@@ -182,6 +184,87 @@ describe('SettingsSection', () => {
             }),
             SETTINGS_STORE,
         )
+    })
+
+    it('awaits persistence for an explicitly requested settings section', async () => {
+        const previousInstance = Settings.instance
+        Settings.instance = null
+        vi.stubGlobal('__', {app: {camelCase: () => 'getUi'}})
+
+        try {
+            const settings = new Settings()
+            const save = vi.fn(async () => undefined)
+            settings.add({key: 'ui', content: {}, save})
+
+            await expect(settings.persist('ui')).resolves.toBe(true)
+            await expect(settings.persist('missing')).resolves.toBe(false)
+            expect(save).toHaveBeenCalledOnce()
+        }
+        finally {
+            Settings.instance = previousInstance
+        }
+    })
+
+    it('persists and reloads Replay Expert split positions through the UI settings section', async () => {
+        const previousInstance = Settings.instance
+        Settings.instance = null
+        vi.stubGlobal('__', {app: {camelCase: () => 'getUi'}})
+
+        const defaults = {
+            profile: {liveData: false},
+            replayExpertEditor: {
+                splitPositions: {timeline: 30, settings: 25, widgets: 32},
+            },
+        }
+        let persistedSettings = JSON.parse(JSON.stringify(defaults))
+        lgs.configuration.ui = JSON.parse(JSON.stringify(defaults))
+        lgs.db.settings.get.mockImplementation(async () => persistedSettings)
+        lgs.db.settings.put.mockImplementation(async (_key, value) => {
+            persistedSettings = JSON.parse(JSON.stringify(value))
+        })
+
+        try {
+            const section = new SettingsSection('ui')
+            await section.init()
+            const settings = new Settings()
+            settings.add(section)
+            lgs.settings = settings
+
+            const positions = {timeline: 41, settings: 36, widgets: 47}
+            await expect(writeReplayExpertEditorSplitPositions(positions)).resolves.toEqual(positions)
+            await waitForSubscription()
+            expect(persistedSettings.replayExpertEditor.splitPositions).toEqual(positions)
+
+            const reopenedSection = new SettingsSection('ui')
+            await reopenedSection.init()
+            expect(reopenedSection.content.replayExpertEditor.splitPositions).toEqual(positions)
+        }
+        finally {
+            Settings.instance = previousInstance
+        }
+    })
+
+    it('persists split positions through the settings database when the Settings singleton is stale', async () => {
+        lgs.settings = {
+            ui: {
+                replay: {},
+                replayExpertEditor: {
+                    splitPositions: {timeline: 30, settings: 25, widgets: 32},
+                },
+            },
+        }
+
+        const positions = {timeline: 41, settings: 36, widgets: 47}
+        await expect(writeReplayExpertEditorSplitPositions(positions)).resolves.toEqual(positions)
+
+        expect(lgs.db.settings.put).toHaveBeenCalledWith(
+            'ui',
+            expect.objectContaining({
+                replayExpertEditor: {splitPositions: positions},
+            }),
+            SETTINGS_STORE,
+        )
+        expect(lgs.configuration.ui.replayExpertEditor.splitPositions).toEqual(positions)
     })
 
     it('keeps persisted journey activity thresholds on restart', async () => {
@@ -554,6 +637,26 @@ describe('SettingsSection', () => {
         expect(merged.base).toBe('custom-base')
         expect(merged.base3d).toBeNull()
         expect(merged.tiles3d).toBeNull()
+    })
+
+    it('persists a burst of synchronous writes once and cancels pending work on unsubscribe', async () => {
+        const section = new SettingsSection('ui')
+        section.content = {profile: {liveData: false}}
+        const stop = section.subscribeToChange()
+        try {
+            section.content.profile.liveData = true
+            section.content.profile.liveData = false
+            await waitForSubscription()
+            expect(lgs.db.settings.put).toHaveBeenCalledExactlyOnceWith(
+                'ui', {profile: {liveData: false}}, SETTINGS_STORE,
+            )
+            section.content.profile.liveData = true
+        }
+        finally {
+            stop()
+        }
+        await waitForSubscription()
+        expect(lgs.db.settings.put).toHaveBeenCalledOnce()
     })
 
     it('persists profile UI settings changes', async () => {

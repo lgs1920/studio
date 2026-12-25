@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-05-25
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -81,9 +81,22 @@ export class SettingsSection {
      * @returns {function} Cleanup function for the subscription.
      */
     subscribeToChange = () => {
-        return subscribe(this.#content, async () => {
-            await this.save()
+        const $content = this.#content
+        let pending = false
+        const unsubscribe = subscribe($content, () => {
+            // Valtio 3 notifies synchronously. Persist only the final state of a burst of writes.
+            if (pending) return
+            pending = true
+            queueMicrotask(() => {
+                if (!pending || this.#content !== $content) return
+                pending = false
+                void this.save()
+            })
         })
+        return () => {
+            pending = false
+            unsubscribe()
+        }
     }
 
     /**

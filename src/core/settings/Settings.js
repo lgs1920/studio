@@ -7,8 +7,8 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-03-22
- * Last modified: 2026-03-18
+ * Created on: 2024-05-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -60,5 +60,20 @@ export class Settings {
                 return snapshot(this.#sections.get(section.key).content)
             },
         })
+    }
+
+    /** Persist one initialized settings section through its owning storage adapter.
+     *
+     * @param {string} key - Settings section to persist.
+     * @returns {Promise<boolean>} Whether the requested section was persisted.
+     */
+    persist = async key => {
+        const section = this.#sections.get(key)
+        if (typeof section?.save !== 'function') {
+            return false
+        }
+
+        await section.save()
+        return true
     }
 }
