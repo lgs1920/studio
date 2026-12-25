@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-28
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { ErrorDiagnosticDetails } from '@Components/Modals/ErrorDiagnosticDetails'
+import { ErrorDiagnosticCopyButton, ErrorDiagnosticDetails } from '@Components/Modals/ErrorDiagnosticDetails'
 import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
 import { collectErrorDiagnostic, formatErrorDiagnostic } from '@Utils/ErrorDiagnosticUtils'
 import {
@@ -45,6 +45,7 @@ export const WidgetMountErrorDialog = ({open, error, action, onConfirm, onCancel
             className={'wa-theme-lgs1920 lgs-error-dialog widget-mount-error-dialog'}
             style={{pointerEvents: 'auto'}}
         >
+            <ErrorDiagnosticCopyButton diagnostic={diagnostic}/>
             <WaCallout variant="warning" open>
                 <WaIcon slot="icon" {...UI_ICONS.warning}/>
                 <p>{`Some widgets could not be mounted in time for the ${action === 'record' ? 'record' : 'snapshot'}.`}</p>

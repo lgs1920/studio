@@ -7,8 +7,8 @@
  * Author : LGS1920 Team
  * email: studio@lgs1920.fr
  *
- * Created on: 2026-09-13
- * Last modified: 2026-09-13
+ * Created on: 2026-08-19
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,14 @@
     display: flex;
     min-height: 0;
     flex-direction: column;
+}
+
+.lgs-error-dialog {
+    & > .error-diagnostic-copy-button {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+    }
 }
 
 .error-diagnostic-details[open] {

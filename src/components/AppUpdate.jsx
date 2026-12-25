@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-12
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,7 +20,7 @@ import {
     APP_STUDIO, BANNER_HIDE_DELAY_INSTALL, NAVIGATOR, OS_ICONS, SECOND,
 }                              from '@Core/constants'
 import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
-import { ErrorDiagnosticDetails } from '@Components/Modals/ErrorDiagnosticDetails'
+import { ErrorDiagnosticCopyButton, ErrorDiagnosticDetails } from '@Components/Modals/ErrorDiagnosticDetails'
 import androidInstructions     from '@Locales/en/pwa-instructions/android.md?raw'
 import chromeEdgeInstructions  from '@Locales/en/pwa-instructions/chrome-edge.md?raw'
 import firefoxInstructions     from '@Locales/en/pwa-instructions/firefox.md?raw'
@@ -322,6 +322,9 @@ export const AppUpdate = ({mode = 'banner', updateDialogEnabled = true}) => {
                 className="lgs-theme lgs-error-dialog app-update-dialog"
                 onWaHide={handleDismissUpdate}
             >
+                {updateDiagnostic && !isUpdateApplying && (
+                    <ErrorDiagnosticCopyButton diagnostic={updateDiagnostic}/>
+                )}
                 <p>{isUpdateApplying ? 'The update is being installed. Please wait.' : updateMessage}</p>
                 <p>{'The application will restart once the update is complete.'}</p>
                 {updateDiagnostic && !isUpdateApplying && (
@@ -439,6 +442,7 @@ export const AppUpdate = ({mode = 'banner', updateDialogEnabled = true}) => {
             label="Installing LGS1920 Studio"
             noHeader className="lgs-error-dialog app-installing-dialog"
         >
+            {installDiagnostic && <ErrorDiagnosticCopyButton diagnostic={installDiagnostic}/>}
             <div className="installing-dialog signage-style" style={{textAlign: 'center'}}>
                 {installError ? (
                     // Display error or success state

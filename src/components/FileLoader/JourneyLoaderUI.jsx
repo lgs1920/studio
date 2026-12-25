@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-03
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { JourneyFilesList }                                   from '@Components/FileLoader/JourneyFilesList'
-import { ErrorDiagnosticDetails }                              from '@Components/Modals/ErrorDiagnosticDetails'
+import { ErrorDiagnosticCopyButton, ErrorDiagnosticDetails }    from '@Components/Modals/ErrorDiagnosticDetails'
 import {
     journeySampleUrl,
     normalizeJourneySamplesCatalog,
@@ -1136,6 +1136,7 @@ export const JourneyLoaderUI = (props) => {
             onWaRequestClose={clearImportError}
             className={'lgs-theme lgs-error-dialog'}
         >
+            {importError && <ErrorDiagnosticCopyButton diagnostic={importError}/>}
             <div className="journey-import-error">
                 <p>
                     {`The file "${importError?.fileName ?? 'Unknown file'}" could not be imported.`}

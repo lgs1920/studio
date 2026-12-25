@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-24
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,22 +22,17 @@ vi.mock('@Components/MainUI/LGSScrollbars', () => ({
 }))
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
-    /** Render a deterministic copy control with the installed component's source lookup contract. */
-    WaCopyButton: ({children, copyLabel, from}) => (
-        <button
-            aria-label={copyLabel}
-            data-copy-from={from}
-            ref={element => {
-                if (!element) {
-                    return
-                }
-
-                element.onclick = () => navigator.clipboard.writeText(document.getElementById(from)?.textContent ?? '')
-            }}
-            type="button"
+    /** Render the custom trigger as an accessible native button. */
+    WaButton: ({children, ...props}) => <button type="button" {...props}>{children}</button>,
+    /** Model the copy event bubbling from a custom trigger inside the component. */
+    WaCopyButton: ({children, slot, value}) => (
+        <div
+            data-copy-value={value}
+            slot={slot}
+            onClick={() => navigator.clipboard.writeText(value)}
         >
             {children}
-        </button>
+        </div>
     ),
     /** Model Web Awesome's native summary handlers before React's delegated handlers. */
     WaDetails: ({children, onWaHide, onWaShow, open, summary: detailsSummary, ...props}) => {
@@ -70,11 +65,27 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
             </div>
         )
     },
+    /** Close only when a dialog action explicitly requests dismissal. */
+    WaDialog: ({children, label, onWaHide, open}) => (
+        <div
+            aria-label={label}
+            data-open={open}
+            onClick={event => {
+                if (event.target.closest('[data-drawer="close"]')) {
+                    onWaHide?.()
+                }
+            }}
+            role="dialog"
+        >
+            {children}
+        </div>
+    ),
     /** Render the named icon slot for action assertions. */
     WaIcon: ({name, slot}) => <span data-icon={name} data-slot={slot}/>,
 }))
 
-import {ErrorDiagnosticDetails} from '@Components/Modals/ErrorDiagnosticDetails'
+import {ErrorDiagnosticCopyButton, ErrorDiagnosticDetails} from '@Components/Modals/ErrorDiagnosticDetails'
+import {WaDialog} from '@awesome.me/webawesome/dist/react'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 
 describe('ErrorDiagnosticDetails', () => {
@@ -93,44 +104,31 @@ describe('ErrorDiagnosticDetails', () => {
         }
     })
 
-    it('copies the diagnostic and keeps details open when the copy button is clicked', () => {
+    it('copies from the dialog header and leaves the dialog open', () => {
         const writeText = vi.fn().mockResolvedValue(undefined)
+        const onWaHide = vi.fn()
         Object.defineProperty(navigator, 'clipboard', {
             configurable: true,
             value:        {writeText},
         })
 
-        render(<ErrorDiagnosticDetails
-            diagnostic={{details: 'The diagnostic stack trace'}}
-            id="error-diagnostic-details"
-        />)
+        render(
+            <WaDialog label="Error details" onWaHide={onWaHide} open>
+                <ErrorDiagnosticCopyButton diagnostic={{details: 'The diagnostic stack trace'}}/>
+                <ErrorDiagnosticDetails
+                    diagnostic={{details: 'The diagnostic stack trace'}}
+                    id="error-diagnostic-details"
+                />
+            </WaDialog>,
+        )
 
-        const summary = screen.getByTestId('error-diagnostic-summary')
-        fireEvent.click(summary)
-        const clickWasNotPrevented = fireEvent.click(screen.getByRole('button', {name: UI_ACTIONS.copyErrorDetails.label}))
+        const copyButton = screen.getByRole('button', {name: UI_ACTIONS.copyErrorDetails.label})
+        expect(copyButton.parentElement?.getAttribute('slot')).toBe('header-actions')
+        expect(copyButton.parentElement?.getAttribute('data-copy-value')).toBe('The diagnostic stack trace')
+        fireEvent.click(copyButton)
 
-        expect(clickWasNotPrevented).toBe(false)
         expect(writeText).toHaveBeenCalledWith('The diagnostic stack trace')
-        expect(summary.parentElement.dataset.open).toBe('true')
-    })
-
-    it('keeps details open when keyboard events reach the copy control', () => {
-        const writeText = vi.fn().mockResolvedValue(undefined)
-        Object.defineProperty(navigator, 'clipboard', {
-            configurable: true,
-            value:        {writeText},
-        })
-
-        render(<ErrorDiagnosticDetails
-            diagnostic={{details: 'The diagnostic stack trace'}}
-            id="error-diagnostic-details"
-        />)
-
-        const summary = screen.getByTestId('error-diagnostic-summary')
-        fireEvent.click(summary)
-        fireEvent.keyDown(screen.getByRole('button', {name: UI_ACTIONS.copyErrorDetails.label}), {key: 'Enter'})
-
-        expect(summary.parentElement.dataset.open).toBe('true')
-        expect(writeText).not.toHaveBeenCalled()
+        expect(screen.getByRole('dialog').dataset.open).toBe('true')
+        expect(onWaHide).not.toHaveBeenCalled()
     })
 })

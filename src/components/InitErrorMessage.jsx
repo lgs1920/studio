@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-08-11
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { ErrorDiagnosticDetails } from '@Components/Modals/ErrorDiagnosticDetails'
+import { ErrorDiagnosticCopyButton, ErrorDiagnosticDetails } from '@Components/Modals/ErrorDiagnosticDetails'
 import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
 import {
     collectErrorDiagnostic, formatErrorDiagnostic, sanitizeErrorHtml,
@@ -59,6 +59,7 @@ export const InitErrorMessage = ({error}) => {
                   className="lgs-theme lgs-error-dialog"
                   id={'init-error-modal'}
         >
+            <ErrorDiagnosticCopyButton diagnostic={diagnostic}/>
             <div className="lgs--init-error-message">
 
                 <WaCallout variant="danger" open>

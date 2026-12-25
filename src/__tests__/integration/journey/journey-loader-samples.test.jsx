@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-11
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -60,7 +60,8 @@ vi.mock('@Utils/cesium/TrackUtils', () => ({
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, loading, variant, size, ...props}) => <button type={props.type ?? 'button'} {...props}>{children}</button>,
-    WaCopyButton: ({from, ...props}) => <button data-copy-from={from} {...props}>{'Copy error'}</button>,
+    /** Render the diagnostic copy control at the dialog header boundary. */
+    WaCopyButton: ({value, slot}) => <button data-copy-value={value} slot={slot} type="button">{'Copy error'}</button>,
     WaDetails: ({children, open, summary, onWaShow, onWaHide, ...props}) => (
         <div {...props}>
             <button type="button" onClick={() => open ? onWaHide?.() : onWaShow?.()}>{summary}</button>
@@ -281,11 +282,18 @@ describe('journey sample catalog', () => {
 
         await waitFor(() => {
             expect(screen.getByText('The file "downloaded-track.gpx" could not be imported.')).toBeTruthy()
-            expect(screen.queryByRole('button', {name: 'Copy error'})).toBeNull()
-            fireEvent.click(screen.getByText('Complete diagnostic report'))
-            expect(screen.getByText(/Unexpected GPX parser error/)).not.toBeNull()
-            expect(screen.getByRole('button', {name: 'Copy error'}).getAttribute('data-copy-from')).toBe('journey-import-error-details')
         })
+
+        const copyButton = screen.getByRole('button', {name: 'Copy error'})
+        const errorDialog = document.getElementById('journey-import-error-modal')
+        expect(copyButton.getAttribute('slot')).toBe('header-actions')
+        expect(copyButton.getAttribute('data-copy-value')).toContain('Unexpected GPX parser error')
+        fireEvent.click(copyButton)
+        expect(document.getElementById('journey-import-error-modal')).toBe(errorDialog)
+
+        const summary = screen.getByText('Complete diagnostic report')
+        fireEvent.click(summary)
+        expect(screen.getByText(/Unexpected GPX parser error/)).not.toBeNull()
     })
 
     it('shows format validation errors in the diagnostic dialog', async () => {

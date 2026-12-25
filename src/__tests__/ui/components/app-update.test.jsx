@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-18
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,10 +19,24 @@ import {proxy} from 'valtio'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
+    /** Render the custom Web Awesome trigger used by dialog copy actions. */
     WaButton: ({children, ...props}) => <button {...props}>{children}</button>,
     WaCallout: ({children, ...props}) => <div {...props}>{children}</div>,
-    WaDialog: ({children, open}) => open ? <div role="dialog">{children}</div> : null,
-    WaCopyButton: () => null,
+    /** Route dialog closure only from an explicit dismiss action. */
+    WaDialog: ({children, onWaHide, open}) => open ? (
+        <div
+            onClick={event => {
+                if (event.target.closest('[data-drawer="close"]')) {
+                    onWaHide?.()
+                }
+            }}
+            role="dialog"
+        >
+            {children}
+        </div>
+    ) : null,
+    /** Render the header slot and preserve the custom trigger. */
+    WaCopyButton: ({children, slot, value}) => <div data-copy-value={value} slot={slot}>{children}</div>,
     WaDetails: ({children}) => <div>{children}</div>,
     WaIcon: () => null,
     WaSpinner: () => null,
@@ -34,6 +48,7 @@ vi.mock('@Components/MainUI/LGSScrollbars', () => ({
 }))
 
 import {AppUpdate} from '@Components/AppUpdate'
+import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 
 /**
  * Installs the minimum global application context required by AppUpdate.
@@ -219,7 +234,11 @@ describe('AppUpdate', () => {
 
         expect(await screen.findByText('The new service worker is not ready yet')).not.toBeNull()
         expect(applyUpdate).toHaveBeenCalledOnce()
-        expect(screen.getByRole('dialog')).not.toBeNull()
+        const dialog = screen.getByRole('dialog')
+        const copyButton = screen.getByRole('button', {name: UI_ACTIONS.copyErrorDetails.label})
+        expect(copyButton.parentElement?.getAttribute('slot')).toBe('header-actions')
+        fireEvent.click(copyButton)
+        expect(screen.getByRole('dialog')).toBe(dialog)
     })
 
     it('shows PWA update progress and restart information while applying an update', async () => {

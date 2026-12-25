@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-19
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,11 +18,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
-    WaButton: ({children, onClick, slot, variant}) => (
-        <button data-slot={slot} data-variant={variant} onClick={onClick}>{children}</button>
+    /** Render the custom trigger with its accessible action label. */
+    WaButton: ({children, onClick, slot, variant, ...props}) => (
+        <button data-slot={slot} data-variant={variant} onClick={onClick} {...props}>{children}</button>
     ),
     WaCallout: ({children}) => <div>{children}</div>,
-    WaCopyButton: () => null,
+    /** Render the copy host in the dialog's header-actions slot. */
+    WaCopyButton: ({children, slot, value}) => <div data-copy-value={value} slot={slot}>{children}</div>,
     WaDetails: ({children}) => <div>{children}</div>,
     WaDialog: ({children, className, label, onWaHide, open}) => (
         <div aria-label={label} className={className} data-open={open} role="dialog">
@@ -39,6 +41,7 @@ vi.mock('@Components/MainUI/LGSScrollbars', () => ({
 }))
 
 import { WidgetMountErrorDialog } from '@Components/MainUI/video/WidgetMountErrorDialog'
+import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 
 describe('WidgetMountErrorDialog', () => {
     afterEach(() => cleanup())
@@ -58,6 +61,7 @@ describe('WidgetMountErrorDialog', () => {
         expect(dialog.dataset.open).toBe('true')
         expect(dialog.className).toContain('wa-theme-lgs1920')
         expect(dialog.className).toContain('widget-mount-error-dialog')
+        expect(screen.getByRole('button', {name: UI_ACTIONS.copyErrorDetails.label}).parentElement?.getAttribute('slot')).toBe('header-actions')
         expect(screen.getByText('Complete diagnostic report')).not.toBeNull()
         expect(screen.getByText('stats-widget', {exact: true})).not.toBeNull()
     })
@@ -77,6 +81,7 @@ describe('WidgetMountErrorDialog', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Cancel'}))
         fireEvent.click(screen.getByRole('button', {name: 'Record anyway'}))
+        fireEvent.click(screen.getByRole('button', {name: UI_ACTIONS.copyErrorDetails.label}))
         fireEvent.click(screen.getByRole('button', {name: 'Close dialog'}))
 
         expect(onCancel).toHaveBeenCalledTimes(1)
