@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -40,7 +40,7 @@ import {
     REPLAY_DRAWER_TAB_POIS,
     REPLAY_TERRAIN_CORRECTION_CONTROL_ID,
 } from '@Core/constants'
-import { UI_ACTIONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
+import { UI_ACTIONS, UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import classNames from 'classnames'
 import {
     clampJourneyReplayNumber, DEFAULT_REPLAY_SCOPE, ensureJourneyReplaySettings, REPLAY_CAMERA_ALTITUDE_CONSTANT,
@@ -2464,7 +2464,7 @@ export const JourneyReplayDrawer = memo(({
                     className={classNames('replay-drawer', {'drawer-is-stacked': isStacked})}
                 >
                     <span slot="label" className="replay-drawer-title">
-                        <WaIcon name="sliders" variant="regular"/>
+                        <WaIcon {...(isExpertMode ? UI_ICONS.droneExpert : UI_ICONS.drone)} aria-hidden="true"/>
                         {REPLAY_LABEL}
                     </span>
                     <PanelActions stackedPanel={isStacked} onBack={isStacked ? closeDrawerWithManager : null}>

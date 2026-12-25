@@ -8,17 +8,18 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-05
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { REPLAY_DRAWER } from '@Core/constants'
-import { REPLAY_LABEL, REPLAY_INITIAL_CAMERA_ANGLE, toGlobalReplayCameraSettings } from '@Core/ui/replay/JourneyReplayProgressionStyle'
+import { REPLAY_INITIAL_CAMERA_ANGLE, toGlobalReplayCameraSettings } from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {getBasicReplaySettings, writeBasicReplaySettings} from '@Core/ui/replay/ReplayModeSettings'
 import {beginReplayExpertPreparationTrace} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {beginReplaySceneTransition} from '@Core/ui/replay/ReplaySceneTransition'
+import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
 import {
     hasExpertReplayConfiguration,
     initializeExpertReplayFromBasic,
@@ -56,7 +57,6 @@ export const JourneyReplayButton = (props) => {
         id = 'launch-the-replay-editor',
         tooltip = 'right',
         className = 'square-button',
-              tooltipText = `${REPLAY_LABEL} Settings`,
         tooltipPlacement = tooltip,
         variant = 'brand',
         appearance = 'Filled',
@@ -66,7 +66,6 @@ export const JourneyReplayButton = (props) => {
         selected,
         onClick = null,
         mode = null,
-        ariaLabel   = `${REPLAY_LABEL} Settings`,
     } = props ?? {}
     const isLinked = replay.recordingSync === true
     const isDrawerOpen = selected !== undefined ? selected : __.ui.drawerManager?.isCurrent?.(REPLAY_DRAWER) === true
@@ -79,8 +78,13 @@ export const JourneyReplayButton = (props) => {
     const buttonClassName = isDrawerOpen ? `${className} is-selected`.trim() : className
     const isBasicMode = mode === REPLAY_USER_MODE_BASIC
     const isBasicPreparationActive = isBasicMode && replay.basicPreparationActive === true
-    const buttonAriaLabel = isBasicPreparationActive ? 'Start Basic Replay' : ariaLabel
-    const buttonTooltipText = isBasicPreparationActive ? 'Start Basic Replay' : tooltipText
+    const buttonAction = isBasicPreparationActive
+        ? UI_ACTIONS.startBasicReplay
+        : mode === REPLAY_USER_MODE_BASIC
+            ? UI_ACTIONS.openBasicReplay
+            : mode === REPLAY_USER_MODE_EXPERT
+                ? UI_ACTIONS.openExpertReplay
+                : UI_ACTIONS.openReplaySettings
     const handleClick = useCallback(async () => {
         const applicationStore = globalThis.lgs
         const stores = applicationStore?.stores
@@ -242,14 +246,10 @@ export const JourneyReplayButton = (props) => {
             variant={variant}
             appearance={appearance}
             size={size}
-            aria-label={buttonAriaLabel}
+            aria-label={buttonAction.label}
             aria-pressed={isDrawerOpen}
         >
-            <WaIcon
-                name={isBasicMode ? 'video-down-to-line' : 'drone'}
-                rotate={isBasicMode ? 45 : 0}
-                variant="regular"
-            />
+            <WaIcon {...buttonAction.icon} aria-hidden="true"/>
         </WaButton>
     )
 
@@ -261,8 +261,8 @@ export const JourneyReplayButton = (props) => {
         ? (
             <TunnelTooltip
                 anchorId={id}
-                tooltip={buttonTooltipText}
-                icon={isBasicMode ? 'video-down-to-line' : 'drone'}
+                tooltip={buttonAction.label}
+                icon={buttonAction.icon}
                 placement={tooltipPlacement}
             >
                 {button}
@@ -270,7 +270,7 @@ export const JourneyReplayButton = (props) => {
         )
         : (
             <>
-                <WaTooltip for={id} placement={tooltipPlacement}>{buttonTooltipText}</WaTooltip>
+                <WaTooltip for={id} placement={tooltipPlacement}>{buttonAction.label}</WaTooltip>
                 {button}
             </>
         )

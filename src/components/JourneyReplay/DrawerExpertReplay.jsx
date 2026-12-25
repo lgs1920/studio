@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-22
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,7 @@
 
 import {JourneyReplayDrawer} from '@Components/JourneyReplay/JourneyReplayDrawer'
 import WaDrawer from '@Components/WaDrawerNonModal'
+import {UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
 import {WaIcon} from '@awesome.me/webawesome/dist/react'
 import './DrawerExpertReplay.css'
 
@@ -49,7 +50,7 @@ export const DrawerExpertReplay = ({
         onWaHide={preventExpertDrawerHide}
     >
         <span slot="label" className="drawer-expert-replay__title">
-            <WaIcon name="sliders" variant="regular" aria-hidden="true"/>
+            <WaIcon {...UI_ICONS.droneExpert} aria-hidden="true"/>
             {'Replay Expert'}
         </span>
         <JourneyReplayDrawer

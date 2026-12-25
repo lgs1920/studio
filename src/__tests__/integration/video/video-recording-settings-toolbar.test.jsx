@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 import {Children, cloneElement} from 'react'
+import {BASIC_REPLAY_SETTINGS_DRAWER} from '@Core/constants'
 
 vi.mock('@Components/LGSPopup', () => ({
     LGSPopup: ({active, children, placement}) => active ? <div data-testid="settings-popup" data-placement={placement}>{children}</div> : null,
@@ -322,6 +323,15 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(screen.getByTestId('preset-popup-content').dataset.mainTheme).toBe('true')
         expect(document.querySelector('.video-recording-settings-popup')?.classList).toContain('wa-theme-lgs1920')
         expect(document.querySelector('.video-recording-settings-popup')?.classList).not.toContain('wa-theme-lgs1920-on-map')
+    })
+
+    it('uses the Basic Replay drone in the settings drawer title', () => {
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+        globalThis.lgs.stores.ui.drawers.open = BASIC_REPLAY_SETTINGS_DRAWER
+
+        render(<VideoRecordingSettingsToolbar/>)
+
+        expect(document.querySelector('.basic-replay-settings-drawer__title [data-icon="drone"]')).not.toBeNull()
     })
 
     it('opens the Basic Replay settings drawer and applies its selected duration', async () => {

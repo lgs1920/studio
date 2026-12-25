@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-28
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,7 +20,9 @@ import {proxy} from 'valtio'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, ...props}) => <button type="button" {...props}>{children}</button>,
-    WaIcon: ({name, rotate}) => <span data-icon={name} data-rotate={rotate}/>,
+    WaIcon: ({name, rotate, library, variant}) => (
+        <span data-icon={name} data-rotate={rotate} data-library={library} data-variant={variant}/>
+    ),
     WaTooltip: ({children}) => <span>{children}</span>,
 }))
 
@@ -82,7 +84,6 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             <JourneyReplayButton
                 id="launch-basic-replay"
                 mode="basic"
-                ariaLabel="Basic Replay"
             />,
         )
 
@@ -109,9 +110,9 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         expect(globalThis.lgs.settings.ui.replay.basic.camera.debug).toBe(false)
         expect(globalThis.lgs.stores.replay.basicPreparationActive).toBe(true)
         await waitFor(() => {
-            const icon = screen.getByRole('button', {name: 'Start Basic Replay'}).querySelector('[data-icon="video-down-to-line"]')
+            const icon = screen.getByRole('button', {name: 'Start Basic Replay'}).querySelector('[data-icon="drone"]')
             expect(icon).not.toBeNull()
-            expect(icon.getAttribute('data-rotate')).toBe('45')
+            expect(icon.getAttribute('data-variant')).toBe('solid')
         })
 
         expect(globalThis.lgs.settings.ui.replay.userMode).toBe('basic')
@@ -126,7 +127,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         }
 
         const {unmount} = render(
-            <JourneyReplayButton id="launch-basic-replay-duration" mode="basic" ariaLabel="Basic Replay"/>,
+            <JourneyReplayButton id="launch-basic-replay-duration" mode="basic"/>,
         )
         fireEvent.click(screen.getByRole('button', {name: 'Basic Replay'}))
         await waitFor(() => expect(globalThis.lgs.stores.ui.video.editing).toBe(true))
@@ -135,7 +136,7 @@ describe('JourneyReplayButton synchronized video entry point', () => {
 
         unmount()
         render(
-            <JourneyReplayButton id="launch-expert-replay-duration" mode="expert" ariaLabel="Expert Replay"/>,
+            <JourneyReplayButton id="launch-expert-replay-duration" mode="expert"/>,
         )
         fireEvent.click(screen.getByRole('button', {name: 'Expert Replay'}))
         await waitFor(() => expect(globalThis.lgs.stores.ui.video.timelinePreviewActive).toBe(true))
@@ -153,7 +154,6 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             <JourneyReplayButton
                 id="launch-expert-replay-from-basic-camera"
                 mode="expert"
-                ariaLabel="Expert Replay"
             />,
         )
 
@@ -166,18 +166,19 @@ describe('JourneyReplayButton synchronized video entry point', () => {
         expect(globalThis.lgs.stores.replay.userMode).toBe('expert')
     })
 
-    it('keeps the Expert Replay icon upright', () => {
+    it('uses the Expert drone kit icon', () => {
         render(
             <JourneyReplayButton
                 id="launch-expert-replay-icon"
                 mode="expert"
-                ariaLabel="Expert Replay"
             />,
         )
 
-        const icon = screen.getByRole('button', {name: 'Expert Replay'}).querySelector('[data-icon="drone"]')
+        const icon = screen.getByRole('button', {name: 'Expert Replay'}).querySelector('[data-icon="drone-expert"]')
         expect(icon).not.toBeNull()
-        expect(icon.getAttribute('data-rotate')).toBe('0')
+        expect(icon.getAttribute('data-library')).toBe('lgs1920')
+        expect(icon.getAttribute('data-variant')).toBe('solid')
+        expect(icon.getAttribute('data-rotate')).toBeNull()
     })
 
     it('opens Expert Replay in the crop zone with all widgets and the timeline', async () => {
@@ -191,12 +192,12 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             <JourneyReplayButton
                 id="launch-expert-replay"
                 mode="expert"
-                ariaLabel="Expert Replay"
             />,
         )
 
-        const icon = screen.getByRole('button', {name: 'Expert Replay'}).querySelector('[data-icon="drone"]')
+        const icon = screen.getByRole('button', {name: 'Expert Replay'}).querySelector('[data-icon="drone-expert"]')
         expect(icon).not.toBeNull()
+        expect(icon.getAttribute('data-library')).toBe('lgs1920')
 
         fireEvent.click(screen.getByRole('button', {name: 'Expert Replay'}))
         await waitFor(() => expect(globalThis.lgs.stores.ui.video.editing).toBe(true))
@@ -232,7 +233,6 @@ describe('JourneyReplayButton synchronized video entry point', () => {
             <JourneyReplayButton
                 id="launch-basic-replay-cancelled"
                 mode="basic"
-                ariaLabel="Basic Replay"
             />,
         )
 
@@ -264,7 +264,6 @@ describe('JourneyReplayButton synchronized video entry point', () => {
                 id={`launch-${mode}-replay-without-journey`}
                 mode={mode}
                 tooltipStyle={tooltipStyle}
-                ariaLabel={`${label} Replay`}
             />,
         )
 

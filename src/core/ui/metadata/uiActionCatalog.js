@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -42,6 +42,7 @@ export const UI_ICONS = Object.freeze({
     paste: iconProps('paste'),
     compass: iconProps('compass'),
     drone: iconProps('drone', 'solid'),
+    droneExpert: iconProps('drone-expert', 'solid', {library: 'lgs1920'}),
     elevationProfile: iconProps('chart-fft'),
     add: iconProps('plus'),
     orbit: iconProps('arrows-rotate'),
@@ -82,6 +83,22 @@ export const UI_ACTIONS = Object.freeze({
     openReplayTerrainSettings: {
         label: 'Settings',
         icon: {name: 'gear'},
+    },
+    openReplaySettings: {
+        label: 'Journey Replay Settings',
+        icon: UI_ICONS.drone,
+    },
+    openBasicReplay: {
+        label: 'Basic Replay',
+        icon: UI_ICONS.drone,
+    },
+    startBasicReplay: {
+        label: 'Start Basic Replay',
+        icon: UI_ICONS.drone,
+    },
+    openExpertReplay: {
+        label: 'Expert Replay',
+        icon: UI_ICONS.droneExpert,
     },
     openReplayVideoInfo: {
         label: 'Video settings',

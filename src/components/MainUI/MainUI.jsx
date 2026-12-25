@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -291,8 +291,6 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                                             <JourneyReplayButton
                                                 id="launch-basic-replay"
                                                 tooltip={toolBar.fromStart ? 'left' : 'right'}
-                                                tooltipText="Basic Replay"
-                                                ariaLabel="Basic Replay"
                                                 mode={REPLAY_USER_MODE_BASIC}
                                                 variant="brand"
                                                 appearance="filled"
@@ -300,8 +298,6 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                                             <JourneyReplayButton
                                                 id="launch-expert-replay"
                                                 tooltip={toolBar.fromStart ? 'left' : 'right'}
-                                                tooltipText="Expert Replay"
-                                                ariaLabel="Expert Replay"
                                                 mode={REPLAY_USER_MODE_EXPERT}
                                                 variant="brand"
                                                 appearance="filled"

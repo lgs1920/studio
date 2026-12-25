@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -41,6 +41,7 @@ const normalizeTooltip = (tooltip) => {
     return tooltip
 }
 
+/** Render tunnel tooltip content with either an icon name or shared icon props. */
 const TunnelTooltipContent = memo(({tooltip, icon}) => {
     const content = normalizeTooltip(tooltip)
 
@@ -54,12 +55,15 @@ const TunnelTooltipContent = memo(({tooltip, icon}) => {
 
     const titleIcon = content.icon ?? icon
     const titleIconVariant = content.iconVariant ?? 'regular'
+    const titleIconProps = typeof titleIcon === 'string'
+        ? {name: titleIcon, variant: titleIconVariant}
+        : titleIcon
 
     return (
         <>
             {content.title && (
                 <span className="lgs-tunnel-tooltip-heading">
-                    {titleIcon && <WaIcon name={titleIcon} variant={titleIconVariant}/>}
+                    {titleIcon && <WaIcon {...titleIconProps}/>}
                     <span className="lgs-tunnel-tooltip-title">{content.title}</span>
                 </span>
             )}
@@ -70,6 +74,12 @@ const TunnelTooltipContent = memo(({tooltip, icon}) => {
 
 TunnelTooltipContent.displayName = 'TunnelTooltipContent'
 
+/**
+ * Attach a managed tooltip to a control.
+ * @param {Object} props - Tooltip content, anchor, icon, and placement options.
+ * @param {string|Object|null} [props.icon] - Icon name or Web Awesome icon props for the tooltip heading.
+ * @returns {JSX.Element} The anchor and its tooltip popup.
+ */
 export const TunnelTooltip = memo(({anchorId, tooltip, icon, placement = 'top', children}) => {
     const [active, setActive] = useState(false)
     const content = normalizeTooltip(tooltip)

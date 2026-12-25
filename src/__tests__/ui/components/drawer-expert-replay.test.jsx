@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-22
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,8 +37,8 @@ vi.mock('@Components/JourneyReplay/JourneyReplayDrawer', () => ({
 }))
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
-    WaIcon: ({name, variant, 'aria-hidden': ariaHidden}) => (
-        <wa-icon name={name} variant={variant} aria-hidden={ariaHidden}/>
+    WaIcon: ({name, variant, library, 'aria-hidden': ariaHidden}) => (
+        <wa-icon name={name} variant={variant} library={library} aria-hidden={ariaHidden}/>
     ),
 }))
 
@@ -66,8 +66,9 @@ describe('DrawerExpertReplay', () => {
         expect(drawer?.classList.contains('wa-theme-lgs1920')).toBe(true)
         const title = drawer.querySelector('.drawer-expert-replay__title')
         expect(title?.textContent).toBe('Replay Expert')
-        expect(title.querySelector('wa-icon')?.getAttribute('name')).toBe('sliders')
-        expect(title.querySelector('wa-icon')?.getAttribute('variant')).toBe('regular')
+        expect(title.querySelector('wa-icon')?.getAttribute('name')).toBe('drone-expert')
+        expect(title.querySelector('wa-icon')?.getAttribute('variant')).toBe('solid')
+        expect(title.querySelector('wa-icon')?.getAttribute('library')).toBe('lgs1920')
 
         const drawerProps = drawerHarness.props
         expect(drawerProps).toMatchObject({

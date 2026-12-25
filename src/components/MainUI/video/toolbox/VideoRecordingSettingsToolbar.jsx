@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,7 +25,7 @@ import {
     prepareVideoEditingUi,
 } from '@Components/MainUI/video/videoEditingCleanup'
 import { BASIC_REPLAY_SETTINGS_DRAWER, REPLAY_DRAWER, VIDEO_CROP_ZONE } from '@Core/constants'
-import { UI_ACTIONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
+import { UI_ACTIONS, UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import {
     DEFAULT_REPLAY_VIDEO_FPS_INDEX,
     DEFAULT_REPLAY_VIDEO_QUALITY_INDEX,
@@ -693,7 +693,7 @@ export const VideoRecordingSettingsToolbar = memo(({
             onWaAfterHide={handleBasicSettingsDrawerAfterHide}
         >
             <span slot="label" className="basic-replay-settings-drawer__title">
-                <WaIcon name="video-down-to-line" variant="regular" rotate={45} label=""/>
+                <WaIcon {...UI_ICONS.drone} aria-hidden="true"/>
                 {'Basic Replay settings'}
             </span>
             <PanelActions/>

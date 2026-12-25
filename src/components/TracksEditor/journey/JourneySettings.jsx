@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-04-17
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -887,7 +887,7 @@ export const JourneySettings = () => {
                                         </WaCard>
                                         <TrackSettings/>
                                         <WaDetails className="lgs--details-hoverable" name="basic-replay-settings">
-                                            <span slot="summary"><WaIcon name="video-down-to-line" variant="regular"/> Basic Replay</span>
+                                            <span slot="summary"><WaIcon {...UI_ICONS.drone} aria-hidden="true"/> Basic Replay</span>
                                             <p>Basic Replay uses these journey defaults before user defaults.</p>
                                             <WaInput
                                                 appearance="filled"

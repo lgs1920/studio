@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-19
- * Last modified: 2026-10-19
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -246,6 +246,7 @@ describe('JourneySettings focus control', () => {
         expect(container.querySelector('.lgs--journey-fix-path-setting')).toBeTruthy()
         expect(container.querySelector('.lgs--journey-activity-select')).toBeTruthy()
         expect(container.querySelector('.lgs--journey-details-card')).toBeTruthy()
+        expect(container.querySelector('.lgs--details-hoverable [data-icon="drone"]')).toBeTruthy()
         expect(container.querySelector('.lgs--journey-edit-details .lgs--journey-details-card')).toBeNull()
     })
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -406,12 +406,23 @@ describe('JourneyReplayDrawer', () => {
     it('keeps the drawer limited to Replay configuration', () => {
         const view = render(<JourneyReplayDrawer/>)
 
-        expect(document.body.querySelector('.replay-drawer-title [data-icon="sliders"]')).not.toBeNull()
+        const titleIcon = document.body.querySelector('.replay-drawer-title [data-icon="drone-expert"]')
+        expect(titleIcon).not.toBeNull()
+        expect(titleIcon.getAttribute('library')).toBe('lgs1920')
         expect(view.queryByTestId('replay-progress')).toBeNull()
         expect(view.queryByText('Sync with Video')).toBeNull()
         expect(view.queryByRole('button', {name: 'Start Journey Replay'})).toBeNull()
         expect(view.queryByRole('button', {name: 'Pause Journey Replay'})).toBeNull()
         expect(view.queryByRole('button', {name: 'Reset Expert Replay from Basic Replay'})).toBeNull()
+    })
+
+    it('uses the Basic Replay drone in the shared drawer title', () => {
+        lgs.settings.ui.replay.userMode = 'basic'
+        lgs.stores.replay.userMode = 'basic'
+
+        render(<JourneyReplayDrawer/>)
+
+        expect(document.body.querySelector('.replay-drawer-title [data-icon="drone"]')).not.toBeNull()
     })
 
     it('shows Expert preparation data and style preview without a tab group', () => {

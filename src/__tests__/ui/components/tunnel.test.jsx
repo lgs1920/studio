@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-10-11
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,10 +23,12 @@ vi.mock('@Components/LGSPopup', () => ({
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaButton: ({children, ...props}) => <button type="button" {...props}>{children}</button>,
-    WaIcon: ({name}) => <span data-icon={name}/>,
+    WaIcon: ({name, library, variant}) => (
+        <span data-icon={name} data-library={library} data-variant={variant}/>
+    ),
 }))
 
-import { Tunnel } from '@Components/Tunnel/Tunnel'
+import { Tunnel, TunnelTooltip } from '@Components/Tunnel/Tunnel'
 
 describe('Tunnel', () => {
     afterEach(() => {
@@ -105,6 +107,22 @@ describe('Tunnel', () => {
 
         expect(handlePointerDown).toHaveBeenCalled()
         expect(handleKeyDown).toHaveBeenCalled()
+    })
+
+    it('preserves custom Web Awesome icon props in tooltip headings', () => {
+        render(
+            <TunnelTooltip
+                anchorId="expert-replay-tooltip"
+                tooltip="Expert Replay"
+                icon={{name: 'drone-expert', variant: 'solid', library: 'lgs1920'}}
+            >
+                <button type="button">Expert Replay</button>
+            </TunnelTooltip>,
+        )
+
+        const icon = document.querySelector('.lgs-tunnel-tooltip [data-icon="drone-expert"]')
+        expect(icon?.getAttribute('data-library')).toBe('lgs1920')
+        expect(icon?.getAttribute('data-variant')).toBe('solid')
     })
 
     it('runs the current step action when clicking the selected default step', () => {
