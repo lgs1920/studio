@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-01
- * Last modified: 2026-11-01
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -63,7 +63,7 @@ const synchronizeReplaySelectors = (notifyChanges = true) => {
             sourceArrayByField[field] = undefined
         })
         if (activeSubscriberCount > 0 && replayStore) {
-            removeReplayStoreSubscription = subscribe(replayStore, () => synchronizeReplaySelectors(), true)
+            removeReplayStoreSubscription = subscribe(replayStore, () => synchronizeReplaySelectors())
         }
     }
 
@@ -106,7 +106,7 @@ export const subscribeToReplayPOISelector = (field, poiId, listener) => {
     listenersByPOIId.set(poiId, listeners)
     activeSubscriberCount += 1
     if (activeSubscriberCount === 1 && replayStore && !removeReplayStoreSubscription) {
-        removeReplayStoreSubscription = subscribe(replayStore, () => synchronizeReplaySelectors(), true)
+        removeReplayStoreSubscription = subscribe(replayStore, () => synchronizeReplaySelectors())
     }
     synchronizeReplaySelectors()
 

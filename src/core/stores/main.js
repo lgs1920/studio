@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-03-12
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,7 +26,7 @@ import { proxyMap } from 'valtio/utils'
 export const main = {
     components: {
         fileLoader: {
-            fileList: new proxyMap(),
+            fileList: proxyMap(),
         },
 
         camera: {
@@ -51,8 +51,8 @@ export const main = {
         },
 
         pois: {
-            list:     new proxyMap(),
-            categories: new proxyMap(),
+            list:     proxyMap(),
+            categories: proxyMap(),
             current: false,
             context: {
                 visible: false,
@@ -62,12 +62,12 @@ export const main = {
                 visible: false,
                 active: false,
             },
-            bulkList: new proxyMap(),
+            bulkList: proxyMap(),
             filtered: {
-                global: new proxyMap(),
-                journey: new proxyMap(),
+                global: proxyMap(),
+                journey: proxyMap(),
             },
-            visibleList: new proxyMap(),
+            visibleList: proxyMap(),
 
             /**
              * Valorize filtered maps based on current POI states

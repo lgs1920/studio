@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-11-17
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,7 +18,7 @@ import { WIDGETS_STORE } from '@Core/constants'
 import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
 
 import { WaButton, WaDetails, WaDivider, WaIcon, WaSwitch } from '@awesome.me/webawesome/dist/react'
-import { useSnapshot }                                      from 'valtio/index'
+import { useSnapshot }                                      from 'valtio'
 import { useConfirm }                                       from '../../../Modals/ConfirmUI'
 import './style.css'
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-18
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,8 +24,7 @@ import { UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import classNames                                       from 'classnames'
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import { createPortal }                                 from 'react-dom'
-import { useSnapshot }                                  from 'valtio'
-import { proxyMap }                                     from 'valtio/utils'
+import { batch, useSnapshot }                           from 'valtio'
 import { WaIcon }                                       from '@awesome.me/webawesome/dist/react'
 import DrawerFooter                                     from '../../DrawerFooter'
 import './style.css'
@@ -112,8 +111,11 @@ export const Panel = memo(() => {
      * @returns {void}
      */
     useEffect(() => {
-                  // Use proxyMap to efficiently assign the new Map data to the Valtio proxy
-                  $pois.categories = new proxyMap([...categories.entries()])
+                  // Preserve the subscribed map and publish the sorted categories together.
+                  batch(() => {
+                      $pois.categories.clear()
+                      categories.forEach((category, slug) => $pois.categories.set(slug, category))
+                  })
               }
         , [categories, $pois])
 

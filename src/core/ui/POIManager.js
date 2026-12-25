@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-13
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,7 +27,7 @@ import { POIUtils }                                from '@Utils/cesium/POIUtils'
 import { KM, UnitUtils }                           from '@Utils/UnitUtils'
 import { Cartesian3, HeightReference, JulianDate }   from 'cesium'
 import { v4 as uuid }                              from 'uuid'
-import { subscribeKey }                            from 'valtio/utils'
+import { batch, subscribe }                               from 'valtio'
 
 const METERS_PER_DEGREE_LATITUDE = 111_320
 const MIN_LONGITUDE_COSINE = 0.01
@@ -588,14 +588,13 @@ export class POIManager {
 
         const hasVisibilityUpdate = Object.prototype.hasOwnProperty.call(safeUpdates, 'visible')
         const previousVisible = poi.visible
-        Object.assign(poi, safeUpdates)
+        // Publish the edited fields together. Reassigning the same map entry no longer notifies.
+        batch(() => Object.assign(poi, safeUpdates))
 
         if (hasVisibilityUpdate && previousVisible !== poi.visible) {
             poi.toggleVisibility()
         }
 
-        // Trigger Valtio proxyMap update for reactivity
-        this.list.set(poi.id, poi)
         if (!skipLocationUpdate) {
             const shouldForceLocationUpdate = ['longitude', 'latitude', 'parent', 'type']
                 .some(key => Object.prototype.hasOwnProperty.call(safeUpdates, key))
@@ -615,12 +614,9 @@ export class POIManager {
 
     /** Subscribe POI indexing and lifecycle events to the canonical map structure. */
     setupSubscriptions() {
-        this.#structureSubscription = subscribeKey(
-            this.list,
-            'epoch',
-            this.#synchronizePOIStructure,
-            true,
-        )
+        this.#structureSubscription?.()
+        // A replacement or parent change can leave the collection size unchanged.
+        this.#structureSubscription = subscribe(this.list, this.#synchronizePOIStructure)
     }
 
     /** Synchronize POI indexing and lifecycle events with the canonical POI map. */
@@ -631,12 +627,13 @@ export class POIManager {
             const poi = this.list.get(poiId)
             const previous = this.#knownPOIs.get(poiId)
             if (!previous) {
-                this.#handlePOIAdded(poiId, poi)
                 this.#knownPOIs.set(poiId, {poi, parent: poi?.parent ?? null})
+                this.#handlePOIAdded(poiId, poi)
                 return
             }
 
             const parent = poi?.parent ?? null
+            if (previous.poi === poi && previous.parent === parent) return
             if (previous.parent !== parent) {
                 this.#handlePOIUpdated(poiId, poi, {parent: previous.parent})
             }
@@ -648,8 +645,8 @@ export class POIManager {
                 return
             }
 
-            this.#handlePOIRemoved(poiId, previous.poi)
             this.#knownPOIs.delete(poiId)
+            this.#handlePOIRemoved(poiId, previous.poi)
         })
     }
 

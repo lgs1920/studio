@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-05-09
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -389,7 +389,7 @@ export const MapPOIMonitor = ({
                     priority: expandedChanged || (replayActive
                         && getReplayPOISelectorSnapshot('animated', poiId)),
                 })
-            }, true)
+            })
             poiSubscriptions.set(poiId, unsubscribe)
         }
 
@@ -400,31 +400,24 @@ export const MapPOIMonitor = ({
             isReplayActive: () => isReplayPOIPresentationActive(lgs.stores.replay),
         })
 
-        const registeredPOIIds = new Set()
-        /** Reconcile per-POI listeners against the map's structural epoch. */
+        const registeredPOIs = new Map()
+        /** Reconcile per-POI listeners against the map membership. */
         const synchronizePOIListeners = () => {
-            const currentPOIIds = new Set($pois.list.keys())
-            currentPOIIds.forEach(poiId => {
-                if (registeredPOIIds.has(poiId)) {
-                    return
-                }
-
+            // A batch can replace records without changing the map size or their identifiers.
+            registeredPOIs.forEach((poi, poiId) => {
+                if ($pois.list.get(poiId) === poi) return
+                registeredPOIs.delete(poiId)
+                removePOIEventListeners(poiId)
+            })
+            $pois.list.forEach((poi, poiId) => {
+                if (registeredPOIs.has(poiId)) return
+                registeredPOIs.set(poiId, poi)
                 addPOIEventListeners(poiId)
                 observePOI(poiId)
-                registeredPOIIds.add(poiId)
-            })
-
-            registeredPOIIds.forEach(poiId => {
-                if (currentPOIIds.has(poiId)) {
-                    return
-                }
-
-                removePOIEventListeners(poiId)
-                registeredPOIIds.delete(poiId)
             })
         }
         synchronizePOIListeners()
-        const removeSubscription = subscribeKey($pois.list, 'epoch', synchronizePOIListeners, true)
+        const removeSubscription = subscribe($pois.list, synchronizePOIListeners)
         window.addEventListener(ADD_POI_EVENT, synchronizePOIListeners)
 
         /** Queue captures for POIs whose owner DataSource has just become available. */
@@ -505,21 +498,21 @@ export const MapPOIMonitor = ({
         }
         const replaySubscriptions = replayStore
             ? ['active', 'playing', 'paused', 'clipSequenceActive', 'animatedPOIIds', 'nearbyPois']
-                .map(field => subscribeKey(replayStore, field, updateReplayPresentation, true))
+                .map(field => subscribeKey(replayStore, field, updateReplayPresentation))
             : []
         let replayRuntime = replayStore?.deferredExportPlan?.runtime
         let removeReplayRuntimeSubscription = replayRuntime
-            ? subscribeKey(replayRuntime, 'status', updateReplayPresentation, true)
+            ? subscribeKey(replayRuntime, 'status', updateReplayPresentation)
             : null
         const removeDeferredExportSubscription = replayStore
             ? subscribeKey(replayStore, 'deferredExportPlan', () => {
                 removeReplayRuntimeSubscription?.()
                 replayRuntime = replayStore?.deferredExportPlan?.runtime
                 removeReplayRuntimeSubscription = replayRuntime
-                    ? subscribeKey(replayRuntime, 'status', updateReplayPresentation, true)
+                    ? subscribeKey(replayRuntime, 'status', updateReplayPresentation)
                     : null
                 updateReplayPresentation()
-            }, true)
+            })
             : () => {}
 
         /** Refresh captures when shared display inputs change outside a POI model. */
@@ -554,8 +547,8 @@ export const MapPOIMonitor = ({
                 }
             }
         }
-        const removeUnitSubscription = subscribe(lgs.settings.unitSystem, requestUnitDependentCaptures, true)
-        const removeCoordinateSubscription = subscribe(lgs.settings.coordinateSystem, requestCoordinateCaptures, true)
+        const removeUnitSubscription = subscribe(lgs.settings.unitSystem, requestUnitDependentCaptures)
+        const removeCoordinateSubscription = subscribe(lgs.settings.coordinateSystem, requestCoordinateCaptures)
         const themeObserver = typeof MutationObserver === 'function'
             ? new MutationObserver(requestAllCaptures)
             : null
@@ -584,10 +577,10 @@ export const MapPOIMonitor = ({
             themeObserver?.disconnect()
             window.removeEventListener('resize', requestAllCaptures)
             document.fonts?.removeEventListener?.('loadingdone', requestAllCaptures)
-            for (const poiId of registeredPOIIds) {
+            for (const poiId of registeredPOIs.keys()) {
                 removePOIEventListeners(poiId)
             }
-            registeredPOIIds.clear()
+            registeredPOIs.clear()
         }
     }, [$pois, handleEditor, handlePOIClick, handlePOIHover, handlePOIHoverEnd, handlePOIShiftHover,
         handlePOIShiftHoverEnd, handlePOIShiftUp, openContextMenu, requestPOICapture])

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-27
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -156,7 +156,7 @@ export const MapPointContextMenuTrigger = () => {
 
         // Other entity menus bypass this callback. Nested POI edits do not replace the active menu.
         const menuUnsubscribers = ['type', 'targetId', 'position', 'visible'].map(key =>
-            subscribeKey(lgs.stores.ui.contextMenu, key, invalidatePendingRequest, true))
+            subscribeKey(lgs.stores.ui.contextMenu, key, invalidatePendingRequest))
 
         /** Treat Escape as dismissal even before the delayed menu has appeared. */
         const handleKeyDown = event => {

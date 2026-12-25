@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-22
- * Last modified: 2026-11-30
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -113,7 +113,7 @@ export class CesiumInputGate {
         }
 
         try {
-            const cleanup = subscribe(state, this.sync, true)
+            const cleanup = subscribe(state, this.sync)
             this.#cleanups.push(cleanup)
         }
         catch {

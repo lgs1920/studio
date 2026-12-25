@@ -402,7 +402,7 @@ export class CameraManager {
     this.clone()
 
     if (lgs.theJourney) {
-      lgs.theJourney.camera = snapshot(this.store)
+      lgs.theJourney.camera = deepClone(snapshot(this.store))
     }
 
     return data
@@ -561,7 +561,7 @@ export class CameraManager {
 
     // Update Journey Camera if needed
     if (lgs.theJourney) {
-      lgs.theJourney.camera = snapshot(lgs.stores.main.components.camera)
+      lgs.theJourney.camera = deepClone(snapshot(lgs.stores.main.components.camera))
     }
   }
 

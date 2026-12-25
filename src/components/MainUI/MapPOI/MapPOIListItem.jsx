@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-20
- * Last modified: 2026-10-26
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -33,7 +33,7 @@ const EMPTY_POI_PROXY = proxy({})
 
 const POIBulkToggle = memo(({id}) => {
     const $pois = lgs.stores.main.components.pois
-    const {bulkList} = useSnapshot($pois, {sync: true})
+    const {bulkList} = useSnapshot($pois)
     const isSelected = bulkList.has(id)
 
     const toggle = useCallback((e) => {

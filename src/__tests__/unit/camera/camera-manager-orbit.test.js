@@ -448,6 +448,28 @@ describe('CameraManager Replay isolation', () => {
         expect(lgs.db.lgs1920.put).not.toHaveBeenCalled()
     })
 
+    it('copies synchronous and asynchronous camera updates into a writable Journey proxy', async () => {
+        installCameraManagerGlobals()
+        const manager = new CameraManager()
+        await Promise.resolve()
+        lgs.theJourney = proxy({})
+        const pose = {position: {height: 1200}, target: {longitude: 2, latitude: 48, height: 0}}
+        manager.proxy = {
+            getTargetPositionInPixels: vi.fn(() => null),
+            updatePositionInformationSync: vi.fn(() => pose),
+            updatePositionInformation: vi.fn(async () => pose),
+        }
+
+        manager.syncPositionInformation({})
+        expect(lgs.theJourney.camera.position.height).toBe(1200)
+        lgs.theJourney.camera.position.height = 800
+        expect(manager.store.position.height).toBe(1200)
+        await manager.updatePositionInformation()
+        expect(lgs.theJourney.camera.position.height).toBe(1200)
+        manager.store.position.height = 900
+        expect(lgs.theJourney.camera.position.height).toBe(1200)
+    })
+
     it('does not read or persist a camera borrowed by Replay', async () => {
         installCameraManagerGlobals()
         const manager = new CameraManager()

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -74,8 +74,6 @@ export const DynamicTimeWidget = ({
     ), [configuration, id])
     const replay = useOptionalSnapshot(
         isVideoBoard ? lgs.stores.replay : undefined,
-        undefined,
-        {sync: video.exporting === true},
     )
     const dynamicFrameState = resolveReplayDynamicFrameState(replay)
     const editorPhase = isVideoWidgetEditorPhase(video)

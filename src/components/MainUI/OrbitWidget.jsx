@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-26
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -45,7 +45,7 @@ import {
 } from "@awesome.me/webawesome/dist/react";
 import { Math as M } from "cesium";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSnapshot } from "valtio";
+import { trackWhole, useSnapshot } from 'valtio'
 import { scheduleCameraAdjustmentWidgetCenter } from "./cameraAdjustmentWidgetPosition";
 import { getOrbitWidgetConfig } from "./orbitWidgetConfig";
 import { getOrbitRPMGaugeIcon } from "./orbitWidgetPresentation";
@@ -248,7 +248,7 @@ const OrbitCameraAdjustmentOverlay = memo(() => {
   const cameraFlight = useSnapshot(lgs.stores.ui.mainUI.cameraFlight);
   const cameraSettings = useSnapshot(lgs.settings.ui.camera);
   const widgetListSnapshot = useSnapshot(lgs.stores.ui.widget.list);
-  useSnapshot(lgs.settings.unitSystem);
+  trackWhole(useSnapshot(lgs.settings.unitSystem))
   const [visible, setVisible] = useState(false);
   const visibleRef = useRef(false);
   const timerRef = useRef(null);

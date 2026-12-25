@@ -8,17 +8,15 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-29
- * Last modified: 2026-10-02
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { proxy, subscribe, useSnapshot }              from 'valtio'
-import { unstable_getInternalStates } from 'valtio/vanilla'
+import { isProxyObject, proxy, subscribe, useSnapshot }              from 'valtio'
 
-const {proxyStateMap} = unstable_getInternalStates()
 const EMPTY_FALLBACK = {}
 
 /**
@@ -27,10 +25,9 @@ const EMPTY_FALLBACK = {}
  *
  * @param {Object|undefined|null} state - Source state, ideally a Valtio proxy
  * @param {Object} [fallback={}] - Stable fallback state shape
- * @param {{sync?: boolean}} [options] - Optional deterministic subscription settings.
  * @returns {Object} Render-optimized snapshot
  */
-export const useOptionalSnapshot = (state, fallback = EMPTY_FALLBACK, options) => {
+export const useOptionalSnapshot = (state, fallback = EMPTY_FALLBACK) => {
     const fallbackProxy = useMemo(() => proxy({...fallback}), [fallback])
 
     const snapshotSource = useMemo(() => {
@@ -38,10 +35,10 @@ export const useOptionalSnapshot = (state, fallback = EMPTY_FALLBACK, options) =
             return fallbackProxy
         }
 
-        return proxyStateMap.has(state) ? state : proxy(state)
+        return isProxyObject(state) ? state : proxy(state)
     }, [fallbackProxy, state])
 
-    return useSnapshot(snapshotSource, options)
+    return useSnapshot(snapshotSource)
 }
 
 /**
@@ -50,17 +47,16 @@ export const useOptionalSnapshot = (state, fallback = EMPTY_FALLBACK, options) =
  * @param {Object|undefined|null} state - Source Valtio proxy
  * @param {Function} selector - Function returning the value used by the component
  * @param {*} [fallback] - Value returned when the source or selector is absent
- * @param {{sync?: boolean}} [options] - Use synchronous notifications at a deterministic capture boundary.
  * @returns {*} Selected reactive value
  */
-export const useProxyValue = (state, selector, fallback = undefined, {sync = false} = {}) => {
+export const useProxyValue = (state, selector, fallback = undefined) => {
     const subscribeToState = useCallback((onStoreChange) => {
-        if (!state || typeof state !== 'object' || !proxyStateMap.has(state)) {
+        if (!state || typeof state !== 'object' || !isProxyObject(state)) {
             return () => {}
         }
 
-        return subscribe(state, onStoreChange, sync)
-    }, [state, sync])
+        return subscribe(state, onStoreChange)
+    }, [state])
 
     const getValue = useCallback(() => {
         if (!state || typeof state !== 'object') {

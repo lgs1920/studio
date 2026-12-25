@@ -199,8 +199,8 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
     }, [drawers.fromBottom, drawers.fromStart, toolBar.fromStart])
 
     useEffect(() => {
-        subscribe(lgs.stores.ui.drawers, arrangeDrawers)
-        subscribe(lgs.settings.ui.menu, arrangeDrawers)
+        const stopDrawers = subscribe(lgs.stores.ui.drawers, arrangeDrawers)
+        const stopMenu = subscribe(lgs.settings.ui.menu, arrangeDrawers)
         window.addEventListener('resize', windowResized)
 
         arrangeDrawers()
@@ -209,6 +209,8 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
         __.canvasEvents.addEventListener(EVENTS.DOUBLE_CLICK, closeDrawer)
 
         return () => {
+            stopDrawers()
+            stopMenu()
             __.canvasEvents.removeEventListener(EVENTS.DOUBLE_TAP, closeDrawer)
             __.canvasEvents.removeEventListener(EVENTS.DOUBLE_CLICK, closeDrawer)
             window.removeEventListener('resize', windowResized)

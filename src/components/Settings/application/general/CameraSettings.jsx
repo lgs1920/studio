@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-20
- * Last modified: 2026-11-29
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,7 @@
 import { FOCUS_CENTROID, FOCUS_LAST, FOCUS_STARTER, SCENE_MODE_3D } from '@Core/constants'
 import { WaDivider, WaIcon, WaRadio, WaRadioGroup, WaSwitch } from '@awesome.me/webawesome/dist/react'
 import { useCallback, useRef } from 'react'
-import { useSnapshot }                                        from 'valtio/index'
+import { useSnapshot }                                        from 'valtio'
 
 /**
  * CameraSettings component.

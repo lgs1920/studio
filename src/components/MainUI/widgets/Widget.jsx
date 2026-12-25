@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-09-19
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -472,7 +472,7 @@ const WidgetHost = ({
     )
     const $video = lgs.stores.ui.video
     const video = useSnapshot($video)
-    const replay = useSnapshot(lgs.stores.replay, {sync: video.exporting === true})
+    const replay = useSnapshot(lgs.stores.replay)
     const replayPlaybackActive = replay.active === true
                                  || replay.playing === true
                                  || replay.paused === true

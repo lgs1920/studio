@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-02
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,7 +22,7 @@ import {
     WaButton, WaCallout, WaDivider, WaIcon, WaInput, WaOption, WaSelect, WaTooltip,
 }                            from '@awesome.me/webawesome/dist/react'
 import { useEffect, useId, useMemo, useState } from 'react'
-import { useSnapshot }                  from 'valtio/index'
+import { useSnapshot }                  from 'valtio'
 
 const SPEED_FACTOR = 3.6
 const PACE_FACTOR = 1000 / 60

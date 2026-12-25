@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-21
- * Last modified: 2026-11-10
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,7 +20,7 @@ import {
 import { UI_ICONS }                from '@Core/ui/metadata/uiActionCatalog'
 import { geocodingFeatureLabel }   from '@Core/ui/Geocoder'
 import { useLayoutEffect, useRef } from 'react'
-import { useSnapshot }             from 'valtio/index'
+import { useSnapshot }             from 'valtio'
 import { LGSScrollbars }           from '../LGSScrollbars'
 
 export const SelectLocation = ({select}) => {

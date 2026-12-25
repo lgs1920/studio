@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-01
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -309,7 +309,7 @@ export const createPOITerrainOcclusionController = ({scene, poiList, isReplayAct
             checkAllRequested = true
             requestedPOIIds.clear()
             POIUtils.requestRender(scene)
-        }, true)
+        })
         : null
 
     // Capture must update entities before Viewer.render runs its visualizers, without camera-event throttling.

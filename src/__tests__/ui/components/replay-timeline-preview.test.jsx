@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-29
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -1661,9 +1661,13 @@ describe('ReplayTimelinePreview', () => {
         const {container} = render(<ReplayTimelinePreview/>)
         const timelineElement = container.querySelector('lgs1920-timeline')
 
-        globalThis.lgs.stores.ui.widget.list.set('dynamic-stats-widget', {
-            widgetsBoard: 'video-crop-zone',
-            zIndex: 3999,
+        // Let the initial scheduled entry run before a synchronous Valtio write supersedes it.
+        await waitFor(() => expect(enterReplayPreparation).toHaveBeenCalledTimes(1))
+        act(() => {
+            globalThis.lgs.stores.ui.widget.list.set('dynamic-stats-widget', {
+                widgetsBoard: 'video-crop-zone',
+                zIndex: 3999,
+            })
         })
 
         await waitFor(() => expect(enterReplayPreparation).toHaveBeenCalledTimes(2))

@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-01
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,7 @@
 
 import {act, cleanup, render, screen} from '@testing-library/react'
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {proxy} from 'valtio'
+import {batch, proxy} from 'valtio'
 import {proxyMap} from 'valtio/utils'
 import {poiCaptureSurfaceStore} from '@Components/MainUI/MapPOI/poiCaptureSurfaceStore'
 
@@ -162,6 +162,22 @@ describe('Map POI interaction monitor', () => {
             position: {x: 300, y: 200},
             visible: true,
         })
+    })
+
+    it('rebinds replaced records and handles batched changes at constant map size', () => {
+        const {canvasEvents, poi} = setupMonitor()
+        const $list = lgs.stores.main.components.pois.list
+        const initialCalls = canvasEvents.onClick.mock.calls.length
+        act(() => { $list.set(poi.id, {...poi, title: 'Replacement'}) })
+        expect(canvasEvents.onClick).toHaveBeenCalledTimes(initialCalls + 1)
+        act(() => { $list.get(poi.id).title = 'Edited' })
+        expect(canvasEvents.onClick).toHaveBeenCalledTimes(initialCalls + 1)
+        act(() => batch(() => {
+            $list.delete(poi.id)
+            $list.set('next', {...poi, id: 'next'})
+        }))
+        expect(canvasEvents.onClick).toHaveBeenLastCalledWith(expect.any(Function), expect.objectContaining({entity: 'next'}))
+        expect(canvasEvents.removeAllListenersByEntity).toHaveBeenCalledWith(poi.id)
     })
 
     it('releases Cesium listeners when the monitor unmounts', () => {

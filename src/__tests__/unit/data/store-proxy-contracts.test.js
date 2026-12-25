@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-05
- * Last modified: 2026-12-11
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,16 +22,14 @@ import { ui }                         from '@Core/stores/ui'
 import fs                             from 'node:fs'
 import path                           from 'node:path'
 import { fileURLToPath }              from 'node:url'
-import { proxy }                      from 'valtio'
-import { unstable_getInternalStates } from 'valtio/vanilla'
+import { isProxyObject, proxy }                      from 'valtio'
 import { describe, expect, it }       from 'vitest'
 
-const {proxyStateMap} = unstable_getInternalStates()
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const sourceRoots = ['src/core', 'src/components', 'src/Utils']
 const sourceExtensions = new Set(['.js', '.jsx', '.ts', '.tsx'])
 
-const isValtioProxy = value => Boolean(value && typeof value === 'object' && proxyStateMap.has(value))
+const isValtioProxy = value => Boolean(value && typeof value === 'object' && isProxyObject(value))
 
 const relativePath = file => path.relative(repoRoot, file).split(path.sep).join('/')
 
@@ -242,7 +240,6 @@ describe('Valtio static guardrails', () => {
         const allowedMaxByFile = {
             'src/core/stores/main.js':               8,
             'src/core/stores/ui.js':                 4,
-            'src/components/MainUI/MapPOI/Panel.jsx': 1,
         }
         const matches = sourceMatches(/\b(?:new\s+)?proxyMap\s*\(/)
 
@@ -250,10 +247,8 @@ describe('Valtio static guardrails', () => {
     })
 
     it('does not add new proxyMap identity replacements', () => {
-        const allowedMaxByFile = {
-            'src/components/MainUI/MapPOI/Panel.jsx': 1,
-        }
-        const matches = sourceMatches(/\.\w+\s*=\s*new\s+proxyMap\s*\(/)
+        const allowedMaxByFile = {}
+        const matches = sourceMatches(/\.\w+\s*=\s*(?:new\s+)?proxyMap\s*\(/)
 
         expect(unexpectedMatches(matches, allowedMaxByFile)).toEqual([])
     })

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -48,7 +48,6 @@ const observeStopClipPOIListChanges = state => {
         () => {
             state.stopClipPOIVisibilityCandidates = null
         },
-        true,
     ))
 }
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-26
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -56,7 +56,7 @@ import {
   WaTooltip,
 } from "@awesome.me/webawesome/dist/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSnapshot } from "valtio";
+import { trackWhole, useSnapshot } from 'valtio'
 import { scheduleCameraAdjustmentWidgetCenter } from "./cameraAdjustmentWidgetPosition";
 import { getOrbitWidgetConfig } from "./orbitWidgetConfig";
 import { getOrbitRPMGaugeIcon } from "./orbitWidgetPresentation";
@@ -218,8 +218,8 @@ export const PanoramaWidget = memo(() => {
   const rotate = useSnapshot(lgs.stores.ui.mainUI.rotate);
   const cameraSettings = useSnapshot(lgs.settings.ui.camera);
   const { toolBar } = useSnapshot(lgs.settings.ui.menu);
-  useSnapshot(lgs.settings.unitSystem);
-  useSnapshot(lgs.stores.ui.device);
+  trackWhole(useSnapshot(lgs.settings.unitSystem))
+  trackWhole(useSnapshot(lgs.stores.ui.device))
   const [finePointer, setFinePointer] = useState(hasFinePointer);
   const animationRef = useRef(null);
   const lastFrameRef = useRef(null);

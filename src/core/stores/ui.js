@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-06-30
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -146,9 +146,9 @@ export const ui = {
         current: {
             id:                    null,
         },
-        list:    new proxyMap(),
-        cache: new proxyMap(),
-        restrictions: new proxyMap(),
+        list:    proxyMap(),
+        cache: proxyMap(),
+        restrictions: proxyMap(),
         docked: {
             id:   null,
             size: 320,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-03-22
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,7 +31,7 @@ import { useSnapshot }                           from 'valtio'
  */
 export const MapPOIEditFilterPopup = memo(() => {
     const $poi = lgs.settings.poi
-    const poi = useSnapshot($poi, {sync: true})
+    const poi = useSnapshot($poi)
     const store = lgs.stores.main.components.pois
     const pois = useSnapshot(store)
     const drawers = useSnapshot(lgs.stores.ui.drawers)

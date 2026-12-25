@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-12
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,7 +37,7 @@ import {
     VerticalOrigin,
 } from 'cesium'
 import {useCallback, useEffect, useLayoutEffect, useRef} from 'react'
-import {proxy, useSnapshot} from 'valtio/index'
+import {proxy, useSnapshot} from 'valtio'
 
 const PIVOT_DRAG_HIT_SLOP = 14
 const PIVOT_DRAG_THRESHOLD = 5

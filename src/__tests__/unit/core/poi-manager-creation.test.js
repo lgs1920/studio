@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-28
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -75,6 +75,20 @@ afterEach(() => {
 })
 
 describe('POIManager interactive creation defaults', () => {
+    it('updates Journey indexes synchronously on insertion, reparenting, replacement and deletion', () => {
+        const manager = new POIManager()
+        manager.list.set('poi', {id: 'poi', parent: 'first'})
+        expect(manager.index('first').has('poi')).toBe(true)
+        manager.list.get('poi').parent = 'second'
+        expect(manager.index('first').has('poi')).toBe(false)
+        expect(manager.index('second').has('poi')).toBe(true)
+        manager.list.set('poi', {id: 'poi', parent: 'third'})
+        expect(manager.index('second').has('poi')).toBe(false)
+        expect(manager.index('third').has('poi')).toBe(true)
+        manager.list.delete('poi')
+        expect(manager.index('third').has('poi')).toBe(false)
+    })
+
     it('stops a POI camera orbit before deleting its target', async () => {
         const manager = new POIManager()
         const callOrder = []

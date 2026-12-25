@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-02
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,7 +23,7 @@ import { CameraUtils }                                       from '@Utils/cesium
 import { foot, meter, UnitUtils }                            from '@Utils/UnitUtils'
 import { WaIcon }                                            from '@awesome.me/webawesome/dist/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { snapshot, useSnapshot }                             from 'valtio'
+import { snapshot, trackWhole, useSnapshot }                             from 'valtio'
 
 const CAMERA_PANEL_UPDATE_DELAY = 250
 
@@ -141,11 +141,11 @@ const CameraMetric = ({bindLiveRef, metricKey, value, className, text, units, pr
  * @returns {JSX.Element|null} Camera information widget
  */
 export const CameraAndTargetPanel = () => {
-    const storeCamera = useSnapshot(lgs.stores.main.components.camera)
+    const storeCamera = trackWhole(useSnapshot(lgs.stores.main.components.camera))
     const $ui = lgs.settings.ui
     const ui = useSnapshot($ui)
-    useSnapshot(lgs.settings.unitSystem)
-    useSnapshot(lgs.settings.coordinateSystem)
+    trackWhole(useSnapshot(lgs.settings.unitSystem))
+    trackWhole(useSnapshot(lgs.settings.coordinateSystem))
     const rotate = useSnapshot(lgs.stores.ui.mainUI.rotate)
     const panorama = useSnapshot(lgs.stores.ui.mainUI.panorama)
     const liveRefs = useRef({})

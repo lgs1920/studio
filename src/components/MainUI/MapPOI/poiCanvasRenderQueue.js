@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-11
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -178,7 +178,7 @@ export const createPOICanvasRenderQueue = (maxConcurrent = 2, dependencies = {})
             currentReplayStore = replayStore
             removeReplaySubscription = null
             if (replayStore) {
-                removeReplaySubscription = subscribe(replayStore, handleReplayUpdate, true)
+                removeReplaySubscription = subscribe(replayStore, handleReplayUpdate)
             }
         }
     }

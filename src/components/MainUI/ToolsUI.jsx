@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -41,7 +41,7 @@ import {
 import {updateReplaySceneTransitionStep} from '@Core/ui/replay/ReplaySceneTransition'
 import { JourneyToolbarWidget }     from '@Editor/JourneyToolbarWidget'
 import { useEffect, useRef } from 'react'
-import { useSnapshot }              from 'valtio/index'
+import { useSnapshot }              from 'valtio'
 import {hydrateDockedWidget} from '@Core/ui/widget-manager/WidgetDockManager'
 
 export const ToolsUI = () => {

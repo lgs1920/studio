@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-04
- * Last modified: 2026-11-26
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,7 +18,7 @@ import { SCENE_MODE_3D, SCENE_MODES }                              from '@Core/c
 import { LGSPopup }                                           from '@Components/LGSPopup'
 import { WaButton, WaIcon, WaTooltip }                        from '@awesome.me/webawesome/dist/react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { useSnapshot }                                             from 'valtio/index'
+import { useSnapshot }                                             from 'valtio'
 
 /**
  * Component to select the scene mode via a Web Awesome popup.

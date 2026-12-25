@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-28
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,7 +21,7 @@ import { ensureLayerColorSettings } from '@Utils/cesium/LayerColorSettingsUtils'
 import { LayersUtils }                         from '@Utils/cesium/LayersUtils'
 import { WaButton, WaCard, WaIcon, WaTooltip } from '@awesome.me/webawesome/dist/react'
 import { useEffect }                           from 'react'
-import { useSnapshot }                         from 'valtio/index'
+import { useSnapshot }                         from 'valtio'
 
 /**
  * Component to manage layer-specific visual settings like hue, saturation, etc.

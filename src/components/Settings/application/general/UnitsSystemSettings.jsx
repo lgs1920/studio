@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-26
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,7 @@
 
 import { DD, DMS, IMPERIAL, INTERNATIONAL }         from '@Utils/UnitUtils'
 import { WaDivider, WaIcon, WaRadio, WaRadioGroup } from '@awesome.me/webawesome/dist/react'
-import { useSnapshot }                              from 'valtio/index'
+import { useSnapshot }                              from 'valtio'
 
 export const UnitsSystemSettings = (props) => {
 
