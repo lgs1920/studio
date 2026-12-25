@@ -9,7 +9,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-19
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -1323,8 +1323,14 @@ describe('FixPathEditor map input ownership', () => {
                 },
             }
         })
+        // Section A claims point 2, so fixing both ends of section B adds only point 6 as context.
+        const expectedPointIds = fixtureSection.controlPoints.map(point => point.id)
+        if (sectionIdToDelete === 'section-b' && fixtureSection.endIndex === 5) {
+            expectedPointIds.push('fix-point-0-6')
+        }
         await waitFor(() => expect([...document.querySelectorAll('.fix-path-correction-point-row')]
-            .filter(row => row.dataset.correctionId === sectionIdToDelete).length).toBe(fixtureSection.controlPoints.length))
+            .filter(row => row.dataset.correctionId === sectionIdToDelete)
+            .map(row => row.dataset.controlPointId).sort()).toEqual([...expectedPointIds].sort()))
         const selectedSectionRows = [...document.querySelectorAll('.fix-path-correction-point-row')]
             .filter(row => row.dataset.correctionId === sectionIdToDelete)
         expect(selectedSectionRows.length).toBeGreaterThan(1)
