@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-04-08
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -43,6 +43,7 @@ import { getOrbitSettings }   from './OrbitSettings'
 import {getBasicReplaySettings, migrateLegacyBasicReplaySettings} from './ui/replay/ReplayModeSettings'
 import {normalizeJourneyReplayVideoTimeline} from './ui/replay/ReplayTimelinePersistence'
 import {normalizeReplayCropZone} from './ui/replay/ReplayCropSettings'
+import { normalizeJourneySnowSettings } from './ui/JourneySnowSettings'
 import { Track }              from './Track'
 
 const START_STOP_TOO_CLOSE_DISTANCE = 100
@@ -63,6 +64,7 @@ export class Journey extends MapElement {
     activity
     activitySettings
     renderSmoothing
+    snow = {enabled: false, height: 1000}
     sourceMetadata = null
 
     origin                                     // initial geoJson
@@ -89,6 +91,7 @@ export class Journey extends MapElement {
         super(CURRENT_JOURNEY)
         this.fixPathEnabled = options.fixPathEnabled === true
         this.fixPathCorrectionData = normalizeFixPathCorrectionData(options.fixPathCorrectionData)
+        this.snow = normalizeJourneySnowSettings(options.snow)
 
 
         if (title) {
@@ -344,6 +347,7 @@ export class Journey extends MapElement {
         let instance = super.deserialize(props)
         instance.fixPathEnabled = instance.fixPathEnabled === true
         instance.fixPathCorrectionData = normalizeFixPathCorrectionData(instance.fixPathCorrectionData)
+        instance.snow = normalizeJourneySnowSettings(instance.snow)
         delete instance.antiCliffCorrection
         delete instance.antiCliffCorrectionData
         delete instance.antiCliffCorrectionAvailable
@@ -387,6 +391,7 @@ export class Journey extends MapElement {
         delete persistedJourney.antiCliffCorrectionAvailable
         persistedJourney.fixPathEnabled = persistedJourney.fixPathEnabled === true
         persistedJourney.fixPathCorrectionData = normalizeFixPathCorrectionData(persistedJourney.fixPathCorrectionData)
+        persistedJourney.snow = normalizeJourneySnowSettings(persistedJourney.snow)
         return super.serialize({...persistedJourney, ...{__class: Journey}})
     }
 

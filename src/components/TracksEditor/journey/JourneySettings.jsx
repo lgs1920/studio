@@ -40,6 +40,8 @@ import {
 }                                     from '@Core/Elevation/ElevationServer'
 import { Journey }                    from '@Core/Journey'
 import { Export }                     from '@Core/ui/Export'
+import { normalizeJourneySnowSettings } from '@Core/ui/JourneySnowSettings'
+import { JourneySnowSettings }        from '@Editor/journey/JourneySnowSettings'
 import { UI_ACTIONS, UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import {
     RemoveJourney,
@@ -226,6 +228,8 @@ export const JourneySettings = () => {
             journey?.visible !== false,
             journey?.POIsVisible !== false,
             journey?.fixPathEnabled === true,
+            journey?.snow?.enabled === true,
+            journey?.snow?.height ?? 1000,
             journey?.fixPathCorrectionData?.revision ?? 0,
             journey?.tracks?.size ?? 0,
             journey?.pois?.size ?? 0,
@@ -396,6 +400,34 @@ export const JourneySettings = () => {
         track?.addToEditor()
         Utils.renderJourneySettings()
         __.ui.profiler.draw()
+    }
+
+    /** Persist snow settings for the Journey currently open in the drawer. */
+    const setJourneySnowSettings = async patch => {
+        const currentJourney = $journeyEditor.journey
+        if (!currentJourney || currentJourney.slug !== journeySlug) {
+            return
+        }
+
+        const previous = normalizeJourneySnowSettings(currentJourney.snow)
+        const next = normalizeJourneySnowSettings({...previous, ...patch})
+        if (previous.enabled === next.enabled && previous.height === next.height) {
+            return
+        }
+
+        currentJourney.snow = next
+        try {
+            await Utils.updateJourney(UPDATE_JOURNEY_SILENTLY, {focus: false})
+        }
+        catch (error) {
+            currentJourney.snow = previous
+            console.error('[JourneySettings] Failed to update snow settings:', error)
+            UIToast.error({
+                caption: 'Snow settings update failed',
+                text:    'The Journey could not be updated with the selected snow settings.',
+                errors:  error,
+            })
+        }
     }
 
     /**
@@ -926,6 +958,7 @@ export const JourneySettings = () => {
                                 <LGSScrollbars>
                                     <WaCard className="lgs--track-data lgs--journey-edit-card" appearance="plain">
                                         <div className="lgs--details-list lgs--journey-edit-details-list">
+                                            <JourneySnowSettings journey={journey} onChange={setJourneySnowSettings}/>
                                             <WaCard className="lgs--journey-track-style-card" appearance="plain">
                                                 {journey.tracks.size === 1 && <TrackStyleSettings showTitle={false}/>}
                                                 <TrackSettings/>

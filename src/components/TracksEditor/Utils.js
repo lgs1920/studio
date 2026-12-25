@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-24
- * Last modified: 2026-11-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -245,7 +245,7 @@ export class Utils {
      * Re compute metrix //TODO voir one peut paseprendre le anciens(tant que DEM n'a pa change)
      *
      * @param {Number} action
-     * @return {Journey}
+     * @return {Promise<Journey>}
      */
     static updateJourney = async (action, {focus = action !== UPDATE_JOURNEY_SILENTLY} = {}) => {
 
