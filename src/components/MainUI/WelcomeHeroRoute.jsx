@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -34,6 +34,7 @@ const ROUTE_CYCLE_FADE_DURATION = 180
 const ROUTE_CYCLE_MIN_TRACE_OPACITY = 0.72
 const ROUTE_CYCLE_END_HOLD_DURATION = 50
 const ROUTE_EDGE_OVERSHOOT_PX = 16
+const ROUTE_EDGE_INSET_PX = 32
 const ROUTE_BASE_ROTATION_X = 0.42
 const ROUTE_BASE_ROTATION_Y = -0.62
 const ROUTE_BASE_ROTATION_Z = 0.06
@@ -209,9 +210,10 @@ const readThemeColor = (layer, property, fallback) => {
  * @param {boolean} active - Whether the route should animate.
  * @param {boolean} showPoiMarkers - Whether route location markers should render.
  * @param {number} markerScale - Scale applied to the moving route marker.
+ * @param {boolean} fitRouteInsideCanvas - Whether route endpoints must remain inside the canvas.
  * @returns {{dispose: () => void, setActive: (active: boolean) => void}} Route controls.
  */
-const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers, markerScale) => {
+const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers, markerScale, fitRouteInsideCanvas) => {
     const worker = new Worker(new URL('./WelcomeHeroRoute.worker.js', import.meta.url), {type: 'module'})
     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
     let isActive = active === true
@@ -287,6 +289,7 @@ const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers, marker
         reducedMotion: reducedMotionQuery.matches,
         markerScale,
         showPoiMarkers,
+        fitRouteInsideCanvas,
         visible: isActive && isIntersecting && !document.hidden,
         width: bounds.width,
         ...palette,
@@ -349,9 +352,10 @@ const setupRouteWorker = (layer, canvas, onError, active, showPoiMarkers, marker
  * @param {boolean} active - Whether the route should animate.
  * @param {boolean} showPoiMarkers - Whether route location markers should render.
  * @param {number} markerScale - Scale applied to the moving route marker.
+ * @param {boolean} fitRouteInsideCanvas - Whether route endpoints must remain inside the canvas.
  * @returns {{dispose: () => void, setActive: (active: boolean) => void}} Route controls.
  */
-const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers, markerScale) => {
+const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers, markerScale, fitRouteInsideCanvas) => {
     const THREE = modules.three
     const {Line2} = modules.line2
     const {LineGeometry} = modules.lineGeometry
@@ -454,17 +458,18 @@ const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers, mar
     }
 
     /**
-     * Projects a canvas-edge point a few CSS pixels beyond the viewport into route-local coordinates.
+     * Projects a canvas-edge point into route-local coordinates with the requested inset.
      *
      * @param {string} edge - Canvas edge used by the route endpoint.
      * @param {number} depth - World-space Z position for the endpoint.
-     * @returns {THREE.Vector3} Route-local endpoint just outside the canvas.
+     * @returns {THREE.Vector3} Route-local endpoint at or just inside the canvas edge.
      */
     const getScreenEdgePoint = (edge, depth) => {
         const width = Math.max(1, dimensions.width)
         const height = Math.max(1, dimensions.height)
-        const horizontalOffset = ROUTE_EDGE_OVERSHOOT_PX * 2 / width
-        const verticalOffset = ROUTE_EDGE_OVERSHOOT_PX * 2 / height
+        const edgeOffset = fitRouteInsideCanvas ? -ROUTE_EDGE_INSET_PX : ROUTE_EDGE_OVERSHOOT_PX
+        const horizontalOffset = edgeOffset * 2 / width
+        const verticalOffset = edgeOffset * 2 / height
         const ndcX = edge === 'left'
             ? -1 - horizontalOffset
             : edge === 'right'
@@ -903,10 +908,10 @@ const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers, mar
 /**
  * Renders the persistent Three.js route backdrop used by the Studio welcome hero.
  *
- * @param {{active?: boolean, markerScale?: number, mountInSplash?: boolean, showPoiMarkers?: boolean, useWorker?: boolean}} props - Route mounting options.
+ * @param {{active?: boolean, fitRouteInsideCanvas?: boolean, markerScale?: number, mountInSplash?: boolean, showPoiMarkers?: boolean, useWorker?: boolean}} props - Route mounting options.
  * @returns {JSX.Element} Decorative route canvas.
  */
-export const WelcomeHeroRoute = ({active = true, markerScale = 1, mountInSplash = false, showPoiMarkers = true, useWorker = true}) => {
+export const WelcomeHeroRoute = ({active = true, fitRouteInsideCanvas = false, markerScale = 1, mountInSplash = false, showPoiMarkers = true, useWorker = true}) => {
     const suppressRoute = mountInSplash
         && typeof document !== 'undefined'
         && Boolean(document.querySelector('[data-lgs-boot-route-host]'))
@@ -948,7 +953,15 @@ export const WelcomeHeroRoute = ({active = true, markerScale = 1, mountInSplash 
                     return
                 }
 
-                const controller = setupRouteAnimation(layer, fallbackCanvas, modules, activeRef.current, showPoiMarkers, markerScale)
+                const controller = setupRouteAnimation(
+                    layer,
+                    fallbackCanvas,
+                    modules,
+                    activeRef.current,
+                    showPoiMarkers,
+                    markerScale,
+                    fitRouteInsideCanvas,
+                )
                 cleanup = controller.dispose
                 routeController.current = controller
                 delete layer.dataset.routeError
@@ -975,7 +988,15 @@ export const WelcomeHeroRoute = ({active = true, markerScale = 1, mountInSplash 
 
             try {
                 if (useWorker && typeof Worker !== 'undefined' && typeof canvas.transferControlToOffscreen === 'function') {
-                    const controller = setupRouteWorker(layer, canvas, startMainThreadFallback, activeRef.current, showPoiMarkers, markerScale)
+                    const controller = setupRouteWorker(
+                        layer,
+                        canvas,
+                        startMainThreadFallback,
+                        activeRef.current,
+                        showPoiMarkers,
+                        markerScale,
+                        fitRouteInsideCanvas,
+                    )
                     cleanup = controller.dispose
                     routeController.current = controller
                     return
@@ -997,7 +1018,7 @@ export const WelcomeHeroRoute = ({active = true, markerScale = 1, mountInSplash 
             routeController.current = null
             cleanup()
         }
-    }, [markerScale, showPoiMarkers, useWorker])
+    }, [fitRouteInsideCanvas, markerScale, showPoiMarkers, useWorker])
 
     if (suppressRoute) {
         return null

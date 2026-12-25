@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,6 +28,7 @@ const ROUTE_CYCLE_FADE_DURATION = 180
 const ROUTE_CYCLE_MIN_TRACE_OPACITY = 0.72
 const ROUTE_CYCLE_END_HOLD_DURATION = 50
 const ROUTE_EDGE_OVERSHOOT_PX = 16
+const ROUTE_EDGE_INSET_PX = 32
 const ROUTE_BASE_ROTATION_X = 0.42
 const ROUTE_BASE_ROTATION_Y = -0.62
 const ROUTE_BASE_ROTATION_Z = 0.06
@@ -165,17 +166,18 @@ const getNormal = (direction) => {
 }
 
 /**
- * Projects a canvas-edge point a few CSS pixels beyond the viewport into route-local coordinates.
+ * Projects a canvas-edge point into route-local coordinates with the requested inset.
  *
  * @param {string} edge - Canvas edge used by the route endpoint.
  * @param {number} depth - World-space Z position for the endpoint.
- * @returns {THREE.Vector3} Route-local endpoint just outside the canvas.
+ * @returns {THREE.Vector3} Route-local endpoint at or just inside the canvas edge.
  */
 const getScreenEdgePoint = (edge, depth) => {
     const width = Math.max(1, viewportWidth)
     const height = Math.max(1, viewportHeight)
-    const horizontalOffset = ROUTE_EDGE_OVERSHOOT_PX * 2 / width
-    const verticalOffset = ROUTE_EDGE_OVERSHOOT_PX * 2 / height
+    const edgeOffset = fitRouteInsideCanvas ? -ROUTE_EDGE_INSET_PX : ROUTE_EDGE_OVERSHOOT_PX
+    const horizontalOffset = edgeOffset * 2 / width
+    const verticalOffset = edgeOffset * 2 / height
     const ndcX = edge === 'left'
         ? -1 - horizontalOffset
         : edge === 'right'
@@ -330,6 +332,7 @@ let routeColor
 let glowColor
 let showPoiMarkers = true
 let markerScale = 1
+let fitRouteInsideCanvas = false
 let reducedMotion = false
 let visible = true
 let animationFrame = null
@@ -558,6 +561,7 @@ self.onmessage = ({data}) => {
         glowColor = data.glowColor
         markerScale = Number.isFinite(data.markerScale) ? Math.max(0, Math.min(1, data.markerScale)) : 1
         showPoiMarkers = data.showPoiMarkers !== false
+        fitRouteInsideCanvas = data.fitRouteInsideCanvas === true
         poiReached = showPoiMarkers ? POI_PROGRESS.map(() => false) : []
         visible = data.visible !== false
         reducedMotion = data.reducedMotion

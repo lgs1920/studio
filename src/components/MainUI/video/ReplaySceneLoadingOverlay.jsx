@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-21
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -99,7 +99,12 @@ export const ReplaySceneLoadingOverlay = memo(() => {
                     )}
                 </div>
                 <div className="replay-scene-loading-route-frame">
-                    <WelcomeHeroRoute active={isVisible} markerScale={0.65} showPoiMarkers={false}/>
+                    <WelcomeHeroRoute
+                        active={isVisible}
+                        fitRouteInsideCanvas
+                        markerScale={0.65}
+                        showPoiMarkers={false}
+                    />
                 </div>
             </div>
         </div>,
