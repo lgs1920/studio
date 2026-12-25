@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-03
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -818,6 +818,7 @@ export const normalizeJourneyReplaySettings = (settings = {}) => {
 
     return {
         userMode,
+        preparationHeaderPosition: settings?.preparationHeaderPosition === 'bottom' ? 'bottom' : 'top',
         ...(Object.keys(camBallVisibility).length > 0 ? {camBallVisibility} : {}),
         ...(typeof settings?.camPreviewVisible === 'boolean'
             ? {camPreviewVisible: settings.camPreviewVisible}

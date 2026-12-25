@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -60,6 +60,7 @@ import {readReplayExpertEditorSplitPositions, writeReplayExpertEditorSplitPositi
 import {traceReplayExpertPreparationStage} from '@Core/ui/replay/ReplayVideoTraceDebug'
 import {ReplayVideoPreparationHeader} from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
 import {formatReplayVideoSummaryDuration} from '@Core/ui/replay/ReplayVideoPreparationSummary'
+import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
 import {WaButton, WaIcon, WaSlider, WaSplitPanel, WaSwitch, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
@@ -279,8 +280,15 @@ export const ReplayExpertEditor = () => {
     const video = useSnapshot($video)
     const main = useSnapshot(lgs.stores.main)
     const replay = useSnapshot(lgs.stores.replay)
-    const replaySettings = useSnapshot(lgs.settings.ui.replay)
-    const videoSettings = useSnapshot(lgs.settings.ui.video)
+    const $uiSettings = lgs.settings.ui
+    /** Select a stable nested Replay settings proxy when the root settings change. */
+    const selectReplaySettings = useCallback(settings => settings?.replay, [])
+    /** Select a stable nested video settings proxy when the root settings change. */
+    const selectVideoSettings = useCallback(settings => settings?.video, [])
+    const $replaySettings = useProxyValue($uiSettings, selectReplaySettings)
+    const $videoSettings = useProxyValue($uiSettings, selectVideoSettings)
+    const replaySettings = useOptionalSnapshot($replaySettings)
+    const videoSettings = useOptionalSnapshot($videoSettings)
     const preparationHeaderPosition = replaySettings.preparationHeaderPosition === 'bottom' ? 'bottom' : 'top'
     const {drawer: replayDrawerPlacement} = useSnapshot(lgs.editorSettingsProxy.menu)
     const expertPanelSlot = replayDrawerPlacement === END ? END : START

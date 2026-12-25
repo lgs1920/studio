@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -364,14 +364,19 @@ describe('Replay Expert editor preview', () => {
     })
 
     it.each([
-        ['top', 'bottom', 'Move Replay preparation header to bottom'],
-        ['bottom', 'top', 'Move Replay preparation header to top'],
-    ])('tracks %s and %s preparation header placement for drawer bounds', async (initialPosition, nextPosition, positionAction) => {
+        ['top', 'bottom', 'Move Replay preparation header to bottom', 'chevron-down'],
+        ['bottom', 'top', 'Move Replay preparation header to top', 'chevron-up'],
+    ])('tracks %s and %s preparation header placement for drawer bounds', async (initialPosition, nextPosition, positionAction, positionIcon) => {
         lgs.settings.ui.replay.preparationHeaderPosition = initialPosition
         const {unmount} = render(<ReplayExpertEditor/>, {container: root})
 
         expect(root.classList.contains('lgs-replay-expert-editor-header-bottom')).toBe(initialPosition === 'bottom')
         expect(root.classList.contains('lgs-replay-expert-editor-fullscreen')).toBe(false)
+        expect(screen.getByRole('button', {name: positionAction}).querySelector(`[data-icon="${positionIcon}"]`)).not.toBeNull()
+
+        await act(async () => {
+            lgs.settings.ui.replay = proxy({preparationHeaderPosition: initialPosition})
+        })
 
         await act(async () => {
             fireEvent.click(screen.getByRole('button', {name: positionAction}))
@@ -386,6 +391,16 @@ describe('Replay Expert editor preview', () => {
 
         unmount()
         expect(root.classList.contains('lgs-replay-expert-editor-header-bottom')).toBe(false)
+    })
+
+    it('follows replacement of the nested Replay settings proxy', async () => {
+        render(<ReplayExpertEditor/>, {container: root})
+
+        await act(async () => {
+            lgs.settings.ui.replay = proxy({preparationHeaderPosition: 'bottom'})
+        })
+
+        expect(root.classList.contains('lgs-replay-expert-editor-header-bottom')).toBe(true)
     })
 
     it('renders the Expert video summary in the shared preparation header', () => {

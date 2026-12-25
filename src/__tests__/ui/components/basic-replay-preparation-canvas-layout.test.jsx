@@ -9,20 +9,21 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-23
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {cleanup, render} from '@testing-library/react'
+import {act, cleanup, render} from '@testing-library/react'
 import {proxy} from 'valtio'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('@Components/JourneyReplay/ReplayVideoPreparationHeader', () => ({
-    ReplayVideoPreparationHeader: () => (
+    ReplayVideoPreparationHeader: ({position}) => (
         <div
             className="replay-video-preparation-header--overlay"
+            data-position={position}
             ref={element => {
                 if (element) {
                     element.getBoundingClientRect = () => new DOMRect(0, 0, 1024, 100)
@@ -34,7 +35,6 @@ vi.mock('@Components/JourneyReplay/ReplayVideoPreparationHeader', () => ({
 vi.mock('@Core/ui/replay/ReplayVideoPreparationSummary', () => ({
     resolveBasicReplayPreparationVideoSummary: () => ({summaryItems: []}),
 }))
-vi.mock('@Utils/ValtioUtils', () => ({useOptionalSnapshot: value => value}))
 vi.mock('@Utils/cesium/SceneRenderScheduler', () => ({requestSceneRender: vi.fn()}))
 
 import {BasicReplayVideoPreparationHeader} from '@Components/JourneyReplay/BasicReplayVideoPreparationHeader'
@@ -47,7 +47,7 @@ afterEach(() => {
 })
 
 describe('Basic Replay preparation canvas layout', () => {
-    it('sizes Cesium to the displayed canvas while retaining overlay transform coordinates', () => {
+    it('follows header-position changes while sizing Cesium to the displayed canvas', async () => {
         const appContainer = document.createElement('div')
         appContainer.id = 'lgs1920-container'
         const viewerContainer = document.createElement('div')
@@ -65,10 +65,11 @@ describe('Basic Replay preparation canvas layout', () => {
             replay: proxy({basicPreparationActive: true}),
             ui: {video: proxy({editing: true})},
         }
+        const settings = {ui: proxy({replay: {preparationHeaderPosition: 'top'}, video: {}})}
         vi.stubGlobal('lgs', {
             viewer,
             stores,
-            settings: {ui: {replay: proxy({preparationHeaderPosition: 'top'}), video: proxy({})}},
+            settings,
         })
         const view = render(<BasicReplayVideoPreparationHeader/>)
         const expectedScale = (window.innerHeight - 100) / 720
@@ -82,8 +83,15 @@ describe('Basic Replay preparation canvas layout', () => {
             .toBeCloseTo(720 * expectedScale)
         expect(viewer.forceResize).toHaveBeenCalledOnce()
 
+        await act(async () => {
+            settings.ui.replay = proxy({preparationHeaderPosition: 'bottom'})
+            await Promise.resolve()
+        })
+        expect(document.querySelector('.replay-video-preparation-header--overlay').dataset.position).toBe('bottom')
+        expect(appContainer.classList.contains('lgs-basic-replay-preparation-header-bottom')).toBe(true)
+
         view.unmount()
         expect(document.body.style.getPropertyValue('--lgs-basic-replay-preview-viewer-width')).toBe('')
-        expect(viewer.forceResize).toHaveBeenCalledTimes(2)
+        expect(viewer.forceResize).toHaveBeenCalledTimes(3)
     })
 })

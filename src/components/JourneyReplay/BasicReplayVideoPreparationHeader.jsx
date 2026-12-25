@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,8 +32,9 @@ export const BasicReplayVideoPreparationHeader = () => {
     const main = useOptionalSnapshot(app?.stores?.main)
     const replay = useOptionalSnapshot(app?.stores?.replay)
     const video = useOptionalSnapshot(app?.stores?.ui?.video)
-    const replaySettings = useOptionalSnapshot(app?.settings?.ui?.replay)
-    const videoSettings = useOptionalSnapshot(app?.settings?.ui?.video)
+    const uiSettings = useOptionalSnapshot(app?.settings?.ui)
+    const replaySettings = uiSettings?.replay
+    const videoSettings = uiSettings?.video
 
     const videoCaptureActive = video.preRecording === true
         || video.exporting === true

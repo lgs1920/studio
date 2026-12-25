@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -180,6 +180,7 @@ describe('replay settings normalization', () => {
                 ui: {
                     replay: {
                         duration: 42,
+                        preparationHeaderPosition: 'bottom',
                         camera: {altitude: 900, pitch: -25, cameraAngle: 70, driftSensitivity: 0.4},
                         basic: {
                             duration: 20,
@@ -193,6 +194,7 @@ describe('replay settings normalization', () => {
         try {
             const settings = ensureJourneyReplaySettings()
             expect(settings.duration).toBe(42)
+            expect(settings.preparationHeaderPosition).toBe('bottom')
             expect(settings.basic.duration).toBe(20)
             expect(settings.camera).not.toHaveProperty('altitude')
             expect(settings.camera).not.toHaveProperty('pitch')
