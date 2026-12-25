@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -200,6 +200,83 @@ describe('getReplayVideoOverlayMetrics', () => {
                 w: 160,
                 h: 90,
             }),
+        )
+    })
+
+    it('composes Basic Dynamic Stats during Record despite an older Expert timeline', async () => {
+        const widgetId = 'dynamic-stats-widget#basic-replay'
+        const widgetEl = document.createElement('div')
+        const widgetCanvas = document.createElement('canvas')
+        widgetCanvas.className = 'lgs-widget-canvas'
+        widgetCanvas.width = 160
+        widgetCanvas.height = 90
+        widgetCanvas.style.width = '160px'
+        widgetCanvas.style.height = '90px'
+        widgetEl.appendChild(widgetCanvas)
+        const composer = {
+            addOverlay: vi.fn(),
+            beginUpdate: vi.fn(),
+            endUpdate: vi.fn(),
+        }
+        globalThis.lgs = {
+            theJourney: {
+                slug: 'journey-basic-record',
+                replay: {basic: {showDynamicStats: true}},
+            },
+            settings: {ui: {replay: {userMode: 'basic'}}},
+            stores: {
+                ui: {
+                    video: {exporting: true},
+                    widget: {
+                        list: new Map([[widgetId, {
+                            widgetsBoard: 'video-crop-zone',
+                            replayMode: 'basic',
+                            zIndex: 1,
+                        }]]),
+                    },
+                },
+                replay: {
+                    recordingSync: false,
+                    basicPreparationActive: true,
+                    preparationTimeline: {
+                        widgetManifest: ['dynamic-stats-widget#expert-replay'],
+                        tracks: [],
+                    },
+                    dynamicFrameState: {
+                        active: true,
+                        frameTimeMs: 2000,
+                        phase: {kind: 'post-replay', slot: 'post-replay'},
+                    },
+                    clipSequenceActive: true,
+                },
+            },
+            viewer: {container: document.createElement('div')},
+        }
+        globalThis.__ = {
+            ui: {
+                widgetManager: {
+                    getElementById: vi.fn(id => id === widgetId ? widgetEl : null),
+                    getWidgetConfig: vi.fn(() => ({position: {left: 12, top: 24}})),
+                },
+            },
+        }
+        vi.spyOn(Widget2Canvas, 'flush').mockResolvedValue(true)
+
+        const visibleWidgetKeys = await flushReplayVideoOverlayCanvases({
+            widgetKeys: [widgetId],
+            replay: globalThis.lgs.stores.replay,
+        })
+        expect(visibleWidgetKeys).toEqual([widgetId])
+
+        buildReplayVideoComposerOverlays({
+            composer,
+            cropRect: {left: 0, top: 0, width: 320, height: 180},
+            widgetKeys: visibleWidgetKeys,
+        })
+
+        expect(composer.addOverlay).toHaveBeenCalledWith(
+            widgetCanvas,
+            expect.objectContaining({x: 12, y: 24, w: 160, h: 90}),
         )
     })
 

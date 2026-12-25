@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-03
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -401,6 +401,41 @@ describe('JourneyStats', () => {
             expect(container.textContent).toContain('222')
             expect(container.textContent).toContain('99')
         })
+    })
+
+    it('keeps Basic Dynamic Stats visible while Record exports a post-Replay frame', () => {
+        const widgetId = 'dynamic-stats-widget#basic-replay'
+        globalThis.lgs.theJourney.replay = {basic: {showDynamicStats: true}}
+        globalThis.lgs.settings.widgets['dynamic-stats-widget'] = globalThis.lgs.settings.widgets['journey-stats-widget']
+        globalThis.lgs.stores.replay.recordingSync = false
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+        globalThis.lgs.stores.replay.dynamicFrameState = {
+            active: true,
+            playing: true,
+            phase: {kind: 'post-replay', slot: 'post-replay'},
+            sample: {
+                distanceFromStart: 120,
+                cumulativeElevationGain: 87,
+                journeyElapsedMillis: 4000,
+            },
+        }
+        globalThis.lgs.stores.ui.video.exporting = true
+
+        const {container} = render(
+            <JourneyStats
+                id={widgetId}
+                mode="dynamic"
+                widgetKey="dynamic-stats-widget"
+                widgetsBoard={VIDEO_WIDGETS_BOARD}
+                units={{distance: 'm', elevation: 'm', speed: 'km/h', pace: 'min/km'}}
+            />,
+        )
+
+        const widget = container.querySelector('.journey-stats-widget')
+        expect(widget).not.toBeNull()
+        expect(widget.dataset.videoOverlayVisible).toBe('true')
+        expect(widget.getAttribute('aria-hidden')).toBe('false')
+        expect(widget.textContent).toContain('120')
     })
 
     it('shows journey stats throughout the replay route while recording is active', async () => {

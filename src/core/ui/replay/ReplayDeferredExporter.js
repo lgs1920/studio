@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -3116,7 +3116,6 @@ export const runReplayDeferredMp4Export = async ({
     let replaySceneTileReadinessOptions = null
     let isolatedRenderHost = null
     let isolatedRenderTarget = null
-    let isolatedViewportDimensions = null
     let isolatedCanvasDimensions = null
     let restoreVisibleViewerExportGpuBudget = null
     let previousReplayExportFrame = null
@@ -3242,7 +3241,7 @@ export const runReplayDeferredMp4Export = async ({
                     outputDimensions.width / Math.max(1, poiReferenceWidth),
                     outputDimensions.height / Math.max(1, poiReferenceHeight),
                 )
-                isolatedViewportDimensions = {
+                const isolatedViewportDimensions = {
                     width: cropRect?.width ?? sourceViewport?.width ?? outputDimensions.width,
                     height: cropRect?.height ?? sourceViewport?.height ?? outputDimensions.height,
                 }
@@ -3305,7 +3304,6 @@ export const runReplayDeferredMp4Export = async ({
                 }
                 isolatedRenderHost = null
                 isolatedRenderTarget = null
-                isolatedViewportDimensions = null
                 replayVideoTraceDebug('export.render-host.isolated.failed', {
                     message: error?.message ?? String(error),
                 })
@@ -3859,10 +3857,11 @@ export const runReplayDeferredMp4Export = async ({
                             buildReplayVideoComposerOverlays({
                                 composer:      replayComposer,
                                 cropRect:      cropRect ?? {left: 0, top: 0, width: canvas.width, height: canvas.height},
-                                coordinateScale: cropRect && (isolatedViewportDimensions || composerWidth > 0)
+                                // The isolated camera viewport can exceed the logical encoder canvas.
+                                coordinateScale: cropRect && composerWidth > 0
                                     ? {
-                                        x: (isolatedViewportDimensions?.width ?? composerWidth) / Math.max(1, cropRect.width),
-                                        y: (isolatedViewportDimensions?.height ?? composerHeight) / Math.max(1, cropRect.height),
+                                        x: composerWidth / Math.max(1, cropRect.width),
+                                        y: composerHeight / Math.max(1, cropRect.height),
                                     }
                                     : null,
                                 replay,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-18
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -136,6 +136,17 @@ export const resolveReplayTimelineWidgetVisibility = ({
     const requestedWidgetType = getReplayVideoWidgetType(resolvedWidgetId)
     const requestedReplayMode = resolveReplayVideoWidgetMode(resolvedWidgetId, widgetEntry)
 
+    // Basic Replay has no widget timeline. Its owned widgets stay visible
+    // throughout Record, even when an older Expert timeline is still saved.
+    if (REPLAY_VIDEO_REQUIRED_WIDGET_TYPES.has(requestedWidgetType)) {
+        return true
+    }
+    if (requestedReplayMode === REPLAY_VIDEO_MODE_BASIC
+        && isJourneyReplayBasicMode({replay: replayState})
+        && ['compass-widget', 'dynamic-stats-widget', 'profile-widget'].includes(requestedWidgetType)) {
+        return true
+    }
+
     const timelineWidgetIds = normalizeReplayTimelineWidgetIds([
         ...(preparationTimeline?.widgetManifest ?? []),
         ...(tracks ?? []).filter(track => track?.id !== 'replay' && track?.kind !== 'replay')
@@ -146,16 +157,6 @@ export const resolveReplayTimelineWidgetVisibility = ({
         .map(id => getReplayVideoWidgetModeFromId(id) ?? resolveReplayVideoWidgetMode(id)))
     if (timelineReplayModes.size === 1 && !timelineReplayModes.has(requestedReplayMode)) {
         return null
-    }
-
-    if (REPLAY_VIDEO_REQUIRED_WIDGET_TYPES.has(requestedWidgetType)) {
-        return true
-    }
-
-    if (requestedReplayMode === REPLAY_VIDEO_MODE_BASIC
-        && isJourneyReplayBasicMode({replay: replayState})
-        && ['compass-widget', 'profile-widget'].includes(requestedWidgetType)) {
-        return true
     }
     if (!Array.isArray(tracks)) {
         return null
@@ -267,7 +268,13 @@ const videoOverlayModeForWidgetId = (widgetId = '') => {
     return VIDEO_STATS_WIDGET_MODES[baseId] ?? null
 }
 
+/**
+ * Return whether linked Replay or Basic preparation owns the video widget timeline.
+ * @param {Object|null} [replay=defaultReplayStore()] - Runtime Replay state.
+ * @returns {boolean} Whether Replay visibility rules apply.
+ */
 export const isJourneyReplayLinked = (replay = defaultReplayStore()) => replay?.recordingSync === true
+    || replay?.basicPreparationActive === true
     || (replay === defaultReplayStore() && globalThis.lgs?.settings?.ui?.replay?.recordingSync === true)
 
 /**
@@ -415,6 +422,19 @@ const resolveReplayStatsWidgetVisibility = ({
     linked = undefined,
 } = {}) => {
     const replayState = resolveReplayVisibilityState({replay, controller})
+    const basicDynamicStatsEntry = widgetId
+        ? globalThis.lgs?.stores?.ui?.widget?.list?.get?.(widgetId)
+        : null
+    const isBasicDynamicStats = Boolean(widgetId)
+        && mode === 'dynamic'
+        && getReplayVideoWidgetType(widgetId) === 'dynamic-stats-widget'
+        && resolveReplayVideoWidgetMode(widgetId, basicDynamicStatsEntry) === REPLAY_VIDEO_MODE_BASIC
+        && isJourneyReplayBasicMode({replay: replayState})
+        && (linked ?? isJourneyReplayLinked(replay))
+    if (isBasicDynamicStats) {
+        return true
+    }
+
     const phase = normalizeReplayFramePhase(replayState?.framePhase ?? replayState?.phase ?? null)
     if (phase && (
         phase.slot === REPLAY_VIDEO_PHASE_PRE_REPLAY

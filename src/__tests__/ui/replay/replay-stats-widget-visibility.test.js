@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-02
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import {
     resolveReplayExportFrameState,
     resolveReplayTimelineWidgetVisibility,
     resolveReplayVisibilityState,
+    resolveReplayVideoProfileWidgetVisibility,
     resolveReplayVideoStatsWidgetVisibility,
     resolveVideoOverlayVisibility,
     shouldRenderVideoBoardWidget,
@@ -94,6 +95,66 @@ describe('replay stats widget visibility', () => {
         globalThis.lgs.settings.ui.replay.recordingSync = true
 
         expect(shouldShowDynamicStatsWidget(globalThis.lgs.stores.replay)).toBe(true)
+    })
+
+    it('shows Basic Dynamic Stats without a timeline like Profile', () => {
+        const widgetId = 'dynamic-stats-widget#basic-replay'
+        const replay = {
+            recordingSync: false,
+            basicPreparationActive: true,
+            dynamicFrameState: {
+                active: true,
+                frameTimeMs: 2000,
+                phase: {kind: 'replay', slot: 'replay'},
+            },
+        }
+        Object.assign(globalThis.lgs.stores.ui.video, {
+            editing: false,
+            exporting: true,
+            preRecording: false,
+        })
+
+        expect(resolveReplayVideoStatsWidgetVisibility({mode: 'dynamic', widgetId, replay})).toBe(true)
+        expect(resolveReplayVideoProfileWidgetVisibility({replay})).toBe(true)
+        expect(resolveVideoOverlayVisibility({widgetId, replay})).toBe(true)
+    })
+
+    it('keeps Basic Dynamic Stats visible through the Record end phase like Profile', () => {
+        globalThis.lgs.stores.ui.video.exporting = true
+        const replay = {
+            recordingSync: false,
+            basicPreparationActive: true,
+            active: true,
+            clipSequenceActive: true,
+            replayFramePhase: {kind: 'post-replay', slot: 'post-replay'},
+        }
+        const widgetId = 'dynamic-stats-widget#basic-replay'
+
+        expect(resolveReplayVideoStatsWidgetVisibility({mode: 'dynamic', widgetId, replay})).toBe(true)
+        expect(resolveReplayTimelineWidgetVisibility({widgetId: 'profile-widget#basic-replay', replay})).toBe(true)
+        expect(resolveVideoOverlayVisibility({widgetId, replay})).toBe(true)
+    })
+
+    it('ignores a saved Expert timeline when resolving Basic widget visibility during Record', () => {
+        globalThis.lgs.stores.ui.video.exporting = true
+        const replay = {
+            recordingSync: false,
+            basicPreparationActive: true,
+            preparationTimeline: {
+                widgetManifest: ['dynamic-stats-widget#expert-replay'],
+                tracks: [],
+            },
+            dynamicFrameState: {
+                active: true,
+                frameTimeMs: 2000,
+                phase: {kind: 'post-replay', slot: 'post-replay'},
+            },
+            clipSequenceActive: true,
+        }
+        const widgetId = 'dynamic-stats-widget#basic-replay'
+
+        expect(resolveReplayTimelineWidgetVisibility({widgetId, replay})).toBe(true)
+        expect(resolveVideoOverlayVisibility({widgetId, replay})).toBe(true)
     })
 
     it('does not use a sibling widget row for a removed concrete instance', () => {
@@ -534,7 +595,7 @@ describe('replay stats widget visibility', () => {
         expect(resolveVideoOverlayVisibility({widgetId, replay})).toBe(true)
     })
 
-    it('does not apply Expert timeline visibility to a Basic Profile instance', () => {
+    it('keeps Basic Profile visible when an Expert timeline is still saved', () => {
         const replay = {
             recordingSync: true,
             basicPreparationActive: true,
@@ -550,10 +611,10 @@ describe('replay stats widget visibility', () => {
             },
         }
 
-        expect(resolveReplayTimelineWidgetVisibility({widgetId: 'profile-widget#basic-replay', replay})).toBe(null)
+        expect(resolveReplayTimelineWidgetVisibility({widgetId: 'profile-widget#basic-replay', replay})).toBe(true)
     })
 
-    it.each(['credits-widget', 'logo-widget'])('does not apply Expert mandatory visibility to Basic %s', widgetType => {
+    it.each(['credits-widget', 'logo-widget'])('keeps Basic %s visible when an Expert timeline is still saved', widgetType => {
         const replay = {
             recordingSync: true,
             basicPreparationActive: true,
@@ -571,7 +632,7 @@ describe('replay stats widget visibility', () => {
         expect(resolveReplayTimelineWidgetVisibility({
             widgetId: `${widgetType}#basic-replay`,
             replay,
-        })).toBe(null)
+        })).toBe(true)
     })
 
     it('keeps the Basic Profile visible when its own timeline row is hidden', () => {

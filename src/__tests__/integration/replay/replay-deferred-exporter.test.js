@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-14
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -276,6 +276,50 @@ describe('ReplayDeferredExporter', () => {
         try {
             const keys = await prepareReplayTimelineWidgets({basicReplay: false})
             expect(keys.sort()).toEqual(['credits-widget#expert-replay', 'logo-widget#expert-replay'])
+        }
+        finally {
+            renderWidget.mockRestore()
+        }
+    })
+
+    it('registers Basic Dynamic Stats when an older Expert timeline is still saved', async () => {
+        const dynamicStatsId = 'dynamic-stats-widget#basic-replay'
+        const list = new Map([
+            ['compass-widget#basic-replay', {widgetsBoard: VIDEO_WIDGETS_BOARD, replayMode: 'basic', zIndex: 100}],
+            ['credits-widget#basic-replay', {widgetsBoard: VIDEO_WIDGETS_BOARD, replayMode: 'basic', zIndex: 200}],
+            ['logo-widget#basic-replay', {widgetsBoard: VIDEO_WIDGETS_BOARD, replayMode: 'basic', zIndex: 300}],
+            ['profile-widget#basic-replay', {widgetsBoard: VIDEO_WIDGETS_BOARD, replayMode: 'basic', zIndex: 400}],
+        ])
+        const renderer = WidgetDynamicRenderer.instance
+        const renderWidget = vi.spyOn(renderer, 'renderWidget').mockImplementation(async (group, id, props) => {
+            list.set(id, {...props, group})
+            return null
+        })
+        globalThis.lgs = {
+            theJourney: {replay: {basic: {showDynamicStats: true}}},
+            settings: {ui: {replay: {userMode: 'basic'}}},
+            stores: {ui: {widget: {list}}},
+        }
+        globalThis.__ = {
+            widgets: new Map([['journey-widgets', {widgets: new Map([['dynamic-stats-widget', {}]])}]]),
+            ui: {widgetCache: {getAll: () => new Map()}},
+        }
+
+        try {
+            const keys = await prepareReplayTimelineWidgets({
+                basicReplay: true,
+                replay: {
+                    basicPreparationActive: true,
+                    preparationTimeline: {widgetManifest: ['dynamic-stats-widget#expert-replay'], tracks: []},
+                },
+            })
+
+            expect(keys).toContain(dynamicStatsId)
+            expect(renderWidget).toHaveBeenCalledWith('journey-widgets', dynamicStatsId, {
+                widgetsBoard: VIDEO_WIDGETS_BOARD,
+                replayMode: 'basic',
+                forceRefresh: true,
+            })
         }
         finally {
             renderWidget.mockRestore()
@@ -2388,15 +2432,15 @@ describe('ReplayDeferredExporter', () => {
         expect(restorePlaybackScene).toHaveBeenCalledTimes(2)
     })
 
-    it('composes synchronized video widgets over the native Cesium frame at the requested size', async () => {
+    it.each([1, 2])('maps a %dx preview into the native video frame', async factor => {
         const sourceCanvas = document.createElement('canvas')
-        sourceCanvas.width = 320
-        sourceCanvas.height = 180
-        sourceCanvas.getBoundingClientRect = () => ({left: 0, top: 0, width: 320, height: 180})
+        sourceCanvas.width = 320 * factor
+        sourceCanvas.height = 180 * factor
+        sourceCanvas.getBoundingClientRect = () => ({left: 0, top: 0, width: 320 * factor, height: 180 * factor})
         const isolatedCanvas = document.createElement('canvas')
         isolatedCanvas.width = 320
         isolatedCanvas.height = 180
-        isolatedCanvas.getBoundingClientRect = () => ({left: 0, top: 0, width: 320, height: 180})
+        isolatedCanvas.getBoundingClientRect = () => ({left: 0, top: 0, width: 320 * factor, height: 180 * factor})
         const camera = {
             heading: 0.5,
             pitch: -0.5,
@@ -2491,7 +2535,7 @@ describe('ReplayDeferredExporter', () => {
         const replay = {
             progress: 0,
             durationMillis: 100,
-            videoCropRect: {left: 0, top: 0, width: 320, height: 180},
+            videoCropRect: {left: 0, top: 0, width: 320 * factor, height: 180 * factor},
             readiness: {enabled: false, prewarmEnabled: false},
             clips: {catalog: {}, start: [], stop: []},
         }
@@ -2529,7 +2573,7 @@ describe('ReplayDeferredExporter', () => {
                 widgetCache: {getAll: vi.fn(() => new Map([[widgetId, {widgetsBoard: VIDEO_WIDGETS_BOARD}]]))},
                 widgetManager: {
                     getElementById: vi.fn(id => id === widgetId ? widgetElement : null),
-                    getWidgetConfig: vi.fn(id => id === widgetId ? {position: {left: 12, top: 24}} : {}),
+                    getWidgetConfig: vi.fn(id => id === widgetId ? {position: {left: 260 * factor, top: 24 * factor}} : {}),
                 },
             },
         }
@@ -2571,7 +2615,7 @@ describe('ReplayDeferredExporter', () => {
             expect(composer.sourceCanvas).toBe(isolatedCanvas)
             expect(composer.options.outputCanvas).toBe(buildCanvas.mock.results[0].value)
             expect(composer.canvas).toEqual({width: 320, height: 180})
-            expect(composer.addOverlay).toHaveBeenCalledWith(widgetCanvas, expect.objectContaining({x: 12, y: 24, w: 50, h: 20}))
+            expect(composer.addOverlay).toHaveBeenCalledWith(widgetCanvas, expect.objectContaining({x: 260, y: 24, w: 50 / factor, h: 20 / factor}))
             expect(renderWidgetFrame).toHaveBeenCalledTimes(result.frameCount)
             expect(renderWidgetFrame.mock.calls.every(([frameState]) => Number.isFinite(frameState?.frameTimeMs))).toBe(true)
             expect(flushMirror).toHaveBeenCalledTimes(result.frameCount)

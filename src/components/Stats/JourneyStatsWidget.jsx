@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-31
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,10 @@
 import { Widget }                                                                 from '@Components/MainUI/widgets/Widget'
 import { JourneyStats }                                                           from '@Components/Stats/JourneyStats'
 import { JOURNEY_WIDGETS, LGS_VISUAL_WIDGET, SCENE_WIDGETS, SCENE_WIDGETS_BOARD, VIDEO_WIDGETS_BOARD } from '@Core/constants'
+import {
+    REPLAY_VIDEO_MODE_BASIC,
+    resolveReplayVideoWidgetMode,
+} from '@Core/ui/replay/ReplayVideoWidgetPolicy'
 import { useManagedStylesheet }                                                   from '@Utils/useManagedStylesheet'
 import { useOptionalSnapshot, useProxyValue } from '@Utils/ValtioUtils'
 import { DISTANCE_UNITS, ELEVATION_UNITS, PACE_UNITS, SPEED_UNITS }               from '@Utils/UnitUtils'
@@ -44,6 +48,9 @@ export const JourneyStatsWidget = ({
                          || (video.editing || video.preRecording || video.exporting || video.snapshot || video.finalizing
                              ? VIDEO_WIDGETS_BOARD
                              : '')
+    const basicReplayDynamicStats = mode === 'dynamic'
+        && widgetsBoard === VIDEO_WIDGETS_BOARD
+        && resolveReplayVideoWidgetMode(id) === REPLAY_VIDEO_MODE_BASIC
     const journey = lgs.theJourney
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
 
@@ -75,13 +82,13 @@ export const JourneyStatsWidget = ({
         return {
             container:       container,
             contextMenu:     {
-                canReset:    true,
-                canEdit: true,
-                canClone: true,
-                canRemove:   true,
+                canReset:    !basicReplayDynamicStats,
+                canEdit:     !basicReplayDynamicStats,
+                canClone:    !basicReplayDynamicStats,
+                canRemove:   !basicReplayDynamicStats,
                 canPosition: true,
                 canSnapshot: true,
-                canDetach:   true,
+                canDetach:   !basicReplayDynamicStats,
             },
             width:           400,
             top:             '0%',
@@ -97,7 +104,9 @@ export const JourneyStatsWidget = ({
             max: {width: 1000},
             persist:         true,
             transient:       true,
-            mandatory:       false,
+            mandatory:       basicReplayDynamicStats,
+            canHide:         !basicReplayDynamicStats,
+            canLock:         !basicReplayDynamicStats,
             stopPropagation: false,
             snap:            false,
             captureMode: 'parts',
@@ -106,7 +115,7 @@ export const JourneyStatsWidget = ({
             widgetsBoard:    widgetsBoard,
             zIndex: zIndex,
         }
-    }, [container, widgetsBoard, id, mode, zIndex])
+    }, [basicReplayDynamicStats, container, widgetsBoard, id, mode, zIndex])
 
     const isVisible = useMemo(() => {
         if (!widgetsBoard) {
