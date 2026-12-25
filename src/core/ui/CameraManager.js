@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-08
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -415,7 +415,8 @@ export class CameraManager {
    *
    */
   saveInformation = async (last, { sync = true } = {}) => {
-    if (isCameraOwnedByReplay(lgs.camera ?? lgs.viewer?.camera)) return
+    // An isolated export owns a different camera while the main watcher still runs.
+    if (lgs.stores.ui?.video?.exporting || isCameraOwnedByReplay(lgs.camera ?? lgs.viewer?.camera)) return
     if (sync) {
       this.syncPositionInformation()
     }
@@ -438,7 +439,8 @@ export class CameraManager {
       lgs.db.lgs1920.put(CURRENT_CAMERA, currentCamera, CURRENT_STORE),
     ]
     if (lgs.theJourney) {
-      lgs.theJourney.camera = currentCamera
+      // Valtio can proxy nested fields before the pending IndexedDB transaction opens.
+      lgs.theJourney.camera = deepClone(currentCamera)
       writes.push(lgs.db.lgs1920.put(
         lgs.theJourney.slug,
         Journey.unproxify(snapshot(lgs.theJourney)),

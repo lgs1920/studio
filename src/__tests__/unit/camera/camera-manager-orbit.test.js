@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-13
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -435,6 +435,17 @@ describe('CameraManager Replay isolation', () => {
         CameraManager.instance = null
         vi.restoreAllMocks()
         vi.unstubAllGlobals()
+    })
+
+    it('skips main camera persistence during isolated export', async () => {
+        installCameraManagerGlobals()
+        const manager = new CameraManager()
+        await Promise.resolve()
+        lgs.stores.ui.video = {exporting: true}
+        const sync = vi.spyOn(manager, 'syncPositionInformation')
+        await manager.saveInformation(Date.now())
+        expect(sync).not.toHaveBeenCalled()
+        expect(lgs.db.lgs1920.put).not.toHaveBeenCalled()
     })
 
     it('does not read or persist a camera borrowed by Replay', async () => {
