@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -21,6 +21,7 @@ import {
 import { ElevationServer }          from '@Core/Elevation/ElevationServer'
 import { Settings }                 from '@Core/settings/Settings'
 import { SettingsSection }          from '@Core/settings/SettingsSection'
+import { resolveWinterSeasonTheme } from '@Core/seasonTheme'
 import { cartographicCacheController } from '@Core/cache/CartographicCacheController'
 import { ConsoleCaptureManager }    from '@Core/ui/ConsoleCaptureManager'
 import { ionTokenManager }          from '@Core/ui/IonTokenManager'
@@ -120,7 +121,7 @@ export class AppUtils {
     static ROOT_THEME_CLASS = 'wa-theme-lgs1920'
     static DEFAULT_BRAND_COLOR = 'yellow'
     static BRAND_COLORS = ['yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'green', 'gray']
-    static ON_MAP_THEMES = ['default', 'spring', 'fall', 'winter']
+    static ON_MAP_THEMES = ['default', 'spring', 'fall', 'winter', 'winter-light', 'winter-dark']
 
     static LEGACY_ROOT_THEME_PREFIXES = [
         'sl-theme-',
@@ -211,19 +212,40 @@ export class AppUtils {
         return AppUtils.BRAND_COLORS.includes(resolvedColor) ? resolvedColor : AppUtils.DEFAULT_BRAND_COLOR
     }
 
-    static resolveOnMapTheme = (onMapTheme = null) => {
+    /**
+     * Resolve a stored seasonal theme and align its winter variant with the active display mode.
+     *
+     * @param {string|null} onMapTheme - Stored seasonal theme value.
+     * @param {string|null} theme - Selected light, dark, or system display mode.
+     * @returns {string} A supported seasonal theme value.
+     */
+    static resolveOnMapTheme = (onMapTheme = null, theme = null) => {
         const fallbackTheme = localStorage.getItem(AppUtils.ON_MAP_THEME_STORAGE_KEY) || 'default'
-        const resolvedTheme = onMapTheme || fallbackTheme
-        const normalizedTheme = resolvedTheme === 'autumn' ? 'fall' : resolvedTheme
+        const selectedTheme = onMapTheme || fallbackTheme
+        let normalizedTheme = selectedTheme === 'autumn' ? 'fall' : selectedTheme
+
+        if (normalizedTheme === 'winter-light' || normalizedTheme === 'winter-dark') {
+            const selectedMode = theme || localStorage.getItem(AppUtils.THEME_STORAGE_KEY) || 'system'
+            const systemPrefersDark = selectedMode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches
+            normalizedTheme = resolveWinterSeasonTheme(normalizedTheme, selectedMode, systemPrefersDark)
+        }
+
         return AppUtils.ON_MAP_THEMES.includes(normalizedTheme) ? normalizedTheme : 'default'
     }
 
-    static applyOnMapTheme = (onMapTheme = null) => {
+    /**
+     * Apply the resolved seasonal theme to map surfaces.
+     *
+     * @param {string|null} onMapTheme - Selected seasonal theme.
+     * @param {string|null} theme - Selected light, dark, or system display mode.
+     * @returns {string} The applied seasonal theme value.
+     */
+    static applyOnMapTheme = (onMapTheme = null, theme = null) => {
         if (typeof document === 'undefined') {
             return 'default'
         }
 
-        const resolvedTheme = AppUtils.resolveOnMapTheme(onMapTheme)
+        const resolvedTheme = AppUtils.resolveOnMapTheme(onMapTheme, theme)
         if (document.body) {
             document.body.dataset.onMapTheme = resolvedTheme
         }
@@ -253,6 +275,14 @@ export class AppUtils {
         }
     }
 
+    /**
+     * Apply the selected application mode, brand color, and seasonal theme.
+     *
+     * @param {string|null} theme - Selected light, dark, or system display mode.
+     * @param {string|null} brandColor - Selected application brand color.
+     * @param {string|null} onMapTheme - Selected seasonal theme.
+     * @returns {string} The applied seasonal theme value.
+     */
     static setTheme = (theme = null, brandColor = null, onMapTheme = null) => {
         if (!theme) {
             theme = localStorage.getItem(AppUtils.THEME_STORAGE_KEY) || lgs.settings.theme || 'system'
@@ -262,7 +292,7 @@ export class AppUtils {
         const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
         const isDark = theme === 'dark' || (theme === 'system' && mediaQuery.matches)
         const resolvedBrandColor = AppUtils.resolveBrandColor(brandColor)
-        const resolvedOnMapTheme = AppUtils.applyOnMapTheme(onMapTheme)
+        const resolvedOnMapTheme = AppUtils.applyOnMapTheme(onMapTheme, theme)
 
         AppUtils.normalizeDocumentThemeClasses(root)
         root.dataset.brandColor = resolvedBrandColor

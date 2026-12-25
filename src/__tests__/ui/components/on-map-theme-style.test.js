@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-27
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,6 +19,7 @@ import {resolve} from 'node:path'
 import {describe, expect, it} from 'vitest'
 
 const styleSource = readFileSync(resolve('src/assets/css/themes/wa-lgs1920-on-map.css'), 'utf8')
+const themeStyleSource = readFileSync(resolve('src/assets/css/theme.css'), 'utf8')
 const appStyleSource = readFileSync(resolve('src/assets/css/app.css'), 'utf8')
 const fixPathEditorStyleSource = readFileSync(resolve('src/components/MainUI/FixPathEditor.css'), 'utf8')
 
@@ -71,6 +72,30 @@ describe('on-map disabled controls', () => {
     it('slightly reduces the visibility of disabled buttons and their contents', () => {
         expect(styleSource).toContain('.wa-theme-lgs1920-on-map:is(wa-button, wa-icon-button)[disabled]')
         expect(styleSource).toContain('opacity: 0.85;')
+    })
+})
+
+describe('winter theme variants', () => {
+    it('uses the winter blue scale for application accents instead of the selected brand color', () => {
+        expect(themeStyleSource).toContain("&.wa-theme-lgs1920[data-season-theme='winter-light'],")
+        expect(themeStyleSource).toContain("&.wa-theme-lgs1920[data-season-theme='winter-dark']")
+        expect(themeStyleSource).toContain('--wa-color-brand-95: var(--wa-color-blue-95);')
+        expect(themeStyleSource).toContain('--wa-color-brand-50: var(--wa-color-blue-50);')
+        expect(themeStyleSource).toContain('--wa-color-brand: var(--wa-color-blue);')
+        expect(themeStyleSource).toContain('--wa-color-brand-on: var(--wa-color-blue-on);')
+    })
+
+    it('tints global surfaces separately for Winter Light and Winter Dark', () => {
+        expect(themeStyleSource).toContain("&.wa-theme-lgs1920.wa-light[data-season-theme='winter-light']")
+        expect(themeStyleSource).toContain("&.wa-theme-lgs1920.wa-dark[data-season-theme='winter-dark']")
+        expect(themeStyleSource).toContain('--wa-color-surface-default: color-mix(in oklab, var(--wa-color-neutral-95) 76%, var(--wa-color-blue-95) 24%);')
+        expect(themeStyleSource).toContain('--wa-color-surface-default: color-mix(in oklab, var(--wa-color-neutral-10) 84%, var(--wa-color-blue-10) 16%);')
+    })
+
+    it('keeps dark winter map controls on the dark blue palette', () => {
+        expect(styleSource).toContain('[data-on-map-theme="winter-dark"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars)')
+        expect(styleSource).toContain('--lgs-on-map-text-color: var(--wa-color-blue-95);')
+        expect(styleSource).toContain('--lgs-on-map-dark-color: var(--wa-color-blue-20);')
     })
 })
 

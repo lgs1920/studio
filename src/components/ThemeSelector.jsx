@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-03-08
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -48,6 +48,8 @@ const ON_MAP_THEME_OPTIONS = [
     {value: 'default', label: 'Summer', swatch: 'var(--wa-color-green-60)'},
     {value: 'fall', label: 'Fall', swatch: '#c56e12'},
     {value: 'winter', label: 'Winter', swatch: '#dbeafe'},
+    {value: 'winter-light', label: 'Winter Light', swatch: 'var(--wa-color-blue-95)', mode: 'light'},
+    {value: 'winter-dark', label: 'Winter Dark', swatch: 'var(--wa-color-blue-30)', mode: 'dark'},
 ]
 
 /**
@@ -97,7 +99,11 @@ export const ThemeSettingsPopup = () => {
     const [theme, setTheme] = useState(localStorage.getItem(AppUtils.THEME_STORAGE_KEY) || 'system')
     const [brandColor, setBrandColor] = useState(AppUtils.resolveBrandColor())
     const [onMapTheme, setOnMapTheme] = useState(AppUtils.resolveOnMapTheme())
+    const [systemPrefersDark, setSystemPrefersDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
     const [popup, setPopup] = useState({open: false, hasHeader: false})
+    const effectiveThemeMode = theme === 'system' ? (systemPrefersDark ? 'dark' : 'light') : theme
+    const effectiveOnMapTheme = AppUtils.resolveOnMapTheme(onMapTheme, effectiveThemeMode)
+
     useEffect(() => {
         /**
          * Apply the selected application and on-map themes.
@@ -105,17 +111,29 @@ export const ThemeSettingsPopup = () => {
          * @returns {void} No return value.
          */
         const applyCurrentTheme = () => {
-            AppUtils.setTheme(theme, brandColor, onMapTheme)
+            const resolvedOnMapTheme = AppUtils.setTheme(theme, brandColor, onMapTheme)
+            localStorage.setItem(AppUtils.ON_MAP_THEME_STORAGE_KEY, resolvedOnMapTheme)
         }
 
         applyCurrentTheme()
         localStorage.setItem(AppUtils.THEME_STORAGE_KEY, theme)
         localStorage.setItem(AppUtils.BRAND_COLOR_STORAGE_KEY, brandColor)
-        localStorage.setItem(AppUtils.ON_MAP_THEME_STORAGE_KEY, onMapTheme)
+        localStorage.setItem(AppUtils.ON_MAP_THEME_STORAGE_KEY, AppUtils.resolveOnMapTheme(onMapTheme, theme))
 
         if (theme === 'system') {
             const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-            return attachMediaQueryChangeListener(mediaQuery, applyCurrentTheme)
+            /**
+             * Follow system display mode and apply the matching winter variant.
+             *
+             * @param {MediaQueryListEvent} event - Updated system color-scheme preference.
+             * @returns {void} No return value.
+             */
+            const handleSystemThemeChange = event => {
+                setSystemPrefersDark(event.matches)
+                applyCurrentTheme()
+            }
+
+            return attachMediaQueryChangeListener(mediaQuery, handleSystemThemeChange)
         }
     }, [theme, brandColor, onMapTheme])
 
@@ -207,7 +225,14 @@ export const ThemeSettingsPopup = () => {
      * @returns {void} No return value.
      */
     const handleThemeSelect = value => {
+        const resolvedOnMapTheme = AppUtils.resolveOnMapTheme(onMapTheme, value)
         setTheme(value)
+        if (value === 'system') {
+            setSystemPrefersDark(window.matchMedia('(prefers-color-scheme: dark)').matches)
+        }
+        if (resolvedOnMapTheme !== onMapTheme) {
+            setOnMapTheme(resolvedOnMapTheme)
+        }
         closePopup()
     }
 
@@ -267,21 +292,23 @@ export const ThemeSettingsPopup = () => {
                     <section className="lgs--theme-settings-group lgs--theme-settings-season-group">
                         <h3>{'Season'}</h3>
                         <div className="lgs--theme-settings-options">
-                            {ON_MAP_THEME_OPTIONS.map(option => (
-                                <WaButton
-                                    key={option.value}
-                                    size="s"
-                                    variant={option.value === onMapTheme ? 'brand' : 'neutral'}
-                                    appearance={option.value === onMapTheme ? 'outlined' : 'plain'}
-                                    aria-pressed={option.value === onMapTheme}
-                                    onClick={() => handleSeasonSelect(option.value)}
-                                >
-                                    <span className="lgs--brand-option">
-                                        <span className="lgs-theme-color-swatch" style={{'--swatch-color': option.swatch}}/>
-                                        <span>{option.label}</span>
-                                    </span>
-                                </WaButton>
-                            ))}
+                            {ON_MAP_THEME_OPTIONS
+                                .filter(option => !option.mode || option.mode === effectiveThemeMode)
+                                .map(option => (
+                                    <WaButton
+                                        key={option.value}
+                                        size="s"
+                                        variant={option.value === effectiveOnMapTheme ? 'brand' : 'neutral'}
+                                        appearance={option.value === effectiveOnMapTheme ? 'outlined' : 'plain'}
+                                        aria-pressed={option.value === effectiveOnMapTheme}
+                                        onClick={() => handleSeasonSelect(option.value)}
+                                    >
+                                        <span className="lgs--brand-option">
+                                            <span className="lgs-theme-color-swatch" style={{'--swatch-color': option.swatch}}/>
+                                            <span>{option.label}</span>
+                                        </span>
+                                    </WaButton>
+                                ))}
                         </div>
                         <WaDivider className="lgs--theme-settings-section-divider"/>
                         <h3>{'Theme'}</h3>

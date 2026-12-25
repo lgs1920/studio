@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-27
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -454,7 +454,9 @@
 
 body[data-on-map-theme="spring"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars),
 body[data-on-map-theme="fall"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars),
-body[data-on-map-theme="winter"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars) {
+body[data-on-map-theme="winter"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars),
+body[data-on-map-theme="winter-light"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars),
+body[data-on-map-theme="winter-dark"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars) {
     --lgs-dark: var(--lgs-on-map-dark-color);
     --lgs-dark-color: var(--lgs-on-map-dark-color);
     --lgs-dark-color-05: color-mix(in oklab, var(--lgs-dark-color) 5%, transparent);
@@ -522,7 +524,8 @@ body[data-on-map-theme="fall"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-v
     --lgs-card-on-map-bg-image: var(--lgs-on-map-surface-gradient);
 }
 
-body[data-on-map-theme="winter"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars) {
+body[data-on-map-theme="winter"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars),
+body[data-on-map-theme="winter-light"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars) {
     color-scheme: light;
     --lgs-on-map-dark-color: #eaf1fc;
     --lgs-on-map-light-color: #89a9cf;
@@ -542,6 +545,18 @@ body[data-on-map-theme="winter"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme
     linear-gradient(168deg, color-mix(in oklab, var(--lgs-dark-color-80) 88%, var(--wa-color-brand) 12%) 0%, color-mix(in oklab, var(--lgs-dark-color-95) 84%, var(--wa-color-brand) 16%) 54%, var(--lgs-dark-color-95) 100%);
     --lgs-card-on-map-bg-color: color-mix(in oklab, var(--lgs-on-map-dark-color) 88%, var(--wa-color-neutral-95) 12%);
     --lgs-card-on-map-bg-image: var(--lgs-on-map-surface-gradient);
+}
+
+body {
+    &[data-on-map-theme="winter-dark"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars) {
+        color-scheme: dark;
+        /* Use a deep Web Awesome blue for dark winter overlay surfaces. */
+        --lgs-on-map-dark-color: var(--wa-color-blue-20);
+        /* Use a brighter Web Awesome blue for dark winter highlights. */
+        --lgs-on-map-light-color: var(--wa-color-blue-60);
+        /* Keep dark winter overlay text legible with a pale blue foreground. */
+        --lgs-on-map-text-color: var(--wa-color-blue-95);
+    }
 }
 
 body[data-on-map-theme="spring"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme-vars) {
@@ -568,10 +583,14 @@ body[data-on-map-theme="spring"] :is(.wa-theme-lgs1920-on-map, .lgs-on-map-theme
 /* Seasonal crop-ratio entries use the active on-map text color in every
  * seasonal palette. Selection remains differentiated by its background and
  * border tokens above. */
-body[data-on-map-theme="spring"] .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button,
-body[data-on-map-theme="fall"] .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button,
-body[data-on-map-theme="winter"] .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button {
-    color: var(--lgs-text-on-color);
+body {
+    &[data-on-map-theme="spring"] .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button,
+    &[data-on-map-theme="fall"] .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button,
+    &[data-on-map-theme="winter"] .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button,
+    &[data-on-map-theme="winter-light"] .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button,
+    &[data-on-map-theme="winter-dark"] .wa-theme-lgs1920-on-map .crop-ratio-popup-menu li.crop-ratio-choice-button {
+        color: var(--lgs-text-on-color);
+    }
 }
 
 /* Brand controls embedded in on-map toolbars inherit the seasonal on-map

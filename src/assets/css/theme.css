@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-25
  *
  *
  * Copyright © 2026 LGS1920
@@ -40,6 +40,56 @@ html {
 .wa-theme-lgs1920-on-map {
     font-optical-sizing: none;
     font-synthesis: none;
+}
+
+:root {
+    &.wa-theme-lgs1920[data-season-theme='winter-light'],
+    &.wa-theme-lgs1920[data-season-theme='winter-dark'] {
+        /* Use the Web Awesome blue scale for the lightest winter accent tint. */
+        --wa-color-brand-95: var(--wa-color-blue-95);
+        /* Use the Web Awesome blue scale for pale winter accent surfaces. */
+        --wa-color-brand-90: var(--wa-color-blue-90);
+        /* Use the Web Awesome blue scale for soft winter accent fills. */
+        --wa-color-brand-80: var(--wa-color-blue-80);
+        /* Use the Web Awesome blue scale for winter accent fills. */
+        --wa-color-brand-70: var(--wa-color-blue-70);
+        /* Use the Web Awesome blue scale for winter highlights. */
+        --wa-color-brand-60: var(--wa-color-blue-60);
+        /* Use the Web Awesome blue scale for middle winter accents. */
+        --wa-color-brand-50: var(--wa-color-blue-50);
+        /* Use the Web Awesome blue scale for muted winter accents. */
+        --wa-color-brand-40: var(--wa-color-blue-40);
+        /* Use the Web Awesome blue scale for dark winter accents. */
+        --wa-color-brand-30: var(--wa-color-blue-30);
+        /* Use the Web Awesome blue scale for deeper winter accents. */
+        --wa-color-brand-20: var(--wa-color-blue-20);
+        /* Use the Web Awesome blue scale for the darkest winter accent tint. */
+        --wa-color-brand-10: var(--wa-color-blue-10);
+        /* Use the Web Awesome blue scale for the faintest winter accent tint. */
+        --wa-color-brand-05: var(--wa-color-blue-05);
+        /* Keep the main winter accent blue regardless of the selected brand color. */
+        --wa-color-brand: var(--wa-color-blue);
+        /* Preserve the accessible foreground paired with the Web Awesome blue. */
+        --wa-color-brand-on: var(--wa-color-blue-on);
+    }
+
+    &.wa-theme-lgs1920.wa-light[data-season-theme='winter-light'] {
+        /* Tint the primary application surface with the light winter blue palette. */
+        --wa-color-surface-default: color-mix(in oklab, var(--wa-color-neutral-95) 76%, var(--wa-color-blue-95) 24%);
+        /* Give raised light winter panels a slightly stronger blue tint. */
+        --wa-color-surface-raised: color-mix(in oklab, var(--wa-color-neutral-95) 56%, var(--wa-color-blue-95) 44%);
+        /* Keep light winter panel boundaries visible against cool surfaces. */
+        --wa-color-surface-border: color-mix(in oklab, var(--wa-color-neutral-80) 72%, var(--wa-color-blue-70) 28%);
+    }
+
+    &.wa-theme-lgs1920.wa-dark[data-season-theme='winter-dark'] {
+        /* Tint the primary dark application surface with the dark winter blue palette. */
+        --wa-color-surface-default: color-mix(in oklab, var(--wa-color-neutral-10) 84%, var(--wa-color-blue-10) 16%);
+        /* Give raised dark winter panels a clearer blue lift from the page surface. */
+        --wa-color-surface-raised: color-mix(in oklab, var(--wa-color-neutral-20) 76%, var(--wa-color-blue-20) 24%);
+        /* Keep dark winter panel boundaries visible against cool surfaces. */
+        --wa-color-surface-border: color-mix(in oklab, var(--wa-color-neutral-30) 76%, var(--wa-color-blue-40) 24%);
+    }
 }
 
 /* LGS application tokens shared by global CSS, components and map overlays. */
