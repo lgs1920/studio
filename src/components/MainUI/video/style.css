@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-07-10
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -1958,10 +1958,12 @@
     z-index: 0;
     display: grid;
     place-items: center;
+    opacity: 0;
     width: min(400px, calc(100vw - var(--wa-space-l) - var(--wa-space-l)));
     aspect-ratio: 16 / 9;
     margin-block-start: calc(0px - var(--wa-space-m, 1rem));
     overflow: visible;
+    transition: opacity 260ms ease;
 
     & > .welcome-hero-route {
         --hero-route-path-color: var(--wa-color-brand, rgb(234, 198, 115));
@@ -1976,6 +1978,10 @@
         aspect-ratio: 16 / 9;
         overflow: visible;
     }
+}
+
+.replay-scene-loading-overlay.is-active .replay-scene-loading-route-frame {
+    opacity: 1;
 }
 
 .replay-scene-loading-line {
@@ -2074,7 +2080,8 @@
 
 @media (prefers-reduced-motion: reduce) {
     .replay-scene-loading-overlay,
-    .replay-scene-loading-content {
+    .replay-scene-loading-content,
+    .replay-scene-loading-route-frame {
         transition-duration: 1ms;
     }
 

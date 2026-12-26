@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-13
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -689,7 +689,7 @@ const setupRouteAnimation = (layer, canvas, modules, active, showPoiMarkers, mar
             : Math.max(0.54, Math.min(0.72, aspect * 0.46))
         sceneRoot.scale.set(routeScale, routeScale, routeScale)
         sceneRoot.position.x = isMobile ? 0 : 1.35
-        sceneRoot.position.y = isMobile ? -1.5 : 0.05
+        sceneRoot.position.y = fitRouteInsideCanvas ? 0.05 : isMobile ? -1.5 : 0.05
         sceneRoot.rotation.set(ROUTE_BASE_ROTATION_X, ROUTE_BASE_ROTATION_Y, ROUTE_BASE_ROTATION_Z)
         sceneRoot.updateMatrixWorld(true)
 

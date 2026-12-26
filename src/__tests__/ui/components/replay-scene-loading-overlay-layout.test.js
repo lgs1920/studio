@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -42,9 +42,15 @@ describe('Replay scene loading overlay layout', () => {
         expect(routeFrameStyles).toMatch(/overflow:\s*visible;/)
         expect(routeFrameStyles).toMatch(/margin-block-start:\s*calc\(0px\s*-\s*var\(--wa-space-m/)
         expect(routeFrameStyles).toMatch(/z-index:\s*0;/)
+        expect(routeFrameStyles).toMatch(/opacity:\s*0;/)
+        expect(routeFrameStyles).toMatch(/transition:\s*opacity\s+260ms\s+ease;/)
         expect(stepsStyles).toMatch(/z-index:\s*1;/)
+        expect(videoStyles).toMatch(/\.replay-scene-loading-overlay\.is-active \.replay-scene-loading-route-frame\s*\{[^}]*opacity:\s*1;/)
+        expect(videoStyles).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.replay-scene-loading-route-frame\s*\{?[^}]*transition-duration:\s*1ms;/)
         expect(overlaySource).toMatch(/<WelcomeHeroRoute[\s\S]*?fitRouteInsideCanvas/)
         expect(routeFallbackSource).toContain('const edgeOffset = fitRouteInsideCanvas ? -ROUTE_EDGE_INSET_PX : ROUTE_EDGE_OVERSHOOT_PX')
         expect(routeWorkerSource).toContain('const edgeOffset = fitRouteInsideCanvas ? -ROUTE_EDGE_INSET_PX : ROUTE_EDGE_OVERSHOOT_PX')
+        expect(routeFallbackSource).toContain('sceneRoot.position.y = fitRouteInsideCanvas ? 0.05 : isMobile ? -1.5 : 0.05')
+        expect(routeWorkerSource).toContain('sceneRoot.position.y = fitRouteInsideCanvas ? 0.05 : isMobile ? -1.5 : 0.05')
     })
 })
