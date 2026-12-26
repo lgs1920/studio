@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-04-29
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,26 +16,27 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { isProxyObject, proxy, subscribe, useSnapshot }              from 'valtio'
+import { deepClone }                                                  from 'valtio/utils'
 
 const EMPTY_FALLBACK = {}
 
 /**
- * Safely reads a Valtio proxy when the source can also be undefined or a plain object.
- * This avoids passing a non-proxy object to useSnapshot.
+ * Safely reads a Valtio proxy when the source can also be undefined, a snapshot, or a plain object.
+ * Non-proxy inputs are cloned before creating a local proxy so frozen snapshots remain valid.
  *
- * @param {Object|undefined|null} state - Source state, ideally a Valtio proxy
+ * @param {Object|undefined|null} state - Source state, ideally a Valtio proxy or snapshot
  * @param {Object} [fallback={}] - Stable fallback state shape
  * @returns {Object} Render-optimized snapshot
  */
 export const useOptionalSnapshot = (state, fallback = EMPTY_FALLBACK) => {
-    const fallbackProxy = useMemo(() => proxy({...fallback}), [fallback])
+    const fallbackProxy = useMemo(() => proxy(deepClone({...fallback})), [fallback])
 
     const snapshotSource = useMemo(() => {
         if (!state || typeof state !== 'object') {
             return fallbackProxy
         }
 
-        return isProxyObject(state) ? state : proxy(state)
+        return isProxyObject(state) ? state : proxy(deepClone(state))
     }, [fallbackProxy, state])
 
     return useSnapshot(snapshotSource)

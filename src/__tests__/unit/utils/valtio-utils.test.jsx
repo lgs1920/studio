@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-22
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,7 @@
 // @vitest-environment jsdom
 
 import {act, cleanup, render, renderHook, screen} from '@testing-library/react'
-import {proxy}                              from 'valtio'
+import {proxy, snapshot}                    from 'valtio'
 import {afterEach, describe, expect, it}    from 'vitest'
 import {useOptionalSnapshot, useProxyValue}                      from '@Utils/ValtioUtils'
 
@@ -69,5 +69,26 @@ describe('useOptionalSnapshot', () => {
         expect(result.current).toBe('second')
         act(() => { $second.name = 'updated' })
         expect(result.current).toBe('updated')
+    })
+
+    it('clones frozen snapshots before creating a local proxy', () => {
+        const $context = proxy({widgetEditor: true})
+        const {result, rerender} = renderHook(
+            state => useOptionalSnapshot(state, {widgetEditor: false}).widgetEditor,
+            {initialProps: snapshot($context)},
+        )
+
+        expect(result.current).toBe(true)
+
+        act(() => { $context.widgetEditor = false })
+        rerender(snapshot($context))
+
+        expect(result.current).toBe(false)
+    })
+
+    it('treats a null fallback as an empty object', () => {
+        const {result} = renderHook(() => useOptionalSnapshot(undefined, null))
+
+        expect(result.current).toEqual({})
     })
 })
