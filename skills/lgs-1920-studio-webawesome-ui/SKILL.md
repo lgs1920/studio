@@ -54,6 +54,10 @@ For a compact `wa-switch[label-at-start]` whose toggle should sit directly besid
 
 Use the shared `half-width` class for a control intended to take half of its available row. To place two controls side by side at 50% each, use an equal two-column layout and apply `half-width` to both controls. Check the Web Awesome parts and component-scoped CSS so `label-at-start` does not accidentally shrink a control within its column.
 
+## Drawer lifecycle events
+
+`wa-after-hide` bubbles, and Web Awesome descendants such as `wa-tooltip` emit it when they hide. A slider with `withTooltip` can therefore emit `wa-after-hide` while its drawer remains open. In a drawer's `onWaAfterHide` handler, act only when `event.target === event.currentTarget`, so only that drawer's own hide event changes drawer state. Do not blanket-stop slider event propagation to prevent descendant lifecycle events from reaching the drawer.
+
 ## Icons
 
 Every application button or action control must get its icon and visible or accessible action label from `src/core/ui/metadata/uiActionCatalog.js` (`UI_ACTIONS`). Add a missing semantic action there before using it; do not put its icon name or action label inline in a component. Reuse `UI_ICONS` for entity and status icons, `UI_LABELS` for shared entity labels, and `UI_ROTATION_DIRECTIONS` for rotation controls. Keep distinct actions under distinct semantic keys even when they share a glyph. Use `src/core/events/shortcutPresentation.js` for shortcut labels and icons. Dynamic domain data whose icon is supplied by its own records may keep that mapping in its domain catalog.
