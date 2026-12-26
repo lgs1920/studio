@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,6 +32,7 @@ import { MapPOIMoveOverlay } from '@Components/MainUI/MapPOI/MapPOIMoveOverlay'
 import { PanoramaWidget } from '@Components/MainUI/PanoramaWidget'
 import { OrbitWidget }       from '@Components/MainUI/OrbitWidget'
 import { OrbitButton }       from '@Components/MainUI/OrbitButton'
+import { WeatherSettings } from '@Components/MainUI/WeatherSettings'
 import { EditorPanelButton } from '@Editor/EditorPanelButton'
 import { VideoDownloadAndShareDialog } from '@Components/MainUI/video/VideoDownloadAndShareDialog'
 import { ReplayRecordingMonitorWidget } from '@Components/MainUI/video/ReplayRecordingMonitorWidget'
@@ -266,6 +267,7 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
                                 <div id="primary-buttons-bar" className={primaryEntrance}>
                                     <SettingsButton tooltip={tooltipDir}/>
                                     <LayersButton tooltip={tooltipDir}/>
+                                    <WeatherSettings tooltip={tooltipDir}/>
                                     <POIEditButton tooltip={tooltipDir}/>
                                     <EditorPanelButton tooltip={tooltipDir}/>
                                     <FixPathEditorButton

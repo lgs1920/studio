@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -79,6 +79,10 @@ export const UI_ACTIONS = Object.freeze({
     toggleThemeSettings: {
         label: 'Choose colors and theme settings',
         icon: iconProps('palette'),
+    },
+    openWeatherSettings: {
+        label: 'Weather settings',
+        icon: iconProps('clouds-sun'),
     },
     openReplayTerrainSettings: {
         label: 'Settings',
@@ -307,6 +311,10 @@ export const UI_ACTIONS = Object.freeze({
     addJourney: {
         label: 'Add journey',
         icon: UI_ICONS.journey,
+    },
+    enableFog: {
+        label: 'Enable fog',
+        icon: iconProps('cloud'),
     },
     addJourneyGroup: {
         label: 'Add group',

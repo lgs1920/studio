@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-20
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,7 @@
 
 import {Base3DLayer} from '@Components/cesium/Base3DLayer'
 import {Base3DLoadingOverlay} from '@Components/cesium/Base3DLoadingOverlay'
+import {JourneyFogLayer} from '@Components/cesium/JourneyFogLayer'
 import {JourneySnowLayer} from '@Components/cesium/JourneySnowLayer'
 import {MapLayer} from '@Components/cesium/MapLayer'
 import {Tiles3DLayer} from '@Components/cesium/Tiles3DLayer'
@@ -40,6 +41,7 @@ export const AppMapLayers = () => (
         <Base3DLayer/>
         <Tiles3DLayer/>
         <JourneySnowLayer/>
+        <JourneyFogLayer/>
     </>
 )
 

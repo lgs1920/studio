@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-18
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -247,6 +247,7 @@ export const LAYERS_DRAWER = 'layers-drawer'
 export const JOURNEY_EDITOR_DRAWER = 'journey-editor-drawer'
 export const JOURNEY_GROUPS_DRAWER = 'journey-groups-drawer'
 export const SETTINGS_EDITOR_DRAWER = 'settings-editor-drawer'
+export const WEATHER_SETTINGS_DRAWER = 'weather-settings-drawer'
 export const POIS_EDITOR_DRAWER = 'pois-editor-drawer'
 export const WIDGETS_EDITOR_DRAWER = 'widgets-editor-drawer'
 export const WIDGET_MANAGEMENT_DRAWER = 'widget-management-drawer'

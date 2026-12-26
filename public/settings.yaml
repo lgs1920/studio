@@ -478,6 +478,18 @@ ui:
       fromStart: false
       fromBottom: true
 
+  ## Global weather effects
+  weather:
+    fog:
+      enabled: false
+      minHeight: 0
+      maxHeight: 1000
+      intensity: 0.55
+      shade: 0.5
+      continuity: 0
+      bottomFadeHeight: 30
+      topFadeHeight: 30
+
   ## POI
   poi:
     minScaleFlag: 0.7                   # minimum POI size before replacing by flag (70% of max)

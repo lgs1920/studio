@@ -1,0 +1,52 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: WeatherSettings.css
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-26
+ * Last modified: 2026-12-26
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+.weather-settings-drawer {
+    /* Keep the application weather controls readable in the side drawer. */
+    --size: min(440px, 92vw);
+
+    &::part(body) {
+        display: flex;
+        flex-direction: column;
+        gap: var(--lgs-gutter-s);
+    }
+}
+
+.weather-settings-content,
+.weather-settings-controls {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: var(--lgs-gutter-s);
+}
+
+.weather-settings-card::part(body) {
+    min-width: 0;
+}
+
+.weather-settings-controls wa-switch {
+    align-self: flex-start;
+}
+
+.weather-settings-input,
+.weather-settings-slider,
+.weather-settings-divider {
+    width: 100%;
+}
+
+.weather-settings-divider {
+    margin: 0;
+}

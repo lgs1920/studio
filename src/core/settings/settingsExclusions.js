@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-21
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -27,6 +27,7 @@ export const SETTING_EXCLUSIONS = [
         'ui.video.customDimensions.height', 'ui.video.customDimensions.width',
         'ui.video.fps', 'ui.video.quality', 'ui.video.ratio',
         'ui.video.readinessPolicy', 'ui.video.renderHostMode', 'ui.video.renderQuality', 'ui.video.resolutionProfile',
+        'ui.weather',
         'ui.pwa',
         'ui.widgets.dock', 'ui.widgets.grid',
         'ui.replay', 'ui.replayExpertEditor.splitPositions',
