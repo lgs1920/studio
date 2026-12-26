@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-04-17
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -40,8 +40,6 @@ import {
 }                                     from '@Core/Elevation/ElevationServer'
 import { Journey }                    from '@Core/Journey'
 import { Export }                     from '@Core/ui/Export'
-import { normalizeJourneySnowSettings } from '@Core/ui/JourneySnowSettings'
-import { JourneySnowSettings }        from '@Editor/journey/JourneySnowSettings'
 import { UI_ACTIONS, UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import {
     RemoveJourney,
@@ -96,10 +94,10 @@ import { JourneyData }                from './JourneyData'
 import { FixPathEditorButton }         from '../../MainUI/FixPathEditorButton'
 
 const PANELS = {
-    DATA: 'tab-data',
-    EDIT: 'tab-edit',
+    DATA:   'tab-data',
+    EDIT:   'tab-edit',
     POINTS: 'tab-points',
-    POIS: 'tab-pois',
+    POIS:   'tab-pois',
 }
 
 const {DATA, EDIT, POINTS, POIS} = PANELS
@@ -206,7 +204,7 @@ const ReportExportAnimation = ({animation}) => {
 /**
  * Main journey settings component
  */
-export const JourneySettings = () => {
+export const JourneySettings = ({hideOtherJourneys = false, onToggleHideOtherJourneys}) => {
     // Proxies
     const $journeyEditor = lgs.stores.journeyEditor
     const $uiRotate = lgs.stores.ui.mainUI.rotate
@@ -228,8 +226,6 @@ export const JourneySettings = () => {
             journey?.visible !== false,
             journey?.POIsVisible !== false,
             journey?.fixPathEnabled === true,
-            journey?.snow?.enabled === true,
-            journey?.snow?.height ?? 1000,
             journey?.fixPathCorrectionData?.revision ?? 0,
             journey?.tracks?.size ?? 0,
             journey?.pois?.size ?? 0,
@@ -400,34 +396,6 @@ export const JourneySettings = () => {
         track?.addToEditor()
         Utils.renderJourneySettings()
         __.ui.profiler.draw()
-    }
-
-    /** Persist snow settings for the Journey currently open in the drawer. */
-    const setJourneySnowSettings = async patch => {
-        const currentJourney = $journeyEditor.journey
-        if (!currentJourney || currentJourney.slug !== journeySlug) {
-            return
-        }
-
-        const previous = normalizeJourneySnowSettings(currentJourney.snow)
-        const next = normalizeJourneySnowSettings({...previous, ...patch})
-        if (previous.enabled === next.enabled && previous.height === next.height) {
-            return
-        }
-
-        currentJourney.snow = next
-        try {
-            await Utils.updateJourney(UPDATE_JOURNEY_SILENTLY, {focus: false})
-        }
-        catch (error) {
-            currentJourney.snow = previous
-            console.error('[JourneySettings] Failed to update snow settings:', error)
-            UIToast.error({
-                caption: 'Snow settings update failed',
-                text:    'The Journey could not be updated with the selected snow settings.',
-                errors:  error,
-            })
-        }
     }
 
     /**
@@ -821,14 +789,158 @@ export const JourneySettings = () => {
         return () => lgs.stores.ui.mainUI.removeJourneyDialog.active.set(REMOVE_JOURNEY_IN_EDIT, false)
     }, [])
 
-    const shouldRender = journey && open === JOURNEY_EDITOR_DRAWER
-    const textVisibilityJourney = sprintf('%s Journey', journey?.visible ? 'Hide' : 'Show')
-    const textVisibilityPOIs = sprintf('%s POIs', journey?.POIsVisible ? 'Hide' : 'Show')
+    const drawerIsOpen = open === JOURNEY_EDITOR_DRAWER
+    const shouldRender = journey && drawerIsOpen
+    const textVisibilityJourney = sprintf('%s %s', journey?.visible ? UI_ACTIONS.hide.label : UI_ACTIONS.show.label, UI_LABELS.journey)
+    const textVisibilityPOIs = sprintf('%s %s', journey?.POIsVisible ? UI_ACTIONS.hide.label : UI_ACTIONS.show.label, UI_LABELS.pois)
 
     return (
         <>
-            {shouldRender && (
-                <div id="journey-settings" key={lgs.theJourney.slug}>
+            {drawerIsOpen && (
+                <div id="journey-settings" key={journey?.slug ?? 'journey-empty'}>
+                    <div className="lgs--journey-toolbar-row">
+                        <WaSwitch
+                            label-at-start
+                            size="xs"
+                            checked={hideOtherJourneys === true}
+                            onChange={onToggleHideOtherJourneys}
+                        >
+                            {UI_ACTIONS.hideOtherJourneys.label}
+                        </WaSwitch>
+                        {journey && (
+                            <div className="lgs--journey-toolbar-actions">
+                                {journey.visible && (
+                                    <>
+                                        <div className="lgs--journey-toolbar-action">
+                                            <WaTooltip placement="bottom" for="rotation-in-settings">
+                                                {running && target?.instanceOf?.(CURRENT_JOURNEY)
+                                                    ? UI_ACTIONS.stopOrbit.label
+                                                    : UI_ACTIONS.startOrbit.label}
+                                            </WaTooltip>
+                                            <WaButton
+                                                size="s"
+                                                onClick={forceRotate}
+                                                ref={_manualRotate}
+                                                id="rotation-in-settings"
+                                                aria-label={running && target?.instanceOf?.(CURRENT_JOURNEY)
+                                                    ? UI_ACTIONS.stopOrbit.label
+                                                    : UI_ACTIONS.startOrbit.label}
+                                                variant="brand"
+                                                appearance="plain"
+                                            >
+                                                <WaIcon {...(running && target?.instanceOf?.(CURRENT_JOURNEY)
+                                                    ? UI_ACTIONS.stopOrbit.icon
+                                                    : UI_ACTIONS.startOrbit.icon)}
+                                                />
+                                            </WaButton>
+                                        </div>
+                                        <div className="lgs--journey-toolbar-action">
+                                            <WaTooltip placement="bottom" for="auto-rotate-in-settings">
+                                                {UI_ACTIONS.focusJourney.label}
+                                            </WaTooltip>
+                                            <WaButton
+                                                id="auto-rotate-in-settings"
+                                                size="s"
+                                                onClick={maybeRotate}
+                                                aria-label={UI_ACTIONS.focusJourney.label}
+                                                variant="brand"
+                                                appearance="plain"
+                                            >
+                                                <WaIcon {...UI_ACTIONS.focusJourney.icon}/>
+                                            </WaButton>
+                                        </div>
+                                    </>
+                                )}
+                                <div className="lgs--journey-toolbar-action">
+                                    <WaTooltip placement="bottom" for="journey-visibility-in-settings">
+                                        {textVisibilityJourney}
+                                    </WaTooltip>
+                                    <ToggleStateIcon
+                                        id="journey-visibility-in-settings"
+                                        aria-label={textVisibilityJourney}
+                                        onChange={setJourneyVisibility}
+                                        initial={journey.visible}
+                                        icons={{shown: UI_ACTIONS.show.icon.name, hidden: UI_ACTIONS.hide.icon.name}}
+                                    />
+                                </div>
+                                {journey.pois.size > 1 && (
+                                    <div className="lgs--journey-toolbar-action">
+                                        <WaTooltip for="pois-visibility-in-settings" placement="bottom">
+                                            {textVisibilityPOIs}
+                                        </WaTooltip>
+                                        <ToggleStateIcon
+                                            onChange={setAllPOIsVisibility}
+                                            initial={journey.POIsVisible}
+                                            id="pois-visibility-in-settings"
+                                            aria-label={textVisibilityPOIs}
+                                            icons={{
+                                                shown: UI_ICONS.pointOfInterest.name,
+                                                hidden: UI_ICONS.pointOfInterestHidden.name,
+                                            }}
+                                        />
+                                    </div>
+                                )}
+                                <div className="lgs--journey-toolbar-action">
+                                    <WaTooltip placement="bottom" for="export-journey-in-settings">
+                                        {UI_ACTIONS.exportJourney.label}
+                                    </WaTooltip>
+                                    <WaButton
+                                        onClick={exportJourney}
+                                        id="export-journey-in-settings"
+                                        size="s"
+                                        appearance="plain"
+                                        aria-label={UI_ACTIONS.exportJourney.label}
+                                        variant="brand"
+                                    >
+                                        <WaIcon {...UI_ACTIONS.exportJourney.icon}/>
+                                    </WaButton>
+                                    <LGSPopup
+                                        active={exportChoiceOpen}
+                                        anchor="export-journey-in-settings"
+                                        onRequestClose={() => setExportChoiceOpen(false)}
+                                        placement="bottom-end"
+                                        strategy="fixed"
+                                        distance={lgs.gutter?.xs ?? 4}
+                                        flip
+                                        shift
+                                    >
+                                        <div className="journey-export-choice-content">
+                                            <WaTooltip placement="bottom" for="export-journey-file-choice">
+                                                {UI_ACTIONS.exportRoute.label}
+                                            </WaTooltip>
+                                            <WaButton
+                                                id="export-journey-file-choice"
+                                                className="journey-export-choice-button"
+                                                variant="brand"
+                                                appearance="plain"
+                                                aria-label={UI_ACTIONS.exportRoute.label}
+                                                onClick={openExportFileDialog}
+                                            >
+                                                <WaIcon slot="start" {...UI_ACTIONS.exportRoute.icon}/>
+                                                <span>{UI_ACTIONS.exportRoute.label}</span>
+                                            </WaButton>
+                                            <WaTooltip placement="bottom" for="export-journey-report-choice">
+                                                {UI_ACTIONS.createJourneyReport.label}
+                                            </WaTooltip>
+                                            <WaButton
+                                                id="export-journey-report-choice"
+                                                className="journey-export-choice-button"
+                                                variant="brand"
+                                                appearance="plain"
+                                                aria-label={UI_ACTIONS.createJourneyReport.label}
+                                                onClick={openExportReportDialog}
+                                            >
+                                                <WaIcon slot="start" {...UI_ACTIONS.createJourneyReport.icon}/>
+                                                <span>{UI_ACTIONS.createJourneyReport.label}</span>
+                                            </WaButton>
+                                        </div>
+                                    </LGSPopup>
+                                    <RemoveJourney tooltip="left-start" name={REMOVE_JOURNEY_IN_EDIT}/>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                    {shouldRender && (
                     <div className="settings-panel">
                         <WaTabGroup className="menu-panel" ref={_tabGroup} onWaTabShow={initTab} onWaTabHide={initTab}>
                             <WaTab slot="nav" panel={DATA} active={__.ui.drawerManager.tabActive(DATA)}>
@@ -958,7 +1070,6 @@ export const JourneySettings = () => {
                                 <LGSScrollbars>
                                     <WaCard className="lgs--track-data lgs--journey-edit-card" appearance="plain">
                                         <div className="lgs--details-list lgs--journey-edit-details-list">
-                                            <JourneySnowSettings journey={journey} onChange={setJourneySnowSettings}/>
                                             <WaCard className="lgs--journey-track-style-card" appearance="plain">
                                                 {journey.tracks.size === 1 && <TrackStyleSettings showTitle={false}/>}
                                                 <TrackSettings/>
@@ -980,116 +1091,9 @@ export const JourneySettings = () => {
                             <WaTabPanel name={POINTS}>
                                 <TrackPoints/>
                             </WaTabPanel>
-                            <div className="lgs--tabs-right-menu " slot="nav">
-                                {journey.visible && (
-                                    <>
-                                        <WaTooltip
-                                            placement="bottom"
-                                            for="rotation-in-settings"
-                                        >
-                                            {running && target?.instanceOf?.(CURRENT_JOURNEY) ? UI_ACTIONS.stopOrbit.label : UI_ACTIONS.startOrbit.label}
-                                        </WaTooltip>
-                                        <WaButton
-                                            size="s"
-                                            onClick={forceRotate}
-                                            ref={_manualRotate}
-                                            id="rotation-in-settings"
-                                            variant="brand"
-                                            appearance="plain">
-                                            <WaIcon {...(running && target?.instanceOf?.(CURRENT_JOURNEY) ? UI_ACTIONS.stopOrbit.icon : UI_ACTIONS.startOrbit.icon)}/>
-                                        </WaButton>
-
-                                        <WaTooltip
-                                            for="auto-rotate-in-settings"
-                                            placement="bottom">
-                                            {'Focus on Journey'}
-                                        </WaTooltip>
-                                        <WaButton id="auto-rotate-in-settings"
-                                                  size="s"
-                                                  onClick={maybeRotate}
-                                                  variant="brand"
-                                                  appearance="plain">
-                                            <WaIcon
-                                                variant="regular"
-                                                name="crosshairs-simple"
-                                            />
-                                        </WaButton>
-
-                                    </>
-                                )}
-                                <WaTooltip placement="bottom"
-                                           for="journey-visibility-in-settings">
-                                    {textVisibilityJourney}
-                                </WaTooltip>
-                                <ToggleStateIcon id="journey-visibility-in-settings" onChange={setJourneyVisibility}
-                                                 initial={journey.visible}/>
-
-                                {journey.pois.size > 1 && (<>
-
-                                        <WaTooltip for="pois-visibility-in-settings"
-                                                   placement="left">{textVisibilityPOIs}</WaTooltip>
-                                    <ToggleStateIcon
-                                        onChange={setAllPOIsVisibility}
-                                        initial={journey.POIsVisible}
-                                        id="pois-visibility-in-settings"
-                                        icons={{shown: 'location-dot', hidden: 'location-dot-slash'}}
-                                    />
-                                    </>
-                            )}
-                            <div>
-                                <WaTooltip placement="bottom"
-                                           for="export-journey-in-settings">{'Export Journey'}</WaTooltip>
-                                <WaButton onClick={exportJourney}
-                                          id="export-journey-in-settings"
-                                          size="s"
-                                          appearance="plain"
-                                          variant="brand">
-                                    <WaIcon name="download" variant="regular"/>
-                                </WaButton>
-                                <LGSPopup
-                                    active={exportChoiceOpen}
-                                    anchor="export-journey-in-settings"
-                                    onRequestClose={() => setExportChoiceOpen(false)}
-                                    placement="bottom-end"
-                                    strategy="fixed"
-                                    distance={lgs.gutter?.xs ?? 4}
-                                    flip
-                                    shift
-                                >
-                                    <div className="journey-export-choice-content">
-                                        <WaTooltip placement="bottom"
-                                                   for="export-journey-file-choice">{'Export as Route'}</WaTooltip>
-                                        <WaButton
-                                            id="export-journey-file-choice"
-                                            className="journey-export-choice-button"
-                                            variant="brand"
-                                            appearance="plain"
-                                            aria-label="Export as Route"
-                                            onClick={openExportFileDialog}
-                                        >
-                                            <WaIcon slot="start" {...UI_ACTIONS.exportRoute.icon}/>
-                                            <span>{UI_ACTIONS.exportRoute.label}</span>
-                                        </WaButton>
-                                        <WaTooltip placement="bottom"
-                                                   for="export-journey-report-choice">{'Create report'}</WaTooltip>
-                                        <WaButton
-                                            id="export-journey-report-choice"
-                                            className="journey-export-choice-button"
-                                            variant="brand"
-                                            appearance="plain"
-                                            aria-label="Create report"
-                                            onClick={openExportReportDialog}
-                                        >
-                                            <WaIcon slot="start" name="file-lines" variant="regular"/>
-                                            <span>Create report</span>
-                                        </WaButton>
-                                    </div>
-                                </LGSPopup>
-                                <RemoveJourney tooltip="left-start" name={REMOVE_JOURNEY_IN_EDIT}/>
-                            </div>
-                        </div>
                         </WaTabGroup>
                     </div>
+                    )}
                 </div>
             )}
             <ConfirmExportFileDialog/>

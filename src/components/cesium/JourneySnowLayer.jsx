@@ -8,56 +8,79 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {
-    createJourneySnowStage, updateJourneySnowStage,
-} from '@Core/ui/JourneySnowRenderer'
-import { normalizeJourneySnowSettings } from '@Core/ui/JourneySnowSettings'
+    DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+    normalizeAppSnowSettings,
+} from '@Core/ui/AppWeatherSettings'
+import { createJourneySnowFilterController } from '@Core/ui/JourneySnowFilter'
 import { useProxyValue } from '@Utils/ValtioUtils'
+import * as Cesium from 'cesium'
 import { useEffect, useRef } from 'react'
 
-/** Apply the selected Journey's snowline to globe terrain and model-backed 3D tiles. */
+/** Use the active camera location as the stable local origin for snow detail. */
+const getSnowOrigin = scene => {
+    const position = scene?.camera?.positionCartographic
+    if (!Number.isFinite(position?.longitude) || !Number.isFinite(position?.latitude)) {
+        return {longitude: 0, latitude: 0}
+    }
+
+    return {
+        longitude: Cesium.Math.toDegrees(position.longitude),
+        latitude: Cesium.Math.toDegrees(position.latitude),
+    }
+}
+
+/** Apply application-wide snow settings to globe terrain and model-backed 3D tiles. */
 export const JourneySnowLayer = () => {
-    const editorStore = lgs.stores.journeyEditor
-    const journeyKey = useProxyValue(editorStore, editor => editor?.journey?.slug ?? '', '')
-    const enabled = useProxyValue(editorStore, editor => editor?.journey?.snow?.enabled === true, false)
-    const height = useProxyValue(editorStore, editor => normalizeJourneySnowSettings(editor?.journey?.snow).height, 1000)
-    const snowStage = useRef(null)
+    const weatherStore = lgs.settings.ui.weather
+    const enabled = useProxyValue(weatherStore, weather => weather?.snow?.enabled === true, false)
+    const depthCm = useProxyValue(
+        weatherStore,
+        weather => normalizeAppSnowSettings(weather?.snow).depthCm,
+        DEFAULT_APP_SNOW_DEPTH_CM,
+    )
+    const snowLineM = useProxyValue(
+        weatherStore,
+        weather => normalizeAppSnowSettings(weather?.snow).snowLineM,
+        DEFAULT_APP_SNOW_LINE_M,
+    )
+    const maxSlopeDeg = useProxyValue(
+        weatherStore,
+        weather => normalizeAppSnowSettings(weather?.snow).maxSlopeDeg,
+        DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+    )
+    const controller = useRef(null)
 
     useEffect(() => {
         const scene = lgs.scene
-        const stageCollection = scene?.postProcessStages
-        if (!enabled || !stageCollection || scene?.isDestroyed?.() === true) {
+        if (!scene || scene.isDestroyed?.() === true || !scene.globe || !scene.primitives) {
             return undefined
         }
 
-        const startAltitude = normalizeJourneySnowSettings(lgs.stores.journeyEditor.journey?.snow).height
-        const stage = createJourneySnowStage(startAltitude)
-        stageCollection.add(stage)
-        snowStage.current = stage
-        scene.requestRender()
+        const nextController = createJourneySnowFilterController({
+            Cesium,
+            scene,
+            origin: getSnowOrigin(scene),
+        })
+        controller.current = nextController
 
         return () => {
-            if (scene.isDestroyed?.() !== true) {
-                stageCollection.remove(stage)
-                scene.requestRender()
+            if (controller.current === nextController) {
+                controller.current = null
             }
-            if (snowStage.current === stage) {
-                snowStage.current = null
-            }
+            nextController.destroy()
         }
-    }, [enabled, journeyKey])
+    }, [])
 
     useEffect(() => {
-        const settings = normalizeJourneySnowSettings(lgs.stores.journeyEditor.journey?.snow)
-        updateJourneySnowStage(snowStage.current, settings.height)
-        lgs.scene?.requestRender()
-    }, [enabled, height, journeyKey])
+        controller.current?.setSettings({enabled, depthCm, snowLineM, maxSlopeDeg})
+    }, [depthCm, enabled, maxSlopeDeg, snowLineM])
 
     return null
 }

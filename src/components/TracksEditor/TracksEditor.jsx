@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-20
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -66,15 +66,10 @@ const JourneyContent = memo(({hideOtherJourneys, onToggleHideOtherJourneys}) => 
                 className="journey-import-in-editor"
             />
         </div>
-        <WaSwitch
-            label-at-start
-            size="xs"
-            checked={hideOtherJourneys === true}
-            onChange={onToggleHideOtherJourneys}
-        >
-            {'Hide other journeys'}
-        </WaSwitch>
-        <JourneySettings/>
+        <JourneySettings
+            hideOtherJourneys={hideOtherJourneys}
+            onToggleHideOtherJourneys={onToggleHideOtherJourneys}
+        />
     </div>
 ))
 

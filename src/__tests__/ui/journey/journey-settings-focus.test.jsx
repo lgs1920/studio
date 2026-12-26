@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-19
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,7 +29,9 @@ vi.mock('@Components/MainUI/MapPOI/MapPOIEditListActions', () => ({MapPOIEditLis
 vi.mock('@Components/MainUI/MapPOI/MapPOIList', () => ({MapPOIList: () => null}))
 vi.mock('@Components/Modals/ConfirmUI', () => ({useConfirm: () => [() => null, vi.fn(async () => false)]}))
 vi.mock('@Components/LGSPopup', () => ({LGSPopup: () => null}))
-vi.mock('@Components/ToggleStateIcon', () => ({ToggleStateIcon: ({id}) => <button type="button" id={id}/> }))
+vi.mock('@Components/ToggleStateIcon', () => ({
+    ToggleStateIcon: ({id, 'aria-label': ariaLabel}) => <button type="button" id={id} aria-label={ariaLabel}/>,
+}))
 vi.mock('@Core/Elevation/ElevationServer', () => {
     class ElevationServer {}
 
@@ -106,6 +108,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     const Container = ({children, ...props}) => <div {...props}>{children}</div>
     const Button = ({children, ...props}) => <button type="button" {...props}>{children}</button>
     const Icon = ({name, animation, ...props}) => <span data-animation={animation} data-icon={name} {...props}/>
+    const Divider = () => <hr role="separator"/>
     const ProgressBar = ({children, label, value, ...props}) => (
         <div role="progressbar" aria-label={label} aria-valuenow={value} {...props}>{children}</div>
     )
@@ -115,16 +118,31 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
             {children}
         </label>
     )
+    const NumberInput = ({label, value, onChange, min, max, step}) => (
+        <label>
+            {label}
+            <input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={onChange}/>
+        </label>
+    )
+    const Slider = ({label, value, onChange, min, max, step}) => (
+        <label>
+            {label}
+            <input type="range" aria-label={label} value={value} min={min} max={max} step={step} onChange={onChange}/>
+        </label>
+    )
 
     return {
         WaButton: Button,
         WaCard: Container,
         WaDetails: Container,
+        WaDivider: Divider,
         WaIcon: Icon,
         WaInput: Container,
+        WaNumberInput: NumberInput,
         WaOption: Container,
         WaProgressBar: ProgressBar,
         WaSelect: Container,
+        WaSlider: Slider,
         WaSwitch: Switch,
         WaTab: Container,
         WaTabGroup: Container,
@@ -248,6 +266,35 @@ describe('JourneySettings focus control', () => {
         expect(container.querySelector('.lgs--journey-details-card')).toBeTruthy()
         expect(container.querySelector('.lgs--details-hoverable [data-icon="drone"]')).toBeTruthy()
         expect(container.querySelector('.lgs--journey-edit-details .lgs--journey-details-card')).toBeNull()
+    })
+
+    it('keeps global weather controls out of the Journey editor', () => {
+        const {container} = render(<JourneySettings/>)
+        const stylePanel = container.querySelector('[name="tab-edit"]')
+
+        expect(container.querySelector('[panel="tab-environment"]')).toBeNull()
+        expect(screen.queryByRole('checkbox', {name: /Enable snow/})).toBeNull()
+        expect(screen.queryByRole('checkbox', {name: /Enable fog/})).toBeNull()
+        expect(stylePanel.querySelector('.lgs--journey-track-style-card')).toBeTruthy()
+    })
+
+    it('places the Journey action menu beside Hide other journeys in the 50 percent toolbar row', () => {
+        const onToggleHideOtherJourneys = vi.fn()
+        const {container} = render(
+            <JourneySettings hideOtherJourneys onToggleHideOtherJourneys={onToggleHideOtherJourneys}/>,
+        )
+        const row = container.querySelector('.lgs--journey-toolbar-row')
+
+        expect(row.children).toHaveLength(2)
+        expect(row.children[0].querySelector('input').checked).toBe(true)
+        expect(row.children[1].classList.contains('lgs--journey-toolbar-actions')).toBe(true)
+        expect(row.querySelector('#rotation-in-settings')).toBeTruthy()
+        expect(row.querySelector('#journey-visibility-in-settings')).toBeTruthy()
+        expect(row.querySelector('#export-journey-in-settings')).toBeTruthy()
+        expect(container.querySelector('.lgs--tabs-right-menu')).toBeNull()
+
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Hide other journeys'}))
+        expect(onToggleHideOtherJourneys).toHaveBeenCalledOnce()
     })
 
     it('opens the interactive editor from the Fix Path action', () => {

@@ -24,6 +24,7 @@ export const UI_ICONS = Object.freeze({
     journey: JOURNEY_ICON,
     pointOfInterest: POINT_OF_INTEREST_ICON,
     pointOfInterestMarker: POINT_OF_INTEREST_MARKER_ICON,
+    pointOfInterestHidden: iconProps('location-dot-slash'),
     location: POINT_OF_INTEREST_ICON,
     journeyGroup: iconProps('folder'),
     mapLocation: iconProps('map-location-dot'),
@@ -61,6 +62,7 @@ export const UI_ICONS = Object.freeze({
 
 /** Shared entity labels for navigation and panel headings. */
 export const UI_LABELS = Object.freeze({
+    journey: 'Journey',
     pointsOfInterest: 'Points of Interest',
     pois: 'POIs',
     widgets: 'Widgets',
@@ -312,9 +314,25 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Add journey',
         icon: UI_ICONS.journey,
     },
+    enableSnow: {
+        label: 'Enable snow',
+        icon: iconProps('snowflake'),
+    },
     enableFog: {
         label: 'Enable fog',
         icon: iconProps('cloud'),
+    },
+    focusJourney: {
+        label: 'Focus on Journey',
+        icon: iconProps('crosshairs-simple'),
+    },
+    exportJourney: {
+        label: 'Export Journey',
+        icon: iconProps('download', 'regular'),
+    },
+    createJourneyReport: {
+        label: 'Create report',
+        icon: iconProps('file-lines', 'regular'),
     },
     addJourneyGroup: {
         label: 'Add group',

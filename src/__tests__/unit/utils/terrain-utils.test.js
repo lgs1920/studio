@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-14
- * Last modified: 2026-10-14
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,9 +17,10 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import YAML from 'yaml'
 import {readFileSync} from 'node:fs'
-import {Resource, sampleTerrain, sampleTerrainMostDetailed} from 'cesium'
+import {CesiumTerrainProvider, Resource, sampleTerrain, sampleTerrainMostDetailed} from 'cesium'
 import {TerrainUtils} from '@Utils/cesium/TerrainUtils'
 import {MapterhornTerrainProvider} from '@Utils/cesium/MapterhornTerrainProvider'
+import {TERRAIN_FROM_URL} from '@Core/constants'
 
 vi.mock('cesium', async importOriginal => ({
     ...await importOriginal(),
@@ -38,6 +39,15 @@ const mapterhornLayer = () => YAML.parse(readFileSync('public/layers-terrains.ya
     .providers.find(provider => provider.id === 'mapterhorn').layers[0]
 
 describe('Mapterhorn terrain integration', () => {
+    it('requests vertex normals from Cesium terrain providers for snow slope shading', async () => {
+        const provider = {hasVertexNormals: true}
+        const fromUrl = vi.spyOn(CesiumTerrainProvider, 'fromUrl').mockResolvedValue(provider)
+        const layer = {id: 'normal-terrain', terrainType: TERRAIN_FROM_URL, url: 'https://terrain.example.test/tiles'}
+
+        await expect(TerrainUtils.setTerrain(layer)).resolves.toBe(provider)
+        expect(fromUrl).toHaveBeenCalledWith(layer.url, {requestVertexNormals: true})
+    })
+
     it('creates the selected catalogue terrain without an Ion token', async () => {
         const layer = mapterhornLayer()
         vi.stubGlobal('__', {layersAndTerrainManager: {getEntityProxy: id => id === layer.id ? layer : null}})

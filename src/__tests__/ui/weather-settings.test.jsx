@@ -69,6 +69,7 @@ describe('application weather settings', () => {
 
     it('persists full fog continuity independently of intensity', async () => {
         const weather = proxy({
+            snow: {enabled: false},
             fog: {enabled: true, minHeight: 0, maxHeight: 1000, intensity: 0.1, shade: 0.5, continuity: 0},
         })
         globalThis.lgs = {settings: {ui: {weather}}}
@@ -85,6 +86,7 @@ describe('application weather settings', () => {
 
     it('shows the bottom fade above 100 metres and persists both fade lengths', async () => {
         const weather = proxy({
+            snow: {enabled: false},
             fog: {enabled: true, minHeight: 0, maxHeight: 400},
         })
         globalThis.lgs = {settings: {ui: {weather}}}

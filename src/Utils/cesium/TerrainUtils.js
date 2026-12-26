@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-01
- * Last modified: 2026-10-17
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -75,13 +75,15 @@ export class TerrainUtils {
                 }
             }
 
-            return CesiumTerrainProvider.fromUrl(theURL, {requestVertexNormals: false})
+            // Snow coverage uses terrain normals to distinguish slope and aspect.
+            return CesiumTerrainProvider.fromUrl(theURL, {requestVertexNormals: true})
         }
 
         if (theEntity.terrainType === TERRAIN_FROM_CESIUM) {
             const resource = await IonLayerUtils.ionResourceFromAssetId(theEntity.assetId ?? 1)
             return CesiumTerrainProvider.fromUrl(resource, {
-                requestVertexNormals: false,
+                // Snow coverage uses terrain normals to distinguish slope and aspect.
+                requestVertexNormals: true,
             })
         }
 

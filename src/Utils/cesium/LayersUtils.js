@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-21
- * Last modified: 2026-12-19
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,6 @@
 import {
     BASE_ENTITY, BASE_INDEX, DEFAULT_LAYERS_COLOR_SETTINGS, OVERLAY_ENTITY, OVERLAY_INDEX, TERRAIN_ENTITY,
 }                       from '@Core/constants'
-import { CustomShader } from 'cesium'
 
 export class LayersUtils {
     static layerOrder = (layer, index) => {
@@ -29,36 +28,6 @@ export class LayersUtils {
         }
     }
 
-    static snowShader = `
-    uniform sampler2D colorTexture;
-    varying vec2 v_textureCoordinates;
-
-    void main() {
-        vec4 color = texture2D(colorTexture, v_textureCoordinates);
-        // Detect green areas and replace them with white
-       // if (color.g > 0.4 && color.r < 0.3 && color.b < 0.3)
-            color = vec4(1.0, 0.0, 0.0, 1.0); // Replace with white
-       // }
-        gl_FragColor = color;
-    }
-`
-
-    static testShader = new CustomShader({
-                                             uniforms:           {},
-                                             varyings:           {},
-                                             fragmentShaderText: `
-        void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-            vec4 color = texture(fsInput.colorTexture, fsInput.st);
-            //if (color.g > 0.4 && color.r < 0.3 && color.b < 0.3) {
-                material.diffuse = vec3(1.0, 1.0, 1.0); // Remplacer par du blanc
-                material.alpha = 1.0;
-            //} else {
-            //    material.diffuse = color.rgb;
-           //     material.alpha = color.a;
-           // }
-        }
-    `,
-                                         })
     static getImageryLayer = (type) => {
         let index
         switch (type) {

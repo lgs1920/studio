@@ -8,82 +8,121 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-26
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { JourneySnowSettings } from '@Editor/journey/JourneySnowSettings'
+import { WeatherSettings } from '@Components/MainUI/WeatherSettings'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { proxy } from 'valtio'
 
+vi.mock('@Components/DrawerFooter', () => ({default: () => null}))
+vi.mock('@Components/WaDrawerNonModal', () => ({default: ({children}) => <section>{children}</section>}))
 vi.mock('@awesome.me/webawesome/dist/react', () => {
+    const Button = ({children, onClick, ...props}) => <button type="button" onClick={onClick} {...props}>{children}</button>
     const Card = ({children}) => <section>{children}</section>
-    const Switch = ({checked, children, onChange}) => (
-        <label>
-            <input type="checkbox" aria-label={children} checked={checked} onChange={onChange}/>
-            {children}
-        </label>
-    )
+    const Divider = () => <hr role="separator"/>
+    const Icon = ({name}) => <span data-icon={name}/>
     const NumberInput = ({label, value, onChange, min, max, step}) => (
         <label>
             {label}
             <input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={onChange}/>
         </label>
     )
+    const Slider = ({children, value, min, max, step, onChange}) => (
+        <label>
+            {children}
+            <input type="range" value={value} min={min} max={max} step={step} onChange={onChange}/>
+        </label>
+    )
+    const Switch = ({checked, children, onChange}) => (
+        <label>
+            <input type="checkbox" aria-label={children} checked={checked} onChange={onChange}/>
+            {children}
+        </label>
+    )
+    const Tooltip = () => null
 
-    return {WaCard: Card, WaNumberInput: NumberInput, WaSwitch: Switch}
+    return {
+        WaButton: Button,
+        WaCard: Card,
+        WaDivider: Divider,
+        WaIcon: Icon,
+        WaNumberInput: NumberInput,
+        WaSlider: Slider,
+        WaSwitch: Switch,
+        WaTooltip: Tooltip,
+    }
 })
 
-describe('Journey snow settings controls', () => {
+describe('application snow settings controls', () => {
+    const previousLgs = globalThis.lgs
+    const previousNamespace = globalThis.__
+    let weather
+    let drawers
+
     beforeEach(() => {
-        vi.restoreAllMocks()
+        weather = proxy({
+            snow: {enabled: false, depthCm: 55, snowLineM: 1000, maxSlopeDeg: 38},
+            fog: {enabled: false, minHeight: 0, maxHeight: 1000, intensity: 0.55, shade: 0.5},
+        })
+        drawers = proxy({open: null})
+        globalThis.lgs = {
+            settings: {ui: {weather}},
+            stores: {ui: {drawers}},
+            editorSettingsProxy: {menu: proxy({drawer: 'end'})},
+        }
+        globalThis.__ = {
+            ui: {
+                drawerManager: {
+                    drawerRoot: null,
+                    isCurrent: drawer => drawers.open === drawer,
+                    toggle: drawer => {
+                        drawers.open = drawers.open === drawer ? null : drawer
+                    },
+                    close: () => {
+                        drawers.open = null
+                    },
+                },
+            },
+        }
     })
 
     afterEach(() => {
         cleanup()
+        globalThis.lgs = previousLgs
+        globalThis.__ = previousNamespace
     })
 
-    it('shows altitude only when enabled and persists the switch on the supplied Journey', async () => {
-        const journey = {slug: 'journey-one', snow: {enabled: false, height: 1000}}
-        const onChange = vi.fn(patch => {
-            journey.snow = {...journey.snow, ...patch}
-        })
-        const view = render(<JourneySnowSettings journey={journey} onChange={onChange}/>)
+    it('opens the weather drawer and updates global snow preferences', async () => {
+        render(<WeatherSettings tooltip="right"/>)
 
-        expect(screen.queryByRole('spinbutton', {name: 'Snow altitude'})).toBeNull()
-        fireEvent.click(screen.getByRole('checkbox', {name: 'Add snow'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        expect(drawers.open).toBe('weather-settings-drawer')
+        expect(screen.getByRole('separator')).toBeTruthy()
+        expect(screen.queryByRole('slider')).toBeNull()
 
-        await waitFor(() => expect(onChange).toHaveBeenCalledWith({enabled: true}))
-        expect(journey.snow).toEqual({enabled: true, height: 1000})
-        view.rerender(<JourneySnowSettings journey={journey} onChange={onChange}/>)
-        expect(screen.getByRole('spinbutton', {name: 'Snow altitude'}).value).toBe('1000')
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Enable snow'}))
+        await waitFor(() => expect(weather.snow.enabled).toBe(true))
+        expect(screen.getByRole('slider', {name: /Snow line/}).value).toBe('1000')
+        expect(screen.getByRole('slider', {name: /Reference snow depth/}).value).toBe('55')
+
+        fireEvent.change(screen.getByRole('slider', {name: /Snow line/}), {target: {value: '1850'}})
+        await waitFor(() => expect(weather.snow.snowLineM).toBe(1850))
     })
 
-    it('saves the snowline altitude separately for the Journey being edited', async () => {
-        const firstJourney = {slug: 'journey-one', snow: {enabled: true, height: 1000}}
-        const secondJourney = {slug: 'journey-two', snow: {enabled: true, height: 2400}}
-        const onChange = vi.fn(patch => {
-            firstJourney.snow = {...firstJourney.snow, ...patch}
-        })
-        const view = render(<JourneySnowSettings journey={firstJourney} onChange={onChange}/>)
+    it('keeps the snowline control bounded and step-based', () => {
+        weather.snow.enabled = true
+        render(<WeatherSettings tooltip="right"/>)
+        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
 
-        fireEvent.change(screen.getByRole('spinbutton', {name: 'Snow altitude'}), {target: {value: '1850'}})
-        await waitFor(() => expect(onChange).toHaveBeenCalledWith({height: 1850}))
-        expect(firstJourney.snow.height).toBe(1850)
-
-        view.rerender(<JourneySnowSettings journey={secondJourney} onChange={onChange}/>)
-        expect(screen.getByRole('spinbutton', {name: 'Snow altitude'}).value).toBe('2400')
-        expect(secondJourney.snow.height).toBe(2400)
-    })
-
-    it('ignores an empty or non-numeric altitude value', () => {
-        const journey = {slug: 'journey-one', snow: {enabled: true, height: 1000}}
-        const onChange = vi.fn()
-        render(<JourneySnowSettings journey={journey} onChange={onChange}/>)
-
-        fireEvent.change(screen.getByRole('spinbutton', {name: 'Snow altitude'}), {target: {value: ''}})
-        expect(onChange).not.toHaveBeenCalled()
+        const altitude = screen.getByRole('slider', {name: /Snow line/})
+        expect(altitude.min).toBe('0')
+        expect(altitude.max).toBe('9000')
+        expect(altitude.step).toBe('50')
+        expect(screen.queryByRole('spinbutton')).toBeNull()
     })
 })

@@ -480,6 +480,11 @@ ui:
 
   ## Global weather effects
   weather:
+    snow:
+      enabled: false
+      depthCm: 55
+      snowLineM: 1000
+      maxSlopeDeg: 38
     fog:
       enabled: false
       minHeight: 0
