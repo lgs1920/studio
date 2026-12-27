@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-30
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -94,7 +94,7 @@ describe('Stats widget dimensions', () => {
         dynamicView.unmount()
     })
 
-    it('keeps Basic Replay Dynamic Stats mandatory like Profile', () => {
+    it('keeps Basic Replay Dynamic Stats mandatory while allowing its editor', () => {
         const view = render(
             <DynamicStatsWidget id="dynamic-stats-widget#basic-replay" widgetsBoard="video-crop-zone"/>,
         )
@@ -106,7 +106,7 @@ describe('Stats widget dimensions', () => {
             canLock: false,
             contextMenu: {
                 canReset: false,
-                canEdit: false,
+                canEdit: true,
                 canClone: false,
                 canRemove: false,
                 canPosition: true,

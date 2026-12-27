@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-31
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -31,6 +31,11 @@ import journeyStatsStylesheetHref                                               
 const JOURNEY_STATS_WIDGET_CONTEXT_FALLBACK = {widgetsBoard: ''}
 const JOURNEY_STATS_WIDGET_STYLESHEET_ID = 'journey-stats-widget'
 
+/**
+ * Render Journey Stats or Replay Dynamic Stats with the controls allowed by its mode.
+ * @param {Object} props - Widget identity and presentation settings.
+ * @returns {import('react').ReactElement|null} Rendered stats widget or null.
+ */
 export const JourneyStatsWidget = ({
     id,
     context,
@@ -83,7 +88,7 @@ export const JourneyStatsWidget = ({
             container:       container,
             contextMenu:     {
                 canReset:    !basicReplayDynamicStats,
-                canEdit:     !basicReplayDynamicStats,
+                canEdit:     true,
                 canClone:    !basicReplayDynamicStats,
                 canRemove:   !basicReplayDynamicStats,
                 canPosition: true,
