@@ -6480,3 +6480,23 @@
 ## 2026-12-27 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/7a43627d17a344ab6456266e4bd0a5acc6acf011)
 
 - Recorded automatically from Git history.
+
+## 2026-12-27 — [`feat: preview cloud edits and sort layers by altitude`](https://github.com/lgs1920/studio/commit/bebd942a5a20042ab7f84b89a9871b75f4aa8401)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`docs: trim completed weather TODO entries`](https://github.com/lgs1920/studio/commit/e72171e0e8967a41a631eca4aaebd293900ce2eb)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`chore: add cloud type illustration assets`](https://github.com/lgs1920/studio/commit/131353ea1ee3aba9b12b1c220f624bff8939164e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`feat: add adjustable snow lighting controls`](https://github.com/lgs1920/studio/commit/03401767f27369abf46a360236425b73d58ba68c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/cf36cc3b03d23d15297860d071a5d4dca8a5df2e)
+
+- Recorded automatically from Git history.
