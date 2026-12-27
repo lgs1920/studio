@@ -18,7 +18,9 @@ import {
     DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
     DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M, normalizeAppSnowSettings,
 } from '@Core/ui/AppWeatherSettings'
-import { createJourneySnowFilterController } from '@Core/ui/JourneySnowFilter'
+import {
+    createJourneySnowFilterController, subscribeJourneySnowPreview,
+} from '@Core/ui/JourneySnowFilter'
 import { useProxyValue } from '@Utils/ValtioUtils'
 import * as Cesium from 'cesium'
 import { useEffect, useRef } from 'react'
@@ -74,8 +76,12 @@ export const JourneySnowLayer = () => {
             origin: getSnowOrigin(scene),
         })
         controller.current = nextController
+        const removeSnowPreviewListener = subscribeJourneySnowPreview(preview => {
+            nextController.setSettings(preview ?? normalizeAppSnowSettings(globalThis.lgs?.settings?.ui?.weather?.snow))
+        })
 
         return () => {
+            removeSnowPreviewListener()
             if (controller.current === nextController) {
                 controller.current = null
             }

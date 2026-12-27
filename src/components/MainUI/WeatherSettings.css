@@ -34,6 +34,22 @@
     gap: var(--lgs-gutter-s);
 }
 
+.weather-settings-fog-controls {
+    width: 100%;
+    min-width: 0;
+}
+
+.weather-settings-tint-control {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.weather-settings-tint-control .weather-settings-tint-slider[label-at-start].half-width::part(slider) {
+    box-sizing: border-box;
+    width: calc(100% - var(--wa-space-m) - var(--wa-space-s));
+}
+
 .weather-settings-tab-scroll {
     width: 100%;
     height: clamp(6rem, calc(100dvh - 25rem), 36rem);
@@ -60,6 +76,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--lgs-gutter-xxs);
+    cursor: pointer;
 }
 
 .weather-settings-indicated-label .widget-experimental-icon {
@@ -212,17 +229,13 @@
 }
 
 .weather-settings-tint-swatch {
+    position: absolute;
+    inset-inline-end: 0;
+    top: 50%;
     display: block;
-    inline-size: var(--lgs-gutter-s);
-    block-size: var(--lgs-gutter-s);
+    inline-size: var(--wa-space-m);
+    block-size: var(--wa-space-m);
     border: var(--lgs-border-s);
-    border-radius: var(--lgs-border-radius-pill);
-}
-
-.weather-settings-tint-swatch-white {
-    background-color: var(--wa-color-gray-95);
-}
-
-.weather-settings-tint-swatch-gray {
-    background-color: var(--wa-color-gray-70);
+    border-radius: var(--lgs-border-radius-s);
+    transform: translateY(-50%);
 }

@@ -20,6 +20,7 @@ import {
     DEFAULT_APP_FOG_MIN_HEIGHT, DEFAULT_APP_FOG_SHADE,
     normalizeAppFogSettings,
 } from '@Core/ui/AppFogSettings'
+import { subscribeJourneyFogPreview } from '@Core/ui/JourneyFogPreview'
 import { useProxyValue } from '@Utils/ValtioUtils'
 import { useEffect, useRef } from 'react'
 
@@ -79,9 +80,16 @@ export const JourneyFogLayer = () => {
         const stage = createJourneyFogStage(settings)
         stageCollection.add(stage)
         fogStage.current = stage
+        const removeFogPreviewListener = subscribeJourneyFogPreview(preview => {
+            const nextSettings = preview ?? normalizeAppFogSettings(globalThis.lgs?.settings?.ui?.weather?.fog)
+            if (updateJourneyFogStage(stage, nextSettings)) {
+                scene.requestRender()
+            }
+        })
         scene.requestRender()
 
         return () => {
+            removeFogPreviewListener()
             if (scene.isDestroyed?.() !== true) {
                 stageCollection.remove(stage)
                 scene.requestRender()

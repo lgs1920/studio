@@ -29,6 +29,44 @@ export const DEFAULT_SNOW_OPTIONS = Object.freeze({
     maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
 })
 
+const journeySnowPreviewListeners = new Set()
+let activeJourneySnowPreview = null
+
+/** Publish temporary snow input values to active scene preview listeners. */
+export const previewJourneySnowSettings = settings => {
+    activeJourneySnowPreview = {...settings}
+    journeySnowPreviewListeners.forEach(listener => listener(activeJourneySnowPreview))
+}
+
+/** End a committed snow preview while the persisted settings update propagates. */
+export const finishJourneySnowPreview = () => {
+    activeJourneySnowPreview = null
+}
+
+/** Cancel a snow preview and tell renderers to restore their persisted settings. */
+export const cancelJourneySnowPreview = () => {
+    if (activeJourneySnowPreview === null) {
+        return false
+    }
+
+    activeJourneySnowPreview = null
+    journeySnowPreviewListeners.forEach(listener => listener(null))
+    return true
+}
+
+/** Subscribe a live scene to temporary snow preview values. */
+export const subscribeJourneySnowPreview = listener => {
+    if (typeof listener !== 'function') {
+        throw new TypeError('A snow preview listener is required.')
+    }
+
+    journeySnowPreviewListeners.add(listener)
+    return () => journeySnowPreviewListeners.delete(listener)
+}
+
+/** Maximum snow blend when the coverage control is fully raised. */
+export const MAX_SNOW_SURFACE_BLEND = 1.0
+
 /** Supported ranges for the GPU filter uniforms. */
 const SNOW_OPTION_LIMITS = {
     depthCm: APP_SNOW_DEPTH_RANGE_CM,
@@ -77,7 +115,15 @@ const snowHillshade = `
       float relief = exposure * inversesqrt(0.0225 + exposure * exposure);
       float baseLight = 0.60 + 0.16 * dot(verticalEC, keyEC);
       float sunlight = baseLight + (relief > 0.0 ? 1.0 - baseLight : 0.8 * baseLight) * relief;
-      return mix(vec3(0.62, 0.72, 0.84), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0));
+      return mix(vec3(0.70, 0.79, 0.90), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0));
+    }
+
+    vec3 snowEdgeHillshade(vec3 surfaceEC, vec3 upWC, vec3 eastWC, vec3 northWC, float altitude) {
+      vec3 hillshade = snowHillshade(surfaceEC, upWC, eastWC, northWC);
+      vec3 neutralSnow = vec3(0.86, 0.91, 0.97);
+      // Fade normal-driven contrast near the transition so coarse facets read more softly.
+      float reliefWeight = mix(0.55, 1.0, smoothstep(0.15, 0.85, altitude));
+      return mix(neutralSnow, hillshade, reliefWeight);
     }
 `
 
@@ -148,11 +194,11 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
       float hold = 0.20 + 0.80 * slopeHold;
       float depth = (1.0 - exp(-max(depthCm, 0.0) / 8.0)) * (0.98 + 0.02 * grain);
       float retained = altitude * hold * (0.99 + 0.01 * northness);
-      // Keep source imagery visible beneath the snow while preserving terrain relief.
-      float cover = snowEnabled * min(0.84, retained * depth * 0.84);
+      // Fully cover eligible terrain while preserving relief through the snow hillshade.
+      float cover = snowEnabled * retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)};
       vec3 ice = mix(vec3(0.88, 0.92, 0.97), vec3(0.96, 0.98, 1.0), 0.55 + 0.40 * grain);
       ice *= mix(0.97, 1.0, clamp(depthCm / 45.0, 0.0, 1.0));
-      material.diffuse = ice * snowHillshade(normalEC, upWC, eastWC, northWC);
+      material.diffuse = ice * snowEdgeHillshade(normalEC, upWC, eastWC, northWC, altitude);
       material.alpha = cover;
       return material;
     }
@@ -249,13 +295,13 @@ export const createSnowTilesetShader = (Cesium, {origin, options}) => {
         float hold = 0.20 + 0.80 * slopeHold;
         float depth = (1.0 - exp(-max(u_snowDepth, 0.0) / 8.0)) * (0.98 + 0.02 * grain);
         float retained = altitude * hold * (0.99 + 0.01 * northness);
-        // Preserve source texture cues beneath the snow on detailed model surfaces.
-        float cover = min(0.84, retained * depth * 0.84);
+        // Fully cover eligible terrain while preserving relief through the snow hillshade.
+        float cover = retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)};
         vec3 ice = mix(vec3(0.88, 0.92, 0.97), vec3(0.96, 0.98, 1.0), 0.55 + 0.40 * grain);
         ice *= 0.98 + 0.04 * detail;
         float luminance = dot(material.diffuse, vec3(0.2126, 0.7152, 0.0722));
         // Preserve monochrome texture cues on photogrammetry without exposing its original hue.
-        vec3 litIce = ice * snowHillshade(surfaceNormalEC, upWC, eastWC, northWC);
+        vec3 litIce = ice * snowEdgeHillshade(surfaceNormalEC, upWC, eastWC, northWC, altitude);
         litIce *= 0.88 + 0.12 * sqrt(clamp(luminance, 0.0, 1.0));
         material.diffuse = mix(material.diffuse, litIce, cover);
         material.normalEC = normalize(mix(material.normalEC, shadeNormalEC, cover));

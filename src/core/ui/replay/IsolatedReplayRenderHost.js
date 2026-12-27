@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,7 +22,9 @@ import {
     CustomDataSource, DirectionalLight, GeoJsonDataSource, ImageryLayer, JulianDate, SkyAtmosphere, SkyBox, SunLight,
     Viewer,
 } from 'cesium'
+import * as Cesium from 'cesium'
 
+import {createJourneySnowFilterController} from '@Core/ui/JourneySnowFilter'
 import {IonLayerUtils} from '@Utils/cesium/IonLayerUtils'
 import {POIUtils} from '@Utils/cesium/POIUtils'
 import {TrackUtils} from '@Utils/cesium/TrackUtils'
@@ -34,6 +36,9 @@ import {
 } from './ReplaySceneDescriptor'
 import {createReplayCropFrustum} from './ReplayCropFrustum'
 import {createReplaySceneTileReadinessCoordinator} from './ReplaySceneTileReadiness'
+
+/** Create the scene-owned snow pass for one isolated Cesium render target. */
+const createReplaySnowController = options => createJourneySnowFilterController({Cesium, ...options})
 
 /**
  * Normalize physical output dimensions for one isolated host.
@@ -220,6 +225,7 @@ export class IsolatedReplayRenderHost {
     #container
     #ownsContainer
     #widget = null
+    #snowController = null
     #readinessCoordinator = null
     #readiness
     #createWidget
@@ -228,6 +234,7 @@ export class IsolatedReplayRenderHost {
     #createDataSource
     #loadTrackDataSource
     #drawPOI
+    #createSnowController
     #maximumScreenSpaceError
     #createReadinessCoordinator
     #cropProjection
@@ -275,6 +282,7 @@ export class IsolatedReplayRenderHost {
             return dataSource
         },
         drawPOI = (poi, options) => POIUtils.draw(poi, true, options),
+        createSnowController = createReplaySnowController,
         createReadinessCoordinator = createReplaySceneTileReadinessCoordinator,
         cropProjection = null,
     } = {}) {
@@ -291,6 +299,7 @@ export class IsolatedReplayRenderHost {
         this.#createDataSource = createDataSource
         this.#loadTrackDataSource = loadTrackDataSource
         this.#drawPOI = drawPOI
+        this.#createSnowController = createSnowController
         this.#createReadinessCoordinator = createReadinessCoordinator
         this.#cropProjection = cropProjection
         this.#poiPixelScale = Number.isFinite(Number(poiPixelScale)) && Number(poiPixelScale) > 0
@@ -539,6 +548,16 @@ export class IsolatedReplayRenderHost {
             if (tileset && definition.show === false) {
                 tileset.show = false
             }
+            const isBase3dDefinition = definition === this.#descriptor.base3dDefinition
+                || (definition?.id != null && definition.id === this.#descriptor.base3dDefinition?.id)
+            const base3dImageryCollection = isBase3dDefinition ? tileset?.imageryLayers : null
+            if (typeof base3dImageryCollection?.add === 'function') {
+                for (const layerDescriptor of this.#descriptor.base3dImageryLayers ?? []) {
+                    const layer = this.#createImageryLayer(layerDescriptor.imageryProvider)
+                    applyReplayImageryLayerDescriptor(layer, layerDescriptor)
+                    base3dImageryCollection.add(layer)
+                }
+            }
             this.#widget.scene?.primitives?.add?.(tileset)
         }
 
@@ -550,6 +569,10 @@ export class IsolatedReplayRenderHost {
             this.#widget.scene.globe.depthTestAgainstTerrain = false
         }
         await this.#createReplaySceneContent()
+        if (this.#descriptor.snow?.enabled === true) {
+            this.#snowController = this.#createSnowController({scene: this.#widget.scene})
+            this.#snowController.setSettings(this.#descriptor.snow)
+        }
         this.#widget.resize?.()
         this.#applyCropFrustum()
         this.#assertContextAvailable()
@@ -706,6 +729,13 @@ export class IsolatedReplayRenderHost {
         this.#readinessCoordinator?.dispose?.()
         this.#readinessCoordinator = null
         let destroyError = null
+        try {
+            this.#snowController?.destroy?.()
+        }
+        catch (error) {
+            destroyError = error
+        }
+        this.#snowController = null
         const widget = this.#widget
         try {
             if (widget && widget.isDestroyed?.() !== true) {
@@ -713,7 +743,7 @@ export class IsolatedReplayRenderHost {
             }
         }
         catch (error) {
-            destroyError = error
+            destroyError ??= error
             try {
                 const context = widget?.canvas?.getContext?.('webgl2')
                     ?? widget?.canvas?.getContext?.('webgl')

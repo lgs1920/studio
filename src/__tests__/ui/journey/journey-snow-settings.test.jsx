@@ -14,53 +14,124 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { WeatherSettings } from '@Components/MainUI/WeatherSettings'
+import { WeatherSettings, WeatherSettingsDrawer } from '@Components/MainUI/WeatherSettings'
+import { snowCoveragePercentToDepthCm } from '@Core/ui/AppWeatherSettings'
+import { cancelJourneySnowPreview, subscribeJourneySnowPreview } from '@Core/ui/JourneySnowFilter'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 
 vi.mock('@Components/DrawerFooter', () => ({default: () => null}))
+vi.mock('@Components/MainUI/CloudControls', () => ({CloudControls: () => null}))
 vi.mock('@Components/WaDrawerNonModal', () => ({default: ({children}) => <section>{children}</section>}))
-vi.mock('@awesome.me/webawesome/dist/react', () => {
+vi.mock('@awesome.me/webawesome/dist/react', async () => {
+    const {useEffect, useRef} = await import('react')
+    let activeTabPanel = null
     const Button = ({children, onClick, ...props}) => <button type="button" onClick={onClick} {...props}>{children}</button>
+    const Callout = ({children}) => <aside>{children}</aside>
     const Card = ({children}) => <section>{children}</section>
     const Divider = () => <hr role="separator"/>
     const Icon = ({name}) => <span data-icon={name}/>
-    const NumberInput = ({children, label, value, onChange, min, max, step}) => (
-        <label>
-            {label}
-            <input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={onChange}/>
-            {children}
-        </label>
-    )
-    /** Render a labeled Web Awesome range control. */
-    const Slider = ({children, label, value, min, max, step, onChange}) => {
+    const TabGroup = ({children, className, active}) => {
+        activeTabPanel = active
+        return <div className={className}>{children}</div>
+    }
+    const Tab = ({children, disabled}) => <button type="button" disabled={disabled}>{children}</button>
+    const TabPanel = ({children, name}) => <div hidden={name !== activeTabPanel}>{children}</div>
+    /** Bind the Web Awesome commit callback to the native change event only. */
+    const useNativeChange = (inputRef, onChange) => {
+        useEffect(() => {
+            const input = inputRef.current
+            if (!input || !onChange) {
+                return undefined
+            }
+            input.addEventListener('change', onChange)
+            return () => input.removeEventListener('change', onChange)
+        }, [inputRef, onChange])
+    }
+    const NumberInput = ({children, label, value, onInput, onChange, onBlur, onPointerCancel, onKeyDown, min, max, step}) => {
+        const inputRef = useRef(null)
+        useNativeChange(inputRef, onChange)
         return (
             <label>
+                {label}
+                <input
+                    ref={inputRef}
+                    type="number"
+                    aria-label={label}
+                    value={value}
+                    min={min}
+                    max={max}
+                    step={step}
+                    onInput={onInput}
+                    onBlur={onBlur}
+                    onPointerCancel={onPointerCancel}
+                    onKeyDown={onKeyDown}
+                />
                 {children}
-                <input type="range" aria-label={label} value={value} min={min} max={max} step={step} onChange={onChange}/>
             </label>
         )
     }
-    const Switch = ({checked, children, onChange}) => (
-        <label>
-            <input type="checkbox" aria-label={children} checked={checked} onChange={onChange}/>
-            {children}
-        </label>
-    )
+    /** Render a labeled Web Awesome range control. */
+    const Slider = ({children, label, value, min, max, step, onInput, onChange, onBlur, onPointerCancel, onKeyDown}) => {
+        const inputRef = useRef(null)
+        useNativeChange(inputRef, onChange)
+        return (
+            <label>
+                {children}
+                <input
+                    ref={inputRef}
+                    type="range"
+                    aria-label={label}
+                    value={value}
+                    min={min}
+                    max={max}
+                    step={step}
+                    onInput={onInput}
+                    onBlur={onBlur}
+                    onPointerCancel={onPointerCancel}
+                    onKeyDown={onKeyDown}
+                />
+            </label>
+        )
+    }
+    const Switch = ({checked, children, onChange}) => {
+        const childText = children?.props?.children
+        const label = (Array.isArray(childText) ? childText : [childText])
+            .filter(child => typeof child === 'string')
+            .join(' ')
+        return (
+            <label>
+                <input type="checkbox" aria-label={label} checked={checked} onChange={onChange}/>
+                {children}
+            </label>
+        )
+    }
     const Tooltip = () => null
 
     return {
         WaButton: Button,
+        WaCallout: Callout,
         WaCard: Card,
         WaDivider: Divider,
         WaIcon: Icon,
         WaNumberInput: NumberInput,
         WaSlider: Slider,
         WaSwitch: Switch,
+        WaTab: Tab,
+        WaTabGroup: TabGroup,
+        WaTabPanel: TabPanel,
         WaTooltip: Tooltip,
     }
 })
+
+/** Render the weather trigger with its persistent drawer host. */
+const renderWeatherSettings = tooltip => render(
+    <>
+        <WeatherSettings tooltip={tooltip}/>
+        <WeatherSettingsDrawer/>
+    </>,
+)
 
 describe('application snow settings controls', () => {
     const previousLgs = globalThis.lgs
@@ -97,16 +168,17 @@ describe('application snow settings controls', () => {
 
     afterEach(() => {
         cleanup()
+        cancelJourneySnowPreview()
+        vi.unstubAllGlobals()
         globalThis.lgs = previousLgs
         globalThis.__ = previousNamespace
     })
 
     it('opens the weather drawer and updates global snow preferences', async () => {
-        render(<WeatherSettings tooltip="right"/>)
+        renderWeatherSettings('right')
 
         fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
         expect(drawers.open).toBe('weather-settings-drawer')
-        expect(screen.getByRole('separator')).toBeTruthy()
         expect(screen.queryByRole('slider')).toBeNull()
 
         fireEvent.click(screen.getByRole('checkbox', {name: 'Enable snow'}))
@@ -123,7 +195,7 @@ describe('application snow settings controls', () => {
 
     it('keeps the snowline control bounded and step-based', () => {
         weather.snow.enabled = true
-        render(<WeatherSettings tooltip="right"/>)
+        renderWeatherSettings('right')
         fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
 
         const altitude = screen.getByRole('spinbutton', {name: 'Limit'})
@@ -135,5 +207,74 @@ describe('application snow settings controls', () => {
         expect(transitionHeight.max).toBe('300')
         expect(transitionHeight.step).toBe('10')
         expect(screen.getByRole('slider', {name: 'Coverage'})).toBeTruthy()
+    })
+
+    it('coalesces slider input into a temporary preview and persists only on change', () => {
+        weather.snow.enabled = true
+        const frames = []
+        vi.stubGlobal('requestAnimationFrame', callback => {
+            frames.push(callback)
+            return frames.length
+        })
+        vi.stubGlobal('cancelAnimationFrame', () => {})
+        const previews = []
+        const unsubscribe = subscribeJourneySnowPreview(preview => previews.push(preview))
+
+        renderWeatherSettings('right')
+        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        const coverage = screen.getByRole('slider', {name: 'Coverage'})
+
+        fireEvent.input(coverage, {target: {value: '70'}})
+        fireEvent.input(coverage, {target: {value: '80'}})
+
+        expect(frames).toHaveLength(1)
+        expect(previews).toHaveLength(0)
+        expect(weather.snow.depthCm).toBe(55)
+
+        frames[0]()
+        expect(previews).toHaveLength(1)
+        expect(previews[0]).toEqual(expect.objectContaining({
+            enabled: true,
+            depthCm: snowCoveragePercentToDepthCm(80),
+        }))
+
+        fireEvent.change(coverage, {target: {value: '80'}})
+        expect(weather.snow.depthCm).toBe(snowCoveragePercentToDepthCm(80))
+        expect(previews).toHaveLength(1)
+        unsubscribe()
+    })
+
+    it('previews valid snowline input and ignores empty intermediate values', () => {
+        weather.snow.enabled = true
+        const frames = []
+        vi.stubGlobal('requestAnimationFrame', callback => {
+            frames.push(callback)
+            return frames.length
+        })
+        vi.stubGlobal('cancelAnimationFrame', () => {})
+        const previews = []
+        const unsubscribe = subscribeJourneySnowPreview(preview => previews.push(preview))
+
+        renderWeatherSettings('right')
+        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        const limit = screen.getByRole('spinbutton', {name: 'Limit'})
+
+        fireEvent.input(limit, {target: {value: '1850'}})
+        frames[0]()
+        expect(previews.at(-1)).toEqual(expect.objectContaining({snowLineM: 1850}))
+        expect(weather.snow.snowLineM).toBe(1000)
+        fireEvent.blur(limit)
+        expect(previews.at(-1)).toBeNull()
+
+        fireEvent.input(limit, {target: {value: ''}})
+        expect(previews.at(-1)).toBeNull()
+        fireEvent.change(limit, {target: {value: ''}})
+        expect(weather.snow.snowLineM).toBe(1000)
+
+        fireEvent.input(limit, {target: {value: '1850'}})
+        frames[1]()
+        fireEvent.change(limit, {target: {value: '1850'}})
+        expect(weather.snow.snowLineM).toBe(1850)
+        unsubscribe()
     })
 })

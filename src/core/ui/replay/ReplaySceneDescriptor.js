@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,8 +23,9 @@ import {POIUtils} from '@Utils/cesium/POIUtils'
 import {getTrackRenderContent} from '@Utils/cesium/trackRenderSmoothing'
 import {normalizeTrackRenderStyle} from '@Utils/cesium/trackRenderStyle'
 import {getJourneyReplayHideOtherJourneys} from '@Core/ui/JourneyVisibility'
+import {normalizeAppSnowSettings} from '@Core/ui/AppWeatherSettings'
 
-export const REPLAY_SCENE_DESCRIPTOR_VERSION = 1
+export const REPLAY_SCENE_DESCRIPTOR_VERSION = 3
 
 const REPLAY_IMAGERY_DISPLAY_PROPERTIES = [
     'alpha',
@@ -424,12 +425,13 @@ export const captureReplayImageryLayerDescriptor = layer => {
 /**
  * Capture the active scene sources required by an isolated Replay export host.
  *
- * @param {Object} options - Source viewer and active 3D layer definition.
+ * @param {Object} options - Source viewer, active 3D layer, and its draped imagery.
  * @returns {Object|null} Runtime scene descriptor.
  */
 export const captureReplaySceneDescriptor = ({
     viewer = globalThis.lgs?.viewer ?? null,
     base3dDefinition = globalThis.lgs?.stores?.main?.theBase3DLayer ?? null,
+    base3dTileset = globalThis.lgs?.base3dTileset ?? null,
     additional3dDefinition = globalThis.lgs?.stores?.main?.theTiles3DLayer ?? null,
     journey = globalThis.lgs?.stores?.main?.theJourney ?? globalThis.lgs?.theJourney ?? null,
 } = {}) => {
@@ -453,10 +455,16 @@ export const captureReplaySceneDescriptor = ({
         imageryLayers: replaySceneCollectionValues(viewer.imageryLayers)
             .map(captureReplayImageryLayerDescriptor)
             .filter(Boolean),
+        base3dImageryLayers: base3dDefinition && base3dTileset
+            ? replaySceneCollectionValues(base3dTileset.imageryLayers)
+                .map(captureReplayImageryLayerDescriptor)
+                .filter(Boolean)
+            : [],
         base3dDefinition: capturedBase3dDefinition,
         additional3dDefinitions,
         poiDescriptors,
         trackDescriptors,
+        snow: normalizeAppSnowSettings(globalThis.lgs?.settings?.ui?.weather?.snow),
         compatibilityLimitations: findReplaySceneCompatibilityLimitations(
             viewer,
             capturedBase3dDefinition,

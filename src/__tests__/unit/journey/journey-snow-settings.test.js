@@ -24,7 +24,7 @@ import {
     normalizeAppSnowSettings,
 } from '@Core/ui/AppWeatherSettings'
 import {
-    createJourneySnowFilterController, createSnowFilter, normalizeSnowOptions,
+    createJourneySnowFilterController, createSnowFilter, MAX_SNOW_SURFACE_BLEND, normalizeSnowOptions,
 } from '@Core/ui/JourneySnowFilter'
 
 /** Create a small event implementation for deterministic Cesium lifecycle tests. */
@@ -231,17 +231,19 @@ describe('application snow settings', () => {
         expect(scene.globe.material).toBe(originalMaterial)
         expect(material.source).toContain('smoothstep(lineM, lineM + max(transitionHeightM, 1.0), terrain.height)')
         expect(material.source).toContain('hasTerrainNormals > 0.5')
-        expect(material.source).toContain('snowEnabled * min(0.84, retained * depth * 0.84)')
+        expect(MAX_SNOW_SURFACE_BLEND).toBe(1.0)
+        expect(material.source).toContain(`float cover = snowEnabled * retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)}`)
         expect(material.source).toContain('0.20 + 0.80 * slopeHold')
         expect(material.source).not.toContain('cross(dFdx(positionEC), dFdy(positionEC))')
         expect(material.source).toContain(': upEC;')
-        expect(material.source).toContain('ice * snowHillshade(normalEC, upWC, eastWC, northWC)')
+        expect(material.source).toContain('ice * snowEdgeHillshade(normalEC, upWC, eastWC, northWC, altitude)')
+        expect(material.source).toContain('float reliefWeight = mix(0.55, 1.0, smoothstep(0.15, 0.85, altitude))')
         expect(material.source).toContain('float footprint = max(length(dFdx(xy)), length(dFdy(xy)))')
         expect(material.source).toContain('float snowGrain(vec2 xy, float footprint)')
         expect(material.source).not.toContain('czm_sunDirectionWC')
         expect(material.source).toContain('float exposure = dot(tilt, keyEC)')
         expect(material.source).toContain('northWC - eastWC + upWC')
-        expect(material.source).toContain('mix(vec3(0.62, 0.72, 0.84), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0))')
+        expect(material.source).toContain('mix(vec3(0.70, 0.79, 0.90), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0))')
         filter.enable().update({depthCm: 100, snowLineM: 1800, transitionHeightM: 240, maxSlopeDeg: 65})
         expect(scene.globe.material).toBe(material)
         expect(material.uniforms.depthCm).toBe(100)
@@ -270,16 +272,17 @@ describe('application snow settings', () => {
 
         expect(tileset.customShader).toBe(originalShader)
         expect(shader.source).toContain('u_snowLine + max(u_snowTransitionHeight, 1.0)')
-        expect(shader.source).toContain('min(0.84, retained * depth * 0.84)')
+        expect(shader.source).toContain(`float cover = retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)}`)
         expect(shader.source).toContain('0.20 + 0.80 * slopeHold')
         expect(shader.source).toContain('float snowTileGrain(vec2 xy, float footprint)')
         expect(shader.source).toContain('smoothstep(u_snowLine, u_snowLine + max(u_snowTransitionHeight, 1.0), elevation)')
         expect(shader.source).toContain('vec3 shadeNormalEC = normalize(mix(upEC, surfaceNormalEC, 0.60))')
         expect(shader.source).toContain('material.normalEC = normalize(mix(material.normalEC, shadeNormalEC, cover))')
         expect(shader.source).toContain('float exposure = dot(tilt, keyEC)')
-        expect(shader.source).toContain('snowHillshade(surfaceNormalEC, upWC, eastWC, northWC)')
+        expect(shader.source).toContain('snowEdgeHillshade(surfaceNormalEC, upWC, eastWC, northWC, altitude)')
+        expect(shader.source).toContain('float reliefWeight = mix(0.55, 1.0, smoothstep(0.15, 0.85, altitude))')
         expect(shader.source).not.toContain('material.emissive = mix')
-        expect(shader.source).toContain('mix(vec3(0.62, 0.72, 0.84), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0))')
+        expect(shader.source).toContain('mix(vec3(0.70, 0.79, 0.90), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0))')
         expect(shader.source).toContain('normalEC - vec3(0.0, 0.0, 1.0)')
         expect(shader.source).toContain('float hasSurfaceNormal')
         filter.enable().update({depthCm: 125, snowLineM: 1900, maxSlopeDeg: 70})
@@ -353,8 +356,8 @@ describe('application snow settings', () => {
         const shader = tileset.customShader.source
         expect(material).not.toBe(originalMaterial)
         expect(material.source).toContain('material.alpha = cover')
-        expect(material.source).toContain('snowEnabled * min(0.84, retained * depth * 0.84)')
-        expect(shader).toContain('min(0.84, retained * depth * 0.84)')
+        expect(material.source).toContain(`float cover = snowEnabled * retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)}`)
+        expect(shader).toContain(`float cover = retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)}`)
         expect(shader).not.toContain('material.emissive = mix')
         expect(postProcessStages.add).not.toHaveBeenCalled()
 

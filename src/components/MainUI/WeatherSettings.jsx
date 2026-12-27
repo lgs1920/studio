@@ -20,6 +20,7 @@ import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { WidgetStabilityIcon } from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import PanelActions from '@Components/PanelsActions'
 import WaDrawer from '@Components/WaDrawerNonModal'
+import { normalizeAppFogSettings } from '@Core/ui/AppFogSettings'
 import { WEATHER_SETTINGS_DRAWER } from '@Core/constants'
 import {
     APP_FOG_BLEND_STEP, APP_FOG_FADE_HEIGHT_RANGE_M, APP_FOG_FADE_HEIGHT_STEP_M, APP_FOG_HEIGHT_RANGE_M,
@@ -27,17 +28,23 @@ import {
     APP_SNOW_COVERAGE_RANGE_PERCENT, APP_SNOW_COVERAGE_STEP_PERCENT,
     APP_SNOW_LINE_RANGE_M, APP_SNOW_LINE_STEP_M,
     APP_SNOW_MAX_SLOPE_RANGE_DEG, APP_SNOW_MAX_SLOPE_STEP_DEG, APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
-    APP_SNOW_TRANSITION_HEIGHT_STEP_M, normalizeAppWeatherSettings, snowCoveragePercentToDepthCm,
+    APP_SNOW_TRANSITION_HEIGHT_STEP_M, normalizeAppSnowSettings, normalizeAppWeatherSettings, snowCoveragePercentToDepthCm,
     snowDepthCmToCoveragePercent,
 } from '@Core/ui/AppWeatherSettings'
 import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
+import {
+    cancelJourneySnowPreview, finishJourneySnowPreview, previewJourneySnowSettings,
+} from '@Core/ui/JourneySnowFilter'
+import {
+    cancelJourneyFogPreview, finishJourneyFogPreview, previewJourneyFogSettings,
+} from '@Core/ui/JourneyFogPreview'
 import { ELEVATION_UNITS, INTERNATIONAL, UnitUtils } from '@Utils/UnitUtils'
 import {
     WaButton, WaCallout, WaCard, WaIcon, WaNumberInput, WaSlider, WaSwitch, WaTab, WaTabGroup, WaTabPanel,
     WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
 import { createPortal } from 'react-dom'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 
 import './WeatherSettings.css'
@@ -59,27 +66,54 @@ const getFogTintTooltipColor = shade => {
 }
 
 /** Render a weather switch in the shared half-label, half-control drawer row. */
-const WeatherEnableSwitch = ({label, checked, onChange, experimental = false}) => (
-    <div className="drawer-horizontal-line two-columns weather-settings-toggle-row">
-        <span className="weather-settings-indicated-label" aria-hidden="true">
-            {label}
-            {experimental && (
-                <WidgetStabilityIcon
-                    stability="experimental"
-                    label="Experimental feature"
-                    tooltip="experimental"
-                />
-            )}
-        </span>
-        <div className="weather-settings-toggle-control">
-            <WaSwitch className="drawer-align-right" size="xs" checked={checked} onChange={onChange}>
-                <span className="screen-reader-only">
-                    {label}{experimental ? ' (experimental)' : ''}
-                </span>
-            </WaSwitch>
+const WeatherEnableSwitch = ({id, label, checked, onChange, experimental = false}) => {
+    const labelId = `${id}-label`
+
+    /** Forward the visible label click to the Web Awesome switch. */
+    const activateSwitch = event => {
+        const control = document.getElementById(id)
+        if (!control) {
+            return
+        }
+
+        event.preventDefault()
+        control.click()
+    }
+
+    return (
+        <div className="drawer-horizontal-line two-columns weather-settings-toggle-row">
+            <label
+                id={labelId}
+                className="weather-settings-indicated-label"
+                htmlFor={id}
+                onClick={activateSwitch}
+            >
+                {label}
+                {experimental && (
+                    <WidgetStabilityIcon
+                        stability="experimental"
+                        label="Experimental feature"
+                        tooltip="experimental"
+                    />
+                )}
+            </label>
+            <div className="weather-settings-toggle-control">
+                <WaSwitch
+                    id={id}
+                    aria-labelledby={labelId}
+                    className="drawer-align-right"
+                    size="xs"
+                    checked={checked}
+                    onChange={onChange}
+                >
+                    <span className="screen-reader-only">
+                        {label}{experimental ? ' (experimental)' : ''}
+                    </span>
+                </WaSwitch>
+            </div>
         </div>
-    </div>
-)
+    )
+}
 
 /** Render and persist the application-wide weather controls. */
 export const WeatherControls = () => {
@@ -100,6 +134,10 @@ export const WeatherControls = () => {
         return settings.snow.enabled ? 'snow' : 'fog'
     })
     const [tintPreview, setTintPreview] = useState(null)
+    const pendingSnowPreview = useRef(null)
+    const snowPreviewFrame = useRef(null)
+    const pendingFogPreview = useRef(null)
+    const fogPreviewFrame = useRef(null)
 
     /** Normalize and store one weather section through the application settings proxy. */
     const updateSettings = (kind, patch) => {
@@ -134,51 +172,198 @@ export const WeatherControls = () => {
     /** Persist the enabled state of one weather effect. */
     const setEnabled = kind => event => {
         const enabled = event?.target?.checked === true
+        if ((kind === 'fog' && !enabled) || (kind === 'cloud' && enabled)) {
+            clearFogInputPreview()
+        }
         if (enabled) {
             setActiveTab(kind)
         }
         updateSettings(kind, {enabled})
     }
 
-    /** Persist one finite numeric weather value. */
-    const setNumber = (kind, key, scale = 1) => event => {
-        const rawValue = event?.detail?.value ?? event?.target?.value
-        if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+    /** Cancel a queued snow preview frame without changing persisted settings. */
+    const cancelScheduledSnowPreview = () => {
+        if (snowPreviewFrame.current !== null) {
+            window.cancelAnimationFrame(snowPreviewFrame.current)
+        }
+        snowPreviewFrame.current = null
+        pendingSnowPreview.current = null
+    }
+
+    /** Restore the current persisted snow appearance after an interrupted edit. */
+    const clearSnowInputPreview = () => {
+        cancelScheduledSnowPreview()
+        cancelJourneySnowPreview()
+    }
+
+    /** Coalesce live snow values to at most one shader update per animation frame. */
+    const scheduleSnowPreview = nextSnow => {
+        pendingSnowPreview.current = nextSnow
+        if (snowPreviewFrame.current !== null) {
             return
         }
 
-        updateSettings(kind, {[key]: Number(rawValue) / scale})
+        snowPreviewFrame.current = window.requestAnimationFrame(() => {
+            snowPreviewFrame.current = null
+            const latestSnow = pendingSnowPreview.current
+            pendingSnowPreview.current = null
+            if (latestSnow) {
+                previewJourneySnowSettings(latestSnow)
+            }
+        })
     }
 
-    /** Preview the current tint mix while the slider is moving. */
-    const handleTintInput = event => {
-        const rawValue = event?.detail?.value ?? event?.target?.value
-        if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
-            return
+    /** Cancel a queued fog preview frame without changing persisted settings. */
+    const cancelScheduledFogPreview = () => {
+        if (fogPreviewFrame.current !== null) {
+            window.cancelAnimationFrame(fogPreviewFrame.current)
         }
-
-        setTintPreview(Number(rawValue) / 100)
+        fogPreviewFrame.current = null
+        pendingFogPreview.current = null
     }
 
-    /** Persist the committed tint mix and clear its temporary preview. */
-    const handleTintChange = event => {
+    /** Restore the current persisted fog appearance after an interrupted edit. */
+    const clearFogInputPreview = () => {
+        cancelScheduledFogPreview()
+        cancelJourneyFogPreview()
         setTintPreview(null)
-        setNumber('fog', 'shade', 100)(event)
     }
 
-    /** Persist visual snow coverage through the legacy shader attenuation setting. */
-    const setSnowCoverage = event => {
-        const rawValue = event?.detail?.value ?? event?.target?.value
-        if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+    /** Coalesce live fog values to at most one shader update per animation frame. */
+    const scheduleFogPreview = (nextFog, key) => {
+        pendingFogPreview.current = {
+            settings: nextFog,
+            tintShade: key === 'shade' ? nextFog.shade : undefined,
+        }
+        if (fogPreviewFrame.current !== null) {
             return
         }
 
-        updateSettings('snow', {depthCm: snowCoveragePercentToDepthCm(Number(rawValue))})
+        fogPreviewFrame.current = window.requestAnimationFrame(() => {
+            fogPreviewFrame.current = null
+            const latestFog = pendingFogPreview.current
+            pendingFogPreview.current = null
+            if (latestFog) {
+                previewJourneyFogSettings(latestFog.settings)
+                if (latestFog.tintShade !== undefined) {
+                    setTintPreview(latestFog.tintShade)
+                }
+            }
+        })
     }
+
+    /** Build temporary input handlers that commit a fog setting only on change. */
+    const createFogInputHandlers = (key, convertValue = value => value) => {
+        const getPatch = event => {
+            const rawValue = event?.detail?.value ?? event?.target?.value
+            if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+                return null
+            }
+
+            return {[key]: convertValue(Number(rawValue))}
+        }
+
+        return {
+            onInput: event => {
+                const patch = getPatch(event)
+                if (!patch) {
+                    clearFogInputPreview()
+                    return
+                }
+
+                const currentFog = normalizeAppFogSettings(lgs.settings.ui.weather.fog)
+                scheduleFogPreview(normalizeAppFogSettings({...currentFog, ...patch}), key)
+            },
+            onChange: event => {
+                const patch = getPatch(event)
+                cancelScheduledFogPreview()
+                if (!patch) {
+                    cancelJourneyFogPreview()
+                    setTintPreview(null)
+                    return
+                }
+
+                updateSettings('fog', patch)
+                finishJourneyFogPreview()
+                setTintPreview(null)
+            },
+            onBlur: clearFogInputPreview,
+            onPointerCancel: clearFogInputPreview,
+            onKeyDown: event => {
+                if (event.key === 'Escape') {
+                    clearFogInputPreview()
+                }
+            },
+        }
+    }
+
+    /** Build temporary input handlers that commit a snow setting only on change. */
+    const createSnowInputHandlers = (key, convertValue = value => value) => {
+        const getPatch = event => {
+            const rawValue = event?.detail?.value ?? event?.target?.value
+            if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+                return null
+            }
+
+            return {[key]: convertValue(Number(rawValue))}
+        }
+
+        return {
+            onInput: event => {
+                const patch = getPatch(event)
+                if (!patch) {
+                    clearSnowInputPreview()
+                    return
+                }
+
+                const currentSnow = normalizeAppSnowSettings(lgs.settings.ui.weather.snow)
+                scheduleSnowPreview(normalizeAppSnowSettings({...currentSnow, ...patch}))
+            },
+            onChange: event => {
+                const patch = getPatch(event)
+                cancelScheduledSnowPreview()
+                if (!patch) {
+                    cancelJourneySnowPreview()
+                    return
+                }
+
+                updateSettings('snow', patch)
+                finishJourneySnowPreview()
+            },
+            onBlur: clearSnowInputPreview,
+            onPointerCancel: clearSnowInputPreview,
+            onKeyDown: event => {
+                if (event.key === 'Escape') {
+                    clearSnowInputPreview()
+                }
+            },
+        }
+    }
+
+    useEffect(() => () => clearSnowInputPreview(), [])
+    useEffect(() => () => clearFogInputPreview(), [])
 
     const snow = settings.snow
     const fog = settings.fog
     const fogFadeLimits = getAppFogFadeLimits(fog)
+    const tintColor = getFogTintTooltipColor(tintPreview ?? fog.shade)
+    const snowCoverageHandlers = createSnowInputHandlers('depthCm', snowCoveragePercentToDepthCm)
+    const snowLimitHandlers = createSnowInputHandlers('snowLineM', value => value / elevationScale)
+    const snowTransitionHandlers = createSnowInputHandlers('transitionHeightM', value => value / elevationScale)
+    const snowSlopeHandlers = createSnowInputHandlers('maxSlopeDeg')
+    const fogMinHeightHandlers = createFogInputHandlers('minHeight', value => value / elevationScale)
+    const fogMaxHeightHandlers = createFogInputHandlers('maxHeight', value => value / elevationScale)
+    const fogBottomFadeHandlers = createFogInputHandlers('bottomFadeHeight', value => value / elevationScale)
+    const fogTopFadeHandlers = createFogInputHandlers('topFadeHeight', value => value / elevationScale)
+    const fogIntensityHandlers = createFogInputHandlers('intensity', value => value / 100)
+    const fogContinuityHandlers = createFogInputHandlers('continuity', value => value / 100)
+    const fogTintHandlers = createFogInputHandlers('shade', value => value / 100)
+
+    useEffect(() => {
+        if (!fog.enabled || settings.cloud.enabled) {
+            clearFogInputPreview()
+        }
+    }, [fog.enabled, settings.cloud.enabled])
 
     /** Keep the controlled tab selection aligned with Web Awesome's native tab events. */
     const handleTabShow = event => {
@@ -219,16 +404,19 @@ export const WeatherControls = () => {
         <div className="weather-settings-content">
             <div className="weather-settings-toggles">
                 <WeatherEnableSwitch
+                    id="weather-enable-snow"
                     label={UI_ACTIONS.enableSnow.label}
                     checked={snow.enabled}
                     onChange={setEnabled('snow')}
                 />
                 <WeatherEnableSwitch
+                    id="weather-enable-fog"
                     label={UI_ACTIONS.enableFog.label}
                     checked={fog.enabled}
                     onChange={setEnabled('fog')}
                 />
                 <WeatherEnableSwitch
+                    id="weather-enable-clouds"
                     label={UI_ACTIONS.enableClouds.label}
                     checked={settings.cloud.enabled}
                     onChange={setEnabled('cloud')}
@@ -277,7 +465,11 @@ export const WeatherControls = () => {
                                                 withTooltip
                                                 tooltipPlacement="top"
                                                 valueFormatter={value => formatWeatherValue(value, '%')}
-                                                onChange={setSnowCoverage}
+                                                onInput={snowCoverageHandlers.onInput}
+                                                onChange={snowCoverageHandlers.onChange}
+                                                onBlur={snowCoverageHandlers.onBlur}
+                                                onPointerCancel={snowCoverageHandlers.onPointerCancel}
+                                                onKeyDown={snowCoverageHandlers.onKeyDown}
                                             />
                                             <WaNumberInput
                                                 appearance="filled"
@@ -289,7 +481,11 @@ export const WeatherControls = () => {
                                                 max={displayElevation(APP_SNOW_LINE_RANGE_M[1])}
                                                 step={displayElevationStep(APP_SNOW_LINE_STEP_M)}
                                                 value={displayElevation(snow.snowLineM)}
-                                                onChange={setNumber('snow', 'snowLineM', elevationScale)}
+                                                onInput={snowLimitHandlers.onInput}
+                                                onChange={snowLimitHandlers.onChange}
+                                                onBlur={snowLimitHandlers.onBlur}
+                                                onPointerCancel={snowLimitHandlers.onPointerCancel}
+                                                onKeyDown={snowLimitHandlers.onKeyDown}
                                             >
                                                 <span slot="end">{elevationUnit}</span>
                                             </WaNumberInput>
@@ -305,7 +501,11 @@ export const WeatherControls = () => {
                                                 withTooltip
                                                 tooltipPlacement="top"
                                                 valueFormatter={value => formatWeatherValue(value, elevationUnit)}
-                                                onChange={setNumber('snow', 'transitionHeightM', elevationScale)}
+                                                onInput={snowTransitionHandlers.onInput}
+                                                onChange={snowTransitionHandlers.onChange}
+                                                onBlur={snowTransitionHandlers.onBlur}
+                                                onPointerCancel={snowTransitionHandlers.onPointerCancel}
+                                                onKeyDown={snowTransitionHandlers.onKeyDown}
                                             />
                                             <WaSlider
                                                 className="weather-settings-slider half-width"
@@ -319,7 +519,11 @@ export const WeatherControls = () => {
                                                 withTooltip
                                                 tooltipPlacement="top"
                                                 valueFormatter={value => formatWeatherValue(value, '°')}
-                                                onChange={setNumber('snow', 'maxSlopeDeg')}
+                                                onInput={snowSlopeHandlers.onInput}
+                                                onChange={snowSlopeHandlers.onChange}
+                                                onBlur={snowSlopeHandlers.onBlur}
+                                                onPointerCancel={snowSlopeHandlers.onPointerCancel}
+                                                onKeyDown={snowSlopeHandlers.onKeyDown}
                                             />
                                         </>
                                     ) : (
@@ -336,34 +540,42 @@ export const WeatherControls = () => {
                     <div className="weather-settings-tab-scroll">
                         <LGSScrollbars>
                             <WaCard className="weather-settings-card" appearance="plain">
-                                <div className="weather-settings-controls">
+                                <div className="weather-settings-controls weather-settings-fog-controls">
                                     {fog.enabled ? (
                                         <>
                                             <WaNumberInput
                                                 appearance="filled"
-                                                className="weather-settings-input"
+                                                className="weather-settings-input half-width"
                                                 label={`Minimum fog altitude (${elevationUnit})`}
                                                 label-at-start
                                                 min={displayElevation(APP_FOG_HEIGHT_RANGE_M[0])}
                                                 max={displayElevation(fog.maxHeight - APP_FOG_MIN_BAND_HEIGHT)}
                                                 step={displayElevationStep(APP_FOG_HEIGHT_STEP_M)}
                                                 value={displayElevation(fog.minHeight)}
-                                                onChange={setNumber('fog', 'minHeight', elevationScale)}
+                                                onInput={fogMinHeightHandlers.onInput}
+                                                onChange={fogMinHeightHandlers.onChange}
+                                                onBlur={fogMinHeightHandlers.onBlur}
+                                                onPointerCancel={fogMinHeightHandlers.onPointerCancel}
+                                                onKeyDown={fogMinHeightHandlers.onKeyDown}
                                             />
                                             <WaNumberInput
                                                 appearance="filled"
-                                                className="weather-settings-input"
+                                                className="weather-settings-input half-width"
                                                 label={`Maximum fog altitude (${elevationUnit})`}
                                                 label-at-start
                                                 min={displayElevation(fog.minHeight + APP_FOG_MIN_BAND_HEIGHT)}
                                                 max={displayElevation(APP_FOG_HEIGHT_RANGE_M[1])}
                                                 step={displayElevationStep(APP_FOG_HEIGHT_STEP_M)}
                                                 value={displayElevation(fog.maxHeight)}
-                                                onChange={setNumber('fog', 'maxHeight', elevationScale)}
+                                                onInput={fogMaxHeightHandlers.onInput}
+                                                onChange={fogMaxHeightHandlers.onChange}
+                                                onBlur={fogMaxHeightHandlers.onBlur}
+                                                onPointerCancel={fogMaxHeightHandlers.onPointerCancel}
+                                                onKeyDown={fogMaxHeightHandlers.onKeyDown}
                                             />
                                             {fog.minHeight > 100 && (
                                                 <WaSlider
-                                                    className="weather-settings-slider"
+                                                    className="weather-settings-slider half-width"
                                                     label={`Bottom fade length (${elevationUnit})`}
                                                     label-at-start
                                                     size="s"
@@ -375,11 +587,15 @@ export const WeatherControls = () => {
                                                     withTooltip
                                                     tooltipPlacement="top"
                                                     valueFormatter={value => formatWeatherValue(value, elevationUnit)}
-                                                    onChange={setNumber('fog', 'bottomFadeHeight', elevationScale)}
+                                                    onInput={fogBottomFadeHandlers.onInput}
+                                                    onChange={fogBottomFadeHandlers.onChange}
+                                                    onBlur={fogBottomFadeHandlers.onBlur}
+                                                    onPointerCancel={fogBottomFadeHandlers.onPointerCancel}
+                                                    onKeyDown={fogBottomFadeHandlers.onKeyDown}
                                                 />
                                             )}
                                             <WaSlider
-                                                className="weather-settings-slider"
+                                                className="weather-settings-slider half-width"
                                                 label={`Top fade length (${elevationUnit})`}
                                                 label-at-start
                                                 size="s"
@@ -391,10 +607,14 @@ export const WeatherControls = () => {
                                                 withTooltip
                                                 tooltipPlacement="top"
                                                 valueFormatter={value => formatWeatherValue(value, elevationUnit)}
-                                                onChange={setNumber('fog', 'topFadeHeight', elevationScale)}
+                                                onInput={fogTopFadeHandlers.onInput}
+                                                onChange={fogTopFadeHandlers.onChange}
+                                                onBlur={fogTopFadeHandlers.onBlur}
+                                                onPointerCancel={fogTopFadeHandlers.onPointerCancel}
+                                                onKeyDown={fogTopFadeHandlers.onKeyDown}
                                             />
                                             <WaSlider
-                                                className="weather-settings-slider"
+                                                className="weather-settings-slider half-width"
                                                 label="Intensity"
                                                 label-at-start
                                                 size="s"
@@ -404,10 +624,14 @@ export const WeatherControls = () => {
                                                 value={fog.intensity * 100}
                                                 withTooltip
                                                 valueFormatter={value => formatWeatherValue(value, '%')}
-                                                onChange={setNumber('fog', 'intensity', 100)}
+                                                onInput={fogIntensityHandlers.onInput}
+                                                onChange={fogIntensityHandlers.onChange}
+                                                onBlur={fogIntensityHandlers.onBlur}
+                                                onPointerCancel={fogIntensityHandlers.onPointerCancel}
+                                                onKeyDown={fogIntensityHandlers.onKeyDown}
                                             />
                                             <WaSlider
-                                                className="weather-settings-slider"
+                                                className="weather-settings-slider half-width"
                                                 label="Cloud continuity"
                                                 label-at-start
                                                 size="s"
@@ -417,40 +641,40 @@ export const WeatherControls = () => {
                                                 value={fog.continuity * 100}
                                                 withTooltip
                                                 valueFormatter={value => formatWeatherValue(value, '%')}
-                                                onChange={setNumber('fog', 'continuity', 100)}
+                                                onInput={fogContinuityHandlers.onInput}
+                                                onChange={fogContinuityHandlers.onChange}
+                                                onBlur={fogContinuityHandlers.onBlur}
+                                                onPointerCancel={fogContinuityHandlers.onPointerCancel}
+                                                onKeyDown={fogContinuityHandlers.onKeyDown}
                                             />
-                                            <WaSlider
-                                                className="weather-settings-slider weather-settings-tint-slider"
-                                                label="Tint"
-                                                label-at-start
-                                                size="s"
-                                                min={0}
-                                                max={100}
-                                                step={APP_FOG_BLEND_STEP * 100}
-                                                value={(tintPreview ?? fog.shade) * 100}
-                                                withTooltip
-                                                valueFormatter={value => formatWeatherValue(value, '%')}
-                                                style={{
-                                                    '--weather-settings-tint-color': getFogTintTooltipColor(
-                                                        tintPreview ?? fog.shade,
-                                                    ),
-                                                }}
-                                                onInput={handleTintInput}
-                                                onChange={handleTintChange}
-                                            >
-                                                <span
-                                                    slot="reference"
-                                                    className="weather-settings-tint-swatch weather-settings-tint-swatch-white"
-                                                    role="img"
-                                                    aria-label="White"
+                                            <div className="weather-settings-tint-control">
+                                                <WaSlider
+                                                    className="weather-settings-slider weather-settings-tint-slider half-width"
+                                                    label="Tint"
+                                                    label-at-start
+                                                    size="s"
+                                                    min={0}
+                                                    max={100}
+                                                    step={APP_FOG_BLEND_STEP * 100}
+                                                    value={(tintPreview ?? fog.shade) * 100}
+                                                    withTooltip
+                                                    valueFormatter={value => formatWeatherValue(value, '%')}
+                                                    style={{
+                                                        '--weather-settings-tint-color': tintColor,
+                                                    }}
+                                                    onInput={fogTintHandlers.onInput}
+                                                    onChange={fogTintHandlers.onChange}
+                                                    onBlur={fogTintHandlers.onBlur}
+                                                    onPointerCancel={fogTintHandlers.onPointerCancel}
+                                                    onKeyDown={fogTintHandlers.onKeyDown}
                                                 />
                                                 <span
-                                                    slot="reference"
-                                                    className="weather-settings-tint-swatch weather-settings-tint-swatch-gray"
+                                                    className="weather-settings-tint-swatch"
                                                     role="img"
-                                                    aria-label="Gray"
+                                                    aria-label="Current fog tint"
+                                                    style={{backgroundColor: tintColor}}
                                                 />
-                                            </WaSlider>
+                                            </div>
                                         </>
                                     ) : (
                                         <p className="weather-settings-empty-state">
@@ -488,8 +712,32 @@ export const WeatherControls = () => {
     )
 }
 
-/** Add the Main UI weather trigger and its dedicated settings drawer. */
+/** Render the Main UI weather settings trigger. */
 export const WeatherSettings = ({tooltip}) => {
+    const drawers = useSnapshot(lgs.stores.ui.drawers)
+    const isOpen = drawers.open === WEATHER_SETTINGS_DRAWER
+
+    return (
+        <>
+            <WaTooltip for="open-weather-settings" placement={tooltip}>{UI_ACTIONS.openWeatherSettings.label}</WaTooltip>
+            <WaButton
+                id="open-weather-settings"
+                className="square-button"
+                variant="brand"
+                appearance="filled"
+                aria-label={UI_ACTIONS.openWeatherSettings.label}
+                aria-haspopup="dialog"
+                aria-expanded={isOpen}
+                onClick={() => __.ui.drawerManager.toggle(WEATHER_SETTINGS_DRAWER)}
+            >
+                <WaIcon {...UI_ACTIONS.openWeatherSettings.icon}/>
+            </WaButton>
+        </>
+    )
+}
+
+/** Keep the weather settings drawer mounted while Replay preparation hides Main UI. */
+export const WeatherSettingsDrawer = () => {
     const drawers = useSnapshot(lgs.stores.ui.drawers)
     const drawerPlacement = useSnapshot(lgs.editorSettingsProxy.menu).drawer
     const drawerRoot = __.ui.drawerManager.drawerRoot
@@ -522,22 +770,5 @@ export const WeatherSettings = ({tooltip}) => {
         </WaDrawer>
     )
 
-    return (
-        <>
-            <WaTooltip for="open-weather-settings" placement={tooltip}>{UI_ACTIONS.openWeatherSettings.label}</WaTooltip>
-            <WaButton
-                id="open-weather-settings"
-                className="square-button"
-                variant="brand"
-                appearance="filled"
-                aria-label={UI_ACTIONS.openWeatherSettings.label}
-                aria-haspopup="dialog"
-                aria-expanded={isOpen}
-                onClick={() => __.ui.drawerManager.toggle(WEATHER_SETTINGS_DRAWER)}
-            >
-                <WaIcon {...UI_ACTIONS.openWeatherSettings.icon}/>
-            </WaButton>
-            {drawer && drawerRoot ? createPortal(drawer, drawerRoot) : drawer}
-        </>
-    )
+    return drawer && drawerRoot ? createPortal(drawer, drawerRoot) : drawer
 }

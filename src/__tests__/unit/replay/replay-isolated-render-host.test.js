@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-11-11
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,6 +37,8 @@ describe('IsolatedReplayRenderHost', () => {
     it('captures providers and display settings without sharing live imagery layers', () => {
         const provider = {id: 'imagery-provider'}
         const sourceLayer = {imageryProvider: provider, alpha: 0.4, show: true}
+        const base3dProvider = {id: 'base-3d-imagery-provider'}
+        const base3dLayer = {imageryProvider: base3dProvider, alpha: 0.65, show: true}
         const descriptor = captureReplaySceneDescriptor({
             viewer: {
                 terrainProvider: {id: 'terrain'},
@@ -50,11 +52,153 @@ describe('IsolatedReplayRenderHost', () => {
                     fog: {enabled: true, renderable: true, density: 0.001},
                 },
             },
+            base3dDefinition: {id: 'base-3d'},
+            base3dTileset: {imageryLayers: createCollection([base3dLayer])},
         })
 
         expect(descriptor.imageryLayers[0]).not.toBe(sourceLayer)
         expect(descriptor.imageryLayers[0].imageryProvider).toBe(provider)
         expect(descriptor.imageryLayers[0].display).toMatchObject({alpha: 0.4, show: true})
+        expect(descriptor.base3dImageryLayers[0]).not.toBe(base3dLayer)
+        expect(descriptor.base3dImageryLayers[0].imageryProvider).toBe(base3dProvider)
+        expect(descriptor.base3dImageryLayers[0].display).toMatchObject({alpha: 0.65, show: true})
+    })
+
+    it('snapshots normalized snow settings into the isolated scene descriptor', () => {
+        const previousLgs = globalThis.lgs
+        globalThis.lgs = {settings: {ui: {weather: {snow: {
+            enabled: true,
+            depthCm: 92,
+            snowLineM: 2100,
+            transitionHeightM: 170,
+            maxSlopeDeg: 48,
+        }}}}}
+
+        try {
+            const descriptor = captureReplaySceneDescriptor({
+                viewer: {
+                    imageryLayers: createCollection([]),
+                    scene: {primitives: createCollection([]), globe: {}, fog: {}},
+                },
+            })
+
+            expect(descriptor.snow).toEqual({
+                enabled: true,
+                depthCm: 92,
+                snowLineM: 2100,
+                transitionHeightM: 170,
+                maxSlopeDeg: 48,
+            })
+        }
+        finally {
+            globalThis.lgs = previousLgs
+        }
+    })
+
+    it('attaches captured snow settings to the isolated scene before its first frame and destroys the controller', async () => {
+        const events = []
+        const snowController = {
+            setSettings: vi.fn(() => events.push('snow-settings')),
+            destroy: vi.fn(),
+        }
+        const createSnowController = vi.fn(() => {
+            events.push('snow-controller')
+            return snowController
+        })
+        const widget = {
+            camera: {setView: vi.fn()},
+            canvas: {width: 320, height: 180},
+            scene: {
+                drawingBufferWidth: 320,
+                drawingBufferHeight: 180,
+                primitives: {add: vi.fn()},
+                screenSpaceCameraController: {},
+                globe: {},
+                fog: {},
+            },
+            imageryLayers: {add: vi.fn()},
+            resize: vi.fn(),
+            render: vi.fn(() => events.push('first-frame')),
+            destroy: vi.fn(),
+            isDestroyed: vi.fn(() => false),
+        }
+        const snow = {
+            enabled: true,
+            depthCm: 92,
+            snowLineM: 2100,
+            transitionHeightM: 170,
+            maxSlopeDeg: 48,
+        }
+        const host = new IsolatedReplayRenderHost({
+            dimensions: {width: 320, height: 180},
+            descriptor: {sceneMode: 3, imageryLayers: [], environment: {}, snow, compatibilityLimitations: []},
+            container: {style: {}, remove: vi.fn()},
+            createWidget: vi.fn(() => widget),
+            createSnowController,
+            createReadinessCoordinator: vi.fn(() => ({})),
+        })
+
+        await host.initialize()
+
+        expect(createSnowController).toHaveBeenCalledWith({scene: widget.scene})
+        expect(snowController.setSettings).toHaveBeenCalledWith(snow)
+        expect(widget.render).toHaveBeenCalledOnce()
+        expect(events).toEqual(['snow-controller', 'snow-settings', 'first-frame'])
+
+        host.destroy()
+        expect(snowController.destroy).toHaveBeenCalledOnce()
+    })
+
+    it('reapplies imagery selected for the active 3D base before the isolated first frame', async () => {
+        const events = []
+        const provider = {id: 'selected-overlay-provider'}
+        const sourceLayer = {imageryProvider: provider, display: {alpha: 0.65, show: true}}
+        const base3dImageryLayers = {
+            add: vi.fn(() => events.push('base3d-imagery')),
+        }
+        const tileset = {id: 'base-3d', imageryLayers: base3dImageryLayers}
+        const widget = {
+            camera: {setView: vi.fn()},
+            canvas: {width: 320, height: 180},
+            scene: {
+                drawingBufferWidth: 320,
+                drawingBufferHeight: 180,
+                primitives: {add: vi.fn()},
+                screenSpaceCameraController: {},
+                globe: {},
+                fog: {},
+            },
+            imageryLayers: {add: vi.fn()},
+            resize: vi.fn(),
+            render: vi.fn(() => events.push('first-frame')),
+            destroy: vi.fn(),
+            isDestroyed: vi.fn(() => false),
+        }
+        const createImageryLayer = vi.fn(imageryProvider => ({imageryProvider, alpha: 1}))
+        const host = new IsolatedReplayRenderHost({
+            dimensions: {width: 320, height: 180},
+            descriptor: {
+                sceneMode: 3,
+                imageryLayers: [],
+                base3dDefinition: {id: 'base-3d'},
+                base3dImageryLayers: [sourceLayer],
+                environment: {},
+                compatibilityLimitations: [],
+            },
+            container: {style: {}, remove: vi.fn()},
+            createWidget: vi.fn(() => widget),
+            createImageryLayer,
+            createTileset: vi.fn(async () => tileset),
+            createReadinessCoordinator: vi.fn(() => ({})),
+        })
+
+        await host.initialize()
+
+        expect(createImageryLayer).toHaveBeenCalledWith(provider)
+        expect(base3dImageryLayers.add).toHaveBeenCalledWith(expect.objectContaining({alpha: 0.65}))
+        expect(events).toEqual(['base3d-imagery', 'first-frame'])
+
+        host.destroy()
     })
 
     it('uses an integer 1:1 CSS target when a portrait crop implies fractional viewport dimensions', async () => {
