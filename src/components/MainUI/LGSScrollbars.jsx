@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-21
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -153,6 +153,10 @@ export const LGSScrollbars = forwardRef(
                 <Scrollbars
                     className={horizontal ? 'lgs-scrollbars lgs-scrollbars--horizontal' : 'lgs-scrollbars'}
                     {...props}
+                    style={{
+                        ...props.style,
+                        width: 'calc(100% - var(--lgs-scrollbar-size) - 2px)',
+                    }}
                     ref={ref}
                     autoHide={autoHide}
                     thumbMinSize={thumbMinSize}
@@ -162,7 +166,11 @@ export const LGSScrollbars = forwardRef(
                         <div {...trackProps} className="track-horizontal" style={{...style, display: horizontal ? 'block' : 'none'}}/>
                     )}
                     renderTrackVertical={({style, ...trackProps}) => (
-                        <div {...trackProps} className="track-vertical" style={{...style, display: 'block'}}/>
+                        <div
+                            {...trackProps}
+                            className="track-vertical"
+                            style={{...style, left: 'auto', right: 'calc(0px - var(--lgs-scrollbar-size))', display: 'block'}}
+                        />
                     )}
                     renderThumbHorizontal={({style, ...thumbProps}) => (
                         <div {...thumbProps} className="thumb-horizontal" style={style}/>

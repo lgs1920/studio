@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -1297,15 +1297,18 @@ wa-card.wa-theme-lgs1920-on-map::part(body) {
  * Scrollbars
  ******************************************************************************/
 
-/* * The view needs to maintain its negative margins to hide native bars.
- * Avoid using !important on padding here as it can conflict with
- * the library's inline calculations.
+/* Reserve space beside the scrolling view so the custom vertical track sits
+ * in a visible gutter on the right.
  */
 
 .lgs-scrollbars {
-    overflow: hidden !important;
-    width: 100%;
+    overflow: visible !important;
+    width: calc(100% - var(--lgs-scrollbar-size) - 2px);
     height: 100%;
+
+    & .track-vertical {
+        right: calc(0px - var(--lgs-scrollbar-size));
+    }
 }
 
 .lgs-scrollbars .view {
@@ -1344,7 +1347,6 @@ wa-card.wa-theme-lgs1920-on-map::part(body) {
 
 .lgs-scrollbars .track-vertical {
     top: 2px;
-    right: 2px;
     bottom: 2px;
     width: var(--lgs-scrollbar-size) !important;
 }
@@ -1376,7 +1378,7 @@ wa-card.wa-theme-lgs1920-on-map::part(body) {
 }
 
 .lgs-scrollbars.lgs-scrollbars--horizontal .track-horizontal {
-    right: calc(var(--lgs-scrollbar-size) + 2px);
+    right: 2px;
 }
 
 .lgs-scrollbars.lgs-scrollbars--horizontal .track-vertical {
