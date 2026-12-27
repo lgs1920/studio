@@ -23,12 +23,7 @@
 
 - verifier les effets spéciaux (virages, rolls )
 
-- prendre en compte fog, snow, cloud
-
-### Neige
-
-A tester
-fixer overlays
+- prendre en compte cloud
 
 ### Nuages et couleur du ciel
 
