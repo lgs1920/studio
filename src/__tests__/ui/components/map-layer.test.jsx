@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-25
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import {cleanup, render} from '@testing-library/react'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('valtio', () => ({
+    isProxyObject: value => Boolean(value && typeof value === 'object'),
     subscribe: vi.fn(() => () => {}),
     useSnapshot: value => value,
 }))
@@ -48,7 +49,7 @@ vi.mock('cesium', async importOriginal => {
 })
 
 import {MapLayer, WAYBACK} from '@Components/cesium/MapLayer'
-import {BASE_ENTITY} from '@Core/constants'
+import {BASE_ENTITY, OVERLAY_ENTITY} from '@Core/constants'
 
 /**
  * Create a minimal imagery collection for the layer mounting boundary.
@@ -132,5 +133,55 @@ describe('MapLayer', () => {
         const collection = mountBaseLayer(false)
 
         expect(collection.add).not.toHaveBeenCalled()
+    })
+
+    it('applies overlay selections from Map Layers to the active 3D base and removes the previous selection', () => {
+        const globeLayers = createImageryCollection()
+        const base3dLayers = createImageryCollection()
+        const records = {
+            'overlay-a': {
+                id: 'overlay-a',
+                type: OVERLAY_ENTITY,
+                tile: WAYBACK,
+                url: 'https://tiles.example/overlay-a/',
+            },
+            'overlay-b': {
+                id: 'overlay-b',
+                type: OVERLAY_ENTITY,
+                tile: WAYBACK,
+                url: 'https://tiles.example/overlay-b/',
+            },
+            'base-3d': {id: 'base-3d'},
+        }
+        globalThis.__ = {layersAndTerrainManager: {getEntityProxy: id => records[id]}}
+        globalThis.lgs = {
+            settings: {
+                layers: {base: '', overlay: 'overlay-a', base3d: 'base-3d', colorSettings: null},
+            },
+            stores: {
+                ion: {source: 'user'},
+                main: {theBase3DLayer: records['base-3d'], theLayerOverlay: null},
+            },
+            base3dTileset: {imageryLayers: base3dLayers.collection},
+            viewer: {
+                isDestroyed: () => false,
+                imageryLayers: globeLayers.collection,
+                scene: {requestRender: vi.fn()},
+            },
+        }
+
+        const view = render(<MapLayer type={OVERLAY_ENTITY}/>)
+        expect(base3dLayers.layers).toHaveLength(1)
+        expect(base3dLayers.layers[0].imageryProvider.options.url).toBe('https://tiles.example/overlay-a/{z}/{y}/{x}')
+        expect(globeLayers.layers).toHaveLength(0)
+
+        globalThis.lgs.settings.layers.overlay = 'overlay-b'
+        view.rerender(<MapLayer type={OVERLAY_ENTITY}/>)
+        expect(base3dLayers.layers).toHaveLength(1)
+        expect(base3dLayers.layers[0].imageryProvider.options.url).toBe('https://tiles.example/overlay-b/{z}/{y}/{x}')
+
+        globalThis.lgs.settings.layers.overlay = ''
+        view.rerender(<MapLayer type={OVERLAY_ENTITY}/>)
+        expect(base3dLayers.layers).toHaveLength(0)
     })
 })

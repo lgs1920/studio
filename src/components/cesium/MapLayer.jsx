@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-05-16
- * Last modified: 2026-11-25
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,6 +16,7 @@
 
 import { BASE_ENTITY, OVERLAY_ENTITY, URL_AUTHENT_KEY } from '@Core/constants'
 import { IonLayerUtils }                                from '@Utils/cesium/IonLayerUtils'
+import {useProxyValue} from '@Utils/ValtioUtils'
 import {
     DefaultProxy, ImageryLayer, NeverTileDiscardPolicy, OpenStreetMapImageryProvider, Resource,
     UrlTemplateImageryProvider, WebMapServiceImageryProvider, WebMapTileServiceImageryProvider,
@@ -231,6 +232,11 @@ export const MapLayer = (props) => {
 
     const layers = useSnapshot(lgs.settings.layers)
     const ion = useSnapshot(lgs.stores.ion)
+    const base3dInstanceId = useProxyValue(
+        lgs.stores.main,
+        main => main.theBase3DLayer?.id ?? null,
+        null,
+    )
 
     const isBase = props.type === BASE_ENTITY
     const isLayerType = [BASE_ENTITY, OVERLAY_ENTITY].includes(props.type)
@@ -429,7 +435,7 @@ export const MapLayer = (props) => {
         return IonLayerUtils.imageryProviderFromLayer(theLayer)
     }, [canShowBaseImagery, ion.source, isBase, layerTile, theLayer])
 
-    const shouldDrapeOnBase3D = !isBase && layers.base3d && lgs.base3dTileset?.imageryLayers
+    const shouldDrapeOnBase3D = !isBase && layers.base3d && base3dInstanceId && lgs.base3dTileset?.imageryLayers
     const targetCollectionKey = shouldDrapeOnBase3D ? 'base3d' : 'globe'
     const targetCollection = targetCollectionKey === 'base3d'
                            ? lgs.base3dTileset.imageryLayers
@@ -451,9 +457,6 @@ export const MapLayer = (props) => {
             }
             else {
                 lgs.stores.main.theLayerOverlay = snapLayer ? manager.getEntityProxy(snapLayer) : null
-                if (!lgs.stores.main.theLayerOverlay) {
-                    lgs.viewer.imageryLayers.remove(lgs.viewer.imageryLayers.get(OVERLAY_INDEX), true)
-                }
             }
         })
         return () => unsubscribe()
