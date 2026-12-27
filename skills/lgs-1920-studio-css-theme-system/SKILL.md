@@ -18,5 +18,9 @@ Rules:
 - Verify text, icons, disabled controls, selected states, overlays, and map backgrounds in each supported theme.
 - Keep capture and on-map styling independent from editor-only affordances.
 - Preserve responsive behavior and avoid layout shifts during Replay or export.
+- Preserve the shared settings-row pattern: use `label-at-start` and
+  `half-width` for controls in an equal two-column row. Keep numeric slider
+  bounds in the control properties; do not add min/max endpoint labels beneath
+  sliders.
 
 Test visual state behavior through focused component tests and build validation. Do not add an external CSS framework.

@@ -54,6 +54,12 @@ For a compact `wa-switch[label-at-start]` whose toggle should sit directly besid
 
 Use the shared `half-width` class for a control intended to take half of its available row. To place two controls side by side at 50% each, use an equal two-column layout and apply `half-width` to both controls. Check the Web Awesome parts and component-scoped CSS so `label-at-start` does not accidentally shrink a control within its column.
 
+For labeled controls in a two-column settings row, use `label-at-start` and the
+shared `half-width` class so the control fills its assigned column. Keep
+numeric slider bounds in the component's `min` and `max` properties; do not
+display those bounds below the slider through `slot="reference"`. Use the
+slider tooltip and `valueFormatter` when the current value needs to be shown.
+
 ## Drawer lifecycle events
 
 `wa-after-hide` bubbles, and Web Awesome descendants such as `wa-tooltip` emit it when they hide. A slider with `withTooltip` can therefore emit `wa-after-hide` while its drawer remains open. In a drawer's `onWaAfterHide` handler, act only when `event.target === event.currentTarget`, so only that drawer's own hide event changes drawer state. Do not blanket-stop slider event propagation to prevent descendant lifecycle events from reaching the drawer.
