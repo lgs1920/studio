@@ -16,6 +16,7 @@
 
 import {
     DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+    DEFAULT_APP_SNOW_LIGHT_PERCENT, DEFAULT_APP_SNOW_SHADOW_PERCENT,
     DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M, normalizeAppSnowSettings,
 } from '@Core/ui/AppWeatherSettings'
 import {
@@ -62,6 +63,16 @@ export const JourneySnowLayer = () => {
         weather => normalizeAppSnowSettings(weather?.snow).maxSlopeDeg,
         DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
     )
+    const lightPercent = useProxyValue(
+        weatherStore,
+        weather => normalizeAppSnowSettings(weather?.snow).lightPercent,
+        DEFAULT_APP_SNOW_LIGHT_PERCENT,
+    )
+    const shadowPercent = useProxyValue(
+        weatherStore,
+        weather => normalizeAppSnowSettings(weather?.snow).shadowPercent,
+        DEFAULT_APP_SNOW_SHADOW_PERCENT,
+    )
     const controller = useRef(null)
 
     useEffect(() => {
@@ -90,8 +101,16 @@ export const JourneySnowLayer = () => {
     }, [])
 
     useEffect(() => {
-        controller.current?.setSettings({enabled, depthCm, snowLineM, transitionHeightM, maxSlopeDeg})
-    }, [depthCm, enabled, maxSlopeDeg, snowLineM, transitionHeightM])
+        controller.current?.setSettings({
+            enabled,
+            depthCm,
+            snowLineM,
+            transitionHeightM,
+            maxSlopeDeg,
+            lightPercent,
+            shadowPercent,
+        })
+    }, [depthCm, enabled, lightPercent, maxSlopeDeg, shadowPercent, snowLineM, transitionHeightM])
 
     return null
 }

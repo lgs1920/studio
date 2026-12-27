@@ -225,7 +225,46 @@ describe('application snow settings controls', () => {
         expect(transitionHeight.min).toBe('0')
         expect(transitionHeight.max).toBe('300')
         expect(transitionHeight.step).toBe('10')
+        const brightness = screen.getByRole('slider', {name: 'Brightness'})
+        expect(brightness.min).toBe('50')
+        expect(brightness.max).toBe('250')
+        expect(brightness.step).toBe('1')
+        const reliefShadows = screen.getByRole('slider', {name: 'Relief shadows'})
+        expect(reliefShadows.min).toBe('0')
+        expect(reliefShadows.max).toBe('500')
+        expect(reliefShadows.step).toBe('1')
+        expect(reliefShadows.value).toBe('150')
         expect(screen.getByRole('slider', {name: 'Coverage'})).toBeTruthy()
+    })
+
+    it('previews and persists snow brightness and relief shadows', () => {
+        weather.snow.enabled = true
+        const frames = []
+        vi.stubGlobal('requestAnimationFrame', callback => {
+            frames.push(callback)
+            return frames.length
+        })
+        vi.stubGlobal('cancelAnimationFrame', () => {})
+        const previews = []
+        const unsubscribe = subscribeJourneySnowPreview(preview => previews.push(preview))
+
+        renderWeatherSettings('right')
+        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        const brightness = screen.getByRole('slider', {name: 'Brightness'})
+        const reliefShadows = screen.getByRole('slider', {name: 'Relief shadows'})
+
+        fireEvent.input(brightness, {target: {value: '250'}})
+        frames.shift()()
+        expect(previews.at(-1)).toEqual(expect.objectContaining({lightPercent: 250}))
+        fireEvent.change(brightness, {target: {value: '250'}})
+        expect(weather.snow.lightPercent).toBe(250)
+
+        fireEvent.input(reliefShadows, {target: {value: '500'}})
+        frames.shift()()
+        expect(previews.at(-1)).toEqual(expect.objectContaining({shadowPercent: 500}))
+        fireEvent.change(reliefShadows, {target: {value: '500'}})
+        expect(weather.snow.shadowPercent).toBe(500)
+        unsubscribe()
     })
 
     it('coalesces slider input into a temporary preview and persists only on change', () => {

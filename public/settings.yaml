@@ -486,6 +486,8 @@ ui:
       snowLineM: 1000
       transitionHeightM: 100
       maxSlopeDeg: 38
+      lightPercent: 100
+      shadowPercent: 150
     fog:
       enabled: false
       minHeight: 0

@@ -24,6 +24,10 @@ export const DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M = 100
 export const DEFAULT_APP_SNOW_DEPTH_CM = 55
 /** Default maximum terrain slope that retains snow in degrees. */
 export const DEFAULT_APP_SNOW_MAX_SLOPE_DEG = 38
+/** Default brightness adjustment for the rendered snow surface. */
+export const DEFAULT_APP_SNOW_LIGHT_PERCENT = 100
+/** Default terrain-relief shadow strength applied to rendered snow. */
+export const DEFAULT_APP_SNOW_SHADOW_PERCENT = 150
 /** Supported reference snow depth range in centimetres. */
 export const APP_SNOW_DEPTH_RANGE_CM = Object.freeze([0, 180])
 /** Supported user-facing visual snow coverage range in percent. */
@@ -34,6 +38,10 @@ export const APP_SNOW_LINE_RANGE_M = Object.freeze([0, 9000])
 export const APP_SNOW_TRANSITION_HEIGHT_RANGE_M = Object.freeze([0, 300])
 /** Supported maximum terrain slope range in degrees. */
 export const APP_SNOW_MAX_SLOPE_RANGE_DEG = Object.freeze([20, 75])
+/** Supported snow brightness range in percent of the neutral appearance. */
+export const APP_SNOW_LIGHT_RANGE_PERCENT = Object.freeze([50, 250])
+/** Supported snow relief-shadow strength range in percent of the neutral appearance. */
+export const APP_SNOW_SHADOW_RANGE_PERCENT = Object.freeze([0, 500])
 /** Snow depth adjustment step in centimetres. */
 export const APP_SNOW_DEPTH_STEP_CM = 1
 /** Visual snow coverage adjustment step in percent. */
@@ -44,6 +52,10 @@ export const APP_SNOW_LINE_STEP_M = 50
 export const APP_SNOW_TRANSITION_HEIGHT_STEP_M = 10
 /** Maximum slope adjustment step in degrees. */
 export const APP_SNOW_MAX_SLOPE_STEP_DEG = 1
+/** Snow brightness adjustment step in percent. */
+export const APP_SNOW_LIGHT_STEP_PERCENT = 1
+/** Snow relief-shadow adjustment step in percent. */
+export const APP_SNOW_SHADOW_STEP_PERCENT = 1
 
 /** Default lower edge of the app fog band in metres. */
 export const DEFAULT_APP_FOG_MIN_HEIGHT = 0
@@ -88,6 +100,8 @@ export const DEFAULT_APP_WEATHER_SETTINGS = Object.freeze({
         snowLineM: DEFAULT_APP_SNOW_LINE_M,
         transitionHeightM: DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
         maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+        lightPercent: DEFAULT_APP_SNOW_LIGHT_PERCENT,
+        shadowPercent: DEFAULT_APP_SNOW_SHADOW_PERCENT,
     }),
     fog: Object.freeze({
         enabled: false,
@@ -134,6 +148,8 @@ export const normalizeAppSnowSettings = settings => {
     const [minimumHeight, maximumHeight] = APP_SNOW_LINE_RANGE_M
     const [minimumTransitionHeight, maximumTransitionHeight] = APP_SNOW_TRANSITION_HEIGHT_RANGE_M
     const [minimumSlope, maximumSlope] = APP_SNOW_MAX_SLOPE_RANGE_DEG
+    const [minimumLight, maximumLight] = APP_SNOW_LIGHT_RANGE_PERCENT
+    const [minimumShadow, maximumShadow] = APP_SNOW_SHADOW_RANGE_PERCENT
 
     return {
         enabled: source.enabled === true,
@@ -155,6 +171,18 @@ export const normalizeAppSnowSettings = settings => {
             DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
             minimumSlope,
             maximumSlope,
+        ),
+        lightPercent: normalizeWeatherNumber(
+            source.lightPercent,
+            DEFAULT_APP_SNOW_LIGHT_PERCENT,
+            minimumLight,
+            maximumLight,
+        ),
+        shadowPercent: normalizeWeatherNumber(
+            source.shadowPercent,
+            DEFAULT_APP_SNOW_SHADOW_PERCENT,
+            minimumShadow,
+            maximumShadow,
         ),
     }
 }

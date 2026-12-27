@@ -27,9 +27,11 @@ import {
     APP_FOG_BLEND_STEP, APP_FOG_FADE_HEIGHT_RANGE_M, APP_FOG_FADE_HEIGHT_STEP_M, APP_FOG_HEIGHT_RANGE_M,
     APP_FOG_HEIGHT_STEP_M, APP_FOG_MIN_BAND_HEIGHT, getAppFogFadeLimits,
     APP_SNOW_COVERAGE_RANGE_PERCENT, APP_SNOW_COVERAGE_STEP_PERCENT,
+    APP_SNOW_LIGHT_RANGE_PERCENT, APP_SNOW_LIGHT_STEP_PERCENT,
     APP_SNOW_LINE_RANGE_M, APP_SNOW_LINE_STEP_M,
     APP_SNOW_MAX_SLOPE_RANGE_DEG, APP_SNOW_MAX_SLOPE_STEP_DEG, APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
-    APP_SNOW_TRANSITION_HEIGHT_STEP_M, normalizeAppSnowSettings, normalizeAppWeatherSettings, snowCoveragePercentToDepthCm,
+    APP_SNOW_SHADOW_RANGE_PERCENT, APP_SNOW_SHADOW_STEP_PERCENT, APP_SNOW_TRANSITION_HEIGHT_STEP_M,
+    normalizeAppSnowSettings, normalizeAppWeatherSettings, snowCoveragePercentToDepthCm,
     snowDepthCmToCoveragePercent,
 } from '@Core/ui/AppWeatherSettings'
 import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
@@ -411,6 +413,8 @@ export const WeatherControls = () => {
     const snowLimitHandlers = createSnowInputHandlers('snowLineM', value => value / elevationScale)
     const snowTransitionHandlers = createSnowInputHandlers('transitionHeightM', value => value / elevationScale)
     const snowSlopeHandlers = createSnowInputHandlers('maxSlopeDeg')
+    const snowLightHandlers = createSnowInputHandlers('lightPercent')
+    const snowShadowHandlers = createSnowInputHandlers('shadowPercent')
     const fogMinHeightHandlers = createFogInputHandlers('minHeight', value => value / elevationScale)
     const fogMaxHeightHandlers = createFogInputHandlers('maxHeight', value => value / elevationScale)
     const fogBottomFadeHandlers = createFogInputHandlers('bottomFadeHeight', value => value / elevationScale)
@@ -555,6 +559,42 @@ export const WeatherControls = () => {
                                             >
                                                 <span slot="end">{elevationUnit}</span>
                                             </WaNumberInput>
+                                            <WaSlider
+                                                className="weather-settings-slider half-width"
+                                                label="Brightness"
+                                                label-at-start
+                                                size="s"
+                                                min={APP_SNOW_LIGHT_RANGE_PERCENT[0]}
+                                                max={APP_SNOW_LIGHT_RANGE_PERCENT[1]}
+                                                step={APP_SNOW_LIGHT_STEP_PERCENT}
+                                                value={snow.lightPercent}
+                                                withTooltip
+                                                tooltipPlacement="top"
+                                                valueFormatter={value => formatWeatherValue(value, '%')}
+                                                onInput={snowLightHandlers.onInput}
+                                                onChange={snowLightHandlers.onChange}
+                                                onBlur={snowLightHandlers.onBlur}
+                                                onPointerCancel={snowLightHandlers.onPointerCancel}
+                                                onKeyDown={snowLightHandlers.onKeyDown}
+                                            />
+                                            <WaSlider
+                                                className="weather-settings-slider half-width"
+                                                label="Relief shadows"
+                                                label-at-start
+                                                size="s"
+                                                min={APP_SNOW_SHADOW_RANGE_PERCENT[0]}
+                                                max={APP_SNOW_SHADOW_RANGE_PERCENT[1]}
+                                                step={APP_SNOW_SHADOW_STEP_PERCENT}
+                                                value={snow.shadowPercent}
+                                                withTooltip
+                                                tooltipPlacement="top"
+                                                valueFormatter={value => formatWeatherValue(value, '%')}
+                                                onInput={snowShadowHandlers.onInput}
+                                                onChange={snowShadowHandlers.onChange}
+                                                onBlur={snowShadowHandlers.onBlur}
+                                                onPointerCancel={snowShadowHandlers.onPointerCancel}
+                                                onKeyDown={snowShadowHandlers.onKeyDown}
+                                            />
                                             <WaSlider
                                                 className="weather-settings-slider half-width"
                                                 label="Transition height"

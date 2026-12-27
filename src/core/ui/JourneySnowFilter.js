@@ -16,9 +16,9 @@
 
 import {
     APP_SNOW_DEPTH_RANGE_CM, APP_SNOW_LINE_RANGE_M, APP_SNOW_MAX_SLOPE_RANGE_DEG,
-    APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
+    APP_SNOW_LIGHT_RANGE_PERCENT, APP_SNOW_SHADOW_RANGE_PERCENT, APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
     DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
-    DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
+    DEFAULT_APP_SNOW_LIGHT_PERCENT, DEFAULT_APP_SNOW_SHADOW_PERCENT, DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
 } from './AppWeatherSettings'
 
 /** Default filter settings shared by the globe and 3D Tiles content. */
@@ -27,6 +27,8 @@ export const DEFAULT_SNOW_OPTIONS = Object.freeze({
     snowLineM: DEFAULT_APP_SNOW_LINE_M,
     transitionHeightM: DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
     maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+    lightPercent: DEFAULT_APP_SNOW_LIGHT_PERCENT,
+    shadowPercent: DEFAULT_APP_SNOW_SHADOW_PERCENT,
 })
 
 const journeySnowPreviewListeners = new Set()
@@ -73,6 +75,8 @@ const SNOW_OPTION_LIMITS = {
     snowLineM: APP_SNOW_LINE_RANGE_M,
     transitionHeightM: APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
     maxSlopeDeg: APP_SNOW_MAX_SLOPE_RANGE_DEG,
+    lightPercent: APP_SNOW_LIGHT_RANGE_PERCENT,
+    shadowPercent: APP_SNOW_SHADOW_RANGE_PERCENT,
 }
 
 /** Normalize partial shader options and reject non-finite supplied values. */
@@ -105,7 +109,15 @@ export const createSnowFrame = (Cesium, origin) => {
 
 /** Keep hillshade stable across camera movements and scene clock changes. */
 const snowHillshade = `
-    vec3 snowHillshade(vec3 surfaceEC, vec3 upWC, vec3 eastWC, vec3 northWC) {
+    vec3 snowLightColor(vec3 color, float lightPercent) {
+      float brightnessExponent = exp2((100.0 - clamp(lightPercent, 50.0, 250.0)) / 75.0);
+      return pow(max(color, vec3(0.0)), vec3(brightnessExponent));
+    }
+
+    vec3 snowHillshade(
+      vec3 surfaceEC, vec3 upWC, vec3 eastWC, vec3 northWC,
+      float lightPercent, float shadowPercent
+    ) {
       // Keep light direction independent of the contrast response.
       vec3 keyEC = normalize(czm_viewRotation * (northWC - eastWC + upWC));
       vec3 verticalEC = normalize(czm_viewRotation * upWC);
@@ -113,14 +125,19 @@ const snowHillshade = `
       vec3 tilt = surfaceEC - verticalEC;
       float exposure = dot(tilt, keyEC);
       float relief = exposure * inversesqrt(0.0225 + exposure * exposure);
+      relief *= clamp(shadowPercent, 0.0, 500.0) / 100.0;
       float baseLight = 0.60 + 0.16 * dot(verticalEC, keyEC);
-      float sunlight = baseLight + (relief > 0.0 ? 1.0 - baseLight : 0.8 * baseLight) * relief;
-      return mix(vec3(0.70, 0.79, 0.90), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0));
+      float sunlight = baseLight + (relief > 0.0 ? 1.0 - baseLight : 1.05 * baseLight) * relief;
+      vec3 snow = mix(vec3(0.70, 0.79, 0.90), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0));
+      return snowLightColor(snow, lightPercent);
     }
 
-    vec3 snowEdgeHillshade(vec3 surfaceEC, vec3 upWC, vec3 eastWC, vec3 northWC, float altitude) {
-      vec3 hillshade = snowHillshade(surfaceEC, upWC, eastWC, northWC);
-      vec3 neutralSnow = vec3(0.86, 0.91, 0.97);
+    vec3 snowEdgeHillshade(
+      vec3 surfaceEC, vec3 upWC, vec3 eastWC, vec3 northWC, float altitude,
+      float lightPercent, float shadowPercent
+    ) {
+      vec3 hillshade = snowHillshade(surfaceEC, upWC, eastWC, northWC, lightPercent, shadowPercent);
+      vec3 neutralSnow = snowLightColor(vec3(0.86, 0.91, 0.97), lightPercent);
       // Fade normal-driven contrast near the transition so coarse facets read more softly.
       float reliefWeight = mix(0.55, 1.0, smoothstep(0.15, 0.85, altitude));
       return mix(neutralSnow, hillshade, reliefWeight);
@@ -137,6 +154,8 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
     uniform float limitDeg;
     uniform float snowEnabled;
     uniform float hasTerrainNormals;
+    uniform float lightPercent;
+    uniform float shadowPercent;
     uniform vec3 originWC;
     uniform vec3 axisEast;
     uniform vec3 axisNorth;
@@ -200,7 +219,9 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
       float cover = snowEnabled * retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)};
       vec3 ice = mix(vec3(0.88, 0.92, 0.97), vec3(0.96, 0.98, 1.0), 0.55 + 0.40 * grain);
       ice *= mix(0.97, 1.0, clamp(depthCm / 45.0, 0.0, 1.0));
-      material.diffuse = ice * snowEdgeHillshade(shadeNormalEC, upWC, eastWC, northWC, altitude);
+      material.diffuse = ice * snowEdgeHillshade(
+        shadeNormalEC, upWC, eastWC, northWC, altitude, lightPercent, shadowPercent
+      );
       material.alpha = cover;
       return material;
     }
@@ -215,6 +236,8 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
                 limitDeg: options.maxSlopeDeg,
                 snowEnabled: enabled ? 1 : 0,
                 hasTerrainNormals: 1,
+                lightPercent: options.lightPercent,
+                shadowPercent: options.shadowPercent,
                 originWC: center,
                 axisEast: east,
                 axisNorth: north,
@@ -237,6 +260,8 @@ export const createSnowTilesetShader = (Cesium, {origin, options}) => {
             u_snowLine: uniform(Cesium.UniformType.FLOAT, options.snowLineM),
             u_snowTransitionHeight: uniform(Cesium.UniformType.FLOAT, options.transitionHeightM),
             u_snowSlope: uniform(Cesium.UniformType.FLOAT, options.maxSlopeDeg),
+            u_snowLightPercent: uniform(Cesium.UniformType.FLOAT, options.lightPercent),
+            u_snowShadowPercent: uniform(Cesium.UniformType.FLOAT, options.shadowPercent),
             u_snowOrigin: uniform(Cesium.UniformType.VEC3, center),
             u_snowEast: uniform(Cesium.UniformType.VEC3, east),
             u_snowNorth: uniform(Cesium.UniformType.VEC3, north),
@@ -304,7 +329,9 @@ export const createSnowTilesetShader = (Cesium, {origin, options}) => {
         ice *= 0.98 + 0.04 * detail;
         float luminance = dot(material.diffuse, vec3(0.2126, 0.7152, 0.0722));
         // Preserve monochrome texture cues on photogrammetry without exposing its original hue.
-        vec3 litIce = ice * snowEdgeHillshade(shadeNormalEC, upWC, eastWC, northWC, altitude);
+        vec3 litIce = ice * snowEdgeHillshade(
+          shadeNormalEC, upWC, eastWC, northWC, altitude, u_snowLightPercent, u_snowShadowPercent
+        );
         litIce *= 0.88 + 0.12 * sqrt(clamp(luminance, 0.0, 1.0));
         material.diffuse = mix(material.diffuse, litIce, cover);
         material.normalEC = normalize(mix(material.normalEC, shadeNormalEC, cover));
@@ -392,12 +419,16 @@ export const createSnowFilter = ({
             material.uniforms.lineM = values.snowLineM
             material.uniforms.transitionHeightM = values.transitionHeightM
             material.uniforms.limitDeg = values.maxSlopeDeg
+            material.uniforms.lightPercent = values.lightPercent
+            material.uniforms.shadowPercent = values.shadowPercent
         }
         if (shader) {
             shader.setUniform('u_snowDepth', values.depthCm)
             shader.setUniform('u_snowLine', values.snowLineM)
             shader.setUniform('u_snowTransitionHeight', values.transitionHeightM)
             shader.setUniform('u_snowSlope', values.maxSlopeDeg)
+            shader.setUniform('u_snowLightPercent', values.lightPercent)
+            shader.setUniform('u_snowShadowPercent', values.shadowPercent)
         }
         requestRender(scene)
     }

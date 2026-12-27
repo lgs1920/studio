@@ -20,6 +20,7 @@ import YAML from 'yaml'
 import {Journey} from '@Core/Journey'
 import {
     DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+    DEFAULT_APP_SNOW_LIGHT_PERCENT, DEFAULT_APP_SNOW_SHADOW_PERCENT,
     DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
     normalizeAppSnowSettings,
 } from '@Core/ui/AppWeatherSettings'
@@ -172,15 +173,19 @@ describe('application snow settings', () => {
         const settings = YAML.parse(readFileSync(new URL('../../../../public/settings.yaml', import.meta.url), 'utf8'))
 
         expect(settings.ui.weather.snow.transitionHeightM).toBe(DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M)
+        expect(settings.ui.weather.snow.lightPercent).toBe(DEFAULT_APP_SNOW_LIGHT_PERCENT)
+        expect(settings.ui.weather.snow.shadowPercent).toBe(DEFAULT_APP_SNOW_SHADOW_PERCENT)
     })
 
-    it('normalizes four snow settings and migrates a saved legacy altitude', () => {
+    it('normalizes snow settings and migrates a saved legacy altitude', () => {
         expect(normalizeAppSnowSettings()).toEqual({
             enabled: false,
             depthCm: DEFAULT_APP_SNOW_DEPTH_CM,
             snowLineM: DEFAULT_APP_SNOW_LINE_M,
             transitionHeightM: DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
             maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+            lightPercent: DEFAULT_APP_SNOW_LIGHT_PERCENT,
+            shadowPercent: DEFAULT_APP_SNOW_SHADOW_PERCENT,
         })
         expect(normalizeAppSnowSettings({enabled: true, height: 1650})).toEqual({
             enabled: true,
@@ -188,15 +193,24 @@ describe('application snow settings', () => {
             snowLineM: 1650,
             transitionHeightM: DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
             maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+            lightPercent: DEFAULT_APP_SNOW_LIGHT_PERCENT,
+            shadowPercent: DEFAULT_APP_SNOW_SHADOW_PERCENT,
         })
         expect(normalizeAppSnowSettings({
             enabled: 'true', depthCm: -1, height: 12000, transitionHeightM: 1200, maxSlopeDeg: 90,
+            lightPercent: 260, shadowPercent: 600,
         })).toEqual({
             enabled: false,
             depthCm: 0,
             snowLineM: 9000,
             transitionHeightM: 300,
             maxSlopeDeg: 75,
+            lightPercent: 250,
+            shadowPercent: 500,
+        })
+        expect(normalizeSnowOptions({lightPercent: 125, shadowPercent: 175})).toMatchObject({
+            lightPercent: 125,
+            shadowPercent: 175,
         })
         expect(() => normalizeSnowOptions({snowLineM: Number.NaN})).toThrow(TypeError)
     })
@@ -233,10 +247,15 @@ describe('application snow settings', () => {
         expect(material.source).toContain('hasTerrainNormals > 0.5')
         expect(MAX_SNOW_SURFACE_BLEND).toBe(1.0)
         expect(material.source).toContain(`float cover = snowEnabled * retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)}`)
-        expect(material.source).toContain('0.20 + 0.80 * slopeHold')
+        expect(material.source).toContain('0.65 + 0.35 * slopeHold')
         expect(material.source).not.toContain('cross(dFdx(positionEC), dFdy(positionEC))')
         expect(material.source).toContain(': upEC;')
-        expect(material.source).toContain('ice * snowEdgeHillshade(normalEC, upWC, eastWC, northWC, altitude)')
+        expect(material.source).toContain('snowEdgeHillshade(\n        shadeNormalEC, upWC, eastWC, northWC, altitude, lightPercent, shadowPercent\n      )')
+        expect(material.source).toContain('clamp(lightPercent, 50.0, 250.0)')
+        expect(material.source).toContain('clamp(shadowPercent, 0.0, 500.0)')
+        expect(material.source).toContain('exp2((100.0 - clamp(lightPercent, 50.0, 250.0)) / 75.0)')
+        expect(material.source).toContain('return pow(max(color, vec3(0.0)), vec3(brightnessExponent))')
+        expect(material.source).toContain('(relief > 0.0 ? 1.0 - baseLight : 1.05 * baseLight) * relief')
         expect(material.source).toContain('float reliefWeight = mix(0.55, 1.0, smoothstep(0.15, 0.85, altitude))')
         expect(material.source).toContain('float footprint = max(length(dFdx(xy)), length(dFdy(xy)))')
         expect(material.source).toContain('float snowGrain(vec2 xy, float footprint)')
@@ -244,12 +263,21 @@ describe('application snow settings', () => {
         expect(material.source).toContain('float exposure = dot(tilt, keyEC)')
         expect(material.source).toContain('northWC - eastWC + upWC')
         expect(material.source).toContain('mix(vec3(0.70, 0.79, 0.90), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0))')
-        filter.enable().update({depthCm: 100, snowLineM: 1800, transitionHeightM: 240, maxSlopeDeg: 65})
+        filter.enable().update({
+            depthCm: 100,
+            snowLineM: 1800,
+            transitionHeightM: 240,
+            maxSlopeDeg: 65,
+            lightPercent: 245,
+            shadowPercent: 290,
+        })
         expect(scene.globe.material).toBe(material)
         expect(material.uniforms.depthCm).toBe(100)
         expect(material.uniforms.lineM).toBe(1800)
         expect(material.uniforms.transitionHeightM).toBe(240)
         expect(material.uniforms.limitDeg).toBe(65)
+        expect(material.uniforms.lightPercent).toBe(245)
+        expect(material.uniforms.shadowPercent).toBe(290)
         expect(material.uniforms.hasTerrainNormals).toBe(1)
 
         scene.globe.terrainProvider = {hasVertexNormals: false}
@@ -273,24 +301,32 @@ describe('application snow settings', () => {
         expect(tileset.customShader).toBe(originalShader)
         expect(shader.source).toContain('u_snowLine + max(u_snowTransitionHeight, 1.0)')
         expect(shader.source).toContain(`float cover = retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)}`)
-        expect(shader.source).toContain('0.20 + 0.80 * slopeHold')
+        expect(shader.source).toContain('0.65 + 0.35 * slopeHold')
         expect(shader.source).toContain('float snowTileGrain(vec2 xy, float footprint)')
         expect(shader.source).toContain('smoothstep(u_snowLine, u_snowLine + max(u_snowTransitionHeight, 1.0), elevation)')
-        expect(shader.source).toContain('vec3 shadeNormalEC = normalize(mix(upEC, surfaceNormalEC, 0.60))')
+        expect(shader.source).toContain('vec3 shadeNormalEC = normalize(mix(upEC, surfaceNormalEC, 0.18))')
         expect(shader.source).toContain('material.normalEC = normalize(mix(material.normalEC, shadeNormalEC, cover))')
         expect(shader.source).toContain('float exposure = dot(tilt, keyEC)')
-        expect(shader.source).toContain('snowEdgeHillshade(surfaceNormalEC, upWC, eastWC, northWC, altitude)')
+        expect(shader.source).toContain('snowEdgeHillshade(\n          shadeNormalEC, upWC, eastWC, northWC, altitude, u_snowLightPercent, u_snowShadowPercent\n        )')
         expect(shader.source).toContain('float reliefWeight = mix(0.55, 1.0, smoothstep(0.15, 0.85, altitude))')
         expect(shader.source).not.toContain('material.emissive = mix')
         expect(shader.source).toContain('mix(vec3(0.70, 0.79, 0.90), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0))')
         expect(shader.source).toContain('normalEC - vec3(0.0, 0.0, 1.0)')
         expect(shader.source).toContain('float hasSurfaceNormal')
-        filter.enable().update({depthCm: 125, snowLineM: 1900, maxSlopeDeg: 70})
+        filter.enable().update({
+            depthCm: 125,
+            snowLineM: 1900,
+            maxSlopeDeg: 70,
+            lightPercent: 230,
+            shadowPercent: 275,
+        })
         expect(tileset.customShader).toBe(shader)
         expect(shader.uniforms.u_snowDepth.value).toBe(125)
         expect(shader.uniforms.u_snowLine.value).toBe(1900)
         expect(shader.uniforms.u_snowTransitionHeight.value).toBe(DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M)
         expect(shader.uniforms.u_snowSlope.value).toBe(70)
+        expect(shader.uniforms.u_snowLightPercent.value).toBe(230)
+        expect(shader.uniforms.u_snowShadowPercent.value).toBe(275)
         filter.disable()
         expect(tileset.customShader).toBe(originalShader)
         filter.enable().destroy()
@@ -317,10 +353,20 @@ describe('application snow settings', () => {
 
         expect(existingShader).toBeTruthy()
         expect(lateShader).toBeTruthy()
-        controller.setSettings({enabled: true, depthCm: 100, snowLineM: 1600, transitionHeightM: 320, maxSlopeDeg: 55})
+        controller.setSettings({
+            enabled: true,
+            depthCm: 100,
+            snowLineM: 1600,
+            transitionHeightM: 320,
+            maxSlopeDeg: 55,
+            lightPercent: 240,
+            shadowPercent: 285,
+        })
         expect(lateShader.uniforms.u_snowDepth.value).toBe(100)
         expect(lateShader.uniforms.u_snowLine.value).toBe(1600)
         expect(lateShader.uniforms.u_snowTransitionHeight.value).toBe(300)
+        expect(lateShader.uniforms.u_snowLightPercent.value).toBe(240)
+        expect(lateShader.uniforms.u_snowShadowPercent.value).toBe(285)
         expect(scene.primitives.remove(existingTileset)).toBe(true)
         expect(existingTileset.destroyed).toBe(true)
         expect(existingShader.isDestroyed()).toBe(true)

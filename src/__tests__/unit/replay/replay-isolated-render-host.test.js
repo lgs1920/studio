@@ -72,6 +72,8 @@ describe('IsolatedReplayRenderHost', () => {
             snowLineM: 2100,
             transitionHeightM: 170,
             maxSlopeDeg: 48,
+            lightPercent: 135,
+            shadowPercent: 185,
         }}}}}
 
         try {
@@ -88,6 +90,8 @@ describe('IsolatedReplayRenderHost', () => {
                 snowLineM: 2100,
                 transitionHeightM: 170,
                 maxSlopeDeg: 48,
+                lightPercent: 135,
+                shadowPercent: 185,
             })
         }
         finally {
@@ -128,6 +132,8 @@ describe('IsolatedReplayRenderHost', () => {
             snowLineM: 2100,
             transitionHeightM: 170,
             maxSlopeDeg: 48,
+            lightPercent: 135,
+            shadowPercent: 185,
         }
         const host = new IsolatedReplayRenderHost({
             dimensions: {width: 320, height: 180},
