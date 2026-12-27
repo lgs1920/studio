@@ -6460,3 +6460,23 @@
 ## 2026-12-27 — [`fix: improve journey fog continuity`](https://github.com/lgs1920/studio/commit/5fb64261ea7ba8ae0ae0b3088fe9e4a088fac6d6)
 
 - Recorded automatically from Git history.
+
+## 2026-12-27 — [`docs: update weather TODO notes`](https://github.com/lgs1920/studio/commit/0d6c1b8b43ea07c349d2c355154c36c276a8a7ec)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`feat: add weather settings to Replay preparation`](https://github.com/lgs1920/studio/commit/79bd3c4280bbeeb96d0d45f12545f155c2de148f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`feat: preview weather effects in camera adjustment map`](https://github.com/lgs1920/studio/commit/9423d653445f051482b02d7f3f1a8dc73c14bb66)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`fix: reduce snow facets on terrain surfaces`](https://github.com/lgs1920/studio/commit/290a02dec4bae4580717ef492ee4b0bb794b5074)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/7a43627d17a344ab6456266e4bd0a5acc6acf011)
+
+- Recorded automatically from Git history.
