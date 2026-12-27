@@ -8,49 +8,137 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import DrawerFooter from '@Components/DrawerFooter'
+import { CloudControls } from '@Components/MainUI/CloudControls'
+import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
+import { WidgetStabilityIcon } from '@Components/MainUI/widgets/WidgetStabilityIcon'
+import PanelActions from '@Components/PanelsActions'
 import WaDrawer from '@Components/WaDrawerNonModal'
 import { WEATHER_SETTINGS_DRAWER } from '@Core/constants'
 import {
     APP_FOG_BLEND_STEP, APP_FOG_FADE_HEIGHT_RANGE_M, APP_FOG_FADE_HEIGHT_STEP_M, APP_FOG_HEIGHT_RANGE_M,
     APP_FOG_HEIGHT_STEP_M, APP_FOG_MIN_BAND_HEIGHT, getAppFogFadeLimits,
-    APP_SNOW_DEPTH_RANGE_CM, APP_SNOW_DEPTH_STEP_CM, APP_SNOW_LINE_RANGE_M, APP_SNOW_LINE_STEP_M,
-    APP_SNOW_MAX_SLOPE_RANGE_DEG, APP_SNOW_MAX_SLOPE_STEP_DEG, normalizeAppWeatherSettings,
+    APP_SNOW_COVERAGE_RANGE_PERCENT, APP_SNOW_COVERAGE_STEP_PERCENT,
+    APP_SNOW_LINE_RANGE_M, APP_SNOW_LINE_STEP_M,
+    APP_SNOW_MAX_SLOPE_RANGE_DEG, APP_SNOW_MAX_SLOPE_STEP_DEG, APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
+    APP_SNOW_TRANSITION_HEIGHT_STEP_M, normalizeAppWeatherSettings, snowCoveragePercentToDepthCm,
+    snowDepthCmToCoveragePercent,
 } from '@Core/ui/AppWeatherSettings'
-import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
-import { WaButton, WaCard, WaDivider, WaIcon, WaNumberInput, WaSlider, WaSwitch, WaTooltip } from '@awesome.me/webawesome/dist/react'
+import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
+import { ELEVATION_UNITS, INTERNATIONAL, UnitUtils } from '@Utils/UnitUtils'
+import {
+    WaButton, WaCallout, WaCard, WaIcon, WaNumberInput, WaSlider, WaSwitch, WaTab, WaTabGroup, WaTabPanel,
+    WaTooltip,
+} from '@awesome.me/webawesome/dist/react'
 import { createPortal } from 'react-dom'
+import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 
 import './WeatherSettings.css'
 
+const TabGroup = WaTabGroup ?? 'wa-tab-group'
+const Tab = WaTab ?? 'wa-tab'
+const TabPanel = WaTabPanel ?? 'wa-tab-panel'
+
 /** Format a weather slider value with its visible unit. */
 const formatWeatherValue = (value, unit) => {
     const formatted = new Intl.NumberFormat('en-US').format(Number(value) || 0)
-    return unit === '°' ? `${formatted}${unit}` : `${formatted} ${unit}`
+    return ['°', '%'].includes(unit) ? `${formatted}${unit}` : `${formatted} ${unit}`
 }
+
+/** Return the selected white-to-gray tint mix for the slider tooltip background. */
+const getFogTintTooltipColor = shade => {
+    const grayMixPercent = Math.min(100, Math.max(0, Number(shade) * 100))
+    return `color-mix(in oklab, var(--wa-color-gray-95) ${100 - grayMixPercent}%, var(--wa-color-gray-70) ${grayMixPercent}%)`
+}
+
+/** Render a weather switch in the shared half-label, half-control drawer row. */
+const WeatherEnableSwitch = ({label, checked, onChange, experimental = false}) => (
+    <div className="drawer-horizontal-line two-columns weather-settings-toggle-row">
+        <span className="weather-settings-indicated-label" aria-hidden="true">
+            {label}
+            {experimental && (
+                <WidgetStabilityIcon
+                    stability="experimental"
+                    label="Experimental feature"
+                    tooltip="experimental"
+                />
+            )}
+        </span>
+        <div className="weather-settings-toggle-control">
+            <WaSwitch className="drawer-align-right" size="xs" checked={checked} onChange={onChange}>
+                <span className="screen-reader-only">
+                    {label}{experimental ? ' (experimental)' : ''}
+                </span>
+            </WaSwitch>
+        </div>
+    </div>
+)
 
 /** Render and persist the application-wide weather controls. */
 export const WeatherControls = () => {
     const weather = useSnapshot(lgs.settings.ui.weather)
     const settings = normalizeAppWeatherSettings(weather)
+    const unitSystem = Number(useSnapshot(lgs.settings.unitSystem).current ?? INTERNATIONAL)
+    const elevationUnit = ELEVATION_UNITS[unitSystem] ?? ELEVATION_UNITS[INTERNATIONAL]
+    const elevationScale = UnitUtils.convert(1).to(elevationUnit)
+    const displayElevation = value => Math.round(UnitUtils.convert(value ?? 0).to(elevationUnit))
+    const displayElevationStep = value => Math.max(1, Math.round(value * elevationScale))
+    const [activeTab, setActiveTab] = useState(() => {
+        if (settings.fog.enabled) {
+            return 'fog'
+        }
+        if (settings.cloud.enabled) {
+            return 'cloud'
+        }
+        return settings.snow.enabled ? 'snow' : 'fog'
+    })
+    const [tintPreview, setTintPreview] = useState(null)
 
     /** Normalize and store one weather section through the application settings proxy. */
     const updateSettings = (kind, patch) => {
         const currentSettings = normalizeAppWeatherSettings(lgs.settings.ui.weather)
-        lgs.settings.ui.weather[kind] = normalizeAppWeatherSettings({
+        const nextSettings = {
+            ...currentSettings,
             [kind]: {...currentSettings[kind], ...patch},
-        })[kind]
+        }
+
+        if (patch.enabled === true && kind === 'fog') {
+            nextSettings.cloud = {...currentSettings.cloud, enabled: false}
+        }
+        if (patch.enabled === true && kind === 'cloud') {
+            nextSettings.fog = {...currentSettings.fog, enabled: false}
+        }
+
+        const normalizedSettings = normalizeAppWeatherSettings(nextSettings)
+        if (patch.enabled === true && kind === 'fog') {
+            lgs.settings.ui.weather.cloud = normalizedSettings.cloud
+            lgs.settings.ui.weather.fog = normalizedSettings.fog
+            return
+        }
+        if (patch.enabled === true && kind === 'cloud') {
+            lgs.settings.ui.weather.fog = normalizedSettings.fog
+            lgs.settings.ui.weather.cloud = normalizedSettings.cloud
+            return
+        }
+
+        lgs.settings.ui.weather[kind] = normalizedSettings[kind]
     }
 
-    /** Persist the switch state for one weather effect. */
-    const setEnabled = kind => event => updateSettings(kind, {enabled: event?.target?.checked === true})
+    /** Persist the enabled state of one weather effect. */
+    const setEnabled = kind => event => {
+        const enabled = event?.target?.checked === true
+        if (enabled) {
+            setActiveTab(kind)
+        }
+        updateSettings(kind, {enabled})
+    }
 
     /** Persist one finite numeric weather value. */
     const setNumber = (kind, key, scale = 1) => event => {
@@ -62,205 +150,340 @@ export const WeatherControls = () => {
         updateSettings(kind, {[key]: Number(rawValue) / scale})
     }
 
+    /** Preview the current tint mix while the slider is moving. */
+    const handleTintInput = event => {
+        const rawValue = event?.detail?.value ?? event?.target?.value
+        if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+            return
+        }
+
+        setTintPreview(Number(rawValue) / 100)
+    }
+
+    /** Persist the committed tint mix and clear its temporary preview. */
+    const handleTintChange = event => {
+        setTintPreview(null)
+        setNumber('fog', 'shade', 100)(event)
+    }
+
+    /** Persist visual snow coverage through the legacy shader attenuation setting. */
+    const setSnowCoverage = event => {
+        const rawValue = event?.detail?.value ?? event?.target?.value
+        if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+            return
+        }
+
+        updateSettings('snow', {depthCm: snowCoveragePercentToDepthCm(Number(rawValue))})
+    }
+
     const snow = settings.snow
     const fog = settings.fog
     const fogFadeLimits = getAppFogFadeLimits(fog)
 
+    /** Keep the controlled tab selection aligned with Web Awesome's native tab events. */
+    const handleTabShow = event => {
+        const name = event.detail?.name
+        if (name === 'snow' || name === 'fog' || name === 'cloud') {
+            setActiveTab(name)
+        }
+    }
+
+    useEffect(() => {
+        if (fog.enabled) {
+            setActiveTab('fog')
+        } else if (settings.cloud.enabled) {
+            setActiveTab('cloud')
+        }
+    }, [fog.enabled, settings.cloud.enabled])
+
+    useEffect(() => {
+        const activeTabIsDisabled = (activeTab === 'snow' && !snow.enabled)
+            || (activeTab === 'fog' && settings.cloud.enabled)
+            || (activeTab === 'cloud' && fog.enabled)
+        if (!activeTabIsDisabled) {
+            return
+        }
+
+        if (fog.enabled) {
+            setActiveTab('fog')
+        } else if (settings.cloud.enabled) {
+            setActiveTab('cloud')
+        } else if (snow.enabled) {
+            setActiveTab('snow')
+        } else {
+            setActiveTab('fog')
+        }
+    }, [activeTab, snow.enabled, fog.enabled, settings.cloud.enabled])
+
     return (
         <div className="weather-settings-content">
-            <WaCard className="weather-settings-card" appearance="plain">
-                <div className="weather-settings-controls">
-                    <WaSwitch
-                        size="xs"
-                        label-at-start
-                        width-auto
-                        checked={snow.enabled}
-                        onChange={setEnabled('snow')}
-                    >
-                        {UI_ACTIONS.enableSnow.label}
-                    </WaSwitch>
-                    {snow.enabled && (
-                        <>
-                            <WaSlider
-                                className="weather-settings-slider"
-                                label-at-start
+            <div className="weather-settings-toggles">
+                <WeatherEnableSwitch
+                    label={UI_ACTIONS.enableSnow.label}
+                    checked={snow.enabled}
+                    onChange={setEnabled('snow')}
+                />
+                <WeatherEnableSwitch
+                    label={UI_ACTIONS.enableFog.label}
+                    checked={fog.enabled}
+                    onChange={setEnabled('fog')}
+                />
+                <WeatherEnableSwitch
+                    label={UI_ACTIONS.enableClouds.label}
+                    checked={settings.cloud.enabled}
+                    onChange={setEnabled('cloud')}
+                    experimental
+                />
+            </div>
+            <TabGroup className="weather-settings-tabs" active={activeTab} onWaTabShow={handleTabShow}>
+                <Tab slot="nav" panel="snow" disabled={!snow.enabled}>Snow</Tab>
+                <Tab
+                    slot="nav"
+                    panel="fog"
+                    disabled={settings.cloud.enabled}
+                >
+                    Fog
+                </Tab>
+                <Tab
+                    slot="nav"
+                    panel="cloud"
+                    disabled={fog.enabled}
+                >
+                    <span className="weather-settings-indicated-label">
+                        Clouds
+                        <WidgetStabilityIcon
+                            stability="experimental"
+                            label="Experimental feature"
+                            tooltip="experimental"
+                        />
+                    </span>
+                </Tab>
+                <TabPanel name="snow">
+                    <div className="weather-settings-tab-scroll">
+                        <LGSScrollbars>
+                            <WaCard className="weather-settings-card" appearance="plain">
+                                <div className="weather-settings-controls">
+                                    {snow.enabled ? (
+                                        <>
+                                            <WaSlider
+                                                className="weather-settings-slider half-width"
+                                                label="Coverage"
+                                                label-at-start
+                                                size="s"
+                                                min={APP_SNOW_COVERAGE_RANGE_PERCENT[0]}
+                                                max={APP_SNOW_COVERAGE_RANGE_PERCENT[1]}
+                                                step={APP_SNOW_COVERAGE_STEP_PERCENT}
+                                                value={snowDepthCmToCoveragePercent(snow.depthCm)}
+                                                withTooltip
+                                                tooltipPlacement="top"
+                                                valueFormatter={value => formatWeatherValue(value, '%')}
+                                                onChange={setSnowCoverage}
+                                            />
+                                            <WaNumberInput
+                                                appearance="filled"
+                                                className="weather-settings-input half-width"
+                                                label="Limit"
+                                                label-at-start
+                                                size="s"
+                                                min={displayElevation(APP_SNOW_LINE_RANGE_M[0])}
+                                                max={displayElevation(APP_SNOW_LINE_RANGE_M[1])}
+                                                step={displayElevationStep(APP_SNOW_LINE_STEP_M)}
+                                                value={displayElevation(snow.snowLineM)}
+                                                onChange={setNumber('snow', 'snowLineM', elevationScale)}
+                                            >
+                                                <span slot="end">{elevationUnit}</span>
+                                            </WaNumberInput>
+                                            <WaSlider
+                                                className="weather-settings-slider half-width"
+                                                label="Transition height"
+                                                label-at-start
+                                                size="s"
+                                                min={displayElevation(APP_SNOW_TRANSITION_HEIGHT_RANGE_M[0])}
+                                                max={displayElevation(APP_SNOW_TRANSITION_HEIGHT_RANGE_M[1])}
+                                                step={displayElevationStep(APP_SNOW_TRANSITION_HEIGHT_STEP_M)}
+                                                value={displayElevation(snow.transitionHeightM)}
+                                                withTooltip
+                                                tooltipPlacement="top"
+                                                valueFormatter={value => formatWeatherValue(value, elevationUnit)}
+                                                onChange={setNumber('snow', 'transitionHeightM', elevationScale)}
+                                            />
+                                            <WaSlider
+                                                className="weather-settings-slider half-width"
+                                                label="Max slope"
+                                                label-at-start
+                                                size="s"
+                                                min={APP_SNOW_MAX_SLOPE_RANGE_DEG[0]}
+                                                max={APP_SNOW_MAX_SLOPE_RANGE_DEG[1]}
+                                                step={APP_SNOW_MAX_SLOPE_STEP_DEG}
+                                                value={snow.maxSlopeDeg}
+                                                withTooltip
+                                                tooltipPlacement="top"
+                                                valueFormatter={value => formatWeatherValue(value, '°')}
+                                                onChange={setNumber('snow', 'maxSlopeDeg')}
+                                            />
+                                        </>
+                                    ) : (
+                                        <p className="weather-settings-empty-state">
+                                            Snow is disabled. Turn it on above to adjust its settings.
+                                        </p>
+                                    )}
+                                </div>
+                            </WaCard>
+                        </LGSScrollbars>
+                    </div>
+                </TabPanel>
+                <TabPanel name="fog">
+                    <div className="weather-settings-tab-scroll">
+                        <LGSScrollbars>
+                            <WaCard className="weather-settings-card" appearance="plain">
+                                <div className="weather-settings-controls">
+                                    {fog.enabled ? (
+                                        <>
+                                            <WaNumberInput
+                                                appearance="filled"
+                                                className="weather-settings-input"
+                                                label={`Minimum fog altitude (${elevationUnit})`}
+                                                label-at-start
+                                                min={displayElevation(APP_FOG_HEIGHT_RANGE_M[0])}
+                                                max={displayElevation(fog.maxHeight - APP_FOG_MIN_BAND_HEIGHT)}
+                                                step={displayElevationStep(APP_FOG_HEIGHT_STEP_M)}
+                                                value={displayElevation(fog.minHeight)}
+                                                onChange={setNumber('fog', 'minHeight', elevationScale)}
+                                            />
+                                            <WaNumberInput
+                                                appearance="filled"
+                                                className="weather-settings-input"
+                                                label={`Maximum fog altitude (${elevationUnit})`}
+                                                label-at-start
+                                                min={displayElevation(fog.minHeight + APP_FOG_MIN_BAND_HEIGHT)}
+                                                max={displayElevation(APP_FOG_HEIGHT_RANGE_M[1])}
+                                                step={displayElevationStep(APP_FOG_HEIGHT_STEP_M)}
+                                                value={displayElevation(fog.maxHeight)}
+                                                onChange={setNumber('fog', 'maxHeight', elevationScale)}
+                                            />
+                                            {fog.minHeight > 100 && (
+                                                <WaSlider
+                                                    className="weather-settings-slider"
+                                                    label={`Bottom fade length (${elevationUnit})`}
+                                                    label-at-start
+                                                    size="s"
+                                                    min={displayElevation(APP_FOG_FADE_HEIGHT_RANGE_M[0])}
+                                                    max={displayElevation(fogFadeLimits.bottomFadeHeight)}
+                                                    step={displayElevationStep(APP_FOG_FADE_HEIGHT_STEP_M)}
+                                                    value={displayElevation(fog.bottomFadeHeight)}
+                                                    disabled={fogFadeLimits.bottomFadeHeight === 0}
+                                                    withTooltip
+                                                    tooltipPlacement="top"
+                                                    valueFormatter={value => formatWeatherValue(value, elevationUnit)}
+                                                    onChange={setNumber('fog', 'bottomFadeHeight', elevationScale)}
+                                                />
+                                            )}
+                                            <WaSlider
+                                                className="weather-settings-slider"
+                                                label={`Top fade length (${elevationUnit})`}
+                                                label-at-start
+                                                size="s"
+                                                min={displayElevation(APP_FOG_FADE_HEIGHT_RANGE_M[0])}
+                                                max={displayElevation(fogFadeLimits.topFadeHeight)}
+                                                step={displayElevationStep(APP_FOG_FADE_HEIGHT_STEP_M)}
+                                                value={displayElevation(fog.topFadeHeight)}
+                                                disabled={fogFadeLimits.topFadeHeight === 0}
+                                                withTooltip
+                                                tooltipPlacement="top"
+                                                valueFormatter={value => formatWeatherValue(value, elevationUnit)}
+                                                onChange={setNumber('fog', 'topFadeHeight', elevationScale)}
+                                            />
+                                            <WaSlider
+                                                className="weather-settings-slider"
+                                                label="Intensity"
+                                                label-at-start
+                                                size="s"
+                                                min={0}
+                                                max={100}
+                                                step={APP_FOG_BLEND_STEP * 100}
+                                                value={fog.intensity * 100}
+                                                withTooltip
+                                                valueFormatter={value => formatWeatherValue(value, '%')}
+                                                onChange={setNumber('fog', 'intensity', 100)}
+                                            />
+                                            <WaSlider
+                                                className="weather-settings-slider"
+                                                label="Cloud continuity"
+                                                label-at-start
+                                                size="s"
+                                                min={0}
+                                                max={100}
+                                                step={APP_FOG_BLEND_STEP * 100}
+                                                value={fog.continuity * 100}
+                                                withTooltip
+                                                valueFormatter={value => formatWeatherValue(value, '%')}
+                                                onChange={setNumber('fog', 'continuity', 100)}
+                                            />
+                                            <WaSlider
+                                                className="weather-settings-slider weather-settings-tint-slider"
+                                                label="Tint"
+                                                label-at-start
+                                                size="s"
+                                                min={0}
+                                                max={100}
+                                                step={APP_FOG_BLEND_STEP * 100}
+                                                value={(tintPreview ?? fog.shade) * 100}
+                                                withTooltip
+                                                valueFormatter={value => formatWeatherValue(value, '%')}
+                                                style={{
+                                                    '--weather-settings-tint-color': getFogTintTooltipColor(
+                                                        tintPreview ?? fog.shade,
+                                                    ),
+                                                }}
+                                                onInput={handleTintInput}
+                                                onChange={handleTintChange}
+                                            >
+                                                <span
+                                                    slot="reference"
+                                                    className="weather-settings-tint-swatch weather-settings-tint-swatch-white"
+                                                    role="img"
+                                                    aria-label="White"
+                                                />
+                                                <span
+                                                    slot="reference"
+                                                    className="weather-settings-tint-swatch weather-settings-tint-swatch-gray"
+                                                    role="img"
+                                                    aria-label="Gray"
+                                                />
+                                            </WaSlider>
+                                        </>
+                                    ) : (
+                                        <p className="weather-settings-empty-state">
+                                            Fog is disabled. Turn it on above to adjust its settings.
+                                        </p>
+                                    )}
+                                </div>
+                            </WaCard>
+                        </LGSScrollbars>
+                    </div>
+                </TabPanel>
+                <TabPanel name="cloud">
+                    <div className="weather-settings-tab-scroll">
+                        <LGSScrollbars>
+                            <WaCallout
+                                className="weather-settings-experimental-warning"
+                                open
                                 size="s"
-                                min={APP_SNOW_DEPTH_RANGE_CM[0]}
-                                max={APP_SNOW_DEPTH_RANGE_CM[1]}
-                                step={APP_SNOW_DEPTH_STEP_CM}
-                                value={snow.depthCm}
-                                withTooltip
-                                tooltipPlacement="top"
-                                valueFormatter={value => formatWeatherValue(value, 'cm')}
-                                onChange={setNumber('snow', 'depthCm')}
+                                variant="warning"
+                                appearance="outlined"
                             >
-                                <span slot="label" className="wa-split wa-align-items-center">
-                                    <span>Reference snow depth</span>
-                                    <output>{formatWeatherValue(snow.depthCm, 'cm')}</output>
-                                </span>
-                                <span slot="reference">{formatWeatherValue(APP_SNOW_DEPTH_RANGE_CM[0], 'cm')}</span>
-                                <span slot="reference">{formatWeatherValue(APP_SNOW_DEPTH_RANGE_CM[1], 'cm')}</span>
-                            </WaSlider>
-                            <WaSlider
-                                className="weather-settings-slider"
-                                label-at-start
-                                size="s"
-                                min={APP_SNOW_LINE_RANGE_M[0]}
-                                max={APP_SNOW_LINE_RANGE_M[1]}
-                                step={APP_SNOW_LINE_STEP_M}
-                                value={snow.snowLineM}
-                                withTooltip
-                                tooltipPlacement="top"
-                                valueFormatter={value => formatWeatherValue(value, 'm')}
-                                onChange={setNumber('snow', 'snowLineM')}
-                            >
-                                <span slot="label" className="wa-split wa-align-items-center">
-                                    <span>Snow line</span>
-                                    <output>{formatWeatherValue(snow.snowLineM, 'm')}</output>
-                                </span>
-                                <span slot="reference">{formatWeatherValue(APP_SNOW_LINE_RANGE_M[0], 'm')}</span>
-                                <span slot="reference">{formatWeatherValue(APP_SNOW_LINE_RANGE_M[1], 'm')}</span>
-                            </WaSlider>
-                            <WaSlider
-                                className="weather-settings-slider"
-                                label-at-start
-                                size="s"
-                                min={APP_SNOW_MAX_SLOPE_RANGE_DEG[0]}
-                                max={APP_SNOW_MAX_SLOPE_RANGE_DEG[1]}
-                                step={APP_SNOW_MAX_SLOPE_STEP_DEG}
-                                value={snow.maxSlopeDeg}
-                                withTooltip
-                                tooltipPlacement="top"
-                                valueFormatter={value => formatWeatherValue(value, '°')}
-                                onChange={setNumber('snow', 'maxSlopeDeg')}
-                            >
-                                <span slot="label" className="wa-split wa-align-items-center">
-                                    <span>Maximum slope</span>
-                                    <output>{formatWeatherValue(snow.maxSlopeDeg, '°')}</output>
-                                </span>
-                                <span slot="reference">{formatWeatherValue(APP_SNOW_MAX_SLOPE_RANGE_DEG[0], '°')}</span>
-                                <span slot="reference">{formatWeatherValue(APP_SNOW_MAX_SLOPE_RANGE_DEG[1], '°')}</span>
-                            </WaSlider>
-                        </>
-                    )}
-                </div>
-            </WaCard>
-
-            <WaDivider className="weather-settings-divider"/>
-
-            <WaCard className="weather-settings-card" appearance="plain">
-                <div className="weather-settings-controls">
-                    <WaSwitch
-                        size="xs"
-                        label-at-start
-                        width-auto
-                        checked={fog.enabled}
-                        onChange={setEnabled('fog')}
-                    >
-                        {UI_ACTIONS.enableFog.label}
-                    </WaSwitch>
-                    {fog.enabled && (
-                        <>
-                            <WaNumberInput
-                                appearance="filled"
-                                className="weather-settings-input"
-                                label="Minimum fog altitude"
-                                label-at-start
-                                min={APP_FOG_HEIGHT_RANGE_M[0]}
-                                max={fog.maxHeight - APP_FOG_MIN_BAND_HEIGHT}
-                                step={APP_FOG_HEIGHT_STEP_M}
-                                value={fog.minHeight}
-                                hint="Fog fades in over 30 m."
-                                onChange={setNumber('fog', 'minHeight')}
+                                <WaIcon slot="icon" {...UI_ICONS.warning}/>
+                                {'This feature is experimental and may change in the future.'}
+                            </WaCallout>
+                            <CloudControls
+                                cloud={settings.cloud}
+                                onUpdate={patch => updateSettings('cloud', patch)}
+                                unitSystem={unitSystem}
                             />
-                            <WaNumberInput
-                                appearance="filled"
-                                className="weather-settings-input"
-                                label="Maximum fog altitude"
-                                label-at-start
-                                min={fog.minHeight + APP_FOG_MIN_BAND_HEIGHT}
-                                max={APP_FOG_HEIGHT_RANGE_M[1]}
-                                step={APP_FOG_HEIGHT_STEP_M}
-                                value={fog.maxHeight}
-                                hint="Fog fades out over 30 m with a cloud-shaped upper edge."
-                                onChange={setNumber('fog', 'maxHeight')}
-                            />
-                            {fog.minHeight > 100 && (
-                                <WaSlider
-                                    className="weather-settings-slider"
-                                    label="Bottom fade length"
-                                    label-at-start
-                                    size="s"
-                                    min={APP_FOG_FADE_HEIGHT_RANGE_M[0]}
-                                    max={fogFadeLimits.bottomFadeHeight}
-                                    step={APP_FOG_FADE_HEIGHT_STEP_M}
-                                    value={fog.bottomFadeHeight}
-                                    disabled={fogFadeLimits.bottomFadeHeight === 0}
-                                    withTooltip
-                                    tooltipPlacement="top"
-                                    valueFormatter={value => formatWeatherValue(value, 'm')}
-                                    hint="Controls the lower edge when the minimum altitude is above 100 m."
-                                    onChange={setNumber('fog', 'bottomFadeHeight')}
-                                />
-                            )}
-                            <WaSlider
-                                className="weather-settings-slider"
-                                label="Top fade length"
-                                label-at-start
-                                size="s"
-                                min={APP_FOG_FADE_HEIGHT_RANGE_M[0]}
-                                max={fogFadeLimits.topFadeHeight}
-                                step={APP_FOG_FADE_HEIGHT_STEP_M}
-                                value={fog.topFadeHeight}
-                                disabled={fogFadeLimits.topFadeHeight === 0}
-                                withTooltip
-                                tooltipPlacement="top"
-                                valueFormatter={value => formatWeatherValue(value, 'm')}
-                                hint="Controls the upper edge fade. Set to 0 m for a sharp edge."
-                                onChange={setNumber('fog', 'topFadeHeight')}
-                            />
-                            <WaSlider
-                                className="weather-settings-slider"
-                                label="Intensity"
-                                label-at-start
-                                size="s"
-                                min={0}
-                                max={100}
-                                step={APP_FOG_BLEND_STEP * 100}
-                                value={fog.intensity * 100}
-                                withTooltip
-                                hint="Lower intensity opens gaps in the cloud layer."
-                                onChange={setNumber('fog', 'intensity', 100)}
-                            />
-                            <WaSlider
-                                className="weather-settings-slider"
-                                label="Cloud continuity"
-                                label-at-start
-                                size="s"
-                                min={0}
-                                max={100}
-                                step={APP_FOG_BLEND_STEP * 100}
-                                value={fog.continuity * 100}
-                                withTooltip
-                                hint="At 100%, the fog volume has no holes."
-                                onChange={setNumber('fog', 'continuity', 100)}
-                            />
-                            <WaSlider
-                                className="weather-settings-slider"
-                                label="Tint (white to gray)"
-                                label-at-start
-                                size="s"
-                                min={0}
-                                max={100}
-                                step={APP_FOG_BLEND_STEP * 100}
-                                value={fog.shade * 100}
-                                withTooltip
-                                onChange={setNumber('fog', 'shade', 100)}
-                            />
-                        </>
-                    )}
-                </div>
-            </WaCard>
+                        </LGSScrollbars>
+                    </div>
+                </TabPanel>
+            </TabGroup>
         </div>
     )
 }
@@ -293,6 +516,7 @@ export const WeatherSettings = ({tooltip}) => {
             onWaAfterHide={handleAfterHide}
         >
             <span slot="label"><WaIcon {...UI_ACTIONS.openWeatherSettings.icon}/>{UI_ACTIONS.openWeatherSettings.label}</span>
+            <PanelActions/>
             <WeatherControls/>
             <DrawerFooter/>
         </WaDrawer>

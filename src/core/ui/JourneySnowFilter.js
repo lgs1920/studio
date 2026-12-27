@@ -8,21 +8,24 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {
-    APP_SNOW_DEPTH_RANGE_CM, APP_SNOW_LINE_RANGE_M, APP_SNOW_MAX_SLOPE_RANGE_DEG, APP_SNOW_TRANSITION_HEIGHT,
+    APP_SNOW_DEPTH_RANGE_CM, APP_SNOW_LINE_RANGE_M, APP_SNOW_MAX_SLOPE_RANGE_DEG,
+    APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
     DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+    DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
 } from './AppWeatherSettings'
 
 /** Default filter settings shared by the globe and 3D Tiles content. */
 export const DEFAULT_SNOW_OPTIONS = Object.freeze({
     depthCm: DEFAULT_APP_SNOW_DEPTH_CM,
     snowLineM: DEFAULT_APP_SNOW_LINE_M,
+    transitionHeightM: DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
     maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
 })
 
@@ -30,6 +33,7 @@ export const DEFAULT_SNOW_OPTIONS = Object.freeze({
 const SNOW_OPTION_LIMITS = {
     depthCm: APP_SNOW_DEPTH_RANGE_CM,
     snowLineM: APP_SNOW_LINE_RANGE_M,
+    transitionHeightM: APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
     maxSlopeDeg: APP_SNOW_MAX_SLOPE_RANGE_DEG,
 }
 
@@ -61,18 +65,37 @@ export const createSnowFrame = (Cesium, origin) => {
     return {center, east, north}
 }
 
+/** Keep hillshade stable across camera movements and scene clock changes. */
+const snowHillshade = `
+    vec3 snowHillshade(vec3 surfaceEC, vec3 upWC, vec3 eastWC, vec3 northWC) {
+      // Keep light direction independent of the contrast response.
+      vec3 keyEC = normalize(czm_viewRotation * (northWC - eastWC + upWC));
+      vec3 verticalEC = normalize(czm_viewRotation * upWC);
+      // Measure exposure relative to flat snow, preserving small changes around level ground.
+      vec3 tilt = surfaceEC - verticalEC;
+      float exposure = dot(tilt, keyEC);
+      float relief = exposure * inversesqrt(0.0225 + exposure * exposure);
+      float baseLight = 0.60 + 0.16 * dot(verticalEC, keyEC);
+      float sunlight = baseLight + (relief > 0.0 ? 1.0 - baseLight : 0.8 * baseLight) * relief;
+      return mix(vec3(0.62, 0.72, 0.84), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0));
+    }
+`
+
 /** Build the globe material that colors snow while leaving the existing imagery visible. */
 export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
     const {center, east, north} = createSnowFrame(Cesium, origin)
     const source = `
     uniform float depthCm;
     uniform float lineM;
+    uniform float transitionHeightM;
     uniform float limitDeg;
     uniform float snowEnabled;
     uniform float hasTerrainNormals;
     uniform vec3 originWC;
     uniform vec3 axisEast;
     uniform vec3 axisNorth;
+
+    ${snowHillshade}
 
     float snowHash(vec2 q) {
       vec2 p = fract(q * vec2(123.34, 456.21));
@@ -88,6 +111,15 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
                  mix(snowHash(i + vec2(0.0, 1.0)), snowHash(i + vec2(1.0)), f.x), f.y);
     }
 
+    float snowGrain(vec2 xy, float footprint) {
+      float medium = snowNoise(xy / 85.0 + vec2(8.0, 19.0));
+      float fine = snowNoise(xy / 22.0 + vec2(31.0, 7.0));
+      float mediumWeight = 1.0 - smoothstep(30.0, 130.0, footprint);
+      float fineWeight = 1.0 - smoothstep(8.0, 42.0, footprint);
+      return 0.25 * mix(0.5, medium, mediumWeight)
+           + 0.75 * mix(0.5, fine, fineWeight);
+    }
+
     czm_material czm_getMaterial(czm_materialInput terrain) {
       czm_material material = czm_getDefaultMaterial(terrain);
       vec3 world = (czm_inverseView * vec4(-terrain.positionToEyeEC, 1.0)).xyz;
@@ -97,19 +129,10 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
       vec3 northWC = normalize(cross(upWC, eastWC));
       vec3 upEC = normalize(czm_viewRotation * upWC);
       vec3 northEC = normalize(czm_viewRotation * northWC);
-      vec3 positionEC = -terrain.positionToEyeEC;
-      vec3 geometricNormalVectorEC = cross(dFdx(positionEC), dFdy(positionEC));
-      float geometricNormalLength = length(geometricNormalVectorEC);
-      vec3 geometricNormalEC = geometricNormalLength > 0.00001
-        ? geometricNormalVectorEC / geometricNormalLength
-        : upEC;
-      if (dot(geometricNormalEC, upEC) < 0.0) {
-        geometricNormalEC = -geometricNormalEC;
-      }
       float terrainNormalLength = length(terrain.normalEC);
       vec3 normalEC = hasTerrainNormals > 0.5 && terrainNormalLength > 0.00001
         ? terrain.normalEC / terrainNormalLength
-        : geometricNormalEC;
+        : upEC;
       if (dot(normalEC, upEC) < 0.0) {
         normalEC = -normalEC;
       }
@@ -117,23 +140,19 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
       float northness = hasTerrainNormals > 0.5 ? dot(normalEC, northEC) : 0.0;
       vec3 delta = world - originWC;
       vec2 xy = vec2(dot(delta, axisEast), dot(delta, axisNorth));
-      float broad = snowNoise(xy / 380.0);
-      float medium = snowNoise(xy / 85.0 + vec2(8.0, 19.0));
-      float fine = snowNoise(xy / 22.0 + vec2(31.0, 7.0));
-      float grain = 0.52 * broad + 0.31 * medium + 0.17 * fine;
-      float altitude = smoothstep(lineM, lineM + ${APP_SNOW_TRANSITION_HEIGHT.toFixed(1)}, terrain.height);
+      float footprint = max(length(dFdx(xy)), length(dFdy(xy)));
+      float grain = snowGrain(xy, footprint);
+      float altitude = smoothstep(lineM, lineM + max(transitionHeightM, 1.0), terrain.height);
       float slopeHold = 1.0 - smoothstep(limitDeg - 11.0, limitDeg + 8.0, angle);
-      // LOD normals can shift at tile boundaries, so steep terrain never loses snow completely.
-      float hold = 0.96 + 0.04 * slopeHold;
+      // Keep a light snow trace on steep faces while making the slope control visible.
+      float hold = 0.20 + 0.80 * slopeHold;
       float depth = (1.0 - exp(-max(depthCm, 0.0) / 8.0)) * (0.98 + 0.02 * grain);
       float retained = altitude * hold * (0.99 + 0.01 * northness);
-      // Leave only a trace of source imagery beneath the snow while keeping terrain relief lit.
-      float cover = snowEnabled * min(0.99, retained * depth);
-      vec3 ice = mix(vec3(0.86, 0.90, 0.93), vec3(0.99, 0.995, 1.0), 0.55 + 0.40 * grain);
+      // Keep source imagery visible beneath the snow while preserving terrain relief.
+      float cover = snowEnabled * min(0.84, retained * depth * 0.84);
+      vec3 ice = mix(vec3(0.88, 0.92, 0.97), vec3(0.96, 0.98, 1.0), 0.55 + 0.40 * grain);
       ice *= mix(0.97, 1.0, clamp(depthCm / 45.0, 0.0, 1.0));
-      vec3 sunEC = normalize(czm_viewRotation * (0.72 * upWC - 0.51 * eastWC + 0.37 * northWC));
-      float light = 0.75 + 0.25 * max(0.0, dot(normalEC, sunEC));
-      material.diffuse = ice * light;
+      material.diffuse = ice * snowHillshade(normalEC, upWC, eastWC, northWC);
       material.alpha = cover;
       return material;
     }
@@ -144,6 +163,7 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
             uniforms: {
                 depthCm: options.depthCm,
                 lineM: options.snowLineM,
+                transitionHeightM: options.transitionHeightM,
                 limitDeg: options.maxSlopeDeg,
                 snowEnabled: enabled ? 1 : 0,
                 hasTerrainNormals: 1,
@@ -167,12 +187,15 @@ export const createSnowTilesetShader = (Cesium, {origin, options}) => {
         uniforms: {
             u_snowDepth: uniform(Cesium.UniformType.FLOAT, options.depthCm),
             u_snowLine: uniform(Cesium.UniformType.FLOAT, options.snowLineM),
+            u_snowTransitionHeight: uniform(Cesium.UniformType.FLOAT, options.transitionHeightM),
             u_snowSlope: uniform(Cesium.UniformType.FLOAT, options.maxSlopeDeg),
             u_snowOrigin: uniform(Cesium.UniformType.VEC3, center),
             u_snowEast: uniform(Cesium.UniformType.VEC3, east),
             u_snowNorth: uniform(Cesium.UniformType.VEC3, north),
         },
         fragmentShaderText: `
+    ${snowHillshade}
+
       float snowTileHash(vec2 q) {
         vec2 p = fract(q * vec2(123.34, 456.21));
         p += dot(p, p + 45.32);
@@ -187,6 +210,15 @@ export const createSnowTilesetShader = (Cesium, {origin, options}) => {
                    mix(snowTileHash(i + vec2(0.0, 1.0)), snowTileHash(i + vec2(1.0)), f.x), f.y);
       }
 
+      float snowTileGrain(vec2 xy, float footprint) {
+        float medium = snowTileNoise(xy / 85.0 + vec2(8.0, 19.0));
+        float fine = snowTileNoise(xy / 22.0 + vec2(31.0, 7.0));
+        float mediumWeight = 1.0 - smoothstep(30.0, 130.0, footprint);
+        float fineWeight = 1.0 - smoothstep(8.0, 42.0, footprint);
+        return 0.25 * mix(0.5, medium, mediumWeight)
+             + 0.75 * mix(0.5, fine, fineWeight);
+      }
+
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
         vec3 world = fsInput.attributes.positionWC;
         vec3 upWC = normalize(world * vec3(1.0, 1.0, 1.0067395));
@@ -197,34 +229,38 @@ export const createSnowTilesetShader = (Cesium, {origin, options}) => {
         vec3 upEC = normalize(czm_viewRotation * upWC);
         // Gaussian splat tiles provide a camera-facing placeholder instead of terrain normals.
         float hasSurfaceNormal = step(0.0001, length(normalEC - vec3(0.0, 0.0, 1.0)));
+        vec3 surfaceNormalEC = hasSurfaceNormal > 0.5 ? normalEC : upEC;
         float angle = hasSurfaceNormal > 0.5
-          ? degrees(acos(clamp(dot(normalEC, upEC), 0.0, 1.0)))
+          ? degrees(acos(clamp(dot(surfaceNormalEC, upEC), 0.0, 1.0)))
           : 0.0;
         float northness = hasSurfaceNormal > 0.5
-          ? dot(normalEC, normalize(czm_viewRotation * northWC))
+          ? dot(surfaceNormalEC, normalize(czm_viewRotation * northWC))
           : 0.0;
         vec3 delta = world - u_snowOrigin;
         vec2 xy = vec2(dot(delta, u_snowEast), dot(delta, u_snowNorth));
-        float grain = 0.52 * snowTileNoise(xy / 380.0)
-                    + 0.31 * snowTileNoise(xy / 85.0 + vec2(8.0, 19.0))
-                    + 0.17 * snowTileNoise(xy / 22.0 + vec2(31.0, 7.0));
         float footprint = max(length(dFdx(xy)), length(dFdy(xy)));
+        vec3 shadeNormalEC = normalize(mix(upEC, surfaceNormalEC, 0.60));
+        float grain = snowTileGrain(xy, footprint);
         float detail = mix(0.5, snowTileNoise(xy / 5.0 + vec2(17.0, 3.0)),
           1.0 - smoothstep(0.9, 3.0, footprint));
         float elevation = (length(world * vec3(1.0 / 6378137.0, 1.0 / 6378137.0, 1.0 / 6356752.314)) - 1.0) * 6371000.0;
-        float altitude = smoothstep(u_snowLine, u_snowLine + ${APP_SNOW_TRANSITION_HEIGHT.toFixed(1)}, elevation);
+        float altitude = smoothstep(u_snowLine, u_snowLine + max(u_snowTransitionHeight, 1.0), elevation);
         float slopeHold = 1.0 - smoothstep(u_snowSlope - 11.0, u_snowSlope + 8.0, angle);
-        float hold = 0.96 + 0.04 * slopeHold;
+        float hold = 0.20 + 0.80 * slopeHold;
         float depth = (1.0 - exp(-max(u_snowDepth, 0.0) / 8.0)) * (0.98 + 0.02 * grain);
         float retained = altitude * hold * (0.99 + 0.01 * northness);
-        // Blend over nearly all of the original model texture to keep its surface snow white.
-        float cover = min(0.99, retained * depth);
-        vec3 ice = mix(vec3(0.86, 0.90, 0.93), vec3(0.99, 0.995, 1.0), 0.55 + 0.40 * grain);
-        ice *= 0.94 + 0.12 * detail;
-        material.diffuse = mix(material.diffuse, ice, cover);
+        // Preserve source texture cues beneath the snow on detailed model surfaces.
+        float cover = min(0.84, retained * depth * 0.84);
+        vec3 ice = mix(vec3(0.88, 0.92, 0.97), vec3(0.96, 0.98, 1.0), 0.55 + 0.40 * grain);
+        ice *= 0.98 + 0.04 * detail;
+        float luminance = dot(material.diffuse, vec3(0.2126, 0.7152, 0.0722));
+        // Preserve monochrome texture cues on photogrammetry without exposing its original hue.
+        vec3 litIce = ice * snowHillshade(surfaceNormalEC, upWC, eastWC, northWC);
+        litIce *= 0.88 + 0.12 * sqrt(clamp(luminance, 0.0, 1.0));
+        material.diffuse = mix(material.diffuse, litIce, cover);
+        material.normalEC = normalize(mix(material.normalEC, shadeNormalEC, cover));
         material.specular = mix(material.specular, vec3(0.04), cover);
         material.roughness = mix(material.roughness, 0.95, cover);
-        material.emissive = mix(material.emissive, ice * 0.22, cover);
       }
     `,
     })
@@ -305,11 +341,13 @@ export const createSnowFilter = ({
         if (material) {
             material.uniforms.depthCm = values.depthCm
             material.uniforms.lineM = values.snowLineM
+            material.uniforms.transitionHeightM = values.transitionHeightM
             material.uniforms.limitDeg = values.maxSlopeDeg
         }
         if (shader) {
             shader.setUniform('u_snowDepth', values.depthCm)
             shader.setUniform('u_snowLine', values.snowLineM)
+            shader.setUniform('u_snowTransitionHeight', values.transitionHeightM)
             shader.setUniform('u_snowSlope', values.maxSlopeDeg)
         }
         requestRender(scene)
@@ -413,7 +451,9 @@ export const createSnowFilter = ({
 }
 
 /** Manage application snow filters across the globe and dynamically added scene primitives. */
-export const createJourneySnowFilterController = ({Cesium, scene, origin}) => {
+export const createJourneySnowFilterController = ({
+    Cesium, scene, origin = {longitude: 0, latitude: 0},
+}) => {
     if (!scene?.globe || !scene?.primitives) {
         throw new TypeError('A Cesium scene with a globe and primitive collection is required.')
     }
@@ -528,7 +568,7 @@ export const createJourneySnowFilterController = ({Cesium, scene, origin}) => {
     /** Apply current settings to all shader-capable primitives in the scene tree. */
     const attachExistingPrimitives = () => watchCollection(primitiveCollection)
 
-    /** Start globe and 3D Tiles rendering with application snow settings. */
+    /** Attach snow to terrain and model surfaces before scene entities are rendered. */
     const enable = () => {
         if (globeFilter) {
             return
@@ -538,7 +578,7 @@ export const createJourneySnowFilterController = ({Cesium, scene, origin}) => {
         attachExistingPrimitives()
     }
 
-    /** Restore globe and tile rendering resources after the application snow toggle turns off. */
+    /** Restore globe and tile resources owned by this scene's snow filters. */
     const disable = () => {
         tileFilters.forEach(filter => filter.destroy())
         tileFilters.clear()

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,7 +26,11 @@ import { useEffect, useRef } from 'react'
 /** Apply application-wide altitude-bounded fog and lower-band blur. */
 export const JourneyFogLayer = () => {
     const weatherStore = lgs.settings.ui.weather
-    const enabled = useProxyValue(weatherStore, weather => weather?.fog?.enabled === true, false)
+    const enabled = useProxyValue(
+        weatherStore,
+        weather => weather?.fog?.enabled === true && weather?.cloud?.enabled !== true,
+        false,
+    )
     const minHeight = useProxyValue(
         weatherStore,
         weather => normalizeAppFogSettings(weather?.fog).minHeight,

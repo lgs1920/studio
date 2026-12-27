@@ -1,0 +1,161 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: cloud-rendering-settings.test.js
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-27
+ * Last modified: 2026-12-27
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+import {afterEach, describe, expect, it, vi} from 'vitest'
+import {
+    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_WIND_DIRECTIONS, makeCloudScene, normalizeCloudWindDirection,
+} from '@Core/ui/clouds/CloudState'
+import {resolveCloudControlUnits} from '@Core/ui/clouds/CloudControlUnits'
+import {
+    CLOUD_ANIMATION_FRAME_INTERVAL_MS, createCloudAnimationScheduler,
+} from '@Core/ui/clouds/CloudAnimationScheduler'
+import {packCloudLayer, volumeShader} from '@Core/ui/clouds/CloudShader'
+import {FOOT, IMPERIAL, MPH, INTERNATIONAL} from '@Utils/UnitUtils'
+
+describe('volumetric cloud rendering settings', () => {
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('keeps balanced quality within a conservative sampling budget', () => {
+        expect(CLOUD_QUALITY.balanced).toMatchObject({
+            scale: 0.5,
+            steps: 44,
+            stepSize: 750,
+            lightSteps: 1,
+        })
+        expect(CLOUD_QUALITY.high.steps).toBeLessThanOrEqual(60)
+        expect(CLOUD_RENDER_BUDGET).toMatchObject({
+            maxVolumePixels: 300000,
+            maxSteps: 20,
+            maxDistance: 300000,
+            maxShadowSteps: 1,
+        })
+    })
+
+    it('matches physical slider units to app units and preserves percent bounds', () => {
+        const altitudeField = {minimum: 0, maximum: 18000, step: 50, unit: 'm', scale: 1}
+        const windField = {minimum: 0, maximum: 60, step: 1, unit: 'm/s', scale: 1}
+        const percentField = {minimum: 0, maximum: 100, step: 5, unit: '%', scale: 100}
+        const imperialAltitude = resolveCloudControlUnits(altitudeField, IMPERIAL)
+        const metricWind = resolveCloudControlUnits(windField, INTERNATIONAL)
+        const imperialWind = resolveCloudControlUnits(windField, IMPERIAL)
+
+        expect(imperialAltitude.unit).toBe('ft')
+        expect(imperialAltitude.valueScale).toBeCloseTo(FOOT)
+        expect(imperialAltitude.maximum).toBeCloseTo(18000 * FOOT)
+        expect(imperialAltitude.step).toBeCloseTo(50 * FOOT)
+        expect(metricWind).toMatchObject({unit: 'km/h', maximum: 216, step: 3.6})
+        expect(imperialWind.unit).toBe('mph')
+        expect(imperialWind.valueScale).toBeCloseTo(MPH)
+        expect(imperialWind.maximum).toBeCloseTo(60 * MPH)
+        expect(resolveCloudControlUnits(percentField, IMPERIAL)).toEqual({
+            unit: '%', valueScale: 100, minimum: 0, maximum: 100, step: 5,
+        })
+    })
+
+    it('limits cloud wind bearings to the eight compass directions', () => {
+        expect(CLOUD_WIND_DIRECTIONS.map(direction => direction.label)).toEqual([
+            'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW',
+        ])
+        expect(CLOUD_WIND_DIRECTIONS.map(direction => direction.degrees)).toEqual([
+            0, 45, 90, 135, 180, 225, 270, 315,
+        ])
+        expect(normalizeCloudWindDirection(70)).toBe(90)
+        expect(normalizeCloudWindDirection(360)).toBe(0)
+        expect(normalizeCloudWindDirection(337.5)).toBe(0)
+    })
+
+    it('converts the meteorological wind-from bearing to downwind shader travel', () => {
+        class Cartesian4 {
+            constructor(x = 0, y = 0, z = 0, w = 0) {
+                Object.assign(this, {x, y, z, w})
+            }
+        }
+
+        const layer = {...makeCloudScene('fair').layers[0], windDirection: 0}
+        const [, shaderWind] = packCloudLayer({Cartesian4}, layer)
+
+        expect(shaderWind.w).toBe(180)
+    })
+
+    it('keeps the mixed preset broad enough to show cloud-top relief', () => {
+        const layers = makeCloudScene('mixed').layers
+
+        expect(layers.find(layer => layer.kind === 'cumulus')).toMatchObject({scale: 1.1, erosion: 0.18})
+        expect(layers.find(layer => layer.kind === 'altocumulus')).toMatchObject({scale: 0.9, erosion: 0.16})
+    })
+
+    it('varies cloud-top height by a broad spatial field and cloud type', () => {
+        expect(volumeShader).toContain('float topNoise = acValueNoise(surface / topScale + seed + 43.0)')
+        expect(volumeShader).toContain('float mask = smoothstep(0.85 - a.z, 1.13 - a.z, topNoise)')
+        expect(volumeShader).toContain('float localTop = 1.0 - topRelief * (1.0 - topNoise)')
+        expect(volumeShader).toContain('float h = (alt - a.x) / (a.y * localTop)')
+        expect(volumeShader).toContain('else if (kind > 4.5) topRelief = 0.48')
+        expect(volumeShader).toContain('if (kind > 0.5 && kind < 1.5) topRelief = 0.18')
+        expect(volumeShader).toContain('else if (kind > 1.5 && kind < 2.5) topRelief = 0.08')
+    })
+
+    it('reduces fine-scale density contrast and per-pixel ray-step variation', () => {
+        expect(volumeShader).toContain('acValueNoise(shapeP / size + seed) * 0.76')
+        expect(volumeShader).toContain('shapeP / (size * 0.52) + seed + 17.0) * 0.24')
+        expect(volumeShader).toContain('0.38 + 0.24 * fract(52.9829189')
+    })
+
+    it('shares one ray-step budget across disjoint cloud spans', () => {
+        expect(volumeShader).toContain('int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,')
+        expect(volumeShader).toContain('ceil((hi - lo) / u_stepSize), 1.0, float(maxSteps)')
+        expect(volumeShader).toContain('int remainingSteps = int(u_steps)')
+        expect(volumeShader).toContain('int spansLeft = mergedSpanCount - i')
+        expect(volumeShader).toContain('remainingSteps -= usedSteps')
+    })
+
+    it('skips cloud noise sampling outside each layer altitude range', () => {
+        const layerStart = volumeShader.indexOf('float layerDensity(')
+        const layerEnd = volumeShader.indexOf('\n}', layerStart)
+        const layerSource = volumeShader.slice(layerStart, layerEnd)
+
+        expect(layerSource.indexOf('if (alt < a.x || alt > a.x + a.y) return 0.0')).toBeLessThan(
+            layerSource.indexOf('float topNoise = acValueNoise'),
+        )
+    })
+
+    it('uses filtered atlas samples instead of eight fetches for each noise value', () => {
+        expect(volumeShader).toContain('float n0 = texture(u_noise, uv0).r')
+        expect(volumeShader).toContain('float n1 = texture(u_noise, uv1).r')
+        expect(volumeShader).not.toContain('texelFetch(u_noise')
+    })
+
+    it('coalesces animated cloud renders to a bounded 15 fps cadence', async () => {
+        vi.useFakeTimers()
+        const scene = {requestRender: vi.fn()}
+        const scheduler = createCloudAnimationScheduler(scene)
+
+        expect(CLOUD_ANIMATION_FRAME_INTERVAL_MS).toBe(67)
+        expect(scheduler.request()).toBe(true)
+        expect(scheduler.request()).toBe(false)
+        await vi.advanceTimersByTimeAsync(CLOUD_ANIMATION_FRAME_INTERVAL_MS - 1)
+        expect(scene.requestRender).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(scene.requestRender).toHaveBeenCalledOnce()
+
+        expect(scheduler.request()).toBe(true)
+        scheduler.destroy()
+        await vi.advanceTimersByTimeAsync(CLOUD_ANIMATION_FRAME_INTERVAL_MS)
+        expect(scene.requestRender).toHaveBeenCalledOnce()
+        expect(scheduler.request()).toBe(false)
+    })
+})

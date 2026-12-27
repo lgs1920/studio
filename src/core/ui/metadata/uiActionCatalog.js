@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -84,7 +84,7 @@ export const UI_ACTIONS = Object.freeze({
     },
     openWeatherSettings: {
         label: 'Weather settings',
-        icon: iconProps('clouds-sun'),
+        icon: iconProps('sun-cloud'),
     },
     openReplayTerrainSettings: {
         label: 'Settings',
@@ -321,6 +321,22 @@ export const UI_ACTIONS = Object.freeze({
     enableFog: {
         label: 'Enable fog',
         icon: iconProps('cloud'),
+    },
+    enableClouds: {
+        label: 'Activer les nuages',
+        icon: iconProps('cloud'),
+    },
+    enableSelectedCloudLayer: {
+        label: 'Activer la couche nuageuse sélectionnée',
+        icon: UI_ICONS.show,
+    },
+    animateClouds: {
+        label: 'Animer les nuages',
+        icon: iconProps('wind'),
+    },
+    enableCloudShadows: {
+        label: 'Activer les ombres des nuages',
+        icon: iconProps('cloud-sun'),
     },
     focusJourney: {
         label: 'Focus on Journey',

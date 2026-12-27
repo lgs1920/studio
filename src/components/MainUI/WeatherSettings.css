@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -29,12 +29,64 @@
 .weather-settings-controls {
     display: flex;
     flex-direction: column;
+    width: 100%;
     min-width: 0;
     gap: var(--lgs-gutter-s);
 }
 
-.weather-settings-card::part(body) {
+.weather-settings-tab-scroll {
+    width: 100%;
+    height: clamp(6rem, calc(100dvh - 25rem), 36rem);
     min-width: 0;
+}
+
+.weather-settings-toggles {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lgs-gutter-s);
+}
+
+.weather-settings-toggle-row > * {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.weather-settings-toggle-control {
+    display: flex;
+    align-items: center;
+}
+
+.weather-settings-indicated-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lgs-gutter-xxs);
+}
+
+.weather-settings-indicated-label .widget-experimental-icon {
+    flex: 0 0 auto;
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+.weather-settings-experimental-warning {
+    margin-block-end: var(--lgs-gutter-s);
+}
+
+.weather-settings-tabs {
+    width: 100%;
+    min-width: 0;
+
+    &::part(body) {
+        min-width: 0;
+    }
+}
+
+.weather-settings-card {
+    width: 100%;
+
+    &::part(body) {
+        min-width: 0;
+    }
 }
 
 .weather-settings-controls wa-switch {
@@ -49,4 +101,128 @@
 
 .weather-settings-divider {
     margin: 0;
+}
+
+.cloud-layer-lists {
+    display: grid;
+    align-items: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--lgs-gutter-s);
+}
+
+.cloud-layer-list-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: var(--lgs-gutter-xs);
+}
+
+.cloud-layer-list-panel h4 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0;
+    gap: var(--lgs-gutter-xs);
+}
+
+.cloud-layer-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: var(--lgs-gutter-xs);
+    gap: var(--lgs-gutter-xs);
+    list-style: none;
+    border: var(--lgs-border-s);
+    border-radius: var(--lgs-border-radius-s);
+    background: var(--wa-color-surface-default);
+    transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.cloud-layer-list[data-drop-active="true"] {
+    border-color: var(--wa-color-brand-60);
+    background: var(--wa-color-surface-lowered);
+}
+
+.cloud-layer-list li {
+    min-width: 0;
+}
+
+.cloud-layer-list-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    min-width: 0;
+    padding: var(--lgs-gutter-xs);
+    gap: var(--lgs-gutter-xxs);
+    border: 1px solid transparent;
+    border-radius: var(--lgs-border-radius-xs);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: grab;
+}
+
+.cloud-layer-list-item[aria-pressed="true"] {
+    border-color: var(--wa-color-brand-60);
+    background: var(--wa-color-surface-lowered);
+}
+
+.cloud-layer-list-item:active {
+    cursor: grabbing;
+}
+
+.cloud-layer-list-item small,
+.cloud-layer-list-empty,
+.cloud-layer-list-hint {
+    font-size: var(--lgs-font-size-s);
+    opacity: 0.75;
+}
+
+.cloud-layer-list-empty {
+    padding: var(--lgs-gutter-xs);
+}
+
+.cloud-layer-list-hint {
+    margin: 0;
+}
+
+.cloud-layer-settings-title {
+    margin: 0;
+}
+
+.cloud-empty-state {
+    margin: 0;
+}
+
+.weather-settings-empty-state {
+    margin: 0;
+}
+
+.weather-settings-tint-slider {
+    /* Let the Fog settings component provide the current tint mix to the tooltip. */
+    --weather-settings-tint-color: var(--wa-color-gray-95);
+
+    /* Paint the nested Web Awesome tooltip with the current tint mix. */
+    --wa-tooltip-background-color: var(--weather-settings-tint-color);
+
+    /* Keep tooltip text readable across the white-to-gray tint range. */
+    --wa-tooltip-content-color: var(--wa-color-gray-10);
+}
+
+.weather-settings-tint-swatch {
+    display: block;
+    inline-size: var(--lgs-gutter-s);
+    block-size: var(--lgs-gutter-s);
+    border: var(--lgs-border-s);
+    border-radius: var(--lgs-border-radius-pill);
+}
+
+.weather-settings-tint-swatch-white {
+    background-color: var(--wa-color-gray-95);
+}
+
+.weather-settings-tint-swatch-gray {
+    background-color: var(--wa-color-gray-70);
 }

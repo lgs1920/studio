@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,7 @@
 
 import {
     DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
-    normalizeAppSnowSettings,
+    DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M, normalizeAppSnowSettings,
 } from '@Core/ui/AppWeatherSettings'
 import { createJourneySnowFilterController } from '@Core/ui/JourneySnowFilter'
 import { useProxyValue } from '@Utils/ValtioUtils'
@@ -50,6 +50,11 @@ export const JourneySnowLayer = () => {
         weather => normalizeAppSnowSettings(weather?.snow).snowLineM,
         DEFAULT_APP_SNOW_LINE_M,
     )
+    const transitionHeightM = useProxyValue(
+        weatherStore,
+        weather => normalizeAppSnowSettings(weather?.snow).transitionHeightM,
+        DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
+    )
     const maxSlopeDeg = useProxyValue(
         weatherStore,
         weather => normalizeAppSnowSettings(weather?.snow).maxSlopeDeg,
@@ -79,8 +84,8 @@ export const JourneySnowLayer = () => {
     }, [])
 
     useEffect(() => {
-        controller.current?.setSettings({enabled, depthCm, snowLineM, maxSlopeDeg})
-    }, [depthCm, enabled, maxSlopeDeg, snowLineM])
+        controller.current?.setSettings({enabled, depthCm, snowLineM, transitionHeightM, maxSlopeDeg})
+    }, [depthCm, enabled, maxSlopeDeg, snowLineM, transitionHeightM])
 
     return null
 }

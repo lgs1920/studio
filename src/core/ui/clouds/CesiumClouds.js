@@ -1,0 +1,291 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: CesiumClouds.js
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-27
+ * Last modified: 2026-12-27
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+import { createCloudNoiseCanvas } from './CloudNoise'
+import { createCloudAnimationScheduler } from './CloudAnimationScheduler'
+import { packCloudLayer, volumeShader, compositeShader } from './CloudShader'
+import {
+    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, MAX_CLOUD_LAYERS, cloneCloudState, makeCloudScene,
+    normalizeCloudState,
+} from './CloudState'
+
+const EARTH_SEMI_MAJOR_AXIS = 6378137
+let cloudInstanceId = 0
+
+/** Calculate a fixed world-space sunlight direction from local north and elevation. */
+export const cloudSunDirectionAt = (Cesium, longitude, latitude, azimuth, elevation) => {
+    const origin = Cesium.Cartesian3.fromDegrees(longitude, latitude, 0)
+    const frame = Cesium.Transforms.eastNorthUpToFixedFrame(origin)
+    const azimuthRadians = Cesium.Math.toRadians(azimuth)
+    const elevationRadians = Cesium.Math.toRadians(elevation)
+    const localDirection = new Cesium.Cartesian3(
+        Math.sin(azimuthRadians) * Math.cos(elevationRadians),
+        Math.cos(azimuthRadians) * Math.cos(elevationRadians),
+        Math.sin(elevationRadians),
+    )
+    const worldDirection = Cesium.Matrix4.multiplyByPointAsVector(frame, localDirection, new Cesium.Cartesian3())
+    return Cesium.Cartesian3.normalize(worldDirection, worldDirection)
+}
+
+/** Add and manage procedural, georeferenced cloud volumes in a Cesium 3D Viewer. */
+export class CesiumClouds {
+    #Cesium
+    #viewer
+    #id
+    #state
+    #anchor
+    #time = 0
+    #lastTime
+    #camera
+    #rotation
+    #sun
+    #packedLayers
+    #minimumBase = 0
+    #maximumTop = 0
+    #volumeScale = 0
+    #noise
+    #animationScheduler
+    #destroyed = false
+    #stage
+    #removeUpdate
+
+    /** Create the cloud post-process pipeline for the supplied Viewer. */
+    constructor(Cesium, viewer, options = {}) {
+        if (!Cesium || !viewer?.scene?.postProcessStages) {
+            throw new Error('Cesium and a Viewer are required to render cloud volumes.')
+        }
+
+        this.#Cesium = Cesium
+        this.#viewer = viewer
+        this.#id = `studioClouds${++cloudInstanceId}`
+        this.#state = normalizeCloudState(options.state || makeCloudScene())
+        this.#anchor = Array.isArray(options.sunAnchor) ? options.sunAnchor : [5.85, 45.25]
+        this.#lastTime = performance.now()
+        this.#camera = new Cesium.Cartesian3()
+        this.#rotation = new Cesium.Matrix3()
+        this.#sun = new Cesium.Cartesian3()
+        this.#animationScheduler = createCloudAnimationScheduler(viewer.scene)
+        this.#noise = createCloudNoiseCanvas()
+        this.#refresh()
+        this.#build()
+        this.#removeUpdate = viewer.scene.preUpdate.addEventListener(() => this.#tick())
+    }
+
+    /** Recompute the packed cloud layers and the active altitude interval. */
+    #refresh = () => {
+        const Cesium = this.#Cesium
+        const activeLayers = this.#state.layers.filter(layer => layer.enabled && layer.coverage > 0 && layer.density > 0)
+
+        this.#sun = cloudSunDirectionAt(
+            Cesium,
+            this.#anchor[0],
+            this.#anchor[1],
+            this.#state.sunAzimuth,
+            this.#state.sunElevation,
+        )
+        this.#packedLayers = Array.from(
+            {length: MAX_CLOUD_LAYERS},
+            (_, index) => packCloudLayer(Cesium, this.#state.layers[index]),
+        )
+        this.#minimumBase = activeLayers.length ? Math.min(...activeLayers.map(layer => layer.base)) : 0
+        this.#maximumTop = activeLayers.length
+            ? Math.max(...activeLayers.map(layer => layer.base + layer.thickness))
+            : 0
+    }
+
+    /** Return a viewport-aware quality profile within the fixed cloud workload budget. */
+    #getRenderQuality = () => {
+        const quality = CLOUD_QUALITY[this.#state.quality]
+        const canvas = this.#viewer.scene.canvas
+        const drawingPixels = Math.max(1, canvas.width * canvas.height)
+        const budgetScale = Math.sqrt(CLOUD_RENDER_BUDGET.maxVolumePixels / drawingPixels)
+
+        return {
+            scale: Math.min(quality.scale, budgetScale),
+            steps: Math.min(quality.steps, CLOUD_RENDER_BUDGET.maxSteps),
+            stepSize: quality.stepSize,
+            maxDistance: Math.min(quality.maxDistance, CLOUD_RENDER_BUDGET.maxDistance),
+            shadowSteps: Math.min(quality.shadowSteps, CLOUD_RENDER_BUDGET.maxShadowSteps),
+        }
+    }
+
+    /** Build the two cloud render passes as one removable Cesium stage. */
+    #build = () => {
+        const Cesium = this.#Cesium
+        const collection = this.#viewer.scene.postProcessStages
+        const quality = this.#getRenderQuality()
+        if (this.#stage) {
+            collection.remove(this.#stage)
+        }
+
+        const volume = new Cesium.PostProcessStage({
+            name: `${this.#id}_volume`,
+            fragmentShader: volumeShader,
+            textureScale: quality.scale,
+            uniforms: this.#uniforms(),
+        })
+        const composite = new Cesium.PostProcessStage({
+            name: `${this.#id}_composite`,
+            fragmentShader: compositeShader,
+            uniforms: {...this.#uniforms(), u_volume: volume.name},
+        })
+
+        this.#stage = collection.add(new Cesium.PostProcessStageComposite({
+            name: `${this.#id}_pipeline`,
+            stages: [volume, composite],
+            inputPreviousStageTexture: false,
+        }))
+        this.#volumeScale = quality.scale
+        this.#updateStageEnabled()
+    }
+
+    /** Create callbacks for uniforms that change with the camera or cloud state. */
+    #uniforms = () => {
+        const Cesium = this.#Cesium
+
+        /** Resolve the current bounded quality profile for the shader callbacks. */
+        const getQuality = () => this.#getRenderQuality()
+
+        return {
+            u_noise: this.#noise,
+            u_camera: () => Cesium.Cartesian3.divideByScalar(
+                this.#viewer.camera.positionWC,
+                EARTH_SEMI_MAJOR_AXIS,
+                this.#camera,
+            ),
+            u_eyeToWorld: () => Cesium.Matrix4.getRotation(this.#viewer.camera.inverseViewMatrix, this.#rotation),
+            u_sun: () => this.#sun,
+            u_time: () => this.#time,
+            u_minBase: () => this.#minimumBase,
+            u_maxTop: () => this.#maximumTop,
+            u_maxDistance: () => getQuality().maxDistance,
+            u_steps: () => getQuality().steps,
+            u_stepSize: () => getQuality().stepSize,
+            u_shadows: () => this.#state.shadows ? 1 : 0,
+            u_shadowSteps: () => getQuality().shadowSteps,
+            ...Object.fromEntries(
+                Array.from({length: MAX_CLOUD_LAYERS}, (_, index) => [
+                    [`u_a${index}`, () => this.#packedLayers[index][0]],
+                    [`u_b${index}`, () => this.#packedLayers[index][1]],
+                    [`u_c${index}`, () => this.#packedLayers[index][2]],
+                ]).flat(),
+            ),
+        }
+    }
+
+    /** Advance animation time and keep stage visibility aligned with the scene. */
+    #tick = () => {
+        const scene = this.#viewer.scene
+        const now = performance.now()
+        const deltaSeconds = Math.min(0.25, Math.max(0, (now - this.#lastTime) / 1000))
+        this.#lastTime = now
+
+        if (Math.abs(this.#getRenderQuality().scale - this.#volumeScale) > 0.002) {
+            this.#build()
+        }
+
+        if (this.#state.playing && this.#state.visible && this.#state.speed > 0) {
+            this.#time += deltaSeconds * this.#state.speed
+            if (scene.requestRenderMode) {
+                this.#animationScheduler.request()
+            }
+        } else {
+            this.#animationScheduler.cancel()
+        }
+
+        this.#updateStageEnabled()
+    }
+
+    /** Apply visibility and 3D-mode constraints to the cloud post-process stage. */
+    #updateStageEnabled = () => {
+        if (this.#stage) {
+            this.#stage.enabled = this.#state.visible
+                && this.#viewer.scene.mode === this.#Cesium.SceneMode.SCENE3D
+            if (!this.#stage.enabled) {
+                this.#animationScheduler.cancel()
+            }
+        }
+    }
+
+    /** Return a detached copy of the active cloud state. */
+    getState = () => cloneCloudState(this.#state)
+
+    /** Return the current normalized sunlight direction in world coordinates. */
+    getSunDirection = () => this.#Cesium.Cartesian3.clone(this.#sun)
+
+    /** Update the location that defines local solar azimuth and elevation. */
+    setSunAnchor = (longitude, latitude) => {
+        if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) {
+            return this
+        }
+
+        this.#anchor = [longitude, latitude]
+        this.#refresh()
+        this.#viewer.scene.requestRender()
+        return this
+    }
+
+    /** Replace the full cloud state and rebuild the pipeline when quality changes. */
+    setState = state => {
+        if (this.#destroyed) {
+            throw new Error('Cloud renderer has been destroyed.')
+        }
+
+        const previousQuality = this.#state.quality
+        this.#state = normalizeCloudState(state)
+        this.#refresh()
+        if (previousQuality !== this.#state.quality) {
+            this.#build()
+        }
+        this.#updateStageEnabled()
+        this.#viewer.scene.requestRender()
+        return this
+    }
+
+    /** Update top-level cloud options without replacing the existing layers. */
+    update = patch => this.setState({...this.#state, ...patch})
+
+    /** Update one layer and mark its preset as a custom scene. */
+    updateLayer = (id, patch) => this.update({
+        scene: 'custom',
+        layers: this.#state.layers.map(layer => layer.id === id ? {...layer, ...patch, id: layer.id} : layer),
+    })
+
+    /** Reset animation time to zero and request a new scene frame. */
+    resetTime = () => {
+        this.#time = 0
+        this.#lastTime = performance.now()
+        this.#viewer.scene.requestRender()
+    }
+
+    /** Remove the render stages and the update listener before the Viewer closes. */
+    destroy = () => {
+        if (this.#destroyed) {
+            return
+        }
+
+        this.#destroyed = true
+        this.#animationScheduler.destroy()
+        this.#removeUpdate?.()
+        const viewerAlive = !this.#viewer.isDestroyed?.()
+        if (viewerAlive && this.#stage) {
+            this.#viewer.scene.postProcessStages.remove(this.#stage)
+            this.#viewer.scene.requestRender()
+        }
+        this.#stage = undefined
+        this.#noise = undefined
+    }
+}

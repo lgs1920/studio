@@ -8,30 +8,40 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import { DEFAULT_APP_CLOUD_SETTINGS, normalizeAppCloudSettings } from './AppCloudSettings'
+
 /** Default app snowline altitude in metres. */
 export const DEFAULT_APP_SNOW_LINE_M = 1000
+/** Default distance over which snow fades in above the snowline, in metres. */
+export const DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M = 100
 /** Default reference snow depth in centimetres. */
 export const DEFAULT_APP_SNOW_DEPTH_CM = 55
 /** Default maximum terrain slope that retains snow in degrees. */
 export const DEFAULT_APP_SNOW_MAX_SLOPE_DEG = 38
-/** Altitude distance over which snow coverage fades in. */
-export const APP_SNOW_TRANSITION_HEIGHT = 100
 /** Supported reference snow depth range in centimetres. */
 export const APP_SNOW_DEPTH_RANGE_CM = Object.freeze([0, 180])
+/** Supported user-facing visual snow coverage range in percent. */
+export const APP_SNOW_COVERAGE_RANGE_PERCENT = Object.freeze([0, 100])
 /** Supported snowline altitude range in metres. */
 export const APP_SNOW_LINE_RANGE_M = Object.freeze([0, 9000])
+/** Supported snowline transition height range in metres. */
+export const APP_SNOW_TRANSITION_HEIGHT_RANGE_M = Object.freeze([0, 300])
 /** Supported maximum terrain slope range in degrees. */
 export const APP_SNOW_MAX_SLOPE_RANGE_DEG = Object.freeze([20, 75])
 /** Snow depth adjustment step in centimetres. */
 export const APP_SNOW_DEPTH_STEP_CM = 1
+/** Visual snow coverage adjustment step in percent. */
+export const APP_SNOW_COVERAGE_STEP_PERCENT = 1
 /** Snowline altitude adjustment step in metres. */
 export const APP_SNOW_LINE_STEP_M = 50
+/** Snowline transition height adjustment step in metres. */
+export const APP_SNOW_TRANSITION_HEIGHT_STEP_M = 10
 /** Maximum slope adjustment step in degrees. */
 export const APP_SNOW_MAX_SLOPE_STEP_DEG = 1
 
@@ -76,6 +86,7 @@ export const DEFAULT_APP_WEATHER_SETTINGS = Object.freeze({
         enabled: false,
         depthCm: DEFAULT_APP_SNOW_DEPTH_CM,
         snowLineM: DEFAULT_APP_SNOW_LINE_M,
+        transitionHeightM: DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
         maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
     }),
     fog: Object.freeze({
@@ -88,6 +99,7 @@ export const DEFAULT_APP_WEATHER_SETTINGS = Object.freeze({
         bottomFadeHeight: APP_FOG_TRANSITION_HEIGHT,
         topFadeHeight: APP_FOG_TRANSITION_HEIGHT,
     }),
+    cloud: DEFAULT_APP_CLOUD_SETTINGS,
 })
 
 /** Clamp a persisted numeric value and fall back when it is missing or invalid. */
@@ -96,11 +108,31 @@ const normalizeWeatherNumber = (value, fallback, minimum, maximum) => {
     return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback
 }
 
+/** Convert the internal coverage attenuation value to the visible coverage percentage. */
+export const snowDepthCmToCoveragePercent = depthCm => {
+    const depth = normalizeWeatherNumber(depthCm, DEFAULT_APP_SNOW_DEPTH_CM, ...APP_SNOW_DEPTH_RANGE_CM)
+    return Math.round((1 - Math.exp(-depth / 8)) * 100)
+}
+
+/** Convert a visible coverage percentage to the legacy shader attenuation value. */
+export const snowCoveragePercentToDepthCm = coveragePercent => {
+    const coverage = normalizeWeatherNumber(coveragePercent, 100, 0, 100)
+    if (coverage >= 100) {
+        return APP_SNOW_DEPTH_RANGE_CM[1]
+    }
+    if (coverage <= 0) {
+        return APP_SNOW_DEPTH_RANGE_CM[0]
+    }
+
+    return Math.min(APP_SNOW_DEPTH_RANGE_CM[1], -8 * Math.log1p(-coverage / 100))
+}
+
 /** Normalize app-wide snow controls and their stored values. */
 export const normalizeAppSnowSettings = settings => {
     const source = settings && typeof settings === 'object' ? settings : {}
     const [minimumDepth, maximumDepth] = APP_SNOW_DEPTH_RANGE_CM
     const [minimumHeight, maximumHeight] = APP_SNOW_LINE_RANGE_M
+    const [minimumTransitionHeight, maximumTransitionHeight] = APP_SNOW_TRANSITION_HEIGHT_RANGE_M
     const [minimumSlope, maximumSlope] = APP_SNOW_MAX_SLOPE_RANGE_DEG
 
     return {
@@ -111,6 +143,12 @@ export const normalizeAppSnowSettings = settings => {
             DEFAULT_APP_SNOW_LINE_M,
             minimumHeight,
             maximumHeight,
+        ),
+        transitionHeightM: normalizeWeatherNumber(
+            source.transitionHeightM,
+            DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
+            minimumTransitionHeight,
+            maximumTransitionHeight,
         ),
         maxSlopeDeg: normalizeWeatherNumber(
             source.maxSlopeDeg,
@@ -192,8 +230,14 @@ export const getAppFogFadeLimits = settings => {
     }
 }
 
-/** Normalize the complete application weather preference tree. */
-export const normalizeAppWeatherSettings = settings => ({
-    snow: normalizeAppSnowSettings(settings?.snow),
-    fog: normalizeAppFogSettings(settings?.fog),
-})
+/** Normalize the complete application weather preference tree and cloud exclusivity. */
+export const normalizeAppWeatherSettings = settings => {
+    const cloud = normalizeAppCloudSettings(settings?.cloud)
+    const fog = normalizeAppFogSettings(settings?.fog)
+
+    return {
+        snow: normalizeAppSnowSettings(settings?.snow),
+        fog: {...fog, enabled: fog.enabled && !cloud.enabled},
+        cloud,
+    }
+}

@@ -1,0 +1,80 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: JourneyCloudLayer.jsx
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-27
+ * Last modified: 2026-12-27
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+import { CesiumClouds } from '@Core/ui/clouds/CesiumClouds'
+import { normalizeAppWeatherSettings } from '@Core/ui/AppWeatherSettings'
+import * as Cesium from 'cesium'
+import { useEffect, useRef } from 'react'
+import { useSnapshot } from 'valtio'
+
+/** Read the active camera location for the cloud simulator's solar reference. */
+const getCloudSunAnchor = viewer => {
+    const position = viewer?.camera?.positionCartographic
+    if (!Number.isFinite(position?.longitude) || !Number.isFinite(position?.latitude)) {
+        return [0, 0]
+    }
+
+    return [Cesium.Math.toDegrees(position.longitude), Cesium.Math.toDegrees(position.latitude)]
+}
+
+/** Apply app-level volumetric cloud settings to the active Cesium Viewer. */
+export const JourneyCloudLayer = () => {
+    const weather = useSnapshot(lgs.settings.ui.weather)
+    const cloud = normalizeAppWeatherSettings(weather).cloud
+    const enabled = cloud.enabled
+    const settingsSignature = JSON.stringify(cloud)
+    const _cloudEngine = useRef(null)
+
+    useEffect(() => {
+        if (!enabled) {
+            return undefined
+        }
+
+        const viewer = lgs.viewer
+        if (!viewer || viewer.isDestroyed?.() === true || !viewer.scene?.postProcessStages) {
+            return undefined
+        }
+
+        const settings = normalizeAppWeatherSettings(lgs.settings.ui.weather).cloud
+        const engine = new CesiumClouds(Cesium, viewer, {
+            state: {...settings, visible: true},
+            sunAnchor: getCloudSunAnchor(viewer),
+        })
+        const removeCameraMoveEnd = viewer.camera.moveEnd?.addEventListener?.(() => {
+            engine.setSunAnchor(...getCloudSunAnchor(viewer))
+        })
+        _cloudEngine.current = engine
+
+        return () => {
+            removeCameraMoveEnd?.()
+            if (_cloudEngine.current === engine) {
+                _cloudEngine.current = null
+            }
+            engine.destroy()
+        }
+    }, [enabled])
+
+    useEffect(() => {
+        if (!_cloudEngine.current) {
+            return
+        }
+
+        const settings = JSON.parse(settingsSignature)
+        _cloudEngine.current.setState({...settings, visible: settings.enabled})
+    }, [settingsSignature])
+
+    return null
+}

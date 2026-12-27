@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,18 +26,22 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     const Card = ({children}) => <section>{children}</section>
     const Divider = () => <hr role="separator"/>
     const Icon = ({name}) => <span data-icon={name}/>
-    const NumberInput = ({label, value, onChange, min, max, step}) => (
+    const NumberInput = ({children, label, value, onChange, min, max, step}) => (
         <label>
             {label}
             <input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={onChange}/>
-        </label>
-    )
-    const Slider = ({children, value, min, max, step, onChange}) => (
-        <label>
             {children}
-            <input type="range" value={value} min={min} max={max} step={step} onChange={onChange}/>
         </label>
     )
+    /** Render a labeled Web Awesome range control. */
+    const Slider = ({children, label, value, min, max, step, onChange}) => {
+        return (
+            <label>
+                {children}
+                <input type="range" aria-label={label} value={value} min={min} max={max} step={step} onChange={onChange}/>
+            </label>
+        )
+    }
     const Switch = ({checked, children, onChange}) => (
         <label>
             <input type="checkbox" aria-label={children} checked={checked} onChange={onChange}/>
@@ -71,7 +75,7 @@ describe('application snow settings controls', () => {
         })
         drawers = proxy({open: null})
         globalThis.lgs = {
-            settings: {ui: {weather}},
+            settings: {ui: {weather}, unitSystem: proxy({current: 0})},
             stores: {ui: {drawers}},
             editorSettingsProxy: {menu: proxy({drawer: 'end'})},
         }
@@ -107,11 +111,14 @@ describe('application snow settings controls', () => {
 
         fireEvent.click(screen.getByRole('checkbox', {name: 'Enable snow'}))
         await waitFor(() => expect(weather.snow.enabled).toBe(true))
-        expect(screen.getByRole('slider', {name: /Snow line/}).value).toBe('1000')
-        expect(screen.getByRole('slider', {name: /Reference snow depth/}).value).toBe('55')
+        expect(screen.getByRole('spinbutton', {name: 'Limit'}).value).toBe('1000')
+        expect(screen.getByRole('slider', {name: 'Coverage'}).value).toBe('100')
+        expect(screen.getByRole('slider', {name: 'Transition height'}).value).toBe('100')
 
-        fireEvent.change(screen.getByRole('slider', {name: /Snow line/}), {target: {value: '1850'}})
+        fireEvent.change(screen.getByRole('spinbutton', {name: 'Limit'}), {target: {value: '1850'}})
         await waitFor(() => expect(weather.snow.snowLineM).toBe(1850))
+        fireEvent.change(screen.getByRole('slider', {name: 'Transition height'}), {target: {value: '260'}})
+        await waitFor(() => expect(weather.snow.transitionHeightM).toBe(260))
     })
 
     it('keeps the snowline control bounded and step-based', () => {
@@ -119,10 +126,14 @@ describe('application snow settings controls', () => {
         render(<WeatherSettings tooltip="right"/>)
         fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
 
-        const altitude = screen.getByRole('slider', {name: /Snow line/})
+        const altitude = screen.getByRole('spinbutton', {name: 'Limit'})
         expect(altitude.min).toBe('0')
         expect(altitude.max).toBe('9000')
         expect(altitude.step).toBe('50')
-        expect(screen.queryByRole('spinbutton')).toBeNull()
+        const transitionHeight = screen.getByRole('slider', {name: 'Transition height'})
+        expect(transitionHeight.min).toBe('0')
+        expect(transitionHeight.max).toBe('300')
+        expect(transitionHeight.step).toBe('10')
+        expect(screen.getByRole('slider', {name: 'Coverage'})).toBeTruthy()
     })
 })

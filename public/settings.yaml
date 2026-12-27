@@ -484,6 +484,7 @@ ui:
       enabled: false
       depthCm: 55
       snowLineM: 1000
+      transitionHeightM: 100
       maxSlopeDeg: 38
     fog:
       enabled: false
@@ -494,6 +495,55 @@ ui:
       continuity: 0
       bottomFadeHeight: 30
       topFadeHeight: 30
+    cloud:
+      enabled: false
+      scene: mixed
+      quality: balanced
+      shadows: false
+      playing: true
+      speed: 1
+      sunAzimuth: 225
+      sunElevation: 32
+      layers:
+        - id: layer-1
+          kind: cumulus
+          seed: 1
+          enabled: true
+          base: 1200
+          thickness: 1900
+          coverage: 0.52
+          density: 0.78
+          scale: 1.1
+          erosion: 0.18
+          windSpeed: 8
+          windDirection: 70
+          shear: 0.1
+        - id: layer-2
+          kind: altocumulus
+          seed: 2
+          enabled: true
+          base: 3800
+          thickness: 850
+          coverage: 0.55
+          density: 0.52
+          scale: 0.9
+          erosion: 0.16
+          windSpeed: 14
+          windDirection: 90
+          shear: 0.15
+        - id: layer-3
+          kind: cirrus
+          seed: 3
+          enabled: true
+          base: 8500
+          thickness: 900
+          coverage: 0.46
+          density: 0.27
+          scale: 1.5
+          erosion: 0.37
+          windSpeed: 23
+          windDirection: 95
+          shear: 0.3
 
   ## POI
   poi:

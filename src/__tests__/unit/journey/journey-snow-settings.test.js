@@ -8,16 +8,19 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {afterEach, describe, expect, it} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vitest'
+import {readFileSync} from 'node:fs'
+import YAML from 'yaml'
 import {Journey} from '@Core/Journey'
 import {
-    APP_SNOW_TRANSITION_HEIGHT, DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+    DEFAULT_APP_SNOW_DEPTH_CM, DEFAULT_APP_SNOW_LINE_M, DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
+    DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
     normalizeAppSnowSettings,
 } from '@Core/ui/AppWeatherSettings'
 import {
@@ -147,7 +150,7 @@ const createPrimitiveCollection = initial => {
 }
 
 /** Create a model primitive that supports a Cesium custom shader. */
-const createTileset = (customShader = undefined) => ({
+const createTileset = customShader => ({
     customShader,
     destroyed: false,
     isDestroyed() {
@@ -165,23 +168,34 @@ describe('application snow settings', () => {
         globalThis.__ = previousNamespace
     })
 
-    it('normalizes the three settings and migrates a saved legacy altitude', () => {
+    it('sets the 100 metre transition height in the bundled weather settings', () => {
+        const settings = YAML.parse(readFileSync(new URL('../../../../public/settings.yaml', import.meta.url), 'utf8'))
+
+        expect(settings.ui.weather.snow.transitionHeightM).toBe(DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M)
+    })
+
+    it('normalizes four snow settings and migrates a saved legacy altitude', () => {
         expect(normalizeAppSnowSettings()).toEqual({
             enabled: false,
             depthCm: DEFAULT_APP_SNOW_DEPTH_CM,
             snowLineM: DEFAULT_APP_SNOW_LINE_M,
+            transitionHeightM: DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
             maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
         })
         expect(normalizeAppSnowSettings({enabled: true, height: 1650})).toEqual({
             enabled: true,
             depthCm: DEFAULT_APP_SNOW_DEPTH_CM,
             snowLineM: 1650,
+            transitionHeightM: DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M,
             maxSlopeDeg: DEFAULT_APP_SNOW_MAX_SLOPE_DEG,
         })
-        expect(normalizeAppSnowSettings({enabled: 'true', depthCm: -1, height: 12000, maxSlopeDeg: 90})).toEqual({
+        expect(normalizeAppSnowSettings({
+            enabled: 'true', depthCm: -1, height: 12000, transitionHeightM: 1200, maxSlopeDeg: 90,
+        })).toEqual({
             enabled: false,
             depthCm: 0,
             snowLineM: 9000,
+            transitionHeightM: 300,
             maxSlopeDeg: 75,
         })
         expect(() => normalizeSnowOptions({snowLineM: Number.NaN})).toThrow(TypeError)
@@ -215,17 +229,24 @@ describe('application snow settings', () => {
         const material = filter.material
 
         expect(scene.globe.material).toBe(originalMaterial)
-        expect(material.source).toContain(`smoothstep(lineM, lineM + ${APP_SNOW_TRANSITION_HEIGHT.toFixed(1)}, terrain.height)`)
+        expect(material.source).toContain('smoothstep(lineM, lineM + max(transitionHeightM, 1.0), terrain.height)')
         expect(material.source).toContain('hasTerrainNormals > 0.5')
-        expect(material.source).toContain('min(0.99, retained * depth)')
-        expect(material.source).toContain('0.96 + 0.04 * slopeHold')
-        expect(material.source).toContain('cross(dFdx(positionEC), dFdy(positionEC))')
-        expect(material.source).toContain('0.75 + 0.25 * max(0.0, dot(normalEC, sunEC))')
-        expect(material.source).toContain('dot(normalEC, sunEC)')
-        filter.enable().update({depthCm: 100, snowLineM: 1800, maxSlopeDeg: 65})
+        expect(material.source).toContain('snowEnabled * min(0.84, retained * depth * 0.84)')
+        expect(material.source).toContain('0.20 + 0.80 * slopeHold')
+        expect(material.source).not.toContain('cross(dFdx(positionEC), dFdy(positionEC))')
+        expect(material.source).toContain(': upEC;')
+        expect(material.source).toContain('ice * snowHillshade(normalEC, upWC, eastWC, northWC)')
+        expect(material.source).toContain('float footprint = max(length(dFdx(xy)), length(dFdy(xy)))')
+        expect(material.source).toContain('float snowGrain(vec2 xy, float footprint)')
+        expect(material.source).not.toContain('czm_sunDirectionWC')
+        expect(material.source).toContain('float exposure = dot(tilt, keyEC)')
+        expect(material.source).toContain('northWC - eastWC + upWC')
+        expect(material.source).toContain('mix(vec3(0.62, 0.72, 0.84), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0))')
+        filter.enable().update({depthCm: 100, snowLineM: 1800, transitionHeightM: 240, maxSlopeDeg: 65})
         expect(scene.globe.material).toBe(material)
         expect(material.uniforms.depthCm).toBe(100)
         expect(material.uniforms.lineM).toBe(1800)
+        expect(material.uniforms.transitionHeightM).toBe(240)
         expect(material.uniforms.limitDeg).toBe(65)
         expect(material.uniforms.hasTerrainNormals).toBe(1)
 
@@ -248,16 +269,24 @@ describe('application snow settings', () => {
         const shader = filter.shader
 
         expect(tileset.customShader).toBe(originalShader)
-        expect(shader.source).toContain('u_snowLine + 100.0')
-        expect(shader.source).toContain('min(0.99, retained * depth)')
-        expect(shader.source).toContain('0.96 + 0.04 * slopeHold')
-        expect(shader.source).toContain('material.emissive = mix(material.emissive, ice * 0.22, cover)')
+        expect(shader.source).toContain('u_snowLine + max(u_snowTransitionHeight, 1.0)')
+        expect(shader.source).toContain('min(0.84, retained * depth * 0.84)')
+        expect(shader.source).toContain('0.20 + 0.80 * slopeHold')
+        expect(shader.source).toContain('float snowTileGrain(vec2 xy, float footprint)')
+        expect(shader.source).toContain('smoothstep(u_snowLine, u_snowLine + max(u_snowTransitionHeight, 1.0), elevation)')
+        expect(shader.source).toContain('vec3 shadeNormalEC = normalize(mix(upEC, surfaceNormalEC, 0.60))')
+        expect(shader.source).toContain('material.normalEC = normalize(mix(material.normalEC, shadeNormalEC, cover))')
+        expect(shader.source).toContain('float exposure = dot(tilt, keyEC)')
+        expect(shader.source).toContain('snowHillshade(surfaceNormalEC, upWC, eastWC, northWC)')
+        expect(shader.source).not.toContain('material.emissive = mix')
+        expect(shader.source).toContain('mix(vec3(0.62, 0.72, 0.84), vec3(0.91, 0.95, 0.99), clamp(sunlight, 0.0, 1.0))')
         expect(shader.source).toContain('normalEC - vec3(0.0, 0.0, 1.0)')
         expect(shader.source).toContain('float hasSurfaceNormal')
         filter.enable().update({depthCm: 125, snowLineM: 1900, maxSlopeDeg: 70})
         expect(tileset.customShader).toBe(shader)
         expect(shader.uniforms.u_snowDepth.value).toBe(125)
         expect(shader.uniforms.u_snowLine.value).toBe(1900)
+        expect(shader.uniforms.u_snowTransitionHeight.value).toBe(DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M)
         expect(shader.uniforms.u_snowSlope.value).toBe(70)
         filter.disable()
         expect(tileset.customShader).toBe(originalShader)
@@ -278,27 +307,62 @@ describe('application snow settings', () => {
         const controller = createJourneySnowFilterController({Cesium, scene, origin: {longitude: 6, latitude: 45}})
         const lateTileset = createTileset()
 
-        controller.setSettings({enabled: true, depthCm: 55, snowLineM: 1000, maxSlopeDeg: 38})
+        controller.setSettings({enabled: true, depthCm: 55, snowLineM: 1000, transitionHeightM: 100, maxSlopeDeg: 38})
         const existingShader = existingTileset.customShader
         scene.primitives.add(lateTileset)
         const lateShader = lateTileset.customShader
 
         expect(existingShader).toBeTruthy()
         expect(lateShader).toBeTruthy()
-        controller.setSettings({enabled: true, depthCm: 100, snowLineM: 1600, maxSlopeDeg: 55})
+        controller.setSettings({enabled: true, depthCm: 100, snowLineM: 1600, transitionHeightM: 320, maxSlopeDeg: 55})
         expect(lateShader.uniforms.u_snowDepth.value).toBe(100)
         expect(lateShader.uniforms.u_snowLine.value).toBe(1600)
+        expect(lateShader.uniforms.u_snowTransitionHeight.value).toBe(300)
         expect(scene.primitives.remove(existingTileset)).toBe(true)
         expect(existingTileset.destroyed).toBe(true)
         expect(existingShader.isDestroyed()).toBe(true)
 
-        controller.setSettings({enabled: false, depthCm: 100, snowLineM: 1600, maxSlopeDeg: 55})
+        controller.setSettings({enabled: false, depthCm: 100, snowLineM: 1600, transitionHeightM: 320, maxSlopeDeg: 55})
         expect(scene.globe.material).toBe(originalMaterial)
         expect(lateTileset.customShader).toBeUndefined()
         controller.destroy()
         expect(scene.primitives.primitiveAdded.numberOfListeners).toBe(0)
         expect(scene.primitives.primitiveRemoved.numberOfListeners).toBe(0)
-        expect(APP_SNOW_TRANSITION_HEIGHT).toBe(100)
+        expect(DEFAULT_APP_SNOW_TRANSITION_HEIGHT_M).toBe(100)
+    })
+
+    it('applies snow before later scene entities without adding a full-screen post-process pass', () => {
+        const Cesium = createCesiumTestAdapter()
+        const postProcessStages = {
+            add: vi.fn(),
+            remove: vi.fn(),
+        }
+        const tileset = createTileset()
+        const originalMaterial = {original: true}
+        const scene = {
+            context: {depthTexture: true},
+            globe: {material: originalMaterial, terrainProvider: {hasVertexNormals: true}},
+            postProcessStages,
+            primitives: createPrimitiveCollection([tileset]),
+            requestRender() {},
+        }
+        const controller = createJourneySnowFilterController({Cesium, scene})
+
+        controller.setSettings({enabled: true, depthCm: 75, snowLineM: 1850, transitionHeightM: 180, maxSlopeDeg: 52})
+        const material = scene.globe.material
+        const shader = tileset.customShader.source
+        expect(material).not.toBe(originalMaterial)
+        expect(material.source).toContain('material.alpha = cover')
+        expect(material.source).toContain('snowEnabled * min(0.84, retained * depth * 0.84)')
+        expect(shader).toContain('min(0.84, retained * depth * 0.84)')
+        expect(shader).not.toContain('material.emissive = mix')
+        expect(postProcessStages.add).not.toHaveBeenCalled()
+
+        controller.setSettings({enabled: false})
+        expect(scene.globe.material).toBe(originalMaterial)
+        expect(tileset.customShader).toBeUndefined()
+        expect(postProcessStages.remove).not.toHaveBeenCalled()
+        controller.destroy()
     })
 
     it('tracks tilesets inside nested primitive collections and detaches their listeners', () => {

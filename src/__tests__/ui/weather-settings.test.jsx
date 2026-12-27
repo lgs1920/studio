@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -74,6 +74,7 @@ describe('application weather settings', () => {
         })
         globalThis.lgs = {settings: {ui: {weather}}}
         render(<WeatherControls/>)
+        fireEvent.click(screen.getByText('Fog'))
 
         const continuitySlider = screen.getByRole('slider', {name: 'Cloud continuity'})
         expect(continuitySlider.value).toBe('0')
@@ -91,6 +92,7 @@ describe('application weather settings', () => {
         })
         globalThis.lgs = {settings: {ui: {weather}}}
         render(<WeatherControls/>)
+        fireEvent.click(screen.getByText('Fog'))
 
         expect(screen.getByRole('slider', {name: 'Top fade length'}).value).toBe('30')
         expect(screen.queryByRole('slider', {name: 'Bottom fade length'})).toBeNull()

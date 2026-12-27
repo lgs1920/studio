@@ -1,0 +1,187 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: CloudState.js
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-27
+ * Last modified: 2026-12-27
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+/** Maximum number of independently configured cloud layers. */
+export const MAX_CLOUD_LAYERS = 4
+/** Default geometry and wind settings for each supported cloud kind. */
+export const CLOUD_KINDS = Object.freeze({
+    cumulus: {
+        label: 'Cumulus', description: 'Amas de nuages aux sommets arrondis', base: 1200, thickness: 1900, coverage: 0.52,
+        density: 0.78, scale: 1.1, erosion: 0.18, windSpeed: 8, windDirection: 90, shear: 0.1,
+    },
+    stratocumulus: {
+        label: 'Stratocumulus', description: 'Vastes bancs nuageux de basse altitude', base: 850, thickness: 950, coverage: 0.76,
+        density: 0.63, scale: 1.25, erosion: 0.17, windSpeed: 7, windDirection: 90, shear: 0.05,
+    },
+    stratus: {
+        label: 'Stratus', description: 'Couche nuageuse basse et continue', base: 350, thickness: 700, coverage: 0.92,
+        density: 0.57, scale: 1.6, erosion: 0.08, windSpeed: 5, windDirection: 90, shear: 0.03,
+    },
+    altocumulus: {
+        label: 'Altocumulus', description: 'Bancs de nuages à moyenne altitude', base: 3800, thickness: 850, coverage: 0.55,
+        density: 0.52, scale: 0.9, erosion: 0.16, windSpeed: 14, windDirection: 90, shear: 0.15,
+    },
+    cirrus: {
+        label: 'Cirrus', description: 'Fins filaments nuageux de haute altitude', base: 8500, thickness: 900, coverage: 0.46,
+        density: 0.27, scale: 1.5, erosion: 0.37, windSpeed: 23, windDirection: 90, shear: 0.3,
+    },
+    cumulonimbus: {
+        label: 'Cumulonimbus', description: 'Nuage d’orage à grand développement vertical, en forme d’enclume',
+        base: 1400, thickness: 11200, coverage: 0.32,
+        density: 0.95, scale: 1.3, erosion: 0.21, windSpeed: 11, windDirection: 90, shear: 0.85,
+    },
+})
+/** Supported cloud-kind identifiers in their stable shader order. */
+export const CLOUD_KIND_KEYS = Object.freeze(Object.keys(CLOUD_KINDS))
+/** Eight compass directions represented as bearings from which wind blows. */
+export const CLOUD_WIND_DIRECTIONS = Object.freeze([
+    {label: 'N', degrees: 0},
+    {label: 'NE', degrees: 45},
+    {label: 'E', degrees: 90},
+    {label: 'SE', degrees: 135},
+    {label: 'S', degrees: 180},
+    {label: 'SW', degrees: 225},
+    {label: 'W', degrees: 270},
+    {label: 'NW', degrees: 315},
+])
+/** Render quality limits and labels for the volumetric shader. */
+export const CLOUD_QUALITY = Object.freeze({
+    eco: {label: 'Eco', scale: 0.4, steps: 28, stepSize: 1000, lightSteps: 1, shadowSteps: 4, maxDistance: 500000},
+    balanced: {label: 'Équilibré', scale: 0.5, steps: 44, stepSize: 750, lightSteps: 1, shadowSteps: 4, maxDistance: 650000},
+    high: {label: 'Détaillé', scale: 0.65, steps: 60, stepSize: 500, lightSteps: 2, shadowSteps: 6, maxDistance: 850000},
+})
+/** Bound the cloud volume workload across viewport sizes and saved quality presets. */
+export const CLOUD_RENDER_BUDGET = Object.freeze({
+    maxVolumePixels: 300000,
+    maxSteps: 20,
+    maxDistance: 300000,
+    maxShadowSteps: 1,
+})
+/** Available cloud scenes and the cloud kinds used by each preset. */
+export const CLOUD_SCENES = Object.freeze({
+    mixed: {label: 'Ciel mixte', kinds: ['cumulus', 'altocumulus', 'cirrus']},
+    fair: {label: 'Beau temps', kinds: ['cumulus', 'cirrus']},
+    overcast: {label: 'Ciel couvert', kinds: ['stratus', 'altocumulus']},
+    storm: {label: 'Orage', kinds: ['cumulonimbus', 'stratocumulus', 'cirrus']},
+    veil: {label: 'Voile nuageux élevé', kinds: ['cirrus', 'altocumulus']},
+})
+
+/** Clamp a numeric value to the requested range or use its fallback. */
+export const clampCloudNumber = (value, minimum, maximum, fallback) => {
+    const number = Number(value)
+    return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback
+}
+
+/** Snap a stored wind-from bearing to the nearest supported compass direction. */
+export const normalizeCloudWindDirection = (value, fallback = 0) => {
+    const direction = clampCloudNumber(value, 0, 360, fallback)
+    const normalized = ((direction % 360) + 360) % 360
+    const index = Math.round(normalized / 45) % CLOUD_WIND_DIRECTIONS.length
+    return CLOUD_WIND_DIRECTIONS[index].degrees
+}
+
+/** Create a cloud layer with the defaults for its kind and a unique seed. */
+export const makeCloudLayer = (kind = 'cumulus', seed = 1) => {
+    const selectedKind = Object.hasOwn(CLOUD_KINDS, kind) ? kind : 'cumulus'
+    const {label, description, ...values} = CLOUD_KINDS[selectedKind]
+    return {id: `layer-${seed}`, kind: selectedKind, enabled: true, seed, ...values}
+}
+
+/** Normalize one persisted cloud layer and keep every shader value bounded. */
+export const normalizeCloudLayer = (raw = {}, index = 0) => {
+    const source = raw && typeof raw === 'object' ? raw : {}
+    const kind = Object.hasOwn(CLOUD_KINDS, source.kind) ? source.kind : 'cumulus'
+    const seed = Math.round(clampCloudNumber(source.seed, 1, 9999, index + 1))
+    const defaults = makeCloudLayer(kind, seed)
+
+    return {
+        id: typeof source.id === 'string' && source.id.length <= 64 ? source.id : defaults.id,
+        kind,
+        seed,
+        enabled: source.enabled !== false,
+        base: clampCloudNumber(source.base, 0, 18000, defaults.base),
+        thickness: clampCloudNumber(source.thickness, 100, 16000, defaults.thickness),
+        coverage: clampCloudNumber(source.coverage, 0, 1, defaults.coverage),
+        density: clampCloudNumber(source.density, 0, 1.5, defaults.density),
+        scale: clampCloudNumber(source.scale, 0.3, 4, defaults.scale),
+        erosion: clampCloudNumber(source.erosion, 0, 0.8, defaults.erosion),
+        windSpeed: clampCloudNumber(source.windSpeed, 0, 60, defaults.windSpeed),
+        windDirection: normalizeCloudWindDirection(source.windDirection, defaults.windDirection),
+        shear: clampCloudNumber(source.shear, 0, 1, defaults.shear),
+    }
+}
+
+/** Create one named cloud scene with its default layers and rendering options. */
+export const makeCloudScene = (name = 'mixed') => {
+    const selectedScene = Object.hasOwn(CLOUD_SCENES, name) ? name : 'mixed'
+    const scene = CLOUD_SCENES[selectedScene]
+
+    return {
+        version: 1,
+        scene: selectedScene,
+        layers: scene.kinds.map((kind, index) => makeCloudLayer(kind, index + 1)),
+        quality: 'balanced',
+        visible: true,
+        shadows: false,
+        playing: true,
+        speed: 1,
+        sunAzimuth: 225,
+        sunElevation: 32,
+    }
+}
+
+/** Normalize saved cloud state and repair duplicate layer identifiers. */
+export const normalizeCloudState = (raw = {}) => {
+    const source = raw && typeof raw === 'object' ? raw : {}
+    const defaults = makeCloudScene()
+    const layers = (Array.isArray(source.layers) ? source.layers.slice(0, MAX_CLOUD_LAYERS) : defaults.layers)
+        .map((layer, index) => normalizeCloudLayer(layer, index))
+    const usedIds = new Set()
+
+    for (const layer of layers) {
+        while (usedIds.has(layer.id)) {
+            layer.id += '-x'
+        }
+        usedIds.add(layer.id)
+    }
+
+    return {
+        version: 1,
+        scene: Object.hasOwn(CLOUD_SCENES, source.scene) ? source.scene : 'custom',
+        layers,
+        quality: Object.hasOwn(CLOUD_QUALITY, source.quality) ? source.quality : defaults.quality,
+        visible: source.visible !== false,
+        shadows: source.shadows === true,
+        playing: source.playing !== false,
+        speed: clampCloudNumber(source.speed, 0, 30, defaults.speed),
+        sunAzimuth: clampCloudNumber(source.sunAzimuth, 0, 360, defaults.sunAzimuth),
+        sunElevation: clampCloudNumber(source.sunElevation, 5, 85, defaults.sunElevation),
+    }
+}
+
+/** Find the next available layer seed without reusing an existing layer id. */
+export const nextCloudLayerSeed = layers => {
+    const taken = new Set(layers.flatMap(layer => [layer.seed, Number(layer.id?.replace('layer-', ''))]))
+    for (let seed = 1; seed <= 9999; seed++) {
+        if (!taken.has(seed)) {
+            return seed
+        }
+    }
+    return 1
+}
+
+/** Return a detached copy of one normalized cloud state object. */
+export const cloneCloudState = state => JSON.parse(JSON.stringify(state))
