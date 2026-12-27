@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -197,7 +197,7 @@ void main() {
 
     float segmentLength = (fogInterval.y - fogInterval.x) / 8.0;
     float bandHeight = max(fogMaxHeight - fogMinHeight, 60.0);
-    float coverageThreshold = mix(0.72, 0.34, fogIntensity);
+    float coverageThreshold = 0.56;
     float fogGrey = mix(1.0, ${APP_FOG_GREY_LEVEL.toFixed(2)}, fogShade);
     vec3 fogTint = vec3(fogGrey);
     float accumulatedOpticalDepth = 0.0;
@@ -224,7 +224,8 @@ void main() {
             ? 1.0 - smoothstep(localCloudTop - fogTopFadeHeight, localCloudTop, height)
             : step(height, localCloudTop);
         float patternedCoverage = smoothstep(coverageThreshold, coverageThreshold + 0.20, cloudNoise);
-        float coverage = mix(patternedCoverage, 1.0, fogContinuity);
+        // Keep a continuous mist base; continuity fills the remaining cloud-shaped gaps.
+        float coverage = mix(0.55 + 0.45 * patternedCoverage, 1.0, fogContinuity);
         float cloudDensity = coverage * lowerFade * upperFade;
         float sunwardCloudNoise = fogCloudNoise(samplePositionWC + sunDirectionWC * 240.0);
         float sunwardCoverage = smoothstep(coverageThreshold, coverageThreshold + 0.20, sunwardCloudNoise);
