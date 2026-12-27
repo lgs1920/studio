@@ -323,19 +323,19 @@ export const UI_ACTIONS = Object.freeze({
         icon: iconProps('cloud'),
     },
     enableClouds: {
-        label: 'Activer les nuages',
+        label: 'Enable clouds',
         icon: iconProps('cloud'),
     },
     enableSelectedCloudLayer: {
-        label: 'Activer la couche nuageuse sélectionnée',
+        label: 'Enable selected cloud layer',
         icon: UI_ICONS.show,
     },
     animateClouds: {
-        label: 'Animer les nuages',
+        label: 'Animate clouds',
         icon: iconProps('wind'),
     },
     enableCloudShadows: {
-        label: 'Activer les ombres des nuages',
+        label: 'Enable cloud shadows',
         icon: iconProps('cloud-sun'),
     },
     focusJourney: {

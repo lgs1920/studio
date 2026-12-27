@@ -19,27 +19,27 @@ export const MAX_CLOUD_LAYERS = 4
 /** Default geometry and wind settings for each supported cloud kind. */
 export const CLOUD_KINDS = Object.freeze({
     cumulus: {
-        label: 'Cumulus', description: 'Amas de nuages aux sommets arrondis', base: 1200, thickness: 1900, coverage: 0.52,
+        label: 'Cumulus', description: 'Puffy clouds with rounded tops', base: 1200, thickness: 1900, coverage: 0.52,
         density: 0.78, scale: 1.1, erosion: 0.18, windSpeed: 8, windDirection: 90, shear: 0.1,
     },
     stratocumulus: {
-        label: 'Stratocumulus', description: 'Vastes bancs nuageux de basse altitude', base: 850, thickness: 950, coverage: 0.76,
+        label: 'Stratocumulus', description: 'Broad banks of low-altitude clouds', base: 850, thickness: 950, coverage: 0.76,
         density: 0.63, scale: 1.25, erosion: 0.17, windSpeed: 7, windDirection: 90, shear: 0.05,
     },
     stratus: {
-        label: 'Stratus', description: 'Couche nuageuse basse et continue', base: 350, thickness: 700, coverage: 0.92,
+        label: 'Stratus', description: 'Low, continuous cloud layer', base: 350, thickness: 700, coverage: 0.92,
         density: 0.57, scale: 1.6, erosion: 0.08, windSpeed: 5, windDirection: 90, shear: 0.03,
     },
     altocumulus: {
-        label: 'Altocumulus', description: 'Bancs de nuages à moyenne altitude', base: 3800, thickness: 850, coverage: 0.55,
+        label: 'Altocumulus', description: 'Banks of mid-altitude clouds', base: 3800, thickness: 850, coverage: 0.55,
         density: 0.52, scale: 0.9, erosion: 0.16, windSpeed: 14, windDirection: 90, shear: 0.15,
     },
     cirrus: {
-        label: 'Cirrus', description: 'Fins filaments nuageux de haute altitude', base: 8500, thickness: 900, coverage: 0.46,
+        label: 'Cirrus', description: 'Thin wisps of high-altitude clouds', base: 8500, thickness: 900, coverage: 0.46,
         density: 0.27, scale: 1.5, erosion: 0.37, windSpeed: 23, windDirection: 90, shear: 0.3,
     },
     cumulonimbus: {
-        label: 'Cumulonimbus', description: 'Nuage d’orage à grand développement vertical, en forme d’enclume',
+        label: 'Cumulonimbus', description: 'Thunderstorm cloud with strong vertical growth and an anvil shape',
         base: 1400, thickness: 11200, coverage: 0.32,
         density: 0.95, scale: 1.3, erosion: 0.21, windSpeed: 11, windDirection: 90, shear: 0.85,
     },
@@ -59,9 +59,9 @@ export const CLOUD_WIND_DIRECTIONS = Object.freeze([
 ])
 /** Render quality limits and labels for the volumetric shader. */
 export const CLOUD_QUALITY = Object.freeze({
-    eco: {label: 'Eco', scale: 0.4, steps: 28, stepSize: 1000, lightSteps: 1, shadowSteps: 4, maxDistance: 500000},
-    balanced: {label: 'Équilibré', scale: 0.5, steps: 44, stepSize: 750, lightSteps: 1, shadowSteps: 4, maxDistance: 650000},
-    high: {label: 'Détaillé', scale: 0.65, steps: 60, stepSize: 500, lightSteps: 2, shadowSteps: 6, maxDistance: 850000},
+    eco: {label: 'Economy', scale: 0.4, steps: 28, stepSize: 1000, lightSteps: 1, shadowSteps: 4, maxDistance: 500000},
+    balanced: {label: 'Balanced', scale: 0.5, steps: 44, stepSize: 750, lightSteps: 1, shadowSteps: 4, maxDistance: 650000},
+    high: {label: 'Detailed', scale: 0.65, steps: 60, stepSize: 500, lightSteps: 2, shadowSteps: 6, maxDistance: 850000},
 })
 /** Bound the cloud volume workload across viewport sizes and saved quality presets. */
 export const CLOUD_RENDER_BUDGET = Object.freeze({
@@ -72,11 +72,11 @@ export const CLOUD_RENDER_BUDGET = Object.freeze({
 })
 /** Available cloud scenes and the cloud kinds used by each preset. */
 export const CLOUD_SCENES = Object.freeze({
-    mixed: {label: 'Ciel mixte', kinds: ['cumulus', 'altocumulus', 'cirrus']},
-    fair: {label: 'Beau temps', kinds: ['cumulus', 'cirrus']},
-    overcast: {label: 'Ciel couvert', kinds: ['stratus', 'altocumulus']},
-    storm: {label: 'Orage', kinds: ['cumulonimbus', 'stratocumulus', 'cirrus']},
-    veil: {label: 'Voile nuageux élevé', kinds: ['cirrus', 'altocumulus']},
+    mixed: {label: 'Mixed sky', kinds: ['cumulus', 'altocumulus', 'cirrus']},
+    fair: {label: 'Fair weather', kinds: ['cumulus', 'cirrus']},
+    overcast: {label: 'Overcast', kinds: ['stratus', 'altocumulus']},
+    storm: {label: 'Storm', kinds: ['cumulonimbus', 'stratocumulus', 'cirrus']},
+    veil: {label: 'High cloud veil', kinds: ['cirrus', 'altocumulus']},
 })
 
 /** Clamp a numeric value to the requested range or use its fallback. */
@@ -124,6 +124,22 @@ export const normalizeCloudLayer = (raw = {}, index = 0) => {
     }
 }
 
+/** Return a stable copy of cloud layers ordered by minimum altitude. */
+export const sortCloudLayersByBase = layers => {
+    if (!Array.isArray(layers)) {
+        return []
+    }
+
+    return layers
+        .map((layer, index) => ({layer, index}))
+        .sort((first, second) => {
+            const firstBase = Number.isFinite(first.layer?.base) ? first.layer.base : Number.POSITIVE_INFINITY
+            const secondBase = Number.isFinite(second.layer?.base) ? second.layer.base : Number.POSITIVE_INFINITY
+            return (firstBase - secondBase) || (first.index - second.index)
+        })
+        .map(({layer}) => layer)
+}
+
 /** Create one named cloud scene with its default layers and rendering options. */
 export const makeCloudScene = (name = 'mixed') => {
     const selectedScene = Object.hasOwn(CLOUD_SCENES, name) ? name : 'mixed'
@@ -132,7 +148,7 @@ export const makeCloudScene = (name = 'mixed') => {
     return {
         version: 1,
         scene: selectedScene,
-        layers: scene.kinds.map((kind, index) => makeCloudLayer(kind, index + 1)),
+        layers: sortCloudLayersByBase(scene.kinds.map((kind, index) => makeCloudLayer(kind, index + 1))),
         quality: 'balanced',
         visible: true,
         shadows: false,
@@ -147,8 +163,10 @@ export const makeCloudScene = (name = 'mixed') => {
 export const normalizeCloudState = (raw = {}) => {
     const source = raw && typeof raw === 'object' ? raw : {}
     const defaults = makeCloudScene()
-    const layers = (Array.isArray(source.layers) ? source.layers.slice(0, MAX_CLOUD_LAYERS) : defaults.layers)
-        .map((layer, index) => normalizeCloudLayer(layer, index))
+    const layers = sortCloudLayersByBase(
+        (Array.isArray(source.layers) ? source.layers.slice(0, MAX_CLOUD_LAYERS) : defaults.layers)
+            .map((layer, index) => normalizeCloudLayer(layer, index)),
+    )
     const usedIds = new Set()
 
     for (const layer of layers) {

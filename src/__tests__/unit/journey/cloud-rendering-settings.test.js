@@ -16,7 +16,8 @@
 
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {
-    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_WIND_DIRECTIONS, makeCloudScene, normalizeCloudWindDirection,
+    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene,
+    normalizeCloudState, normalizeCloudWindDirection,
 } from '@Core/ui/clouds/CloudState'
 import {resolveCloudControlUnits} from '@Core/ui/clouds/CloudControlUnits'
 import {
@@ -97,6 +98,24 @@ describe('volumetric cloud rendering settings', () => {
 
         expect(layers.find(layer => layer.kind === 'cumulus')).toMatchObject({scale: 1.1, erosion: 0.18})
         expect(layers.find(layer => layer.kind === 'altocumulus')).toMatchObject({scale: 0.9, erosion: 0.16})
+    })
+
+    it('sorts presets and normalized cloud layers by minimum altitude while preserving ties', () => {
+        const stormPreset = makeCloudScene('storm')
+        const customState = normalizeCloudState({
+            scene: 'custom',
+            layers: [
+                {...makeCloudLayer('cirrus', 1), id: 'high-layer', base: 8500},
+                {...makeCloudLayer('stratus', 2), id: 'low-layer', base: 350},
+                {...makeCloudLayer('cumulus', 3), id: 'first-tied-layer', base: 1200},
+                {...makeCloudLayer('stratocumulus', 4), id: 'second-tied-layer', base: 1200},
+            ],
+        })
+
+        expect(stormPreset.layers.map(layer => layer.base)).toEqual([850, 1400, 8500])
+        expect(customState.layers.map(layer => layer.id)).toEqual([
+            'low-layer', 'first-tied-layer', 'second-tied-layer', 'high-layer',
+        ])
     })
 
     it('varies cloud-top height by a broad spatial field and cloud type', () => {

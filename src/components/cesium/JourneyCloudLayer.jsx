@@ -16,6 +16,7 @@
 
 import { CesiumClouds } from '@Core/ui/clouds/CesiumClouds'
 import { normalizeAppWeatherSettings } from '@Core/ui/AppWeatherSettings'
+import { subscribeJourneyCloudPreview } from '@Core/ui/JourneyCloudPreview'
 import * as Cesium from 'cesium'
 import { useEffect, useRef } from 'react'
 import { useSnapshot } from 'valtio'
@@ -56,9 +57,14 @@ export const JourneyCloudLayer = () => {
         const removeCameraMoveEnd = viewer.camera.moveEnd?.addEventListener?.(() => {
             engine.setSunAnchor(...getCloudSunAnchor(viewer))
         })
+        const removeCloudPreviewListener = subscribeJourneyCloudPreview(preview => {
+            const nextCloud = preview ?? normalizeAppWeatherSettings(globalThis.lgs?.settings?.ui?.weather).cloud
+            engine.setState({...nextCloud, visible: nextCloud.enabled})
+        })
         _cloudEngine.current = engine
 
         return () => {
+            removeCloudPreviewListener()
             removeCameraMoveEnd?.()
             if (_cloudEngine.current === engine) {
                 _cloudEngine.current = null

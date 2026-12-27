@@ -20,6 +20,7 @@ import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { WidgetStabilityIcon } from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import PanelActions from '@Components/PanelsActions'
 import WaDrawer from '@Components/WaDrawerNonModal'
+import { normalizeAppCloudSettings } from '@Core/ui/AppCloudSettings'
 import { normalizeAppFogSettings } from '@Core/ui/AppFogSettings'
 import { WEATHER_SETTINGS_DRAWER } from '@Core/constants'
 import {
@@ -38,6 +39,9 @@ import {
 import {
     cancelJourneyFogPreview, finishJourneyFogPreview, previewJourneyFogSettings,
 } from '@Core/ui/JourneyFogPreview'
+import {
+    cancelJourneyCloudPreview, finishJourneyCloudPreview, previewJourneyCloudSettings,
+} from '@Core/ui/JourneyCloudPreview'
 import { ELEVATION_UNITS, INTERNATIONAL, UnitUtils } from '@Utils/UnitUtils'
 import {
     WaButton, WaCallout, WaCard, WaIcon, WaNumberInput, WaSlider, WaSwitch, WaTab, WaTabGroup, WaTabPanel,
@@ -93,7 +97,7 @@ const WeatherEnableSwitch = ({id, label, checked, onChange, experimental = false
                     <WidgetStabilityIcon
                         stability="experimental"
                         label="Experimental feature"
-                        tooltip="experimental"
+                        tooltip="Experimental feature"
                     />
                 )}
             </label>
@@ -138,6 +142,8 @@ export const WeatherControls = () => {
     const snowPreviewFrame = useRef(null)
     const pendingFogPreview = useRef(null)
     const fogPreviewFrame = useRef(null)
+    const pendingCloudPreview = useRef(null)
+    const cloudPreviewFrame = useRef(null)
 
     /** Normalize and store one weather section through the application settings proxy. */
     const updateSettings = (kind, patch) => {
@@ -174,6 +180,9 @@ export const WeatherControls = () => {
         const enabled = event?.target?.checked === true
         if ((kind === 'fog' && !enabled) || (kind === 'cloud' && enabled)) {
             clearFogInputPreview()
+        }
+        if ((kind === 'cloud' && !enabled) || (kind === 'fog' && enabled)) {
+            clearCloudInputPreview()
         }
         if (enabled) {
             setActiveTab(kind)
@@ -250,6 +259,56 @@ export const WeatherControls = () => {
                 }
             }
         })
+    }
+
+    /** Cancel a queued cloud preview frame without changing persisted settings. */
+    const cancelScheduledCloudPreview = () => {
+        if (cloudPreviewFrame.current !== null) {
+            window.cancelAnimationFrame(cloudPreviewFrame.current)
+        }
+        cloudPreviewFrame.current = null
+        pendingCloudPreview.current = null
+    }
+
+    /** Restore the current persisted cloud appearance after an interrupted edit. */
+    const clearCloudInputPreview = () => {
+        cancelScheduledCloudPreview()
+        cancelJourneyCloudPreview()
+    }
+
+    /** Coalesce live cloud values to at most one renderer update per animation frame. */
+    const scheduleCloudPreview = nextCloud => {
+        pendingCloudPreview.current = nextCloud
+        if (cloudPreviewFrame.current !== null) {
+            return
+        }
+
+        cloudPreviewFrame.current = window.requestAnimationFrame(() => {
+            cloudPreviewFrame.current = null
+            const latestCloud = pendingCloudPreview.current
+            pendingCloudPreview.current = null
+            if (latestCloud) {
+                previewJourneyCloudSettings(latestCloud)
+            }
+        })
+    }
+
+    /** Preview a cloud patch while leaving persisted settings unchanged. */
+    const previewCloudInput = patch => {
+        if (!patch || typeof patch !== 'object') {
+            clearCloudInputPreview()
+            return
+        }
+
+        const currentCloud = normalizeAppCloudSettings(lgs.settings.ui.weather.cloud)
+        scheduleCloudPreview(normalizeAppCloudSettings({...currentCloud, ...patch}))
+    }
+
+    /** Commit a cloud patch after cancelling its pending preview update. */
+    const commitCloudInput = patch => {
+        cancelScheduledCloudPreview()
+        updateSettings('cloud', patch)
+        finishJourneyCloudPreview()
     }
 
     /** Build temporary input handlers that commit a fog setting only on change. */
@@ -342,6 +401,7 @@ export const WeatherControls = () => {
 
     useEffect(() => () => clearSnowInputPreview(), [])
     useEffect(() => () => clearFogInputPreview(), [])
+    useEffect(() => () => clearCloudInputPreview(), [])
 
     const snow = settings.snow
     const fog = settings.fog
@@ -362,6 +422,12 @@ export const WeatherControls = () => {
     useEffect(() => {
         if (!fog.enabled || settings.cloud.enabled) {
             clearFogInputPreview()
+        }
+    }, [fog.enabled, settings.cloud.enabled])
+
+    useEffect(() => {
+        if (!settings.cloud.enabled || fog.enabled) {
+            clearCloudInputPreview()
         }
     }, [fog.enabled, settings.cloud.enabled])
 
@@ -442,7 +508,7 @@ export const WeatherControls = () => {
                         <WidgetStabilityIcon
                             stability="experimental"
                             label="Experimental feature"
-                            tooltip="experimental"
+                            tooltip="Experimental feature"
                         />
                     </span>
                 </Tab>
@@ -701,7 +767,9 @@ export const WeatherControls = () => {
                             </WaCallout>
                             <CloudControls
                                 cloud={settings.cloud}
-                                onUpdate={patch => updateSettings('cloud', patch)}
+                                onInput={previewCloudInput}
+                                onUpdate={commitCloudInput}
+                                onCancelInput={clearCloudInputPreview}
                                 unitSystem={unitSystem}
                             />
                         </LGSScrollbars>

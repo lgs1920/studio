@@ -15,8 +15,9 @@
  ******************************************************************************/
 
 import {CloudControls} from '@Components/MainUI/CloudControls'
-import {makeCloudScene} from '@Core/ui/clouds/CloudState'
+import {makeCloudLayer, makeCloudScene, normalizeCloudState} from '@Core/ui/clouds/CloudState'
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react'
+import {useState} from 'react'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => {
@@ -39,15 +40,15 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         </label>
     )
     /** Render a native slider for the cloud layer fields. */
-    const WaSlider = ({label, value, minimum, maximum, step, onChange, disabled, children}) => (
+    const WaSlider = ({label, value, min, max, step, onChange, disabled, children}) => (
         <label>
             {label}
             <input
                 type="range"
                 aria-label={label}
                 value={value}
-                min={minimum}
-                max={maximum}
+                min={min}
+                max={max}
                 step={step}
                 onChange={onChange}
                 disabled={disabled}
@@ -59,6 +60,15 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     return {WaCard, WaDivider: () => null, WaOption, WaSelect, WaSlider, WaSwitch}
 })
 
+/** Render cloud controls with the same normalization used by application settings. */
+const CloudControlsHarness = ({initialCloud}) => {
+    const [cloud, setCloud] = useState(initialCloud)
+    /** Apply each control patch through the application's cloud-state normalizer. */
+    const onUpdate = patch => setCloud(currentCloud => normalizeCloudState({...currentCloud, ...patch}))
+
+    return <CloudControls cloud={cloud} unitSystem={0} onUpdate={onUpdate}/>
+}
+
 describe('cloud controls', () => {
     afterEach(() => cleanup())
 
@@ -67,7 +77,7 @@ describe('cloud controls', () => {
         const onUpdate = vi.fn()
         render(<CloudControls cloud={cloud} unitSystem={0} onUpdate={onUpdate}/>)
 
-        const windDirection = screen.getByRole('combobox', {name: 'Direction du vent'})
+        const windDirection = screen.getByRole('combobox', {name: 'Wind direction'})
         expect(within(windDirection).getAllByRole('option').map(option => option.textContent)).toEqual([
             'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW',
         ])
@@ -79,5 +89,29 @@ describe('cloud controls', () => {
                 ? {...layer, windDirection: 315, id: layer.id}
                 : layer),
         })
+    })
+
+    it('reorders layers after a base altitude edit and keeps the selected layer active', () => {
+        const initialCloud = {
+            ...makeCloudScene('mixed'),
+            scene: 'custom',
+            layers: [
+                {...makeCloudLayer('cirrus', 1), id: 'high-layer', base: 8500},
+                {...makeCloudLayer('stratus', 2), id: 'low-layer', base: 350},
+            ],
+        }
+        render(<CloudControlsHarness initialCloud={initialCloud}/>)
+
+        const activeLayers = screen.getByRole('list', {name: 'Selected cloud layers'})
+        /** Read visible cloud-layer names in their rendered order. */
+        const readLayerLabels = () => within(activeLayers).getAllByRole('button')
+            .map(button => button.querySelector('span').textContent)
+
+        expect(readLayerLabels()).toEqual(['Layer 1 · Stratus', 'Layer 2 · Cirrus'])
+        fireEvent.click(within(activeLayers).getByRole('button', {name: /Stratus/}))
+        fireEvent.change(screen.getByRole('slider', {name: 'Base altitude'}), {target: {value: '10000'}})
+
+        expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('10000')
+        expect(readLayerLabels()).toEqual(['Layer 1 · Cirrus', 'Layer 2 · Stratus'])
     })
 })

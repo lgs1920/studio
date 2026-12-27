@@ -190,26 +190,12 @@
     cursor: grabbing;
 }
 
-.cloud-layer-list-item small,
-.cloud-layer-list-empty,
-.cloud-layer-list-hint {
+.cloud-layer-list-item small {
     font-size: var(--lgs-font-size-s);
     opacity: 0.75;
 }
 
-.cloud-layer-list-empty {
-    padding: var(--lgs-gutter-xs);
-}
-
-.cloud-layer-list-hint {
-    margin: 0;
-}
-
 .cloud-layer-settings-title {
-    margin: 0;
-}
-
-.cloud-empty-state {
     margin: 0;
 }
 

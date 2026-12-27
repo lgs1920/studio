@@ -17,7 +17,7 @@
 import {
     CLOUD_KINDS, CLOUD_QUALITY, CLOUD_SCENES, MAX_CLOUD_LAYERS,
     CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene, nextCloudLayerSeed,
-    normalizeCloudWindDirection,
+    normalizeCloudWindDirection, sortCloudLayersByBase,
 } from '@Core/ui/clouds/CloudState'
 import { resolveCloudControlUnits } from '@Core/ui/clouds/CloudControlUnits'
 import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
@@ -32,88 +32,145 @@ const CLOUD_LAYER_DRAG_TYPE = 'application/x-lgs1920-cloud-layer'
 
 /** Réglages d'une couche nuageuse et échelles de leurs valeurs stockées. */
 const CLOUD_LAYER_FIELDS = Object.freeze([
-    {key: 'base', label: 'Altitude de base', minimum: 0, maximum: 18000, step: 50, unit: 'm', scale: 1},
-    {key: 'thickness', label: 'Épaisseur de couche', minimum: 100, maximum: 16000, step: 50, unit: 'm', scale: 1},
-    {key: 'coverage', label: 'Couverture nuageuse', minimum: 0, maximum: 100, step: 5, unit: '%', scale: 100},
-    {key: 'density', label: 'Densité', minimum: 0, maximum: 150, step: 5, unit: '%', scale: 100},
-    {key: 'scale', label: 'Taille des nuages', minimum: 30, maximum: 400, step: 5, unit: '%', scale: 100},
-    {key: 'erosion', label: 'Érosion des bords', minimum: 0, maximum: 80, step: 5, unit: '%', scale: 100},
-    {key: 'windSpeed', label: 'Vitesse du vent', minimum: 0, maximum: 60, step: 1, unit: 'm/s', scale: 1},
-    {key: 'shear', label: 'Cisaillement du vent', minimum: 0, maximum: 100, step: 5, unit: '%', scale: 100},
+    {key: 'base', label: 'Base altitude', minimum: 0, maximum: 18000, step: 50, unit: 'm', scale: 1},
+    {key: 'thickness', label: 'Layer thickness', minimum: 100, maximum: 16000, step: 50, unit: 'm', scale: 1},
+    {key: 'coverage', label: 'Cloud coverage', minimum: 0, maximum: 100, step: 5, unit: '%', scale: 100},
+    {key: 'density', label: 'Density', minimum: 0, maximum: 150, step: 5, unit: '%', scale: 100},
+    {key: 'scale', label: 'Cloud size', minimum: 30, maximum: 400, step: 5, unit: '%', scale: 100},
+    {key: 'erosion', label: 'Edge erosion', minimum: 0, maximum: 80, step: 5, unit: '%', scale: 100},
+    {key: 'windSpeed', label: 'Wind speed', minimum: 0, maximum: 60, step: 1, unit: 'm/s', scale: 1},
+    {key: 'shear', label: 'Wind shear', minimum: 0, maximum: 100, step: 5, unit: '%', scale: 100},
 ])
 
 /** Lire la valeur sélectionnée dans un événement de formulaire Web Awesome. */
 const getCloudControlValue = event => event?.detail?.value ?? event?.target?.value
 
-/** Formater une valeur avec le format numérique français et son unité. */
+/** Read one finite numeric value from a cloud control event. */
+const getCloudNumberPatch = (event, key, scale = 1) => {
+    const rawValue = getCloudControlValue(event)
+    if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+        return null
+    }
+
+    return {[key]: Number(rawValue) / scale}
+}
+
+/** Format a cloud-control value with its unit. */
 const formatCloudValue = (value, unit) => {
-    const formatted = new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 2}).format(Number(value) || 0)
+    const formatted = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2}).format(Number(value) || 0)
     if (unit === '%') {
-        return `${formatted}\u00a0%`
+        return `${formatted}%`
     }
 
     return unit === '°' ? `${formatted}${unit}` : `${formatted} ${unit}`
 }
 
-/** Afficher un curseur Web Awesome pour un réglage de la simulation nuageuse. */
-const CloudSlider = ({label, value, minimum, maximum, step, unit, onChange, disabled = false}) => (
-    <WaSlider
-        className="weather-settings-slider"
-        label-at-start
-        size="s"
-        min={minimum}
-        max={maximum}
-        step={step}
-        value={value}
-        disabled={disabled}
-        withTooltip
-        tooltipPlacement="top"
-        valueFormatter={sliderValue => formatCloudValue(sliderValue, unit)}
-        onChange={onChange}
-    >
-        <span slot="label" className="wa-split wa-align-items-center">
-            <span>{label}</span>
-            <output>{formatCloudValue(value, unit)}</output>
-        </span>
-    </WaSlider>
-)
+/** Render a Web Awesome slider for a cloud simulation setting. */
+const CloudSlider = ({
+    label, value, minimum, maximum, step, unit, onInput, onChange, onCancelInput, disabled = false,
+}) => {
+    /** Cancel a temporary preview when Escape restores the current setting. */
+    const handleKeyDown = event => {
+        if (event.key === 'Escape') {
+            onCancelInput?.()
+        }
+    }
 
-/** Afficher les réglages du simulateur de nuages dans le drawer météo. */
-export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => {
+    return (
+        <WaSlider
+            className="weather-settings-slider"
+            label-at-start
+            size="s"
+            min={minimum}
+            max={maximum}
+            step={step}
+            value={value}
+            disabled={disabled}
+            withTooltip
+            tooltipPlacement="top"
+            valueFormatter={sliderValue => formatCloudValue(sliderValue, unit)}
+            onInput={onInput}
+            onChange={onChange}
+            onBlur={onCancelInput}
+            onPointerCancel={onCancelInput}
+            onKeyDown={handleKeyDown}
+        >
+            <span slot="label">{label}</span>
+        </WaSlider>
+    )
+}
+
+/** Render cloud simulator settings in the weather drawer. */
+export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSystem = INTERNATIONAL}) => {
     const [selectedLayerId, setSelectedLayerId] = useState(cloud.layers[0]?.id ?? '')
     const [selectedKind, setSelectedKind] = useState(Object.keys(CLOUD_KINDS)[0] ?? '')
     const [dropTarget, setDropTarget] = useState(null)
-    const selectedLayer = cloud.layers.find(layer => layer.id === selectedLayerId)
+    const layers = sortCloudLayersByBase(cloud.layers)
+    const selectedLayer = layers.find(layer => layer.id === selectedLayerId)
     const layerEditor = selectedLayer ?? makeCloudLayer(selectedKind, nextCloudLayerSeed(cloud.layers))
 
     useEffect(() => {
         setSelectedLayerId(currentId => cloud.layers.some(layer => layer.id === currentId)
             ? currentId
-            : (cloud.layers[0]?.id ?? ''))
+            : (sortCloudLayersByBase(cloud.layers)[0]?.id ?? ''))
     }, [cloud.layers])
 
-    /** Modifier la couche sélectionnée sans changer ses autres réglages. */
-    const updateLayer = patch => {
+    /** Build a full cloud update for the selected layer. */
+    const getLayerUpdate = patch => {
         if (!selectedLayer) {
+            return null
+        }
+
+        return {
+            scene: 'custom',
+            layers: sortCloudLayersByBase(layers.map(layer => layer.id === selectedLayer.id
+                ? {...layer, ...patch, id: layer.id}
+                : layer)),
+        }
+    }
+
+    /** Apply a setting update to the selected cloud layer. */
+    const updateLayer = (patch, apply = onUpdate) => {
+        const cloudPatch = getLayerUpdate(patch)
+        if (cloudPatch) {
+            apply?.(cloudPatch)
+        }
+    }
+
+    /** Preview a setting update to the selected cloud layer. */
+    const previewLayer = patch => updateLayer(patch, onInput)
+
+    /** Preview a numeric cloud setting while the slider is moving. */
+    const previewSetting = (key, scale = 1) => event => {
+        const patch = getCloudNumberPatch(event, key, scale)
+        if (!patch) {
+            onCancelInput?.()
             return
         }
 
-        onUpdate({
-            scene: 'custom',
-            layers: cloud.layers.map(layer => layer.id === selectedLayer.id
-                ? {...layer, ...patch, id: layer.id}
-                : layer),
-        })
+        onInput?.(patch)
+    }
+
+    /** Commit a numeric cloud setting after slider interaction. */
+    const setNumericSetting = (key, scale = 1) => event => {
+        const patch = getCloudNumberPatch(event, key, scale)
+        if (!patch) {
+            onCancelInput?.()
+            return
+        }
+
+        onUpdate(patch)
     }
 
     /** Appliquer une nouvelle valeur à la couche nuageuse sélectionnée. */
-    const setLayerValue = (key, scale = 1) => event => {
-        const rawValue = getCloudControlValue(event)
-        if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+    const setLayerValue = (key, scale = 1, apply = updateLayer) => event => {
+        const patch = getCloudNumberPatch(event, key, scale)
+        if (!patch) {
+            onCancelInput?.()
             return
         }
 
-        updateLayer({[key]: Number(rawValue) / scale})
+        apply(patch)
     }
 
     /** Ajouter le type sélectionné si la limite de quatre couches le permet. */
@@ -122,24 +179,24 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
             return
         }
 
-        const seed = nextCloudLayerSeed(cloud.layers)
+        const seed = nextCloudLayerSeed(layers)
         const layer = makeCloudLayer(kind, seed)
-        onUpdate({scene: 'custom', layers: [...cloud.layers, layer]})
+        onUpdate({scene: 'custom', layers: sortCloudLayersByBase([...layers, layer])})
         setSelectedLayerId(layer.id)
         setSelectedKind(kind)
     }
 
     /** Supprimer la couche déposée et conserver une sélection valide. */
     const removeLayer = layerId => {
-        const layer = cloud.layers.find(candidate => candidate.id === layerId)
+        const layer = layers.find(candidate => candidate.id === layerId)
         if (!layer) {
             return
         }
 
-        const layers = cloud.layers.filter(candidate => candidate.id !== layerId)
-        onUpdate({scene: 'custom', layers})
+        const remainingLayers = sortCloudLayersByBase(layers.filter(candidate => candidate.id !== layerId))
+        onUpdate({scene: 'custom', layers: remainingLayers})
         setSelectedKind(layer.kind)
-        setSelectedLayerId(currentId => currentId === layerId ? (layers.at(-1)?.id ?? '') : currentId)
+        setSelectedLayerId(currentId => currentId === layerId ? (remainingLayers.at(-1)?.id ?? '') : currentId)
     }
 
     /** Commencer à déplacer un type de nuage depuis la liste des choix. */
@@ -196,7 +253,7 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
         }
 
         const scene = makeCloudScene(sceneName)
-        onUpdate({scene: scene.scene, layers: scene.layers})
+        onUpdate({scene: scene.scene, layers: sortCloudLayersByBase(scene.layers)})
         setSelectedLayerId(scene.layers[0]?.id ?? '')
     }
 
@@ -208,18 +265,18 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
             <WaCard className="weather-settings-card" appearance="plain">
                 <div className="weather-settings-controls">
                     <WaSelect
-                        label="Scène nuageuse"
+                        label="Cloud scene"
                         label-at-start
                         value={cloud.scene}
                         onChange={setScene}
                     >
-                        {cloud.scene === 'custom' && <WaOption value="custom">Personnalisé</WaOption>}
+                        {cloud.scene === 'custom' && <WaOption value="custom">Custom</WaOption>}
                         {Object.entries(CLOUD_SCENES).map(([sceneName, scene]) => (
                             <WaOption key={sceneName} value={sceneName}>{scene.label}</WaOption>
                         ))}
                     </WaSelect>
                     <WaSelect
-                        label="Qualité de rendu"
+                        label="Render quality"
                         label-at-start
                         value={cloud.quality}
                         onChange={event => setSetting('quality', getCloudControlValue(event))}
@@ -231,47 +288,51 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
                     <WaSwitch
                         size="xs"
                         label-at-start
-                        width-auto
                         checked={cloud.playing}
                         onChange={event => setSetting('playing', event?.target?.checked === true)}
                     >
                         {UI_ACTIONS.animateClouds.label}
                     </WaSwitch>
                     <CloudSlider
-                        label="Vitesse d'animation"
+                        label="Animation speed"
                         value={cloud.speed}
                         minimum={0}
                         maximum={30}
                         step={0.25}
                         unit="×"
-                        onChange={event => setSetting('speed', Number(getCloudControlValue(event)))}
+                        onInput={previewSetting('speed')}
+                        onChange={setNumericSetting('speed')}
+                        onCancelInput={onCancelInput}
                     />
                     <WaSwitch
                         size="xs"
                         label-at-start
-                        width-auto
                         checked={cloud.shadows}
                         onChange={event => setSetting('shadows', event?.target?.checked === true)}
                     >
                         {UI_ACTIONS.enableCloudShadows.label}
                     </WaSwitch>
                     <CloudSlider
-                        label="Azimut du soleil"
+                        label="Sun azimuth"
                         value={cloud.sunAzimuth}
                         minimum={0}
                         maximum={360}
                         step={1}
                         unit="°"
-                        onChange={event => setSetting('sunAzimuth', Number(getCloudControlValue(event)))}
+                        onInput={previewSetting('sunAzimuth')}
+                        onChange={setNumericSetting('sunAzimuth')}
+                        onCancelInput={onCancelInput}
                     />
                     <CloudSlider
-                        label="Élévation du soleil"
+                        label="Sun elevation"
                         value={cloud.sunElevation}
                         minimum={5}
                         maximum={85}
                         step={1}
                         unit="°"
-                        onChange={event => setSetting('sunElevation', Number(getCloudControlValue(event)))}
+                        onInput={previewSetting('sunElevation')}
+                        onChange={setNumericSetting('sunElevation')}
+                        onCancelInput={onCancelInput}
                     />
                 </div>
             </WaCard>
@@ -282,11 +343,11 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
                 <div className="weather-settings-controls">
                     <div className="cloud-layer-lists">
                         <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-choices-title">
-                            <h4 id="cloud-layer-choices-title">Types de nuages</h4>
+                            <h4 id="cloud-layer-choices-title">Cloud types</h4>
                             <ul
                                 className="cloud-layer-list"
                                 data-drop-active={dropTarget === 'choices'}
-                                aria-label="Types de nuages disponibles"
+                                aria-label="Available cloud types"
                                 onDragOver={allowChoiceDrop}
                                 onDrop={handleChoiceDrop}
                             >
@@ -313,24 +374,19 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
                                     </li>
                                 ))}
                             </ul>
-                            <p className="cloud-layer-list-hint">
-                                {cloud.layers.length >= MAX_CLOUD_LAYERS
-                                    ? `Maximum : ${MAX_CLOUD_LAYERS} couches.`
-                                    : 'Faites glisser un type de nuage dans la liste pour l’ajouter.'}
-                            </p>
                         </section>
                         <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-active-title">
                             <h4 id="cloud-layer-active-title">
-                                Couches actives <span>{cloud.layers.length} / {MAX_CLOUD_LAYERS}</span>
+                                Active layers <span>{cloud.layers.length} / {MAX_CLOUD_LAYERS}</span>
                             </h4>
                             <ul
                                 className="cloud-layer-list"
                                 data-drop-active={dropTarget === 'layers'}
-                                aria-label="Couches nuageuses sélectionnées"
+                                aria-label="Selected cloud layers"
                                 onDragOver={allowLayerDrop}
                                 onDrop={handleLayerDrop}
                             >
-                                {cloud.layers.map((layer, index) => (
+                                {layers.map((layer, index) => (
                                     <li key={layer.id}>
                                         <button
                                             type="button"
@@ -347,30 +403,18 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
                                             onDragStart={event => startLayerDrag(event, layer.id)}
                                             onDragEnd={() => setDropTarget(null)}
                                         >
-                                            <span>Couche {index + 1} · {CLOUD_KINDS[layer.kind].label}</span>
-                                            <small>{layer.enabled ? 'Activée' : 'Désactivée'}</small>
+                                            <span>Layer {index + 1} · {CLOUD_KINDS[layer.kind].label}</span>
+                                            <small>{layer.enabled ? 'Enabled' : 'Disabled'}</small>
                                         </button>
                                     </li>
                                 ))}
-                                {cloud.layers.length === 0 && (
-                                    <li className="cloud-layer-list-empty">Déposez un type de nuage ici.</li>
-                                )}
                             </ul>
-                            <p className="cloud-layer-list-hint">
-                                Faites glisser une couche vers les types de nuages pour la supprimer.
-                            </p>
                         </section>
                     </div>
-                    <h4 className="cloud-layer-settings-title">Réglages de la couche</h4>
-                    {!selectedLayer && (
-                        <p className="cloud-empty-state">
-                            Ajoutez une couche à la liste pour régler ses paramètres.
-                        </p>
-                    )}
+                    <h4 className="cloud-layer-settings-title">Layer settings</h4>
                     <WaSwitch
                         size="xs"
                         label-at-start
-                        width-auto
                         disabled={!selectedLayer}
                         checked={selectedLayer?.enabled === true}
                         onChange={event => updateLayer({enabled: event?.target?.checked === true})}
@@ -378,7 +422,7 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
                         {UI_ACTIONS.enableSelectedCloudLayer.label}
                     </WaSwitch>
                     <WaSelect
-                        label="Type de nuage"
+                        label="Cloud type"
                         label-at-start
                         disabled={!selectedLayer}
                         value={layerEditor.kind}
@@ -394,7 +438,7 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
                         ))}
                     </WaSelect>
                     <WaSelect
-                        label="Direction du vent"
+                        label="Wind direction"
                         label-at-start
                         disabled={!selectedLayer}
                         value={String(normalizeCloudWindDirection(layerEditor.windDirection))}
@@ -422,7 +466,9 @@ export const CloudControls = ({cloud, onUpdate, unitSystem = INTERNATIONAL}) => 
                                 step={units.step}
                                 unit={units.unit}
                                 disabled={!selectedLayer}
+                                onInput={setLayerValue(field.key, units.valueScale, previewLayer)}
                                 onChange={setLayerValue(field.key, units.valueScale)}
+                                onCancelInput={onCancelInput}
                             />
                         )
                     })}
