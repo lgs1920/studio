@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-14
- * Last modified: 2026-12-13
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,6 +24,10 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         get: (target, property) => target[property] ?? Stub,
     })
 })
+vi.mock('@Components/MainUI/WeatherSettings', () => ({
+    WeatherSettings: () => <div data-testid="weather-settings-trigger"/>,
+    WeatherSettingsDrawer: () => <div data-testid="weather-settings-drawer"/>,
+}))
 
 vi.mock('@Components/MainUI/compass/Compass', () => ({
     Compass: () => <div data-testid="compass"/>,
@@ -321,6 +325,7 @@ describe('MainUI replay mask', () => {
 
         expect(container.querySelector('#lgs-main-ui')).toBeNull()
         expect(screen.queryByTestId('camera-target')).toBeNull()
+        expect(screen.queryByTestId('weather-settings-drawer')).toBeNull()
         expect(screen.getByTestId('replay-controls')).not.toBeNull()
         expect(screen.getByTestId('map-poi-monitor')).not.toBeNull()
     })
@@ -333,6 +338,20 @@ describe('MainUI replay mask', () => {
 
         expect(container.querySelector('#lgs-main-ui')).toBeNull()
         expect(screen.getByTestId('camera-adjustment-overlay')).not.toBeNull()
+    })
+
+    it.each([
+        ['Basic Replay preparation', {editing: true}, true],
+        ['Expert Replay preparation', {editing: true, replayExpertEditorActive: true}, false],
+    ])('keeps the weather settings drawer mounted during %s', (_phase, videoState, basicPreparationActive) => {
+        lgs.stores.replay.mainUiHidden = true
+        lgs.stores.replay.basicPreparationActive = basicPreparationActive
+        Object.assign(lgs.stores.ui.video, videoState)
+
+        render(<MainUI/>)
+
+        expect(screen.queryByTestId('weather-settings-trigger')).toBeNull()
+        expect(screen.getByTestId('weather-settings-drawer')).not.toBeNull()
     })
 
     it.each([

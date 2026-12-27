@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {UI_ACTIONS, UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
+import {WEATHER_SETTINGS_DRAWER} from '@Core/constants'
 import {WaButton, WaIcon, WaPopover, WaTooltip} from '@awesome.me/webawesome/dist/react'
 import {useId} from 'react'
 import './ReplayVideoPreparationHeader.css'
@@ -45,6 +46,7 @@ export const ReplayVideoPreparationHeader = ({
     const titleId = `${idPrefix}-title`
     const infoTriggerId = `${idPrefix}-info`
     const positionButtonId = `${idPrefix}-position`
+    const weatherSettingsButtonId = `${idPrefix}-weather-settings`
     const positionAction = headerPosition === 'top'
         ? UI_ACTIONS.moveReplayPreparationHeaderToBottom
         : UI_ACTIONS.moveReplayPreparationHeaderToTop
@@ -60,6 +62,11 @@ export const ReplayVideoPreparationHeader = ({
     /** Move the shared preparation header to the opposite viewport edge. */
     const movePreparationHeader = () => {
         globalThis.lgs.settings.ui.replay.preparationHeaderPosition = headerPosition === 'top' ? 'bottom' : 'top'
+    }
+
+    /** Toggle the shared application weather settings drawer. */
+    const toggleWeatherSettings = () => {
+        globalThis.__.ui.drawerManager.toggle(WEATHER_SETTINGS_DRAWER)
     }
 
     return (
@@ -82,6 +89,21 @@ export const ReplayVideoPreparationHeader = ({
                 <WaIcon {...UI_ICONS.journey} aria-hidden="true"/>
                 <strong id={titleId}>{title}</strong>
                 <WaTooltip for={titleId} placement="top">{title}</WaTooltip>
+                <WaButton
+                    id={weatherSettingsButtonId}
+                    className="replay-video-preparation-header__weather-settings"
+                    size="s"
+                    variant="brand"
+                    appearance="plain"
+                    aria-label={UI_ACTIONS.openWeatherSettings.label}
+                    aria-haspopup="dialog"
+                    onClick={toggleWeatherSettings}
+                >
+                    <WaIcon {...UI_ACTIONS.openWeatherSettings.icon} aria-hidden="true"/>
+                </WaButton>
+                <WaTooltip for={weatherSettingsButtonId} placement={positionTooltipPlacement}>
+                    {UI_ACTIONS.openWeatherSettings.label}
+                </WaTooltip>
                 {titleAction}
             </div>
             <div className="replay-video-preparation-header__summary replay-video-preparation-header__responsive-summary"

@@ -15,6 +15,7 @@
  ******************************************************************************/
 
 import { WeatherSettings, WeatherSettingsDrawer } from '@Components/MainUI/WeatherSettings'
+import { ReplayVideoPreparationHeader } from '@Components/JourneyReplay/ReplayVideoPreparationHeader'
 import { snowCoveragePercentToDepthCm } from '@Core/ui/AppWeatherSettings'
 import { cancelJourneySnowPreview, subscribeJourneySnowPreview } from '@Core/ui/JourneySnowFilter'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -23,7 +24,9 @@ import { proxy } from 'valtio'
 
 vi.mock('@Components/DrawerFooter', () => ({default: () => null}))
 vi.mock('@Components/MainUI/CloudControls', () => ({CloudControls: () => null}))
-vi.mock('@Components/WaDrawerNonModal', () => ({default: ({children}) => <section>{children}</section>}))
+vi.mock('@Components/WaDrawerNonModal', () => ({
+    default: ({children}) => <section data-testid="weather-settings-drawer">{children}</section>,
+}))
 vi.mock('@awesome.me/webawesome/dist/react', async () => {
     const {useEffect, useRef} = await import('react')
     let activeTabPanel = null
@@ -116,6 +119,7 @@ vi.mock('@awesome.me/webawesome/dist/react', async () => {
         WaDivider: Divider,
         WaIcon: Icon,
         WaNumberInput: NumberInput,
+        WaPopover: () => null,
         WaSlider: Slider,
         WaSwitch: Switch,
         WaTab: Tab,
@@ -191,6 +195,21 @@ describe('application snow settings controls', () => {
         await waitFor(() => expect(weather.snow.snowLineM).toBe(1850))
         fireEvent.change(screen.getByRole('slider', {name: 'Transition height'}), {target: {value: '260'}})
         await waitFor(() => expect(weather.snow.transitionHeightM).toBe(260))
+    })
+
+    it('opens the mounted weather drawer from the Replay preparation header', () => {
+        render(
+            <>
+                <ReplayVideoPreparationHeader title="Journey A"/>
+                <WeatherSettingsDrawer/>
+            </>,
+        )
+
+        expect(screen.queryByTestId('weather-settings-drawer')).toBeNull()
+        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+
+        expect(drawers.open).toBe('weather-settings-drawer')
+        expect(screen.getByTestId('weather-settings-drawer')).not.toBeNull()
     })
 
     it('keeps the snowline control bounded and step-based', () => {
