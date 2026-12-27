@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,6 +32,7 @@ import { Cartesian2, Cartesian3, Cartographic, EllipsoidTerrainProvider, Matrix4
 import { resolveJourneyReplayCameraAngleGuide } from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
 import {notifyReplayPreparationMapStartSettled} from '@Core/ui/replay/ReplayPreparationStartScheduler'
 import {UI_ICONS} from '@Core/ui/metadata/uiActionCatalog'
+import {DEFAULT_APP_WEATHER_SETTINGS, normalizeAppWeatherSettings} from '@Core/ui/AppWeatherSettings'
 import {
     replayCameraHeadingLookaheadSeconds,
     replayCameraPositionSmoothingWindowMeters,
@@ -1993,6 +1994,14 @@ export const CameraAdjustmentCube = ({
         main => main.theBase3DLayer?.id,
         null,
     )
+    const weatherSnapshot = useOptionalSnapshot(
+        globalThis.lgs?.settings?.ui?.weather,
+        DEFAULT_APP_WEATHER_SETTINGS,
+    )
+    const previewWeatherSettings = useMemo(
+        () => normalizeAppWeatherSettings(weatherSnapshot),
+        [weatherSnapshot],
+    )
     const layerManager = globalThis.__?.layersAndTerrainManager
     const base3dLayerId = activeBase3dId || layerSettings.base3d
     const previewBase3d = useMemo(
@@ -2015,6 +2024,7 @@ export const CameraAdjustmentCube = ({
     const _canvas = useRef(null)
     const _panel = useRef(null)
     const _runtime = useRef(null)
+    const _previewWeatherSettings = useRef(previewWeatherSettings)
     const _preparation = useRef(preparation)
     const _onInteractionStart = useRef(onInteractionStart)
     const _onInteractionEnd = useRef(onInteractionEnd)
@@ -2023,6 +2033,11 @@ export const CameraAdjustmentCube = ({
     const [groundReliefRevision, setGroundReliefRevision] = useState(0)
     const [resolvedPlaceLabels, setResolvedPlaceLabels] = useState({key: '', labels: EMPTY_PLACE_LABELS})
     const placeLabels = resolvedPlaceLabels.key === placeKey ? resolvedPlaceLabels.labels : EMPTY_PLACE_LABELS
+
+    useEffect(() => {
+        _previewWeatherSettings.current = previewWeatherSettings
+        _runtime.current?.mapPreview?.setWeather(previewWeatherSettings)
+    }, [previewWeatherSettings])
 
     useEffect(() => {
         let active = true
@@ -2939,6 +2954,7 @@ export const CameraAdjustmentCube = ({
                                 notifyReplayPreparationMapStartSettled()
                             }
                         },
+                        _previewWeatherSettings.current,
                     )
                 }
                 catch (error) {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -25,6 +25,7 @@ import {
 import {createCameraAdjustmentMap} from '@Components/MainUI/CameraAdjustmentMap'
 import mainUIStyles from '@Components/MainUI/style.css?raw'
 import widgetTheme from '@Assets/css/theme.css?raw'
+import {DEFAULT_APP_WEATHER_SETTINGS} from '@Core/ui/AppWeatherSettings'
 import {resolveJourneyReplayCameraAngleGuide} from '@Core/ui/replay/JourneyReplayCameraAngleGuide'
 import {WidgetManager} from '@Core/ui/widget-manager/WidgetManager'
 import {IonLayerUtils} from '@Utils/cesium/IonLayerUtils'
@@ -47,6 +48,7 @@ const mocks = vi.hoisted(() => ({
     renderScene: vi.fn(),
     previewWidget: null,
     resizeObserverCallback: null,
+    weatherControllers: [],
 }))
 
 vi.mock('cesium', async importOriginal => {
@@ -55,13 +57,18 @@ vi.mock('cesium', async importOriginal => {
         ...cesium,
         CesiumWidget: class {
             /** Expose the scene lifecycle without a WebGL context. */
-            constructor(container) {
+            constructor(container, options = {}) {
                 this.container = container
+                this.options = options
                 this.scene = {
                     canvas: Object.assign(document.createElement('canvas'), {width: 512, height: 512}),
                     camera: {setView: vi.fn()},
                     screenSpaceCameraController: {},
-                    globe: {tilesLoaded: false, tileLoadProgressEvent: new cesium.Event()},
+                    globe: {
+                        terrainProvider: options.terrainProvider,
+                        tilesLoaded: false,
+                        tileLoadProgressEvent: new cesium.Event(),
+                    },
                     imageryLayers: new cesium.ImageryLayerCollection(),
                     primitives: {add: vi.fn(), remove: vi.fn()},
                     postRender: new cesium.Event(),
@@ -74,6 +81,18 @@ vi.mock('cesium', async importOriginal => {
         },
     }
 })
+
+vi.mock('@Components/MainUI/CameraAdjustmentWeather', () => ({
+    createCameraAdjustmentWeather: vi.fn(({initialSettings}) => {
+        const weatherController = {
+            initialSettings,
+            setSettings: vi.fn(),
+            destroy: vi.fn(),
+        }
+        mocks.weatherControllers.push(weatherController)
+        return weatherController
+    }),
+}))
 
 vi.mock('react-moveable', () => {
     /** Expose the resize callbacks without browser hit testing. */
@@ -164,6 +183,7 @@ afterEach(async () => {
     mocks.previewWidget = null
     mocks.renderer = null
     mocks.resizeObserverCallback = null
+    mocks.weatherControllers.length = 0
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
@@ -273,6 +293,7 @@ it('marks all four map faces with the pictogram, provider and right-aligned loca
 const renderCube = (yawDegrees = 0, {
     journey,
     scene,
+    weather = DEFAULT_APP_WEATHER_SETTINGS,
     savedPosition,
     boardSize = {width: 1200, height: 800},
     swatchPixels,
@@ -304,7 +325,7 @@ const renderCube = (yawDegrees = 0, {
             videoFormats: [squareRatio, {value: '0x0', aspectRatio: 0, locked: false}],
         },
         settings: {
-            ui: {toolbars: proxy({})},
+            ui: {toolbars: proxy({}), weather},
             unitSystem,
             layers: proxy({
                 base: 'map-layer',
@@ -1640,10 +1661,14 @@ it('captures a footprint-wide overhead map from independent imagery layers', () 
 
 it('keeps preview tile detail at the source thresholds as the camera zooms', async () => {
     const imageryLayers = new ImageryLayerCollection()
+    const terrainProvider = {hasVertexNormals: true}
+    const terrainProviderChanged = new Event()
     let metersPerPixel = 0.2
     const globe = {
         maximumScreenSpaceError: 2,
         ellipsoid: Ellipsoid.WGS84,
+        terrainProvider,
+        terrainProviderChanged,
         pick: vi.fn(position => new Cartesian3(position.x, position.y * metersPerPixel, 0)),
     }
     const camera = {
@@ -1665,12 +1690,19 @@ it('keeps preview tile detail at the source thresholds as the camera zooms', asy
     const {scene} = mocks.previewWidget
 
     try {
+        expect(mocks.previewWidget.options.terrainProvider).toBe(terrainProvider)
+        expect(scene.globe.terrainProvider).toBe(terrainProvider)
         const ground = {positions: [Cartographic.fromDegrees(2, 0)], heights: [0], ellipsoid: Ellipsoid.WGS84}
         expect(preview.update(ground, 300, 0, 7, [{id: 'base-3d'}], {maximumScreenSpaceError: 16})).toBe(true)
         await waitFor(() => expect(scene.primitives.add).toHaveBeenCalledWith(tileset))
         expect(scene.camera.frustum.width).toBeCloseTo(300)
         expect(scene.globe.maximumScreenSpaceError).toBeCloseTo(2)
         expect(tileset.maximumScreenSpaceError).toBeCloseTo(16)
+
+        const replacementTerrainProvider = {hasVertexNormals: false}
+        globe.terrainProvider = replacementTerrainProvider
+        terrainProviderChanged.raiseEvent(replacementTerrainProvider)
+        expect(scene.globe.terrainProvider).toBe(replacementTerrainProvider)
 
         metersPerPixel = 0.1
         camera.positionCartographic.height = 75
@@ -1758,6 +1790,20 @@ it('resamples and projects the map after pose changes and terrain tiles finish l
             content: {geometry: {type: 'LineString', coordinates: [[2, 0, 100], [2, 0.02, 100]]}},
         }]]),
     }
+    const weather = proxy({
+        snow: {enabled: false, depthCm: 55, snowLineM: 1000, transitionHeightM: 100, maxSlopeDeg: 38},
+        fog: {
+            enabled: false,
+            minHeight: 0,
+            maxHeight: 1000,
+            intensity: 0.55,
+            shade: 0.5,
+            continuity: 0,
+            bottomFadeHeight: 30,
+            topFadeHeight: 30,
+        },
+        cloud: {enabled: false},
+    })
     const scene = {
         canvas: document.createElement('canvas'),
         camera: {
@@ -1788,7 +1834,7 @@ it('resamples and projects the map after pose changes and terrain tiles finish l
         imageryLayers,
         postRender: new Event(),
     }
-    const {canvasContext, updatePose} = renderCube(0, {journey, scene})
+    const {canvasContext, updatePose} = renderCube(0, {journey, scene, weather})
     await waitFor(() => expect(scene.globe.getHeight).toHaveBeenCalled())
     const mesh = mocks.renderScene.mock.lastCall[0].children.find(child => child.isGroup)
         .children.find(child => child.geometry?.type === 'PlaneGeometry')
@@ -1841,6 +1887,16 @@ it('resamples and projects the map after pose changes and terrain tiles finish l
         return roundedPositions.getZ(start + 1) < roundedPositions.getZ(start)
     }).some(Boolean)).toBe(true)
     await waitFor(() => expect(mocks.previewWidget).not.toBeNull())
+    expect(mocks.weatherControllers).toHaveLength(1)
+    const previewWeather = mocks.weatherControllers[0]
+    expect(previewWeather.initialSettings.snow.enabled).toBe(false)
+    weather.snow.enabled = true
+    weather.fog.enabled = true
+    weather.fog.intensity = 0.75
+    await waitFor(() => expect(previewWeather.setSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+        snow: expect.objectContaining({enabled: true}),
+        fog: expect.objectContaining({enabled: true, intensity: 0.75}),
+    })))
     vi.spyOn(SceneTransforms, 'worldToDrawingBufferCoordinates')
         .mockImplementation((previewScene, _position, result) => {
             result.x = previewScene.canvas.width / 2

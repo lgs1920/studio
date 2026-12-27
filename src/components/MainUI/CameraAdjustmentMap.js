@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-10
- * Last modified: 2026-12-10
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import {Cartesian2, Cartesian3, CesiumWidget, ImageryLayer, OrthographicFrustum}
 import {IonLayerUtils} from '@Utils/cesium/IonLayerUtils'
 import {applyReplayImageryLayerDescriptor, captureReplayImageryLayerDescriptor} from '@Core/ui/replay/ReplaySceneDescriptor'
 import {getMainSceneCameraPivot, pickMainSceneWorldPosition} from '@Core/ui/MainSceneCameraPivot'
+import {createCameraAdjustmentWeather} from './CameraAdjustmentWeather'
 
 /** Pixel width and height of the square overhead map capture. */
 export const CAMERA_ADJUSTMENT_MAP_SIZE = 512
@@ -109,8 +110,16 @@ const resolveSourceCameraScale = (source, previewPixelWidth) => {
  * @param {Function} onFrame - Receives a usable preview frame.
  * @param {Function} onUnavailable - Receives preview setup or render failures.
  * @param {Function} [onStarted] - Receives the first render with an active map source.
+ * @param {Object} [initialWeatherSettings] - Application weather settings for the preview scene.
  */
-export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailable, onStarted = () => {}) => {
+export const createCameraAdjustmentMap = (
+    document,
+    source,
+    onFrame,
+    onUnavailable,
+    onStarted = () => {},
+    initialWeatherSettings = globalThis.lgs?.settings?.ui?.weather,
+) => {
     const imagery = source.imageryLayers
     const container = document.createElement('div')
     container.setAttribute('aria-hidden', 'true')
@@ -127,6 +136,7 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
     try {
         widget = new CesiumWidget(container, {
             baseLayer: false,
+            terrainProvider: source.globe?.terrainProvider ?? undefined,
             skyBox: false,
             skyAtmosphere: false,
             useDefaultRenderLoop: false,
@@ -198,6 +208,45 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
             capturePending = false
             widget.useDefaultRenderLoop = false
         }
+    }
+
+    let weatherEffects
+    try {
+        weatherEffects = createCameraAdjustmentWeather({
+            scene,
+            source,
+            initialSettings: initialWeatherSettings,
+        })
+    }
+    catch (error) {
+        try {
+            widget.destroy()
+        }
+        finally {
+            container.remove()
+        }
+        throw error
+    }
+
+    /** Update isolated weather effects and request a fresh map capture. */
+    const setWeather = settings => {
+        const updated = weatherEffects.setSettings(settings)
+        if (updated) {
+            requestFrame()
+        }
+        return updated
+    }
+
+    /** Keep the isolated globe on the terrain provider selected by the main scene. */
+    const synchronizeTerrainProvider = () => {
+        const terrainProvider = source.globe?.terrainProvider
+        if (!terrainProvider || scene.globe.terrainProvider === terrainProvider) {
+            return false
+        }
+
+        scene.globe.terrainProvider = terrainProvider
+        requestFrame()
+        return true
     }
 
     /** Keep a cloned tileset at the active source's detail threshold. */
@@ -411,6 +460,12 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
     if (removeSourceCameraListener) {
         removeListeners.push(removeSourceCameraListener)
     }
+    const removeTerrainProviderListener = source.globe?.terrainProviderChanged?.addEventListener(
+        synchronizeTerrainProvider,
+    )
+    if (removeTerrainProviderListener) {
+        removeListeners.push(removeTerrainProviderListener)
+    }
     // Let the first completed imagery request unlock a partial capture while other tiles continue loading.
     const removeGlobeTileListener = scene.globe.tileLoadProgressEvent?.addEventListener(pendingTileCount => {
         const nextCount = Number(pendingTileCount)
@@ -509,12 +564,21 @@ export const createCameraAdjustmentMap = (document, source, onFrame, onUnavailab
         removeListeners.forEach(remove => remove())
         sourceBase3dImageryListeners.forEach(remove => remove())
         removeTileSets()
-        widget.destroy()
-        container.remove()
+        try {
+            weatherEffects.destroy()
+        }
+        finally {
+            try {
+                widget.destroy()
+            }
+            finally {
+                container.remove()
+            }
+        }
     }
 
     /** Report whether imagery or a 3D base can supply the current footprint. */
     const hasImagery = () => !failed && hasSources()
 
-    return {update, dispose, hasImagery}
+    return {update, setWeather, dispose, hasImagery}
 }
