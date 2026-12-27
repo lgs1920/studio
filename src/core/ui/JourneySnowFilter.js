@@ -184,21 +184,23 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
       }
       float angle = degrees(acos(clamp(dot(normalEC, upEC), 0.0, 1.0)));
       float northness = hasTerrainNormals > 0.5 ? dot(normalEC, northEC) : 0.0;
+      // Shade with a mostly geodetic normal to avoid exposing terrain triangle facets in snow.
+      vec3 shadeNormalEC = normalize(mix(upEC, normalEC, 0.18));
       vec3 delta = world - originWC;
       vec2 xy = vec2(dot(delta, axisEast), dot(delta, axisNorth));
       float footprint = max(length(dFdx(xy)), length(dFdy(xy)));
       float grain = snowGrain(xy, footprint);
       float altitude = smoothstep(lineM, lineM + max(transitionHeightM, 1.0), terrain.height);
-      float slopeHold = 1.0 - smoothstep(limitDeg - 11.0, limitDeg + 8.0, angle);
-      // Keep a light snow trace on steep faces while making the slope control visible.
-      float hold = 0.20 + 0.80 * slopeHold;
+      float slopeHold = 1.0 - smoothstep(limitDeg - 18.0, limitDeg + 24.0, angle);
+      // Keep most snow on steep faces so coarse terrain facets do not become triangular cutouts.
+      float hold = 0.65 + 0.35 * slopeHold;
       float depth = (1.0 - exp(-max(depthCm, 0.0) / 8.0)) * (0.98 + 0.02 * grain);
       float retained = altitude * hold * (0.99 + 0.01 * northness);
       // Fully cover eligible terrain while preserving relief through the snow hillshade.
       float cover = snowEnabled * retained * depth * ${MAX_SNOW_SURFACE_BLEND.toFixed(2)};
       vec3 ice = mix(vec3(0.88, 0.92, 0.97), vec3(0.96, 0.98, 1.0), 0.55 + 0.40 * grain);
       ice *= mix(0.97, 1.0, clamp(depthCm / 45.0, 0.0, 1.0));
-      material.diffuse = ice * snowEdgeHillshade(normalEC, upWC, eastWC, northWC, altitude);
+      material.diffuse = ice * snowEdgeHillshade(shadeNormalEC, upWC, eastWC, northWC, altitude);
       material.alpha = cover;
       return material;
     }
@@ -285,14 +287,15 @@ export const createSnowTilesetShader = (Cesium, {origin, options}) => {
         vec3 delta = world - u_snowOrigin;
         vec2 xy = vec2(dot(delta, u_snowEast), dot(delta, u_snowNorth));
         float footprint = max(length(dFdx(xy)), length(dFdy(xy)));
-        vec3 shadeNormalEC = normalize(mix(upEC, surfaceNormalEC, 0.60));
+        // Blend out most model facets while retaining a soft indication of terrain relief.
+        vec3 shadeNormalEC = normalize(mix(upEC, surfaceNormalEC, 0.18));
         float grain = snowTileGrain(xy, footprint);
         float detail = mix(0.5, snowTileNoise(xy / 5.0 + vec2(17.0, 3.0)),
           1.0 - smoothstep(0.9, 3.0, footprint));
         float elevation = (length(world * vec3(1.0 / 6378137.0, 1.0 / 6378137.0, 1.0 / 6356752.314)) - 1.0) * 6371000.0;
         float altitude = smoothstep(u_snowLine, u_snowLine + max(u_snowTransitionHeight, 1.0), elevation);
-        float slopeHold = 1.0 - smoothstep(u_snowSlope - 11.0, u_snowSlope + 8.0, angle);
-        float hold = 0.20 + 0.80 * slopeHold;
+        float slopeHold = 1.0 - smoothstep(u_snowSlope - 18.0, u_snowSlope + 24.0, angle);
+        float hold = 0.65 + 0.35 * slopeHold;
         float depth = (1.0 - exp(-max(u_snowDepth, 0.0) / 8.0)) * (0.98 + 0.02 * grain);
         float retained = altitude * hold * (0.99 + 0.01 * northness);
         // Fully cover eligible terrain while preserving relief through the snow hillshade.
@@ -301,7 +304,7 @@ export const createSnowTilesetShader = (Cesium, {origin, options}) => {
         ice *= 0.98 + 0.04 * detail;
         float luminance = dot(material.diffuse, vec3(0.2126, 0.7152, 0.0722));
         // Preserve monochrome texture cues on photogrammetry without exposing its original hue.
-        vec3 litIce = ice * snowEdgeHillshade(surfaceNormalEC, upWC, eastWC, northWC, altitude);
+        vec3 litIce = ice * snowEdgeHillshade(shadeNormalEC, upWC, eastWC, northWC, altitude);
         litIce *= 0.88 + 0.12 * sqrt(clamp(luminance, 0.0, 1.0));
         material.diffuse = mix(material.diffuse, litIce, cover);
         material.normalEC = normalize(mix(material.normalEC, shadeNormalEC, cover));
