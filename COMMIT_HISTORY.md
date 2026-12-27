@@ -6348,3 +6348,115 @@
 ## 2026-12-24 — [`fix: keep error details open when copying`](https://github.com/lgs1920/studio/commit/aaa9bfbdcedeefb13cd0a9b639aba058b5771f1f)
 
 - Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: use Replay mode drone icons in controls`](https://github.com/lgs1920/studio/commit/2d284928653af406ee9fd3f83289a94ff739d826)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: isolate camera persistence during Replay export`](https://github.com/lgs1920/studio/commit/905856f99bd47ffad0fdb99dd9eb331b80671747)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: keep Dynamic Stats visible and scale Replay widgets to the video frame`](https://github.com/lgs1920/studio/commit/ae42c4072e3d25be02ce43d6e9faaf7c59ac3bc6)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: preserve Replay preparation header position`](https://github.com/lgs1920/studio/commit/498a2f15db0663d3f24c3f522abfd78e11a5f34f)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/11b2601500581d86e41ab98a97f16e9f7f83b664)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: avoid Replay settings writes during Expert render`](https://github.com/lgs1920/studio/commit/717f1f29f8aa07251e55cdddbce4424940c2fda3)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: render Expert Replay with drone-star`](https://github.com/lgs1920/studio/commit/868bfb033e7c7e09130f6016f6f7af011ec0b92a)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: keep error copy actions in dialog header`](https://github.com/lgs1920/studio/commit/adf0e6e4bb35786117c9b8fb6bd7980a9b3a35d0)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`refactor: migrate store subscriptions to Valtio 3`](https://github.com/lgs1920/studio/commit/a2dcd44028d455d7c862d1ab67b0ed3493fbe15e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: persist Replay Expert panel positions`](https://github.com/lgs1920/studio/commit/d0372a5c659e1d71815dd883e6a96d8d58a6b7c5)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`feat: add winter light and dark themes`](https://github.com/lgs1920/studio/commit/37ac6a4dc78fd10917d15fbba8de88da5bef52ba)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`feat: add Journey snow settings and rendering`](https://github.com/lgs1920/studio/commit/a553b0929f294872eb56216bda1888dc82d972a2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`fix: keep Replay loading animation inside its frame`](https://github.com/lgs1920/studio/commit/7b9d3f6ea5ec629c3916b0c260b6d788abe8c0bd)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`test: verify Fix Path point ownership`](https://github.com/lgs1920/studio/commit/1ed7fe54d0f319434c12e456057764d367dbef08)
+
+- Recorded automatically from Git history.
+
+## 2026-12-25 — [`docs: update Replay and POI work notes`](https://github.com/lgs1920/studio/commit/8d4d9fd8b3ab01f2235f7abf15fd8aa5bbcd122d)
+
+- Recorded automatically from Git history.
+
+## 2026-12-26 — [`fix: handle Valtio snapshots in optional snapshot hook`](https://github.com/lgs1920/studio/commit/2b22b26e53dd2a70a9ad0b9f685b673798f477c1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-26 — [`fix: fade Replay preparation animation`](https://github.com/lgs1920/studio/commit/d3b108ecea3318e3abc6473c196b85da388bf4bc)
+
+- Recorded automatically from Git history.
+
+## 2026-12-26 — [`feat: add configurable global fog layer`](https://github.com/lgs1920/studio/commit/a34ed92c35a39fd910bfec0d1da0b100ec3946e4)
+
+- Recorded automatically from Git history.
+
+## 2026-12-26 — [`docs: guard drawer lifecycle event handling`](https://github.com/lgs1920/studio/commit/9e2fb598972c6650752e0bc22636065a9ceef88e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-26 — [`docs: explain bubbling drawer hide events`](https://github.com/lgs1920/studio/commit/437ec54d725e95843db9df086450d3e596a008b6)
+
+- Recorded automatically from Git history.
+
+## 2026-12-26 — [`feat: move snow settings to application scope`](https://github.com/lgs1920/studio/commit/de485c29ac0874adeef44e25e2806a53468375e1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`fix: place LGS scrollbar in right gutter`](https://github.com/lgs1920/studio/commit/9b02d4456a9d52e490453a45a30fc6423972574a)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`feat: expand application weather controls and rendering`](https://github.com/lgs1920/studio/commit/aacec434a191ff9c9b63c358337b7fc0a4cd15d2)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`docs: clarify Web Awesome settings row conventions`](https://github.com/lgs1920/studio/commit/f85c79a255e0b048129ba7afd8339e04d60d74f5)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`feat: preview weather controls and export snow`](https://github.com/lgs1920/studio/commit/cd466d65c450b9e2c942fa1da7c535b8790fa096)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`fix: apply overlays to active 3D base`](https://github.com/lgs1920/studio/commit/a6ebe2167e2e6eb8266c4e6acfa7a62cb0dc6a8e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`feat: allow editing Basic Replay dynamic stats`](https://github.com/lgs1920/studio/commit/cdc8ec89b336c0f187e5a9e0cc428baba1c41463)
+
+- Recorded automatically from Git history.
+
+## 2026-12-27 — [`fix: improve journey fog continuity`](https://github.com/lgs1920/studio/commit/5fb64261ea7ba8ae0ae0b3088fe9e4a088fac6d6)
+
+- Recorded automatically from Git history.
