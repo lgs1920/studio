@@ -15,23 +15,44 @@
  ******************************************************************************/
 
 import {CloudControls} from '@Components/MainUI/CloudControls'
-import {makeCloudLayer, makeCloudScene, normalizeCloudState} from '@Core/ui/clouds/CloudState'
+import {
+    CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene, normalizeCloudState,
+} from '@Core/ui/clouds/CloudState'
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {useState} from 'react'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => {
     /** Render a labeled select for the cloud-control interaction test. */
-    const WaSelect = ({label, value, onChange, disabled, children}) => (
-        <label>
-            {label}
-            <select aria-label={label} value={value} onChange={onChange} disabled={disabled}>{children}</select>
-        </label>
-    )
+    const WaSelect = ({label, value, onChange, disabled, children}) => {
+        const selectChildren = Array.isArray(children) ? children : [children]
+        const selectedIcon = selectChildren.find(child => child?.props?.slot === 'start')
+        const options = selectChildren.filter(child => child?.props?.slot !== 'start')
+
+        return (
+            <label>
+                {label}
+                {selectedIcon}
+                <select aria-label={label} value={value} onChange={onChange} disabled={disabled}>{options}</select>
+            </label>
+        )
+    }
     /** Render one native option for the mocked Web Awesome select. */
     const WaOption = ({value, children}) => <option value={value}>{children}</option>
     /** Render cloud settings card content without Web Awesome shadow DOM. */
-    const WaCard = ({children}) => <section>{children}</section>
+    const WaCard = ({children, _appearance, ...props}) => <article {...props}>{children}</article>
+    /** Render a native button for Web Awesome action controls. */
+    const WaButton = ({children, _appearance, _variant, _size, ...props}) => (
+        <button type="button" {...props}>{children}</button>
+    )
+    /** Render a labeled cloud count badge. */
+    const WaBadge = ({children, _appearance, _variant, ...props}) => <span {...props}>{children}</span>
+    /** Render an empty-state callout without Web Awesome shadow DOM. */
+    const WaCallout = ({children, className, _open, _variant}) => <div className={className}>{children}</div>
+    /** Render a decorative icon placeholder for cloud actions. */
+    const WaIcon = ({name, _variant, _slot, ...props}) => <span data-icon-name={name} {...props}/>
+    /** Keep tooltip content out of the test DOM while preserving the wrapper. */
+    const WaTooltip = () => null
     /** Render a native checkbox for the cloud layer switch. */
     const WaSwitch = ({checked, onChange, children, disabled}) => (
         <label>
@@ -57,8 +78,28 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         </label>
     )
 
-    return {WaCard, WaDivider: () => null, WaOption, WaSelect, WaSlider, WaSwitch}
+    return {
+        WaBadge, WaButton, WaCallout, WaCard, WaDivider: () => null, WaIcon, WaOption, WaSelect, WaSlider, WaSwitch,
+        WaTooltip,
+    }
 })
+
+/** Create a native-like drag transfer object for cloud selector interactions. */
+const makeDataTransfer = () => {
+    const values = new Map()
+    const dataTransfer = {
+        types: [],
+        effectAllowed: '',
+        dropEffect: '',
+        setData: (type, value) => {
+            values.set(type, value)
+            dataTransfer.types = Array.from(values.keys())
+        },
+        getData: type => values.get(type) ?? '',
+    }
+
+    return dataTransfer
+}
 
 /** Render cloud controls with the same normalization used by application settings. */
 const CloudControlsHarness = ({initialCloud}) => {
@@ -71,6 +112,102 @@ const CloudControlsHarness = ({initialCloud}) => {
 
 describe('cloud controls', () => {
     afterEach(() => cleanup())
+
+    it('shows six cloud thumbnails with a count for each cloud kind', () => {
+        render(<CloudControls cloud={makeCloudScene('fair')} unitSystem={0} onUpdate={vi.fn()}/>)
+
+        const gallery = screen.getByRole('list', {name: 'Cloud types'})
+        expect(within(gallery).getAllByRole('listitem')).toHaveLength(6)
+        expect(within(gallery).getByRole('img', {name: 'Cumulus clouds'}).getAttribute('src'))
+            .toBe('/assets/images/clouds/cumulus.webp')
+        expect(within(gallery).getAllByLabelText('1 active layer')).toHaveLength(2)
+        expect(within(gallery).getAllByLabelText('0 active layers')).toHaveLength(4)
+    })
+
+    it('keeps cloud type selection out of the active layer settings', () => {
+        render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
+
+        expect(screen.getByRole('heading', {name: 'Layer settings · Cumulus'})).toBeTruthy()
+        expect(screen.queryByRole('combobox', {name: 'Cloud type'})).toBeNull()
+    })
+
+    it('adds duplicate kinds, selects the new layer, and keeps the count current', () => {
+        render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
+
+        const addStratus = screen.getByRole('button', {name: 'Add cloud layer: Stratus'})
+        fireEvent.click(addStratus)
+        fireEvent.click(addStratus)
+
+        expect(screen.getByRole('heading', {name: 'Layer settings · Stratus'})).toBeTruthy()
+        expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('350')
+        const stratusCard = within(screen.getByRole('list', {name: 'Cloud types'}))
+            .getByRole('img', {name: 'Stratus clouds'}).closest('li')
+        expect(within(stratusCard).getByLabelText('2 active layers').textContent).toBe('2')
+        expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Layer 1 · Stratus')
+        expect(addStratus.disabled).toBe(true)
+    })
+
+    it('removes one selected occurrence of a duplicated cloud kind', () => {
+        const initialCloud = {
+            ...makeCloudScene('mixed'),
+            scene: 'custom',
+            layers: [
+                {...makeCloudLayer('stratus', 1), id: 'selected-stratus', base: 350},
+                {...makeCloudLayer('stratus', 2), id: 'other-stratus', base: 750},
+                {...makeCloudLayer('cirrus', 3), id: 'cirrus-layer'},
+            ],
+        }
+        render(<CloudControlsHarness initialCloud={initialCloud}/>)
+
+        fireEvent.click(screen.getByRole('button', {name: 'Remove cloud layer: Stratus'}))
+
+        const stratusCard = within(screen.getByRole('list', {name: 'Cloud types'}))
+            .getByRole('img', {name: 'Stratus clouds'}).closest('li')
+        expect(within(stratusCard).getByLabelText('1 active layer').textContent).toBe('1')
+        expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('750')
+        expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Layer 1 · Stratus')
+    })
+
+    it('toggles layer visibility and shows the empty state after the final removal', () => {
+        render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
+
+        fireEvent.click(screen.getByRole('button', {name: 'Hide Cumulus layer 1'}))
+        expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Hidden')
+        fireEvent.click(screen.getByRole('button', {name: 'Show Cumulus layer 1'}))
+        expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Shown')
+
+        fireEvent.click(screen.getByRole('button', {name: 'Remove cloud layer: Cumulus layer 1'}))
+        expect(screen.getByRole('heading', {name: 'Layer settings · Cirrus'})).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', {name: 'Remove cloud layer: Cirrus layer 1'}))
+
+        expect(screen.getByText('No cloud layer selected')).toBeTruthy()
+        expect(screen.queryByRole('slider', {name: 'Base altitude'})).toBeNull()
+    })
+
+    it('adds a thumbnail dropped into the selector and removes a layer dropped onto the gallery', () => {
+        render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
+
+        const gallery = screen.getByRole('list', {name: 'Cloud types'})
+        const selector = screen.getByRole('list', {name: 'Selected cloud layers'})
+        const cloudCard = within(gallery).getByRole('img', {name: 'Stratus clouds'}).closest('article')
+        const addTransfer = makeDataTransfer()
+
+        fireEvent.dragStart(cloudCard, {dataTransfer: addTransfer})
+        fireEvent.dragOver(selector, {dataTransfer: addTransfer})
+        fireEvent.drop(selector, {dataTransfer: addTransfer})
+
+        expect(screen.getByRole('heading', {name: 'Layer settings · Stratus'})).toBeTruthy()
+        expect(within(selector).getAllByRole('listitem')).toHaveLength(3)
+
+        const activeLayer = within(selector).getByText(/Layer \d+ · Stratus/).closest('article')
+        const removeTransfer = makeDataTransfer()
+        fireEvent.dragStart(activeLayer, {dataTransfer: removeTransfer})
+        fireEvent.dragOver(gallery, {dataTransfer: removeTransfer})
+        fireEvent.drop(gallery, {dataTransfer: removeTransfer})
+
+        expect(within(selector).getAllByRole('listitem')).toHaveLength(2)
+        expect(within(gallery).getAllByLabelText('0 active layers')).toHaveLength(4)
+    })
 
     it('offers eight compass bearings and saves the selected wind-from direction', () => {
         const cloud = makeCloudScene('fair')
@@ -91,6 +228,25 @@ describe('cloud controls', () => {
         })
     })
 
+    it('rotates a location arrow for every wind option and the selected direction', () => {
+        render(<CloudControls cloud={makeCloudScene('fair')} unitSystem={0} onUpdate={vi.fn()}/>)
+
+        const windDirection = screen.getByRole('combobox', {name: 'Wind direction'})
+        const selectedIcon = windDirection.closest('label').querySelector('.cloud-wind-direction-icon')
+        const optionArrows = within(windDirection).getAllByRole('option').map(option => {
+            const icon = option.querySelector('.cloud-wind-direction-icon')
+            return {label: option.textContent, name: icon.dataset.iconName, transform: icon.style.transform}
+        })
+
+        expect(selectedIcon.dataset.iconName).toBe('location-arrow-up')
+        expect(selectedIcon.style.transform).toBe('rotate(270deg)')
+        expect(optionArrows).toEqual(CLOUD_WIND_DIRECTIONS.map(({label, degrees}) => ({
+            label,
+            name: 'location-arrow-up',
+            transform: `rotate(${(degrees + 180) % 360}deg)`,
+        })))
+    })
+
     it('reorders layers after a base altitude edit and keeps the selected layer active', () => {
         const initialCloud = {
             ...makeCloudScene('mixed'),
@@ -104,11 +260,11 @@ describe('cloud controls', () => {
 
         const activeLayers = screen.getByRole('list', {name: 'Selected cloud layers'})
         /** Read visible cloud-layer names in their rendered order. */
-        const readLayerLabels = () => within(activeLayers).getAllByRole('button')
-            .map(button => button.querySelector('span').textContent)
+        const readLayerLabels = () => Array.from(activeLayers.querySelectorAll('.cloud-layer-option-label'))
+            .map(label => label.textContent)
 
         expect(readLayerLabels()).toEqual(['Layer 1 · Stratus', 'Layer 2 · Cirrus'])
-        fireEvent.click(within(activeLayers).getByRole('button', {name: /Stratus/}))
+        fireEvent.click(within(activeLayers).getByRole('button', {name: /Layer 1 · Stratus/}))
         fireEvent.change(screen.getByRole('slider', {name: 'Base altitude'}), {target: {value: '10000'}})
 
         expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('10000')

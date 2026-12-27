@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-11
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-27
  *
  *
  * Copyright © 2026 LGS1920
@@ -110,6 +110,19 @@ describe('useWebAwesomeKits', () => {
 
         expect(source).toMatch(/^data:image\/svg\+xml,/)
         expect(decodeURIComponent(source.slice('data:image/svg+xml,'.length))).toContain('data-prefix="far"')
+    })
+
+    it('bundles the regular location-arrow-up icon independently of the remote Kit', () => {
+        registerLGS1920IconLibrary()
+
+        const [, options] = mocks.registerIconLibrary.mock.calls.find(
+            ([libraryName]) => libraryName === 'default',
+        )
+        const source = options.resolver('location-arrow-up', 'classic', 'regular')
+
+        expect(source).toMatch(/^data:image\/svg\+xml,/)
+        expect(decodeURIComponent(source.slice('data:image/svg+xml,'.length))).toContain('data-prefix="far"')
+        expect(mocks.defaultResolver).not.toHaveBeenCalled()
     })
 
     it.each(['arrows-up-down', 'arrows-left-right', 'lasso', 'square-dashed', 'magnifying-glass-plus', 'magnifying-glass-minus', 'arrow-rotate-left', 'arrow-rotate-right'])('bundles the solid %s cursor icon independently of the remote Kit', name => {

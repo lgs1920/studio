@@ -20,15 +20,25 @@ import {
     normalizeCloudWindDirection, sortCloudLayersByBase,
 } from '@Core/ui/clouds/CloudState'
 import { resolveCloudControlUnits } from '@Core/ui/clouds/CloudControlUnits'
-import { UI_ACTIONS } from '@Core/ui/metadata/uiActionCatalog'
+import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
 import { INTERNATIONAL } from '@Utils/UnitUtils'
 import {
-    WaCard, WaDivider, WaSelect, WaSlider, WaSwitch, WaOption,
+    WaBadge, WaButton, WaCallout, WaCard, WaDivider, WaIcon, WaOption, WaSelect, WaSlider, WaSwitch, WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
-import { useEffect, useState } from 'react'
+import { useId, useState } from 'react'
 
 const CLOUD_KIND_DRAG_TYPE = 'application/x-lgs1920-cloud-kind'
 const CLOUD_LAYER_DRAG_TYPE = 'application/x-lgs1920-cloud-layer'
+
+/** Local NOAA thumbnails keyed by the cloud-kind identifiers used by the simulator. */
+const CLOUD_KIND_IMAGES = Object.freeze({
+    cumulus: '/assets/images/clouds/cumulus.webp',
+    stratocumulus: '/assets/images/clouds/stratocumulus.webp',
+    stratus: '/assets/images/clouds/stratus.webp',
+    altocumulus: '/assets/images/clouds/altocumulus.webp',
+    cirrus: '/assets/images/clouds/cirrus.webp',
+    cumulonimbus: '/assets/images/clouds/cumulonimbus.webp',
+})
 
 /** Réglages d'une couche nuageuse et échelles de leurs valeurs stockées. */
 const CLOUD_LAYER_FIELDS = Object.freeze([
@@ -100,20 +110,40 @@ const CloudSlider = ({
     )
 }
 
+/** Render an accessible Web Awesome icon button with its matching tooltip. */
+const CloudActionButton = ({id, label, icon, onClick, disabled = false, variant = 'neutral'}) => (
+    <>
+        <WaButton
+            id={id}
+            className="cloud-action-button"
+            size="xs"
+            appearance="plain"
+            variant={variant}
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+        >
+            <WaIcon {...icon} aria-hidden="true"/>
+        </WaButton>
+        <WaTooltip for={id} placement="top">{label}</WaTooltip>
+    </>
+)
+
 /** Render cloud simulator settings in the weather drawer. */
 export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSystem = INTERNATIONAL}) => {
-    const [selectedLayerId, setSelectedLayerId] = useState(cloud.layers[0]?.id ?? '')
-    const [selectedKind, setSelectedKind] = useState(Object.keys(CLOUD_KINDS)[0] ?? '')
+    const [selectedLayerId, setSelectedLayerId] = useState(sortCloudLayersByBase(cloud.layers)[0]?.id ?? '')
     const [dropTarget, setDropTarget] = useState(null)
+    const tooltipIdPrefix = 'cloud-controls-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const layers = sortCloudLayersByBase(cloud.layers)
-    const selectedLayer = layers.find(layer => layer.id === selectedLayerId)
-    const layerEditor = selectedLayer ?? makeCloudLayer(selectedKind, nextCloudLayerSeed(cloud.layers))
+    const selectedLayer = layers.find(layer => layer.id === selectedLayerId) ?? layers[0]
+    const selectedWindDirection = selectedLayer ? normalizeCloudWindDirection(selectedLayer.windDirection) : 0
+    const selectedWindArrowRotation = (selectedWindDirection + 180) % 360
 
-    useEffect(() => {
-        setSelectedLayerId(currentId => cloud.layers.some(layer => layer.id === currentId)
-            ? currentId
-            : (sortCloudLayersByBase(cloud.layers)[0]?.id ?? ''))
-    }, [cloud.layers])
+    /** Build a unique tooltip target identifier for one rendered cloud action. */
+    const getActionId = (entityId, action) => {
+        const safeEntityId = String(entityId).replace(/[^a-zA-Z0-9_-]/g, '-')
+        return tooltipIdPrefix + '-' + safeEntityId + '-' + action
+    }
 
     /** Build a full cloud update for the selected layer. */
     const getLayerUpdate = patch => {
@@ -173,7 +203,7 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
         apply(patch)
     }
 
-    /** Ajouter le type sélectionné si la limite de quatre couches le permet. */
+    /** Add one cloud layer when the simulator still has capacity. */
     const addLayer = kind => {
         if (!Object.hasOwn(CLOUD_KINDS, kind) || cloud.layers.length >= MAX_CLOUD_LAYERS) {
             return
@@ -183,39 +213,66 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
         const layer = makeCloudLayer(kind, seed)
         onUpdate({scene: 'custom', layers: sortCloudLayersByBase([...layers, layer])})
         setSelectedLayerId(layer.id)
-        setSelectedKind(kind)
     }
 
-    /** Supprimer la couche déposée et conserver une sélection valide. */
+    /** Remove one layer and keep the nearest remaining layer selected. */
     const removeLayer = layerId => {
-        const layer = layers.find(candidate => candidate.id === layerId)
-        if (!layer) {
+        const removedIndex = layers.findIndex(candidate => candidate.id === layerId)
+        if (removedIndex < 0) {
             return
         }
 
         const remainingLayers = sortCloudLayersByBase(layers.filter(candidate => candidate.id !== layerId))
         onUpdate({scene: 'custom', layers: remainingLayers})
-        setSelectedKind(layer.kind)
-        setSelectedLayerId(currentId => currentId === layerId ? (remainingLayers.at(-1)?.id ?? '') : currentId)
+        const nextIndex = Math.min(removedIndex, remainingLayers.length - 1)
+        const nextLayerId = remainingLayers[nextIndex]?.id ?? ''
+        setSelectedLayerId(currentId => currentId === layerId ? nextLayerId : currentId)
     }
 
-    /** Commencer à déplacer un type de nuage depuis la liste des choix. */
+    /** Remove one occurrence of a cloud kind, preferring its selected layer. */
+    const removeCloudKind = kind => {
+        const matchingLayers = layers.filter(layer => layer.kind === kind)
+        const layer = matchingLayers.find(candidate => candidate.id === selectedLayer?.id) ?? matchingLayers[0]
+        if (layer) {
+            removeLayer(layer.id)
+        }
+    }
+
+    /** Toggle the visibility of one cloud layer without changing the selection. */
+    const toggleLayerVisibility = layerId => {
+        const layer = layers.find(candidate => candidate.id === layerId)
+        if (!layer) {
+            return
+        }
+
+        onUpdate({
+            scene: 'custom',
+            layers: sortCloudLayersByBase(layers.map(candidate => candidate.id === layerId
+                ? {...candidate, enabled: !candidate.enabled}
+                : candidate)),
+        })
+    }
+
+    /** Start dragging a cloud kind toward the active-layer selector. */
     const startKindDrag = (event, kind) => {
         event.dataTransfer.effectAllowed = 'copy'
         event.dataTransfer.setData(CLOUD_KIND_DRAG_TYPE, kind)
-        setSelectedKind(kind)
     }
 
-    /** Commencer à déplacer une couche active vers les choix pour la supprimer. */
+    /** Start dragging one active layer toward the cloud-kind gallery for removal. */
     const startLayerDrag = (event, layerId) => {
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData(CLOUD_LAYER_DRAG_TYPE, layerId)
         setSelectedLayerId(layerId)
     }
 
-    /** Autoriser le dépôt d'un type dans la liste des couches actives. */
+    /** Allow a cloud-kind card to be dropped into the active-layer selector. */
     const allowLayerDrop = event => {
         if (cloud.layers.length >= MAX_CLOUD_LAYERS) {
+            return
+        }
+
+        if (!Array.from(event.dataTransfer.types ?? []).includes(CLOUD_KIND_DRAG_TYPE)) {
             return
         }
 
@@ -224,22 +281,26 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
         setDropTarget('layers')
     }
 
-    /** Autoriser le dépôt d'une couche active dans la liste des choix. */
-    const allowChoiceDrop = event => {
+    /** Allow an active layer to be dropped onto the cloud-kind gallery for removal. */
+    const allowGalleryDrop = event => {
+        if (!Array.from(event.dataTransfer.types ?? []).includes(CLOUD_LAYER_DRAG_TYPE)) {
+            return
+        }
+
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
-        setDropTarget('choices')
+        setDropTarget('gallery')
     }
 
-    /** Ajouter le type déposé dans la liste des couches actives. */
+    /** Add the cloud kind dropped into the active-layer selector. */
     const handleLayerDrop = event => {
         event.preventDefault()
         setDropTarget(null)
         addLayer(event.dataTransfer.getData(CLOUD_KIND_DRAG_TYPE))
     }
 
-    /** Supprimer la couche déposée dans la liste des choix. */
-    const handleChoiceDrop = event => {
+    /** Remove the active layer dropped onto the cloud-kind gallery. */
+    const handleGalleryDrop = event => {
         event.preventDefault()
         setDropTarget(null)
         removeLayer(event.dataTransfer.getData(CLOUD_LAYER_DRAG_TYPE))
@@ -254,7 +315,7 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 
         const scene = makeCloudScene(sceneName)
         onUpdate({scene: scene.scene, layers: sortCloudLayersByBase(scene.layers)})
-        setSelectedLayerId(scene.layers[0]?.id ?? '')
+        setSelectedLayerId(sortCloudLayersByBase(scene.layers)[0]?.id ?? '')
     }
 
     /** Enregistrer un réglage général du rendu des nuages. */
@@ -341,137 +402,217 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 
             <WaCard className="weather-settings-card" appearance="plain">
                 <div className="weather-settings-controls">
-                    <div className="cloud-layer-lists">
-                        <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-choices-title">
-                            <h4 id="cloud-layer-choices-title">Cloud types</h4>
-                            <ul
-                                className="cloud-layer-list"
-                                data-drop-active={dropTarget === 'choices'}
-                                aria-label="Available cloud types"
-                                onDragOver={allowChoiceDrop}
-                                onDrop={handleChoiceDrop}
-                            >
-                                {Object.entries(CLOUD_KINDS).map(([kind, cloudKind]) => (
+                    <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-choices-title">
+                        <h4 className="cloud-layer-panel-title" id="cloud-layer-choices-title">Cloud types</h4>
+                        <ul
+                            className="cloud-kind-gallery wa-grid wa-gap-xs"
+                            data-drop-active={dropTarget === 'gallery'}
+                            aria-label="Cloud types"
+                            onDragOver={allowGalleryDrop}
+                            onDrop={handleGalleryDrop}
+                            onDragLeave={() => setDropTarget(null)}
+                        >
+                            {Object.entries(CLOUD_KINDS).map(([kind, cloudKind]) => {
+                                const kindLayerCount = layers.filter(layer => layer.kind === kind).length
+                                const canAddLayer = layers.length < MAX_CLOUD_LAYERS
+                                const addLabel = UI_ACTIONS.addCloudLayer.label + ': ' + cloudKind.label
+                                const removeLabel = UI_ACTIONS.removeCloudLayer.label + ': ' + cloudKind.label
+
+                                return (
                                     <li key={kind}>
-                                        <button
-                                            type="button"
-                                            className="cloud-layer-list-item"
-                                            draggable={cloud.layers.length < MAX_CLOUD_LAYERS}
-                                            aria-pressed={selectedKind === kind}
-                                            onClick={() => setSelectedKind(kind)}
-                                            onKeyDown={event => {
-                                                if (event.key === 'Enter' || event.key === ' ') {
-                                                    event.preventDefault()
-                                                    addLayer(kind)
-                                                }
-                                            }}
+                                        <WaCard
+                                            className="cloud-kind-card"
+                                            appearance="outlined"
+                                            draggable={canAddLayer}
                                             onDragStart={event => startKindDrag(event, kind)}
                                             onDragEnd={() => setDropTarget(null)}
                                         >
-                                            <span>{cloudKind.label}</span>
-                                            <small>{cloudKind.description}</small>
-                                        </button>
+                                            <div className="cloud-kind-image-frame" slot="media">
+                                                <img
+                                                    className="cloud-kind-image"
+                                                    src={CLOUD_KIND_IMAGES[kind]}
+                                                    alt={cloudKind.label + ' clouds'}
+                                                    loading="lazy"
+                                                />
+                                                <WaBadge
+                                                    className="cloud-kind-count"
+                                                    variant="brand"
+                                                    appearance="filled"
+                                                    aria-label={kindLayerCount + (kindLayerCount === 1
+                                                        ? ' active layer'
+                                                        : ' active layers')}
+                                                >
+                                                    {kindLayerCount}
+                                                </WaBadge>
+                                            </div>
+                                            <div className="cloud-kind-card-content wa-stack wa-gap-2xs">
+                                                <h5 className="cloud-kind-title">{cloudKind.label}</h5>
+                                                <div className="cloud-kind-actions wa-cluster wa-gap-2xs wa-justify-content-end">
+                                                    <CloudActionButton
+                                                        id={getActionId(kind, 'add')}
+                                                        label={addLabel}
+                                                        icon={UI_ACTIONS.addCloudLayer.icon}
+                                                        variant="brand"
+                                                        disabled={!canAddLayer}
+                                                        onClick={() => addLayer(kind)}
+                                                    />
+                                                    {kindLayerCount > 0 && (
+                                                        <CloudActionButton
+                                                            id={getActionId(kind, 'remove')}
+                                                            label={removeLabel}
+                                                            icon={UI_ACTIONS.removeCloudLayer.icon}
+                                                            variant="danger"
+                                                            onClick={() => removeCloudKind(kind)}
+                                                        />
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </WaCard>
                                     </li>
-                                ))}
-                            </ul>
-                        </section>
-                        <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-active-title">
-                            <h4 id="cloud-layer-active-title">
-                                Active layers <span>{cloud.layers.length} / {MAX_CLOUD_LAYERS}</span>
-                            </h4>
+                                )
+                            })}
+                        </ul>
+                    </section>
+
+                    <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-active-title">
+                        <h4 className="cloud-layer-panel-title wa-split wa-align-items-center" id="cloud-layer-active-title">
+                            <span>Active layers</span>
+                            <span>{layers.length} / {MAX_CLOUD_LAYERS}</span>
+                        </h4>
+                        {layers.length > 0 ? (
                             <ul
-                                className="cloud-layer-list"
+                                className="cloud-layer-selector wa-stack wa-gap-2xs"
                                 data-drop-active={dropTarget === 'layers'}
                                 aria-label="Selected cloud layers"
                                 onDragOver={allowLayerDrop}
                                 onDrop={handleLayerDrop}
+                                onDragLeave={() => setDropTarget(null)}
                             >
-                                {layers.map((layer, index) => (
-                                    <li key={layer.id}>
-                                        <button
-                                            type="button"
-                                            className="cloud-layer-list-item"
-                                            draggable
-                                            aria-pressed={selectedLayerId === layer.id}
-                                            onClick={() => setSelectedLayerId(layer.id)}
-                                            onKeyDown={event => {
-                                                if (event.key === 'Backspace' || event.key === 'Delete') {
-                                                    event.preventDefault()
-                                                    removeLayer(layer.id)
-                                                }
-                                            }}
-                                            onDragStart={event => startLayerDrag(event, layer.id)}
-                                            onDragEnd={() => setDropTarget(null)}
-                                        >
-                                            <span>Layer {index + 1} · {CLOUD_KINDS[layer.kind].label}</span>
-                                            <small>{layer.enabled ? 'Enabled' : 'Disabled'}</small>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        </section>
-                    </div>
-                    <h4 className="cloud-layer-settings-title">Layer settings</h4>
-                    <WaSwitch
-                        size="xs"
-                        label-at-start
-                        disabled={!selectedLayer}
-                        checked={selectedLayer?.enabled === true}
-                        onChange={event => updateLayer({enabled: event?.target?.checked === true})}
-                    >
-                        {UI_ACTIONS.enableSelectedCloudLayer.label}
-                    </WaSwitch>
-                    <WaSelect
-                        label="Cloud type"
-                        label-at-start
-                        disabled={!selectedLayer}
-                        value={layerEditor.kind}
-                        onChange={event => {
-                            const kind = getCloudControlValue(event)
-                            if (Object.hasOwn(CLOUD_KINDS, kind)) {
-                                updateLayer({kind})
-                            }
-                        }}
-                    >
-                        {Object.entries(CLOUD_KINDS).map(([kind, cloudKind]) => (
-                            <WaOption key={kind} value={kind}>{cloudKind.label}</WaOption>
-                        ))}
-                    </WaSelect>
-                    <WaSelect
-                        label="Wind direction"
-                        label-at-start
-                        disabled={!selectedLayer}
-                        value={String(normalizeCloudWindDirection(layerEditor.windDirection))}
-                        onChange={event => {
-                            const direction = Number(getCloudControlValue(event))
-                            if (CLOUD_WIND_DIRECTIONS.some(option => option.degrees === direction)) {
-                                updateLayer({windDirection: direction})
-                            }
-                        }}
-                    >
-                        {CLOUD_WIND_DIRECTIONS.map(({label, degrees}) => (
-                            <WaOption key={degrees} value={String(degrees)}>{label}</WaOption>
-                        ))}
-                    </WaSelect>
-                    {CLOUD_LAYER_FIELDS.map(field => {
-                        const units = resolveCloudControlUnits(field, unitSystem)
+                                {layers.map((layer, index) => {
+                                    const cloudKind = CLOUD_KINDS[layer.kind]
+                                    const isSelected = selectedLayer?.id === layer.id
+                                    const visibilityAction = layer.enabled ? UI_ACTIONS.hide : UI_ACTIONS.show
+                                    const visibilityLabel = visibilityAction.label + ' ' + cloudKind.label
+                                        + ' layer ' + (index + 1)
+                                    const removeLabel = UI_ACTIONS.removeCloudLayer.label + ': '
+                                        + cloudKind.label + ' layer ' + (index + 1)
 
-                        return (
-                            <CloudSlider
-                                key={field.key}
-                                label={field.label}
-                                value={layerEditor[field.key] * units.valueScale}
-                                minimum={units.minimum}
-                                maximum={units.maximum}
-                                step={units.step}
-                                unit={units.unit}
-                                disabled={!selectedLayer}
-                                onInput={setLayerValue(field.key, units.valueScale, previewLayer)}
-                                onChange={setLayerValue(field.key, units.valueScale)}
-                                onCancelInput={onCancelInput}
-                            />
-                        )
-                    })}
+                                    return (
+                                        <li key={layer.id}>
+                                            <WaCard
+                                                className="cloud-layer-option"
+                                                appearance={isSelected ? 'filled-outlined' : 'outlined'}
+                                                data-selected={isSelected}
+                                                draggable
+                                                onDragStart={event => startLayerDrag(event, layer.id)}
+                                                onDragEnd={() => setDropTarget(null)}
+                                            >
+                                                <div className="cloud-layer-option-content wa-split wa-align-items-center wa-gap-xs">
+                                                    <WaButton
+                                                        className="cloud-layer-option-select"
+                                                        appearance="plain"
+                                                        aria-pressed={isSelected}
+                                                        onClick={() => setSelectedLayerId(layer.id)}
+                                                    >
+                                                        <span className="cloud-layer-option-label">
+                                                            Layer {index + 1} · {cloudKind.label}
+                                                        </span>
+                                                        <small>
+                                                            {layer.enabled ? 'Shown' : 'Hidden'}
+                                                            {' · '}
+                                                            {formatCloudValue(layer.base, 'm')}
+                                                        </small>
+                                                    </WaButton>
+                                                    <div className="cloud-layer-option-actions wa-cluster wa-gap-2xs wa-align-items-center">
+                                                        <CloudActionButton
+                                                            id={getActionId(layer.id, 'visibility')}
+                                                            label={visibilityLabel}
+                                                            icon={visibilityAction.icon}
+                                                            onClick={() => toggleLayerVisibility(layer.id)}
+                                                        />
+                                                        <CloudActionButton
+                                                            id={getActionId(layer.id, 'remove')}
+                                                            label={removeLabel}
+                                                            icon={UI_ACTIONS.removeCloudLayer.icon}
+                                                            variant="danger"
+                                                            onClick={() => removeLayer(layer.id)}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </WaCard>
+                                        </li>
+                                    )
+                                })}
+                            </ul>
+                        ) : (
+                            <WaCallout
+                                className="weather-settings-empty-state cloud-layer-empty-state"
+                                open
+                                variant="neutral"
+                            >
+                                <WaIcon slot="icon" {...UI_ACTIONS.enableClouds.icon} aria-hidden="true"/>
+                                <strong>No cloud layer selected</strong>
+                                <p>Add a cloud type above to create a layer.</p>
+                            </WaCallout>
+                        )}
+                    </section>
+
+                    {selectedLayer && (
+                        <section className="cloud-layer-editor" aria-labelledby="cloud-layer-settings-title">
+                            <h4 className="cloud-layer-settings-title" id="cloud-layer-settings-title">
+                                Layer settings · {CLOUD_KINDS[selectedLayer.kind].label}
+                            </h4>
+                            <WaSelect
+                                label="Wind direction"
+                                label-at-start
+                                value={String(selectedWindDirection)}
+                                onChange={event => {
+                                    const direction = Number(getCloudControlValue(event))
+                                    if (CLOUD_WIND_DIRECTIONS.some(option => option.degrees === direction)) {
+                                        updateLayer({windDirection: direction})
+                                    }
+                                }}
+                            >
+                                <WaIcon
+                                    {...UI_ICONS.windDirection}
+                                    className="cloud-wind-direction-icon"
+                                    slot="start"
+                                    style={{transform: `rotate(${selectedWindArrowRotation}deg)`}}
+                                    aria-hidden="true"
+                                />
+                                {CLOUD_WIND_DIRECTIONS.map(({label, degrees}) => (
+                                    <WaOption key={degrees} value={String(degrees)}>
+                                        <WaIcon
+                                            {...UI_ICONS.windDirection}
+                                            className="cloud-wind-direction-icon"
+                                            slot="start"
+                                            style={{transform: `rotate(${(degrees + 180) % 360}deg)`}}
+                                            aria-hidden="true"
+                                        />
+                                        {label}
+                                    </WaOption>
+                                ))}
+                            </WaSelect>
+                            {CLOUD_LAYER_FIELDS.map(field => {
+                                const units = resolveCloudControlUnits(field, unitSystem)
+
+                                return (
+                                    <CloudSlider
+                                        key={field.key}
+                                        label={field.label}
+                                        value={selectedLayer[field.key] * units.valueScale}
+                                        minimum={units.minimum}
+                                        maximum={units.maximum}
+                                        step={units.step}
+                                        unit={units.unit}
+                                        onInput={setLayerValue(field.key, units.valueScale, previewLayer)}
+                                        onChange={setLayerValue(field.key, units.valueScale)}
+                                        onCancelInput={onCancelInput}
+                                    />
+                                )
+                            })}
+                        </section>
+                    )}
                 </div>
             </WaCard>
         </div>

@@ -120,79 +120,179 @@
     margin: 0;
 }
 
-.cloud-layer-lists {
-    display: grid;
-    align-items: start;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--lgs-gutter-s);
-}
-
 .cloud-layer-list-panel {
     display: flex;
     flex-direction: column;
     min-width: 0;
     gap: var(--lgs-gutter-xs);
+
+    & h4 {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0;
+        gap: var(--lgs-gutter-xs);
+    }
 }
 
-.cloud-layer-list-panel h4 {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin: 0;
-    gap: var(--lgs-gutter-xs);
-}
-
-.cloud-layer-list {
-    display: flex;
-    flex-direction: column;
+.cloud-kind-gallery,
+.cloud-layer-selector {
     margin: 0;
     padding: var(--lgs-gutter-xs);
-    gap: var(--lgs-gutter-xs);
     list-style: none;
     border: var(--lgs-border-s);
     border-radius: var(--lgs-border-radius-s);
     background: var(--wa-color-surface-default);
     transition: border-color 120ms ease, background-color 120ms ease;
+
+    &[data-drop-active="true"] {
+        border-color: var(--wa-color-brand-60);
+        background: var(--wa-color-surface-lowered);
+    }
+
+    & li {
+        min-width: 0;
+    }
 }
 
-.cloud-layer-list[data-drop-active="true"] {
-    border-color: var(--wa-color-brand-60);
-    background: var(--wa-color-surface-lowered);
+.cloud-kind-gallery {
+    /* Fit three compact image cards inside the weather drawer when space allows. */
+    --min-column-size: 7rem;
 }
 
-.cloud-layer-list li {
+.cloud-kind-card {
     min-width: 0;
-}
-
-.cloud-layer-list-item {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    width: 100%;
-    min-width: 0;
-    padding: var(--lgs-gutter-xs);
-    gap: var(--lgs-gutter-xxs);
-    border: 1px solid transparent;
-    border-radius: var(--lgs-border-radius-xs);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: left;
     cursor: grab;
+
+    &::part(media) {
+        overflow: hidden;
+        aspect-ratio: 3 / 2;
+        background: var(--wa-color-surface-lowered);
+    }
+
+    &::part(body) {
+        padding: var(--lgs-gutter-xxs) var(--lgs-gutter-xs);
+    }
+
+    &:active {
+        cursor: grabbing;
+    }
 }
 
-.cloud-layer-list-item[aria-pressed="true"] {
-    border-color: var(--wa-color-brand-60);
-    background: var(--wa-color-surface-lowered);
+.cloud-kind-image-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
 }
 
-.cloud-layer-list-item:active {
-    cursor: grabbing;
+.cloud-kind-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 
-.cloud-layer-list-item small {
+.cloud-kind-count {
+    position: absolute;
+    inset-block-start: var(--lgs-gutter-xxs);
+    inset-inline-end: var(--lgs-gutter-xxs);
+}
+
+.cloud-kind-card-content {
+    min-width: 0;
+}
+
+.cloud-kind-title {
+    overflow: hidden;
+    margin: 0;
     font-size: var(--lgs-font-size-s);
-    opacity: 0.75;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cloud-kind-actions {
+    min-height: var(--wa-space-m);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease;
+}
+
+.cloud-kind-gallery {
+    & li:hover .cloud-kind-actions,
+    & li:focus-within .cloud-kind-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+.cloud-action-button {
+    flex: 0 0 auto;
+}
+
+.cloud-layer-option {
+    min-width: 0;
+    cursor: grab;
+    transition: background-color 120ms ease, border-color 120ms ease;
+
+    &::part(body) {
+        padding: var(--lgs-gutter-xxs) var(--lgs-gutter-xs);
+    }
+
+    &[data-selected="true"] {
+        border-color: var(--wa-color-brand-60);
+        background: var(--wa-color-surface-lowered);
+    }
+
+    &:active {
+        cursor: grabbing;
+    }
+}
+
+.cloud-layer-option-content {
+    min-width: 0;
+}
+
+.cloud-layer-option-select {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    &::part(button) {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+        width: 100%;
+        padding: var(--lgs-gutter-xxs);
+        text-align: left;
+    }
+
+    & small {
+        color: var(--wa-color-text-quiet);
+        font-size: var(--lgs-font-size-s);
+    }
+}
+
+.cloud-layer-option-label {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cloud-layer-option-actions {
+    flex: 0 0 auto;
+}
+
+.cloud-wind-direction-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    transform-origin: center;
+}
+
+.cloud-layer-selector {
+    & li:focus-within .cloud-layer-option {
+        border-color: var(--wa-color-brand-60);
+    }
 }
 
 .cloud-layer-settings-title {
@@ -201,6 +301,19 @@
 
 .weather-settings-empty-state {
     margin: 0;
+}
+
+.cloud-layer-empty-state {
+    & p {
+        margin-block-end: 0;
+    }
+}
+
+@media (hover: none) {
+    .cloud-kind-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 .weather-settings-tint-slider {

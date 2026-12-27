@@ -42,6 +42,7 @@ export const UI_ICONS = Object.freeze({
     copyCoordinates: iconProps('copy'),
     paste: iconProps('paste'),
     compass: iconProps('compass'),
+    windDirection: iconProps('location-arrow-up'),
     drone: iconProps('drone', 'solid'),
     droneExpert: iconProps('drone-star', 'solid', {library: 'lgs1920'}),
     elevationProfile: iconProps('chart-fft'),
@@ -325,6 +326,14 @@ export const UI_ACTIONS = Object.freeze({
     enableClouds: {
         label: 'Enable clouds',
         icon: iconProps('cloud'),
+    },
+    addCloudLayer: {
+        label: 'Add cloud layer',
+        icon: iconProps('circle-plus'),
+    },
+    removeCloudLayer: {
+        label: 'Remove cloud layer',
+        icon: UI_ICONS.remove,
     },
     enableSelectedCloudLayer: {
         label: 'Enable selected cloud layer',
