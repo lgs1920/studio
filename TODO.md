@@ -23,7 +23,13 @@
 
 - verifier les effets spéciaux (virages, rolls )
 
+- prendre en compte fog, snow, cloud
 
-### Animation overlay Replay
+### Neige
 
-A revoir pour ne pas la couper
+A tester
+fixer overlays
+
+### Nuages et couleur du ciel
+
+on continue
