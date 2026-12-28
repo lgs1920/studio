@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -793,7 +793,7 @@ export const WeatherControls = () => {
                     </div>
                 </TabPanel>
                 <TabPanel name="cloud">
-                    <div className="weather-settings-tab-scroll">
+                    <div className="weather-settings-tab-scroll weather-settings-tab-scroll--cloud">
                         <LGSScrollbars>
                             <WaCallout
                                 className="weather-settings-experimental-warning"

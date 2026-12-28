@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -111,6 +111,19 @@ describe('application weather settings', () => {
         window.requestAnimationFrame = previousRequestAnimationFrame
         window.cancelAnimationFrame = previousCancelAnimationFrame
         globalThis.lgs = previousLgs
+    })
+
+    it('lets the cloud settings scroll area use the available viewport height', () => {
+        const weather = proxy({
+            snow: {enabled: false},
+            fog: {enabled: false},
+            cloud: {enabled: true},
+        })
+        globalThis.lgs = {settings: {ui: {weather}, unitSystem: proxy({current: 0})}}
+
+        const {container} = render(<WeatherControls/>)
+
+        expect(container.querySelector('.weather-settings-tab-scroll--cloud')).toBeTruthy()
     })
 
     it('persists full fog continuity independently of intensity', async () => {

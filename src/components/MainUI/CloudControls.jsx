@@ -490,70 +490,78 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                             <span>{layers.length} / {MAX_CLOUD_LAYERS}</span>
                         </h4>
                         {layers.length > 0 ? (
-                            <ul
-                                className="cloud-layer-selector wa-stack wa-gap-2xs"
+                            <fieldset
+                                className="cloud-layer-selector"
                                 data-drop-active={dropTarget === 'layers'}
-                                aria-label="Selected cloud layers"
                                 onDragOver={allowLayerDrop}
                                 onDrop={handleLayerDrop}
                                 onDragLeave={() => setDropTarget(null)}
                             >
-                                {layers.map((layer, index) => {
-                                    const cloudKind = CLOUD_KINDS[layer.kind]
-                                    const isSelected = selectedLayer?.id === layer.id
-                                    const visibilityAction = layer.enabled ? UI_ACTIONS.hide : UI_ACTIONS.show
-                                    const visibilityLabel = visibilityAction.label + ' ' + cloudKind.label
-                                        + ' layer ' + (index + 1)
-                                    const removeLabel = UI_ACTIONS.removeCloudLayer.label + ': '
-                                        + cloudKind.label + ' layer ' + (index + 1)
+                                <legend className="screen-reader-only">Selected cloud layers</legend>
+                                <ul className="cloud-layer-option-list wa-stack wa-gap-2xs"
+                                    aria-label="Selected cloud layers">
+                                    {layers.map((layer, index) => {
+                                        const cloudKind = CLOUD_KINDS[layer.kind]
+                                        const isSelected = selectedLayer?.id === layer.id
+                                        const visibilityAction = layer.enabled ? UI_ACTIONS.hide : UI_ACTIONS.show
+                                        const visibilityLabel = visibilityAction.label + ' ' + cloudKind.label
+                                            + ' layer ' + (index + 1)
+                                        const removeLabel = UI_ACTIONS.removeCloudLayer.label + ': '
+                                            + cloudKind.label + ' layer ' + (index + 1)
 
-                                    return (
-                                        <li key={layer.id}>
-                                            <WaCard
-                                                className="cloud-layer-option"
-                                                appearance={isSelected ? 'filled-outlined' : 'outlined'}
-                                                data-selected={isSelected}
-                                                draggable
-                                                onDragStart={event => startLayerDrag(event, layer.id)}
-                                                onDragEnd={() => setDropTarget(null)}
-                                            >
-                                                <div className="cloud-layer-option-content wa-split wa-align-items-center wa-gap-xs">
-                                                    <WaButton
-                                                        className="cloud-layer-option-select"
-                                                        appearance="plain"
-                                                        aria-pressed={isSelected}
-                                                        onClick={() => setSelectedLayerId(layer.id)}
-                                                    >
-                                                        <span className="cloud-layer-option-label">
-                                                            Layer {index + 1} · {cloudKind.label}
-                                                        </span>
-                                                        <small>
-                                                            {layer.enabled ? 'Shown' : 'Hidden'}
-                                                            {' · '}
-                                                            {formatCloudValue(layer.base, 'm')}
-                                                        </small>
-                                                    </WaButton>
-                                                    <div className="cloud-layer-option-actions wa-cluster wa-gap-2xs wa-align-items-center">
-                                                        <CloudActionButton
-                                                            id={getActionId(layer.id, 'visibility')}
-                                                            label={visibilityLabel}
-                                                            icon={visibilityAction.icon}
-                                                            onClick={() => toggleLayerVisibility(layer.id)}
-                                                        />
-                                                        <CloudActionButton
-                                                            id={getActionId(layer.id, 'remove')}
-                                                            label={removeLabel}
-                                                            icon={UI_ACTIONS.removeCloudLayer.icon}
-                                                            variant="danger"
-                                                            onClick={() => removeLayer(layer.id)}
-                                                        />
+                                        return (
+                                            <li key={layer.id}>
+                                                <WaCard
+                                                    className="cloud-layer-option"
+                                                    appearance={isSelected ? 'filled-outlined' : 'outlined'}
+                                                    data-selected={isSelected}
+                                                    draggable
+                                                    onDragStart={event => startLayerDrag(event, layer.id)}
+                                                    onDragEnd={() => setDropTarget(null)}
+                                                >
+                                                    <div className="cloud-layer-option-content wa-split wa-align-items-center wa-gap-xs">
+                                                        <label className="cloud-layer-option-select">
+                                                            <input
+                                                                className="cloud-layer-option-radio"
+                                                                type="radio"
+                                                                name={tooltipIdPrefix + '-selected-cloud-layer'}
+                                                                value={layer.id}
+                                                                checked={isSelected}
+                                                                aria-label={'Layer ' + (index + 1) + ' · '
+                                                                    + cloudKind.label}
+                                                                onChange={() => setSelectedLayerId(layer.id)}
+                                                            />
+                                                            <span className="cloud-layer-option-label">
+                                                                Layer {index + 1} · {cloudKind.label}
+                                                            </span>
+                                                            <small>
+                                                                {layer.enabled ? 'Shown' : 'Hidden'}
+                                                                {' · '}
+                                                                {formatCloudValue(layer.base, 'm')}
+                                                            </small>
+                                                        </label>
+                                                        <div className="cloud-layer-option-actions wa-cluster wa-gap-2xs wa-align-items-center">
+                                                            <CloudActionButton
+                                                                id={getActionId(layer.id, 'visibility')}
+                                                                label={visibilityLabel}
+                                                                icon={visibilityAction.icon}
+                                                                onClick={() => toggleLayerVisibility(layer.id)}
+                                                            />
+                                                            <CloudActionButton
+                                                                id={getActionId(layer.id, 'remove')}
+                                                                label={removeLabel}
+                                                                icon={UI_ACTIONS.removeCloudLayer.icon}
+                                                                variant="danger"
+                                                                onClick={() => removeLayer(layer.id)}
+                                                            />
+                                                        </div>
                                                     </div>
-                                                </div>
-                                            </WaCard>
-                                        </li>
-                                    )
-                                })}
-                            </ul>
+                                                </WaCard>
+                                            </li>
+                                        )
+                                    })}
+                                </ul>
+                            </fieldset>
                         ) : (
                             <WaCallout
                                 className="weather-settings-empty-state cloud-layer-empty-state"

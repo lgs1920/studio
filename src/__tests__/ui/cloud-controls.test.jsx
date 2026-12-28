@@ -167,6 +167,21 @@ describe('cloud controls', () => {
         expect(screen.queryByRole('combobox', {name: 'Cloud type'})).toBeNull()
     })
 
+    it('uses a native radio list to select the active cloud layer', () => {
+        render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
+
+        const selectionGroup = screen.getByRole('group', {name: 'Selected cloud layers'})
+        const cumulusOption = within(selectionGroup).getByRole('radio', {name: 'Layer 1 · Cumulus'})
+        const cirrusOption = within(selectionGroup).getByRole('radio', {name: 'Layer 2 · Cirrus'})
+
+        expect(cumulusOption.checked).toBe(true)
+        expect(cirrusOption.checked).toBe(false)
+        fireEvent.click(cirrusOption)
+
+        expect(cirrusOption.checked).toBe(true)
+        expect(screen.getByRole('heading', {name: 'Layer settings · Cirrus'})).toBeTruthy()
+    })
+
     it('adds duplicate kinds, selects the new layer, and keeps the count current', () => {
         render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
 
@@ -300,7 +315,7 @@ describe('cloud controls', () => {
             .map(label => label.textContent)
 
         expect(readLayerLabels()).toEqual(['Layer 1 · Stratus', 'Layer 2 · Cirrus'])
-        fireEvent.click(within(activeLayers).getByRole('button', {name: /Layer 1 · Stratus/}))
+        fireEvent.click(within(activeLayers).getByRole('radio', {name: 'Layer 1 · Stratus'}))
         fireEvent.change(screen.getByRole('slider', {name: 'Base altitude'}), {target: {value: '10000'}})
 
         expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('10000')

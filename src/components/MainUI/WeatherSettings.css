@@ -54,6 +54,10 @@
     width: 100%;
     height: clamp(6rem, calc(100dvh - 25rem), 36rem);
     min-width: 0;
+
+    &.weather-settings-tab-scroll--cloud {
+        height: max(6rem, calc(100dvh - 25rem));
+    }
 }
 
 .weather-settings-toggles {
@@ -136,9 +140,11 @@
 }
 
 .cloud-layer-selector {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
     margin: 0;
     padding: var(--lgs-gutter-xs);
-    list-style: none;
     border: var(--lgs-border-s);
     border-radius: var(--lgs-border-radius-s);
     background: var(--wa-color-surface-default);
@@ -148,6 +154,12 @@
         border-color: var(--wa-color-brand-60);
         background: var(--wa-color-surface-lowered);
     }
+}
+
+.cloud-layer-option-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 .cloud-kind-gallery {
@@ -299,26 +311,35 @@
 }
 
 .cloud-layer-option-select {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: var(--lgs-gutter-xxs) var(--lgs-gutter-xs);
     flex: 1 1 auto;
     min-width: 0;
+    padding: var(--lgs-gutter-xxs);
+    cursor: pointer;
+    text-align: left;
 
-    &::part(button) {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        justify-content: flex-start;
-        width: 100%;
-        padding: var(--lgs-gutter-xxs);
-        text-align: left;
+    & input {
+        grid-column: 1;
+        grid-row: 1 / 3;
+        width: 1em;
+        height: 1em;
+        margin: 0;
+        accent-color: var(--wa-color-brand-60);
     }
 
     & small {
+        grid-column: 2;
         color: var(--wa-color-text-quiet);
         font-size: var(--lgs-font-size-s);
     }
 }
 
 .cloud-layer-option-label {
+    grid-column: 2;
     overflow: hidden;
     max-width: 100%;
     text-overflow: ellipsis;
