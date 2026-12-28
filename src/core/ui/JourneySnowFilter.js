@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -107,11 +107,21 @@ export const createSnowFrame = (Cesium, origin) => {
     return {center, east, north}
 }
 
-/** Keep hillshade stable across camera movements and scene clock changes. */
+/** Build matching globe and tileset snow hillshade functions with brightness-adaptive relief. */
 const snowHillshade = `
+    float snowBrightnessExponent(float lightPercent) {
+      return exp2((100.0 - clamp(lightPercent, 50.0, 250.0)) / 75.0);
+    }
+
     vec3 snowLightColor(vec3 color, float lightPercent) {
-      float brightnessExponent = exp2((100.0 - clamp(lightPercent, 50.0, 250.0)) / 75.0);
+      float brightnessExponent = snowBrightnessExponent(lightPercent);
       return pow(max(color, vec3(0.0)), vec3(brightnessExponent));
+    }
+
+    float snowReliefNormalization(float lightPercent) {
+      float brightnessExponent = snowBrightnessExponent(lightPercent);
+      float brightnessSensitivity = brightnessExponent * pow(0.86, brightnessExponent - 1.0);
+      return 0.15 * max(brightnessSensitivity, 0.25);
     }
 
     vec3 snowHillshade(
@@ -124,7 +134,11 @@ const snowHillshade = `
       // Measure exposure relative to flat snow, preserving small changes around level ground.
       vec3 tilt = surfaceEC - verticalEC;
       float exposure = dot(tilt, keyEC);
-      float relief = exposure * inversesqrt(0.0225 + exposure * exposure);
+      // Narrow the relief response as brightness gamma compresses shadow contrast.
+      float reliefNormalization = snowReliefNormalization(lightPercent);
+      float relief = exposure * inversesqrt(
+        reliefNormalization * reliefNormalization + exposure * exposure
+      );
       relief *= clamp(shadowPercent, 0.0, 500.0) / 100.0;
       float baseLight = 0.60 + 0.16 * dot(verticalEC, keyEC);
       float sunlight = baseLight + (relief > 0.0 ? 1.0 - baseLight : 1.05 * baseLight) * relief;
