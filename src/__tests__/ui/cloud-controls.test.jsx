@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -39,11 +39,32 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     }
     /** Render one native option for the mocked Web Awesome select. */
     const WaOption = ({value, children}) => <option value={value}>{children}</option>
+    /** Render a labeled Web Awesome carousel with its configured navigation settings. */
+    const WaCarousel = ({
+        children, loop, navigation, orientation, 'slides-per-page': slidesPerPage, 'slides-per-move': slidesPerMove,
+        ...props
+    }) => (
+        <section
+            role="group"
+            data-loop={loop ? 'true' : 'false'}
+            data-navigation={navigation ? 'true' : 'false'}
+            data-orientation={orientation}
+            data-slides-per-page={slidesPerPage}
+            data-slides-per-move={slidesPerMove}
+            {...props}
+        >
+            {children}
+        </section>
+    )
+    /** Render one slide in the mocked Web Awesome carousel. */
+    const WaCarouselItem = ({children, ...props}) => <div {...props}>{children}</div>
     /** Render cloud settings card content without Web Awesome shadow DOM. */
     const WaCard = ({children, _appearance, ...props}) => <article {...props}>{children}</article>
     /** Render a native button for Web Awesome action controls. */
-    const WaButton = ({children, _appearance, _variant, _size, ...props}) => (
-        <button type="button" {...props}>{children}</button>
+    const WaButton = ({children, appearance, variant, size, ...props}) => (
+        <button type="button" data-appearance={appearance} data-variant={variant} data-size={size} {...props}>
+            {children}
+        </button>
     )
     /** Render a labeled cloud count badge. */
     const WaBadge = ({children, _appearance, _variant, ...props}) => <span {...props}>{children}</span>
@@ -51,8 +72,10 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     const WaCallout = ({children, className, _open, _variant}) => <div className={className}>{children}</div>
     /** Render a decorative icon placeholder for cloud actions. */
     const WaIcon = ({name, _variant, _slot, ...props}) => <span data-icon-name={name} {...props}/>
-    /** Keep tooltip content out of the test DOM while preserving the wrapper. */
-    const WaTooltip = () => null
+    /** Render tooltip text in a queryable wrapper for cloud action assertions. */
+    const WaTooltip = ({for: target, placement, children}) => (
+        <span data-tooltip-for={target} data-placement={placement}>{children}</span>
+    )
     /** Render a native checkbox for the cloud layer switch. */
     const WaSwitch = ({checked, onChange, children, disabled}) => (
         <label>
@@ -79,8 +102,8 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     )
 
     return {
-        WaBadge, WaButton, WaCallout, WaCard, WaDivider: () => null, WaIcon, WaOption, WaSelect, WaSlider, WaSwitch,
-        WaTooltip,
+        WaBadge, WaButton, WaCallout, WaCard, WaCarousel, WaCarouselItem, WaDivider: () => null, WaIcon, WaOption,
+        WaSelect, WaSlider, WaSwitch, WaTooltip,
     }
 })
 
@@ -116,10 +139,23 @@ describe('cloud controls', () => {
     it('shows six cloud thumbnails with a count for each cloud kind', () => {
         render(<CloudControls cloud={makeCloudScene('fair')} unitSystem={0} onUpdate={vi.fn()}/>)
 
-        const gallery = screen.getByRole('list', {name: 'Cloud types'})
-        expect(within(gallery).getAllByRole('listitem')).toHaveLength(6)
-        expect(within(gallery).getByRole('img', {name: 'Cumulus clouds'}).getAttribute('src'))
-            .toBe('/assets/images/clouds/cumulus.webp')
+        const gallery = screen.getByRole('group', {name: 'Cloud types'})
+        expect(gallery.dataset.orientation).toBe('horizontal')
+        expect(gallery.dataset.slidesPerPage).toBe('3')
+        expect(gallery.dataset.slidesPerMove).toBe('1')
+        expect(gallery.dataset.loop).toBe('true')
+        expect(gallery.dataset.navigation).toBe('true')
+        expect(within(gallery).getAllByRole('img')).toHaveLength(6)
+        const cumulusCard = within(gallery).getByRole('img', {name: 'Cumulus clouds'}).closest('article')
+        expect(within(cumulusCard).getByRole('img').getAttribute('src')).toBe('/assets/images/clouds/cumulus.webp')
+        const cumulusOverlay = cumulusCard.querySelector('.cloud-kind-overlay')
+        expect(cumulusOverlay).toBeTruthy()
+        expect(within(cumulusCard).queryByRole('heading', {name: 'Cumulus'})).toBeNull()
+        const cloudActionButtons = within(cumulusOverlay).getAllByRole('button')
+        expect(cloudActionButtons.map(button => button.dataset.appearance)).toEqual(['filled', 'filled'])
+        expect(cloudActionButtons.map(button => button.dataset.variant)).toEqual(['brand', 'danger'])
+        expect(Array.from(cumulusCard.querySelectorAll('[data-tooltip-for]'))
+            .map(tooltip => tooltip.textContent)).toEqual(['Cumulus', 'Cumulus'])
         expect(within(gallery).getAllByLabelText('1 active layer')).toHaveLength(2)
         expect(within(gallery).getAllByLabelText('0 active layers')).toHaveLength(4)
     })
@@ -140,8 +176,8 @@ describe('cloud controls', () => {
 
         expect(screen.getByRole('heading', {name: 'Layer settings · Stratus'})).toBeTruthy()
         expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('350')
-        const stratusCard = within(screen.getByRole('list', {name: 'Cloud types'}))
-            .getByRole('img', {name: 'Stratus clouds'}).closest('li')
+        const stratusCard = within(screen.getByRole('group', {name: 'Cloud types'}))
+            .getByRole('img', {name: 'Stratus clouds'}).closest('.cloud-kind-slide')
         expect(within(stratusCard).getByLabelText('2 active layers').textContent).toBe('2')
         expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Layer 1 · Stratus')
         expect(addStratus.disabled).toBe(true)
@@ -161,8 +197,8 @@ describe('cloud controls', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Remove cloud layer: Stratus'}))
 
-        const stratusCard = within(screen.getByRole('list', {name: 'Cloud types'}))
-            .getByRole('img', {name: 'Stratus clouds'}).closest('li')
+        const stratusCard = within(screen.getByRole('group', {name: 'Cloud types'}))
+            .getByRole('img', {name: 'Stratus clouds'}).closest('.cloud-kind-slide')
         expect(within(stratusCard).getByLabelText('1 active layer').textContent).toBe('1')
         expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('750')
         expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Layer 1 · Stratus')
@@ -187,7 +223,7 @@ describe('cloud controls', () => {
     it('adds a thumbnail dropped into the selector and removes a layer dropped onto the gallery', () => {
         render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
 
-        const gallery = screen.getByRole('list', {name: 'Cloud types'})
+        const gallery = screen.getByRole('group', {name: 'Cloud types'})
         const selector = screen.getByRole('list', {name: 'Selected cloud layers'})
         const cloudCard = within(gallery).getByRole('img', {name: 'Stratus clouds'}).closest('article')
         const addTransfer = makeDataTransfer()

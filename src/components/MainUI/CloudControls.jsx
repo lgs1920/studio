@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,7 +23,8 @@ import { resolveCloudControlUnits } from '@Core/ui/clouds/CloudControlUnits'
 import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
 import { INTERNATIONAL } from '@Utils/UnitUtils'
 import {
-    WaBadge, WaButton, WaCallout, WaCard, WaDivider, WaIcon, WaOption, WaSelect, WaSlider, WaSwitch, WaTooltip,
+    WaBadge, WaButton, WaCallout, WaCard, WaCarousel, WaCarouselItem, WaDivider, WaIcon, WaOption, WaSelect, WaSlider,
+    WaSwitch, WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
 import { useId, useState } from 'react'
 
@@ -111,13 +112,15 @@ const CloudSlider = ({
 }
 
 /** Render an accessible Web Awesome icon button with its matching tooltip. */
-const CloudActionButton = ({id, label, icon, onClick, disabled = false, variant = 'neutral'}) => (
+const CloudActionButton = ({
+    id, label, icon, onClick, disabled = false, variant = 'neutral', appearance = 'plain', tooltipLabel = label,
+}) => (
     <>
         <WaButton
             id={id}
             className="cloud-action-button"
             size="xs"
-            appearance="plain"
+            appearance={appearance}
             variant={variant}
             aria-label={label}
             disabled={disabled}
@@ -125,7 +128,7 @@ const CloudActionButton = ({id, label, icon, onClick, disabled = false, variant 
         >
             <WaIcon {...icon} aria-hidden="true"/>
         </WaButton>
-        <WaTooltip for={id} placement="top">{label}</WaTooltip>
+        <WaTooltip for={id} placement="top">{tooltipLabel}</WaTooltip>
     </>
 )
 
@@ -404,10 +407,15 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                 <div className="weather-settings-controls">
                     <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-choices-title">
                         <h4 className="cloud-layer-panel-title" id="cloud-layer-choices-title">Cloud types</h4>
-                        <ul
-                            className="cloud-kind-gallery wa-grid wa-gap-xs"
+                        <WaCarousel
+                            className="cloud-kind-gallery"
+                            orientation="horizontal"
+                            navigation
+                            loop
+                            slides-per-page="3"
+                            slides-per-move="1"
+                            aria-labelledby="cloud-layer-choices-title"
                             data-drop-active={dropTarget === 'gallery'}
-                            aria-label="Cloud types"
                             onDragOver={allowGalleryDrop}
                             onDrop={handleGalleryDrop}
                             onDragLeave={() => setDropTarget(null)}
@@ -419,15 +427,14 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                                 const removeLabel = UI_ACTIONS.removeCloudLayer.label + ': ' + cloudKind.label
 
                                 return (
-                                    <li key={kind}>
-                                        <WaCard
+                                    <WaCarouselItem className="cloud-kind-slide" key={kind}>
+                                        <article
                                             className="cloud-kind-card"
-                                            appearance="outlined"
                                             draggable={canAddLayer}
                                             onDragStart={event => startKindDrag(event, kind)}
                                             onDragEnd={() => setDropTarget(null)}
                                         >
-                                            <div className="cloud-kind-image-frame" slot="media">
+                                            <div className="cloud-kind-image-frame">
                                                 <img
                                                     className="cloud-kind-image"
                                                     src={CLOUD_KIND_IMAGES[kind]}
@@ -444,34 +451,37 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                                                 >
                                                     {kindLayerCount}
                                                 </WaBadge>
-                                            </div>
-                                            <div className="cloud-kind-card-content wa-stack wa-gap-2xs">
-                                                <h5 className="cloud-kind-title">{cloudKind.label}</h5>
-                                                <div className="cloud-kind-actions wa-cluster wa-gap-2xs wa-justify-content-end">
-                                                    <CloudActionButton
-                                                        id={getActionId(kind, 'add')}
-                                                        label={addLabel}
-                                                        icon={UI_ACTIONS.addCloudLayer.icon}
-                                                        variant="brand"
-                                                        disabled={!canAddLayer}
-                                                        onClick={() => addLayer(kind)}
-                                                    />
-                                                    {kindLayerCount > 0 && (
+                                                <div className="cloud-kind-overlay">
+                                                    <div className="cloud-kind-actions">
                                                         <CloudActionButton
-                                                            id={getActionId(kind, 'remove')}
-                                                            label={removeLabel}
-                                                            icon={UI_ACTIONS.removeCloudLayer.icon}
-                                                            variant="danger"
-                                                            onClick={() => removeCloudKind(kind)}
+                                                            id={getActionId(kind, 'add')}
+                                                            label={addLabel}
+                                                            icon={UI_ACTIONS.addCloudLayer.icon}
+                                                            variant="brand"
+                                                            appearance="filled"
+                                                            tooltipLabel={cloudKind.label}
+                                                            disabled={!canAddLayer}
+                                                            onClick={() => addLayer(kind)}
                                                         />
-                                                    )}
+                                                        {kindLayerCount > 0 && (
+                                                            <CloudActionButton
+                                                                id={getActionId(kind, 'remove')}
+                                                                label={removeLabel}
+                                                                icon={UI_ACTIONS.removeCloudLayer.icon}
+                                                                variant="danger"
+                                                                appearance="filled"
+                                                                tooltipLabel={cloudKind.label}
+                                                                onClick={() => removeCloudKind(kind)}
+                                                            />
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </WaCard>
-                                    </li>
+                                        </article>
+                                    </WaCarouselItem>
                                 )
                             })}
-                        </ul>
+                        </WaCarousel>
                     </section>
 
                     <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-active-title">

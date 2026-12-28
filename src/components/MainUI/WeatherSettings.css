@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-28
  *
  *
  * Copyright © 2026 LGS1920
@@ -135,7 +135,6 @@
     }
 }
 
-.cloud-kind-gallery,
 .cloud-layer-selector {
     margin: 0;
     padding: var(--lgs-gutter-xs);
@@ -149,33 +148,76 @@
         border-color: var(--wa-color-brand-60);
         background: var(--wa-color-surface-lowered);
     }
-
-    & li {
-        min-width: 0;
-    }
 }
 
 .cloud-kind-gallery {
-    /* Fit three compact image cards inside the weather drawer when space allows. */
-    --min-column-size: 7rem;
+    /* Keep square thumbnails and leave room for their hover outlines inside the scrollport. */
+    --aspect-ratio: 1 / 1;
+    --slide-gap: var(--lgs-gutter-xxs);
+    --scroll-hint: var(--lgs-gutter-xxs);
+
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+
+    &::part(carousel) {
+        min-width: 0;
+        gap: var(--wa-space-2xs);
+    }
+
+    &::part(scroll-container) {
+        /* Set the three-card slide width explicitly in the WebAwesome scroll part. */
+        grid-auto-columns: calc((100% - var(--slide-gap) - var(--slide-gap)) / 3) !important;
+    }
+
+    &[data-drop-active="true"]::part(carousel) {
+        outline: var(--lgs-border-s);
+        outline-color: var(--wa-color-brand-60);
+        outline-offset: var(--lgs-gutter-xxs);
+        border-radius: var(--wa-border-radius-m);
+    }
+}
+
+.cloud-kind-slide {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: calc(var(--lgs-gutter-xxs) + 1px);
 }
 
 .cloud-kind-card {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
     min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    aspect-ratio: 1 / 1;
+    border-radius: var(--wa-border-radius-m);
+    background: var(--wa-color-surface-lowered);
     cursor: grab;
-
-    &::part(media) {
-        overflow: hidden;
-        aspect-ratio: 3 / 2;
-        background: var(--wa-color-surface-lowered);
-    }
-
-    &::part(body) {
-        padding: var(--lgs-gutter-xxs) var(--lgs-gutter-xs);
-    }
+    transition: outline-color 0.3s ease, box-shadow 0.3s ease, transform 0.2s ease;
+    outline: 2px solid transparent;
+    outline-offset: 1px;
 
     &:active {
         cursor: grabbing;
+    }
+
+    &:hover,
+    &:focus-within {
+        outline: 2px solid var(--wa-color-brand-50);
+        box-shadow: var(--wa-shadow-l);
+    }
+
+    &:hover .cloud-kind-overlay,
+    &:focus-within .cloud-kind-overlay {
+        opacity: 1;
+        pointer-events: auto;
     }
 }
 
@@ -198,28 +240,32 @@
     inset-inline-end: var(--lgs-gutter-xxs);
 }
 
-.cloud-kind-card-content {
-    min-width: 0;
-}
-
-.cloud-kind-title {
-    overflow: hidden;
-    margin: 0;
-    font-size: var(--lgs-font-size-s);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.cloud-kind-actions {
-    min-height: var(--wa-space-m);
+.cloud-kind-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--lgs-gutter-xs);
+    padding: var(--lgs-gutter-xs);
+    background: rgb(0 0 0 / 56%);
+    text-align: center;
     opacity: 0;
     pointer-events: none;
     transition: opacity 120ms ease;
 }
 
-.cloud-kind-gallery {
-    & li:hover .cloud-kind-actions,
-    & li:focus-within .cloud-kind-actions {
+.cloud-kind-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--lgs-gutter-xs);
+    min-height: var(--wa-space-m);
+}
+
+@media (hover: none) {
+    .cloud-kind-overlay {
         opacity: 1;
         pointer-events: auto;
     }
@@ -306,13 +352,6 @@
 .cloud-layer-empty-state {
     & p {
         margin-block-end: 0;
-    }
-}
-
-@media (hover: none) {
-    .cloud-kind-actions {
-        opacity: 1;
-        pointer-events: auto;
     }
 }
 
