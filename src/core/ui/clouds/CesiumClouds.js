@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { createCloudNoiseCanvas } from './CloudNoise'
+import { CLOUD_NOISE_ATLAS_SIZE, createCloudNoiseCanvas } from './CloudNoise'
 import { createCloudAnimationScheduler } from './CloudAnimationScheduler'
 import { packCloudLayer, volumeShader, compositeShader } from './CloudShader'
 import {
@@ -57,6 +57,7 @@ export class CesiumClouds {
     #maximumTop = 0
     #volumeScale = 0
     #noise
+    #worker
     #animationScheduler
     #destroyed = false
     #stage
@@ -78,10 +79,22 @@ export class CesiumClouds {
         this.#rotation = new Cesium.Matrix3()
         this.#sun = new Cesium.Cartesian3()
         this.#animationScheduler = createCloudAnimationScheduler(viewer.scene)
-        this.#noise = createCloudNoiseCanvas()
         this.#refresh()
-        this.#build()
-        this.#removeUpdate = viewer.scene.preUpdate.addEventListener(() => this.#tick())
+        const worker = new Worker(new URL('./CloudNoise.worker.js', import.meta.url), {type: 'module'})
+        this.#worker = worker
+        /** Upload the complete texture once, after the map is visible. */
+        const install = event => {
+            worker.terminate()
+            if (this.#destroyed || viewer.isDestroyed?.()) return
+            const size = CLOUD_NOISE_ATLAS_SIZE
+            this.#noise = createCloudNoiseCanvas({width: size, height: size, data: new Uint8ClampedArray(event.data)})
+            this.#build()
+            this.#removeUpdate = viewer.scene.preUpdate.addEventListener(() => this.#tick())
+            viewer.scene.requestRender()
+        }
+        worker.addEventListener('message', install, {once: true})
+        worker.addEventListener('error', () => worker.terminate(), {once: true})
+        worker.postMessage(null)
     }
 
     /** Recompute the packed cloud layers and the active altitude interval. */
@@ -111,12 +124,13 @@ export class CesiumClouds {
         const quality = CLOUD_QUALITY[this.#state.quality]
         const canvas = this.#viewer.scene.canvas
         const drawingPixels = Math.max(1, canvas.width * canvas.height)
-        const budgetScale = Math.sqrt(CLOUD_RENDER_BUDGET.maxVolumePixels / drawingPixels)
+        const pixelLimit = this.#state.layers.length > 4 ? 64000 : 110000
+        const budgetScale = Math.sqrt(Math.min(pixelLimit, CLOUD_RENDER_BUDGET.maxVolumePixels) / drawingPixels)
 
         return {
             scale: Math.min(quality.scale, budgetScale),
-            steps: Math.min(quality.steps, CLOUD_RENDER_BUDGET.maxSteps),
-            stepSize: quality.stepSize,
+            steps: Math.min(14, quality.steps, CLOUD_RENDER_BUDGET.maxSteps),
+            stepSize: Math.min(350, quality.stepSize),
             maxDistance: Math.min(quality.maxDistance, CLOUD_RENDER_BUDGET.maxDistance),
             shadowSteps: Math.min(quality.shadowSteps, CLOUD_RENDER_BUDGET.maxShadowSteps),
         }
@@ -247,7 +261,7 @@ export class CesiumClouds {
         const previousQuality = this.#state.quality
         this.#state = normalizeCloudState(state)
         this.#refresh()
-        if (previousQuality !== this.#state.quality) {
+        if (this.#noise && previousQuality !== this.#state.quality) {
             this.#build()
         }
         this.#updateStageEnabled()
@@ -278,6 +292,7 @@ export class CesiumClouds {
         }
 
         this.#destroyed = true
+        this.#worker?.terminate()
         this.#animationScheduler.destroy()
         this.#removeUpdate?.()
         const viewerAlive = !this.#viewer.isDestroyed?.()

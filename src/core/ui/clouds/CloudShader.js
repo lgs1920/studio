@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -36,6 +36,8 @@ uniform vec4 u_a0; uniform vec4 u_b0; uniform vec4 u_c0;
 uniform vec4 u_a1; uniform vec4 u_b1; uniform vec4 u_c1;
 uniform vec4 u_a2; uniform vec4 u_b2; uniform vec4 u_c2;
 uniform vec4 u_a3; uniform vec4 u_b3; uniform vec4 u_c3;
+uniform vec4 u_a4; uniform vec4 u_b4; uniform vec4 u_c4;
+uniform vec4 u_a5; uniform vec4 u_b5; uniform vec4 u_c5;
 in vec2 v_textureCoordinates;
 const float A = 6378137.0;
 const float B = 6356752.314245;
@@ -93,7 +95,22 @@ float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
   float topNoise = acValueNoise(surface / topScale + seed + 43.0);
   // Reuse the same low-frequency sample for coverage to keep volume sampling cost stable.
   float mask = smoothstep(0.85 - a.z, 1.13 - a.z, topNoise);
-  if (mask < 0.003) return 0.0;
+  if (mask < 0.003 && abs(kind - 1.0) > 0.5) return 0.0;
+  // Blend two cell populations over a synoptic field in Earth-fixed coordinates.
+  if (kind > 0.5 && kind < 1.5) {
+    vec3 n = normalize(surface);
+    vec2 km = vec2(atan(n.y, n.x), asin(clamp(n.z, -1.0, 1.0))) * 6378.137;
+    vec2 cell = texture(u_noise, fract(km / (82.0 * b.y))).gb;
+    float fine = texture(u_noise, fract(km / (31.0 * b.y))).g;
+    float bank = acValueNoise(surface / 18500.0 + seed);
+    float dome = 0.58 * cell.x + 0.22 * fine + 0.20 * topNoise;
+    float moisture = bank * 0.55 + dome * 0.45 + a.z - 1.24;
+    float ceiling = clamp(0.12 + moisture + dome * cell.y * 0.65, 0.08, 1.0);
+    float edge = c.x * (acValueNoise(initialPosition / 280.0 + seed) - 0.5);
+    return a.w * smoothstep(-0.02, 0.17, moisture + edge)
+      * smoothstep(0.0, 0.09, approximateHeight)
+      * (1.0 - smoothstep(ceiling - 0.14, ceiling + 0.04, approximateHeight + edge));
+  }
   float localTop = 1.0 - topRelief * (1.0 - topNoise);
   float h = (alt - a.x) / (a.y * localTop);
   if (h <= 0.0 || h >= 1.0) return 0.0;
@@ -130,6 +147,12 @@ float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
   return clamp(a.w * profile * body, 0.0, 1.5);
 }
 
+vec4 bases[6], winds[6], shapes[6];
+void unpackLayers() {
+  bases = vec4[6](u_a0, u_a1, u_a2, u_a3, u_a4, u_a5);
+  winds = vec4[6](u_b0, u_b1, u_b2, u_b3, u_b4, u_b5);
+  shapes = vec4[6](u_c0, u_c1, u_c2, u_c3, u_c4, u_c5);
+}
 float densityAt(vec3 p, out vec3 up) {
   float alt = altitude(p);
   if (alt < u_minBase || alt > u_maxTop) {
@@ -137,10 +160,11 @@ float densityAt(vec3 p, out vec3 up) {
     return 0.0;
   }
   up = upAt(p);
-  float d = layerDensity(p, alt, up, u_a0, u_b0, u_c0);
-  d += layerDensity(p, alt, up, u_a1, u_b1, u_c1);
-  d += layerDensity(p, alt, up, u_a2, u_b2, u_c2);
-  d += layerDensity(p, alt, up, u_a3, u_b3, u_c3);
+  float d = 0.0;
+  for (int layer = 0; layer < 6; ++layer) {
+    if (alt < bases[layer].x || alt > bases[layer].x + bases[layer].y) continue;
+    d += layerDensity(p, alt, up, bases[layer], winds[layer], shapes[layer]);
+  }
   return min(d, 1.5);
 }
 
@@ -164,9 +188,9 @@ vec3 viewRay(vec2 uv) {
   return normalize(u_eyeToWorld * eye);
 }
 float surfaceDistance(vec2 uv) {
-  float depth = czm_readDepth(depthTexture, uv);
+  float depth = texture(depthTexture, uv).r;
   if (depth >= 0.9999999 || depth <= 0.0) return 1e20;
-  vec4 p = czm_inverseProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
+  vec4 p = czm_windowToEyeCoordinates(czm_viewport.xy + uv * czm_viewport.zw, depth);
   return length(p.xyz / p.w);
 }
 
@@ -174,13 +198,14 @@ float surfaceDistance(vec2 uv) {
 
 /** Integrate cloud density and sunlight along each scene ray. */
 export const volumeShader = common + `
-vec2 spans[8];
+vec3 spans[12];
+int currentLayer;
 int spanCount;
 void addSpan(float lo, float hi, float limit) {
   lo = max(0.0, lo);
   hi = min(limit, hi);
-  if (hi > lo + 0.1 && spanCount < 8) {
-    spans[spanCount] = vec2(lo, hi);
+  if (hi > lo + 0.1 && spanCount < 12) {
+    spans[spanCount] = vec3(lo, hi, float(currentLayer));
     spanCount++;
   }
 }
@@ -206,26 +231,34 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
   float phase = (1.0 - g * g) / pow(max(0.08, 1.0 + g*g - 2.0*g*mu), 1.5);
   phase = min(2.6, 0.45 + 0.28 * phase);
   int samples = 0;
-  for (int i = 0; i < 24; ++i) {
+  for (int i = 0; i < 14; ++i) {
     if (i >= count || trans < 0.012) break;
     samples++;
     vec3 p = cam + ray * (lo + (float(i) + jitter) * ds);
     vec3 up;
-    float rho = densityAt(p, up);
+    up = upAt(p);
+    float rho = layerDensity(p, altitude(p), up, bases[currentLayer], winds[currentLayer], shapes[currentLayer]);
     if (rho < 0.003) continue;
-    float alpha = 1.0 - exp(-rho * SIGMA * ds);
+    float haze = smoothstep(16000.0, 78000.0, length(p - cam));
+    float alpha = (1.0 - exp(-rho * SIGMA * min(ds, 1200.0))) * (1.0 - haze);
     float sunUp = dot(up, u_sun);
-    float sun = exp(-rho * SIGMA * ds * 1.8) * smoothstep(0.0, 0.07, sunUp);
-    vec3 ambient = vec3(0.35, 0.45, 0.59) * (0.65 + 0.35 * (1.0 - rho));
+    float sun = exp(-rho * SIGMA * min(ds, 280.0) * 0.75) * smoothstep(0.0, 0.07, sunUp);
+    vec3 ambient = vec3(0.58, 0.65, 0.76) * (0.65 + 0.35 * (1.0 - rho));
+    float heightFraction = clamp((altitude(p) - bases[currentLayer].x) / bases[currentLayer].y, 0.0, 1.0);
+    float lit = smoothstep(0.03, 0.76, heightFraction + 0.18 * (1.0 - rho));
+    ambient *= 0.72 + 0.45 * lit;
+    sun *= 0.34 + 1.24 * lit;
     vec3 light = ambient + vec3(1.0, 0.94, 0.82) * sun * phase;
     // Soft compression approximates the bright multiple-scattering fill.
     light = light / (1.0 + 0.25 * light);
+    light = mix(light, vec3(0.72, 0.81, 0.91), 1.0 - exp(-length(p - cam) / 85000.0));
     radiance += trans * alpha * light;
     trans *= 1.0 - alpha;
   }
   return samples;
 }
 void main() {
+  unpackLayers();
   vec2 uv = v_textureCoordinates;
   vec3 cam = u_camera * A;
   vec3 ray = viewRay(uv);
@@ -233,44 +266,41 @@ void main() {
   vec2 earth = shellHit(cam, ray, 0.0);
   if (earth.x > 1.0 && earth.x < limit) limit = earth.x;
   spanCount = 0;
-  for (int i = 0; i < 8; ++i) spans[i] = vec2(1e20, -1e20);
-  layerSpans(u_a0, u_c0, cam, ray, limit);
-  layerSpans(u_a1, u_c1, cam, ray, limit);
-  layerSpans(u_a2, u_c2, cam, ray, limit);
-  layerSpans(u_a3, u_c3, cam, ray, limit);
-  for (int i = 0; i < 8; ++i) {
-    for (int j = i + 1; j < 8; ++j) {
-      if (spans[j].x < spans[i].x) {
-        vec2 tmp = spans[i]; spans[i] = spans[j]; spans[j] = tmp;
-      }
+  for (int index = 0; index < 6; ++index) {
+    currentLayer = index;
+    layerSpans(bases[index], shapes[index], cam, ray, limit);
+  }
+  for (int i = 1; i < spanCount; ++i) {
+    vec3 item = spans[i];
+    int j = i;
+    while (j > 0 && spans[j - 1].x > item.x) {
+      spans[j] = spans[j - 1];
+      --j;
     }
+    spans[j] = item;
   }
   float jitter = 0.38 + 0.24 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec3 rgb = vec3(0.0);
   float trans = 1.0;
-  vec2 mergedSpans[8];
+  vec3 mergedSpans[12];
   int mergedSpanCount = 0;
-  vec2 mergedSpan = vec2(1e20, -1e20);
-  for (int i = 0; i < 8; ++i) {
+  for (int i = 0; i < 12; ++i) {
     if (i >= spanCount) break;
-    vec2 s = spans[i];
-    if (mergedSpan.x > mergedSpan.y) mergedSpan = s;
-    else if (s.x <= mergedSpan.y) mergedSpan.y = max(mergedSpan.y, s.y);
-    else {
-      mergedSpans[mergedSpanCount] = mergedSpan;
+    vec3 span = spans[i];
+    int previous = mergedSpanCount - 1;
+    if (previous >= 0 && int(mergedSpans[previous].z) == int(span.z) && span.x <= mergedSpans[previous].y) {
+      mergedSpans[previous].y = max(mergedSpans[previous].y, span.y);
+    } else {
+      mergedSpans[mergedSpanCount] = span;
       mergedSpanCount++;
-      mergedSpan = s;
     }
   }
-  if (mergedSpan.x <= mergedSpan.y) {
-    mergedSpans[mergedSpanCount] = mergedSpan;
-    mergedSpanCount++;
-  }
   int remainingSteps = int(u_steps);
-  for (int i = 0; i < 8; ++i) {
+  for (int i = 0; i < 12; ++i) {
     if (i >= mergedSpanCount || remainingSteps <= 0) break;
     int spansLeft = mergedSpanCount - i;
     int spanBudget = max(1, int(ceil(float(remainingSteps) / float(spansLeft))));
+    currentLayer = int(mergedSpans[i].z);
     int usedSteps = march(mergedSpans[i].x, mergedSpans[i].y, cam, ray, jitter,
                           spanBudget, rgb, trans);
     remainingSteps -= usedSteps;
@@ -298,13 +328,13 @@ vec4 upscale(vec2 uv) {
       float other = surfaceDistance(suv);
       float spatial = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y);
       float relativeDepthDelta = abs(centerDepth - other) / max(1000.0, centerDepth * 0.05);
-      float similarity = 1.0 - smoothstep(0.0, 0.1, relativeDepthDelta);
+      float similarity = 1.0 - smoothstep(0.5, 3.0, relativeDepthDelta);
       float weight = spatial * similarity;
       sum += texelFetch(u_volume, ij, 0) * weight;
       weights += weight;
     }
   }
-  return weights > 0.001 ? sum / weights : vec4(0.0);
+  return weights > 0.001 ? sum / weights : texture(u_volume, uv);
 }
 float groundShadow(vec3 p) {
   float sunUp = dot(upAt(p), u_sun);
@@ -320,6 +350,7 @@ float groundShadow(vec3 p) {
   return mix(0.38, 1.0, exp(-tau));
 }
 void main() {
+  unpackLayers();
   vec2 uv = v_textureCoordinates;
   vec4 scene = texture(colorTexture, uv);
   if (u_shadows > 0.5) {

@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 /** Maximum number of independently configured cloud layers. */
-export const MAX_CLOUD_LAYERS = 4
+export const MAX_CLOUD_LAYERS = 6
 /** Default geometry and wind settings for each supported cloud kind. */
 export const CLOUD_KINDS = Object.freeze({
     cumulus: {
@@ -72,6 +72,8 @@ export const CLOUD_RENDER_BUDGET = Object.freeze({
 })
 /** Available cloud scenes and the cloud kinds used by each preset. */
 export const CLOUD_SCENES = Object.freeze({
+    all: {label: 'All cloud types', kinds: CLOUD_KIND_KEYS},
+    stratocumulus: {label: 'Stratocumulus', kinds: ['stratocumulus']},
     mixed: {label: 'Mixed sky', kinds: ['cumulus', 'altocumulus', 'cirrus']},
     fair: {label: 'Fair weather', kinds: ['cumulus', 'cirrus']},
     overcast: {label: 'Overcast', kinds: ['stratus', 'altocumulus']},
@@ -148,7 +150,14 @@ export const makeCloudScene = (name = 'mixed') => {
     return {
         version: 1,
         scene: selectedScene,
-        layers: sortCloudLayersByBase(scene.kinds.map((kind, index) => makeCloudLayer(kind, index + 1))),
+        layers: sortCloudLayersByBase(scene.kinds.map((kind, index) => {
+            const layer = makeCloudLayer(kind, index + 1)
+            if (selectedScene === 'all') {
+                layer.coverage = {stratus: 0.22, stratocumulus: 0.78, cumulus: 0.42,
+                    altocumulus: 0.38, cirrus: 0.4, cumulonimbus: 0.21}[kind]
+            }
+            return layer
+        })),
         quality: 'balanced',
         visible: true,
         shadows: false,

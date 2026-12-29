@@ -246,6 +246,13 @@ export default defineConfig({
         ],
         host: '0.0.0.0',
         port: 5173,
+        proxy: {
+            '^/api/studio-backend/': {
+                target: 'http://127.0.0.1:3333',
+                /** Strip the preview prefix before forwarding to Elysia. */
+                rewrite: (path: string) => path.slice('/api/studio-backend'.length),
+            },
+        },
         /** Force WebStorm (WSL) as editor for the error overlay */
         // @ts-expect-error Vite accepts this editor integration option at runtime.
         launchEditor: 'webstorm',
@@ -262,6 +269,7 @@ export default defineConfig({
         rollupOptions: {
             input: {
                 index:                      path.resolve(PROJECT_ROOT, 'index.html'),
+                'cloud-atlas':              path.resolve(PROJECT_ROOT, 'cloud-atlas.html'),
                 'external-window-bootstrap': path.resolve(PROJECT_ROOT, 'src/external-window-bootstrap.js'),
             },
             output: {
