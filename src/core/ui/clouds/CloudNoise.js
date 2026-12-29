@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -54,8 +54,7 @@ export const buildCloudNoiseAtlas = () => {
 }
 
 /** Create a canvas texture from the deterministic cloud noise atlas. */
-export const createCloudNoiseCanvas = () => {
-    const atlas = buildCloudNoiseAtlas()
+export const createCloudNoiseCanvas = (atlas = buildCloudNoiseAtlas()) => {
     const canvas = document.createElement('canvas')
     canvas.width = atlas.width
     canvas.height = atlas.height

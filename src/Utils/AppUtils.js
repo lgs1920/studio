@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -373,7 +373,13 @@ export class AppUtils {
         // Resolve the backend endpoint before loading the remaining application services.
         lgs.servers = await fetchStartupResource(SERVERS, response => parseJsonResource(response, SERVERS))
         lgs.platform = lgs.servers.platform
-        lgs.BACKEND_API = `${lgs.servers.studio.proxy}${lgs.servers.backend.protocol}://${lgs.servers.backend.domain}:${lgs.servers.backend.port}`
+        // Route the local preview through Vite regardless of its assigned port.
+        const localStudio = ['127.0.0.1', 'localhost'].includes(window.location.hostname)
+        const localBackend = import.meta.env.DEV && localStudio && Number(lgs.servers.backend.port) === 3333
+            && !lgs.servers.studio.proxy
+        lgs.BACKEND_API = localBackend
+            ? '/api/studio-backend'
+            : `${lgs.servers.studio.proxy}${lgs.servers.backend.protocol}://${lgs.servers.backend.domain}:${lgs.servers.backend.port}`
         lgs.axios = axios.create()
 
         const server = await __.app.pingBackend()
@@ -550,9 +556,10 @@ export class AppUtils {
             // Versions
             try {
                 const response = await lgs.axios.get([lgs.BACKEND_API, 'versions'].join('/'), {timeout: 3 * MILLIS})
-                lgs.versions = response.data
+                lgs.versions = response.data ?? {}
             }
             catch (error) {
+                lgs.versions = {}
                 console.error(error)
             }
 

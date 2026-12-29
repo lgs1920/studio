@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -431,8 +431,8 @@ export const LGS1920 = () => {
                 setInitStatus(true)
 
                 // log starting information
-                console.log(`LGS1920 ${lgs.versions.studio} has been loaded and is ready on ${lgs.platform} platform !`)
-                console.log(`Connected to backend ${lgs.versions.backend}.`)
+                console.log(`LGS1920 ${lgs.versions?.studio} has been loaded and is ready on ${lgs.platform} platform !`)
+                console.log(`Connected to backend ${lgs.versions?.backend}.`)
             }
             catch (error) {
                 UIToast.error({
@@ -553,7 +553,7 @@ export const LGS1920 = () => {
 
             <AppUpdate updateDialogEnabled={appVisible}/>
 
-            {mapLayersMounted && !initError && <AppMapLayers/>}
+            {mapLayersMounted && !initError && <AppMapLayers cloudsReady={appVisible}/>}
             {initStatus === true && (
                 <AppSurface
                     initialMapTilesReady={initialMapAvailable}

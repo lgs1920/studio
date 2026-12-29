@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-20
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -34,8 +34,8 @@ import {useEffect} from 'react'
 const APP_SURFACE_READY_WARNING_TIMEOUT = 1500
 const APP_SURFACE_READY_TIMEOUT = 10000
 
-/** Keep the selected map layers mounted throughout startup and interactive use. */
-export const AppMapLayers = () => (
+/** Keep the selected map layers mounted and delay volumetric clouds until the Studio UI is visible. */
+export const AppMapLayers = ({cloudsReady}) => (
     <>
         <MapLayer type={BASE_ENTITY}/>
         <MapLayer type={OVERLAY_ENTITY}/>
@@ -43,7 +43,7 @@ export const AppMapLayers = () => (
         <Tiles3DLayer/>
         <JourneySnowLayer/>
         <JourneyFogLayer/>
-        <JourneyCloudLayer/>
+        {cloudsReady && <JourneyCloudLayer/>}
     </>
 )
 
