@@ -6500,3 +6500,23 @@
 ## 2026-12-27 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/cf36cc3b03d23d15297860d071a5d4dca8a5df2e)
 
 - Recorded automatically from Git history.
+
+## 2026-12-27 — [`feat: redesign cloud layer controls`](https://github.com/lgs1920/studio/commit/18cc31056727e7ff784d08012e767fbd9e0a6930)
+
+- Recorded automatically from Git history.
+
+## 2026-12-28 — [`fix: adapt snow relief shadows to brightness`](https://github.com/lgs1920/studio/commit/7d36116d95a8d9a7fc8a45fe8b07229524964940)
+
+- Recorded automatically from Git history.
+
+## 2026-12-28 — [`feat: refine cloud layer carousel`](https://github.com/lgs1920/studio/commit/7bf5489fa83634e28e267e9a47af6ad72a9d937c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-28 — [`feat: refine cloud layer selection UI`](https://github.com/lgs1920/studio/commit/300da8d86b2c61c75967f12e16cd9cc5c9dd2622)
+
+- Recorded automatically from Git history.
+
+## 2026-12-29 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/ad90f405610a481e44bede30a22abbb2eff8bed8)
+
+- Recorded automatically from Git history.
