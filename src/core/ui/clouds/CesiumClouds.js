@@ -18,12 +18,18 @@ import { CLOUD_NOISE_ATLAS_SIZE, createCloudNoiseCanvas } from './CloudNoise'
 import { createCloudAnimationScheduler } from './CloudAnimationScheduler'
 import { packCloudLayer, volumeShader, compositeShader } from './CloudShader'
 import {
-    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, MAX_CLOUD_LAYERS, cloneCloudState, makeCloudScene,
-    normalizeCloudState,
+    CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_QUALITY, CLOUD_RENDER_BUDGET,
+    MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState, makeCloudScene, normalizeCloudState,
 } from './CloudState'
 
 const EARTH_SEMI_MAJOR_AXIS = 6378137
 let cloudInstanceId = 0
+
+/** Return the vertical padding used to extend one cloud layer into a soft envelope. */
+const getCloudEnvelopePadding = thickness => Math.max(
+    CLOUD_ENVELOPE_MIN_PADDING,
+    thickness * CLOUD_ENVELOPE_PADDING_RATIO,
+)
 
 /** Calculate a fixed world-space sunlight direction from local north and elevation. */
 export const cloudSunDirectionAt = (Cesium, longitude, latitude, azimuth, elevation) => {
@@ -100,7 +106,9 @@ export class CesiumClouds {
     /** Recompute the packed cloud layers and the active altitude interval. */
     #refresh = () => {
         const Cesium = this.#Cesium
-        const activeLayers = this.#state.layers.filter(layer => layer.enabled && layer.coverage > 0 && layer.density > 0)
+        const activeLayers = this.#state.layers
+            .filter(layer => layer.enabled && layer.coverage > 0 && layer.density > 0)
+            .slice(0, MAX_ACTIVE_CLOUD_LAYERS)
 
         this.#sun = cloudSunDirectionAt(
             Cesium,
@@ -110,12 +118,14 @@ export class CesiumClouds {
             this.#state.sunElevation,
         )
         this.#packedLayers = Array.from(
-            {length: MAX_CLOUD_LAYERS},
-            (_, index) => packCloudLayer(Cesium, this.#state.layers[index]),
+            {length: MAX_ACTIVE_CLOUD_LAYERS},
+            (_, index) => packCloudLayer(Cesium, activeLayers[index]),
         )
-        this.#minimumBase = activeLayers.length ? Math.min(...activeLayers.map(layer => layer.base)) : 0
+        this.#minimumBase = activeLayers.length
+            ? Math.max(0, Math.min(...activeLayers.map(layer => layer.base - getCloudEnvelopePadding(layer.thickness))))
+            : 0
         this.#maximumTop = activeLayers.length
-            ? Math.max(...activeLayers.map(layer => layer.base + layer.thickness))
+            ? Math.max(...activeLayers.map(layer => layer.base + layer.thickness + getCloudEnvelopePadding(layer.thickness)))
             : 0
     }
 
@@ -124,14 +134,23 @@ export class CesiumClouds {
         const quality = CLOUD_QUALITY[this.#state.quality]
         const canvas = this.#viewer.scene.canvas
         const drawingPixels = Math.max(1, canvas.width * canvas.height)
-        const pixelLimit = this.#state.layers.length > 4 ? 64000 : 110000
+        const cameraHeight = Math.max(0, this.#viewer.camera.positionCartographic?.height ?? 0)
+        const activeLayerCount = this.#state.layers.reduce(
+            (count, layer) => count + (layer.enabled && layer.coverage > 0 && layer.density > 0 ? 1 : 0),
+            0,
+        )
+        const pixelLimit = activeLayerCount > 4 ? 160000 : 240000
         const budgetScale = Math.sqrt(Math.min(pixelLimit, CLOUD_RENDER_BUDGET.maxVolumePixels) / drawingPixels)
+        const maxDistance = Math.min(
+            CLOUD_RENDER_BUDGET.maxDistance,
+            Math.max(quality.maxDistance, 300000 + cameraHeight * 4),
+        )
 
         return {
             scale: Math.min(quality.scale, budgetScale),
             steps: Math.min(14, quality.steps, CLOUD_RENDER_BUDGET.maxSteps),
             stepSize: Math.min(350, quality.stepSize),
-            maxDistance: Math.min(quality.maxDistance, CLOUD_RENDER_BUDGET.maxDistance),
+            maxDistance,
             shadowSteps: Math.min(quality.shadowSteps, CLOUD_RENDER_BUDGET.maxShadowSteps),
         }
     }
@@ -191,7 +210,7 @@ export class CesiumClouds {
             u_shadows: () => this.#state.shadows ? 1 : 0,
             u_shadowSteps: () => getQuality().shadowSteps,
             ...Object.fromEntries(
-                Array.from({length: MAX_CLOUD_LAYERS}, (_, index) => [
+                Array.from({length: MAX_ACTIVE_CLOUD_LAYERS}, (_, index) => [
                     [`u_a${index}`, () => this.#packedLayers[index][0]],
                     [`u_b${index}`, () => this.#packedLayers[index][1]],
                     [`u_c${index}`, () => this.#packedLayers[index][2]],

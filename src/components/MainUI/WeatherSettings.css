@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-28
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -89,7 +89,7 @@
     height: 0.875rem;
 }
 
-.weather-settings-experimental-warning {
+.weather-settings-warning-callout {
     margin-block-end: var(--lgs-gutter-s);
 }
 
@@ -139,27 +139,35 @@
     }
 }
 
-.cloud-layer-selector {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+.cloud-layer-capacity-message {
     margin: 0;
-    padding: var(--lgs-gutter-xs);
-    border: var(--lgs-border-s);
-    border-radius: var(--lgs-border-radius-s);
-    background: var(--wa-color-surface-default);
-    transition: border-color 120ms ease, background-color 120ms ease;
+    color: var(--wa-color-text-quiet);
+    font-size: var(--lgs-font-size-s);
+}
+
+.cloud-layer-selector {
+    width: 100%;
+    min-width: 0;
 
     &[data-drop-active="true"] {
-        border-color: var(--wa-color-brand-60);
-        background: var(--wa-color-surface-lowered);
+        & .cloud-layer-select::part(combobox) {
+            outline: var(--lgs-border-s);
+            outline-color: var(--wa-color-brand-60);
+            outline-offset: var(--lgs-gutter-xxs);
+            border-radius: var(--wa-border-radius-m);
+        }
     }
 }
 
-.cloud-layer-option-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+.cloud-layer-select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+
+.cloud-layer-option-summary {
+    color: var(--wa-color-text-quiet);
+    font-size: var(--lgs-font-size-s);
 }
 
 .cloud-kind-gallery {
@@ -287,66 +295,10 @@
     flex: 0 0 auto;
 }
 
-.cloud-layer-option {
-    min-width: 0;
-    cursor: grab;
-    transition: background-color 120ms ease, border-color 120ms ease;
-
-    &::part(body) {
-        padding: var(--lgs-gutter-xxs) var(--lgs-gutter-xs);
-    }
-
-    &[data-selected="true"] {
-        border-color: var(--wa-color-brand-60);
-        background: var(--wa-color-surface-lowered);
-    }
-
-    &:active {
-        cursor: grabbing;
-    }
-}
-
-.cloud-layer-option-content {
-    min-width: 0;
-}
-
-.cloud-layer-option-select {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    align-items: center;
-    gap: var(--lgs-gutter-xxs) var(--lgs-gutter-xs);
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: var(--lgs-gutter-xxs);
-    cursor: pointer;
-    text-align: left;
-
-    & input {
-        grid-column: 1;
-        grid-row: 1 / 3;
-        width: 1em;
-        height: 1em;
-        margin: 0;
-        accent-color: var(--wa-color-brand-60);
-    }
-
-    & small {
-        grid-column: 2;
-        color: var(--wa-color-text-quiet);
-        font-size: var(--lgs-font-size-s);
-    }
-}
-
-.cloud-layer-option-label {
-    grid-column: 2;
-    overflow: hidden;
-    max-width: 100%;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .cloud-layer-option-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--lgs-gutter-2xs);
     flex: 0 0 auto;
 }
 
@@ -354,12 +306,6 @@
     display: inline-flex;
     flex: 0 0 auto;
     transform-origin: center;
-}
-
-.cloud-layer-selector {
-    & li:focus-within .cloud-layer-option {
-        border-color: var(--wa-color-brand-60);
-    }
 }
 
 .cloud-layer-settings-title {

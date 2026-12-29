@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-28
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,7 +16,7 @@
 
 import {CloudControls} from '@Components/MainUI/CloudControls'
 import {
-    CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene, normalizeCloudState,
+    CLOUD_WIND_DIRECTIONS, MAX_TOTAL_CLOUD_LAYERS, makeCloudLayer, makeCloudScene, normalizeCloudState,
 } from '@Core/ui/clouds/CloudState'
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {useState} from 'react'
@@ -24,21 +24,46 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => {
     /** Render a labeled select for the cloud-control interaction test. */
-    const WaSelect = ({label, value, onChange, disabled, children}) => {
+    const WaSelect = ({
+        label, 'aria-label': ariaLabel, value, onChange, disabled, className, children,
+    }) => {
         const selectChildren = Array.isArray(children) ? children : [children]
         const selectedIcon = selectChildren.find(child => child?.props?.slot === 'start')
-        const options = selectChildren.filter(child => child?.props?.slot !== 'start')
+        const endContent = selectChildren.find(child => child?.props?.slot === 'end')
+        const options = selectChildren.filter(child => (
+            child?.props?.slot !== 'start' && child?.props?.slot !== 'end'
+        ))
+        const Wrapper = label ? 'label' : 'div'
 
         return (
-            <label>
+            <Wrapper>
                 {label}
                 {selectedIcon}
-                <select aria-label={label} value={value} onChange={onChange} disabled={disabled}>{options}</select>
-            </label>
+                <select
+                    aria-label={label ?? ariaLabel}
+                    value={value}
+                    onChange={onChange}
+                    disabled={disabled}
+                    className={className}
+                >
+                    {options}
+                </select>
+                {endContent}
+            </Wrapper>
         )
     }
     /** Render one native option for the mocked Web Awesome select. */
-    const WaOption = ({value, children}) => <option value={value}>{children}</option>
+    const WaOption = ({value, label, draggable, onDragStart, onDragEnd, children}) => (
+        <option
+            value={value}
+            label={label}
+            draggable={draggable}
+            onDragStart={onDragStart}
+            onDragEnd={onDragEnd}
+        >
+            {children}
+        </option>
+    )
     /** Render a labeled Web Awesome carousel with its configured navigation settings. */
     const WaCarousel = ({
         children, loop, navigation, orientation, 'slides-per-page': slidesPerPage, 'slides-per-move': slidesPerMove,
@@ -69,7 +94,17 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     /** Render a labeled cloud count badge. */
     const WaBadge = ({children, _appearance, _variant, ...props}) => <span {...props}>{children}</span>
     /** Render an empty-state callout without Web Awesome shadow DOM. */
-    const WaCallout = ({children, className, _open, _variant}) => <div className={className}>{children}</div>
+    const WaCallout = ({children, className, open, size, variant, appearance}) => (
+        <div
+            className={className}
+            data-open={open ? 'true' : 'false'}
+            data-size={size}
+            data-variant={variant}
+            data-appearance={appearance}
+        >
+            {children}
+        </div>
+    )
     /** Render a decorative icon placeholder for cloud actions. */
     const WaIcon = ({name, _variant, _slot, ...props}) => <span data-icon-name={name} {...props}/>
     /** Render tooltip text in a queryable wrapper for cloud action assertions. */
@@ -167,19 +202,58 @@ describe('cloud controls', () => {
         expect(screen.queryByRole('combobox', {name: 'Cloud type'})).toBeNull()
     })
 
-    it('uses a native radio list to select the active cloud layer', () => {
+    it('uses a Web Awesome select to choose the active cloud layer', () => {
         render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
 
-        const selectionGroup = screen.getByRole('group', {name: 'Selected cloud layers'})
-        const cumulusOption = within(selectionGroup).getByRole('radio', {name: 'Layer 1 · Cumulus'})
-        const cirrusOption = within(selectionGroup).getByRole('radio', {name: 'Layer 2 · Cirrus'})
+        const layerSelect = screen.getByRole('combobox', {name: 'Cloud layer'})
+        const cumulusOption = within(layerSelect).getByRole('option', {name: /Cumulus/})
+        const cirrusOption = within(layerSelect).getByRole('option', {name: /Cirrus/})
 
-        expect(cumulusOption.checked).toBe(true)
-        expect(cirrusOption.checked).toBe(false)
-        fireEvent.click(cirrusOption)
+        expect(cumulusOption.selected).toBe(true)
+        expect(cirrusOption.selected).toBe(false)
+        fireEvent.change(layerSelect, {target: {value: cirrusOption.value}})
 
-        expect(cirrusOption.checked).toBe(true)
+        expect(cirrusOption.selected).toBe(true)
+        expect(layerSelect.classList.contains('cloud-layer-select')).toBe(true)
+        expect(screen.queryByText('Active layer')).toBeNull()
         expect(screen.getByRole('heading', {name: 'Layer settings · Cirrus'})).toBeTruthy()
+        expect(screen.getByRole('button', {name: 'Hide Cirrus layer 2'})).toBeTruthy()
+    })
+
+    it('clones the selected layer with its settings and places its action inside the select', () => {
+        render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
+
+        const layerSelect = screen.getByRole('combobox', {name: 'Cloud layer'})
+        const sourceId = layerSelect.value
+        fireEvent.change(screen.getByRole('slider', {name: 'Base altitude'}), {target: {value: '2500'}})
+
+        const cloneButton = screen.getByRole('button', {name: 'Clone cloud layer: Cumulus layer 1'})
+        expect(cloneButton.closest('[slot="end"]')).toBeTruthy()
+        fireEvent.click(cloneButton)
+
+        expect(layerSelect.value).not.toBe(sourceId)
+        expect(within(layerSelect).getAllByRole('option')).toHaveLength(3)
+        expect(within(layerSelect).getAllByRole('option').map(option => option.label))
+            .toEqual(['Cumulus', 'Cumulus', 'Cirrus'])
+        expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('2500')
+        expect(screen.getByRole('button', {name: 'Hide Cumulus layer 2'})).toBeTruthy()
+    })
+
+    it('disables cloning when the cloud layer limit is reached', () => {
+        const cloud = makeCloudScene('all')
+        const fullCloud = {
+            ...cloud,
+            scene: 'custom',
+            layers: [
+                ...cloud.layers,
+                ...Array.from({length: MAX_TOTAL_CLOUD_LAYERS - cloud.layers.length}, (_, index) => (
+                    makeCloudLayer('cumulus', cloud.layers.length + index + 1)
+                )),
+            ],
+        }
+        render(<CloudControls cloud={fullCloud} unitSystem={0} onUpdate={vi.fn()}/>)
+
+        expect(screen.getByRole('button', {name: /Clone cloud layer/}).disabled).toBe(true)
     })
 
     it('adds duplicate kinds, selects the new layer, and keeps the count current', () => {
@@ -194,8 +268,10 @@ describe('cloud controls', () => {
         const stratusCard = within(screen.getByRole('group', {name: 'Cloud types'}))
             .getByRole('img', {name: 'Stratus clouds'}).closest('.cloud-kind-slide')
         expect(within(stratusCard).getByLabelText('2 active layers').textContent).toBe('2')
-        expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Layer 1 · Stratus')
-        expect(addStratus.disabled).toBe(true)
+        const layerSelect = screen.getByRole('combobox', {name: 'Cloud layer'})
+        expect(within(layerSelect).getAllByRole('option').map(option => option.label))
+            .toContain('Stratus')
+        expect(addStratus.disabled).toBe(false)
     })
 
     it('removes one selected occurrence of a duplicated cloud kind', () => {
@@ -210,22 +286,37 @@ describe('cloud controls', () => {
         }
         render(<CloudControlsHarness initialCloud={initialCloud}/>)
 
-        fireEvent.click(screen.getByRole('button', {name: 'Remove cloud layer: Stratus'}))
+        fireEvent.click(screen.getByRole('button', {name: /Remove cloud layer: Stratus layer 1$/}))
 
         const stratusCard = within(screen.getByRole('group', {name: 'Cloud types'}))
             .getByRole('img', {name: 'Stratus clouds'}).closest('.cloud-kind-slide')
         expect(within(stratusCard).getByLabelText('1 active layer').textContent).toBe('1')
         expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('750')
-        expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Layer 1 · Stratus')
+        const layerSelect = screen.getByRole('combobox', {name: 'Cloud layer'})
+        expect(within(layerSelect).getAllByRole('option').map(option => option.label))
+            .toContain('Stratus')
     })
 
-    it('toggles layer visibility and shows the empty state after the final removal', () => {
+    it('shows a callout for a disabled layer and hides its settings', () => {
         render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
 
         fireEvent.click(screen.getByRole('button', {name: 'Hide Cumulus layer 1'}))
-        expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Hidden')
+        expect(screen.getByRole('group', {name: /^Active layers/}).textContent).toContain('Hidden')
+        const disabledCallout = screen.getByText('Cumulus layer is disabled').closest('.cloud-layer-empty-state')
+        expect(disabledCallout).toBeTruthy()
+        expect(within(disabledCallout).queryByRole('button')).toBeNull()
+        expect(disabledCallout.querySelector('strong')).toBeNull()
+        expect(disabledCallout.dataset.size).toBe('s')
+        expect(disabledCallout.dataset.variant).toBe('warning')
+        expect(disabledCallout.dataset.appearance).toBe('outlined')
+        expect(disabledCallout.querySelector('[slot="icon"]').dataset.iconName).toBe('triangle-exclamation')
+        expect(screen.queryByRole('slider', {name: 'Base altitude'})).toBeNull()
+        expect(screen.queryByRole('combobox', {name: 'Wind direction'})).toBeNull()
+
         fireEvent.click(screen.getByRole('button', {name: 'Show Cumulus layer 1'}))
-        expect(screen.getByRole('list', {name: 'Selected cloud layers'}).textContent).toContain('Shown')
+        expect(screen.getByRole('group', {name: /^Active layers/}).textContent).toContain('Shown')
+        expect(screen.getByRole('slider', {name: 'Base altitude'})).toBeTruthy()
+        expect(screen.getByRole('combobox', {name: 'Wind direction'})).toBeTruthy()
 
         fireEvent.click(screen.getByRole('button', {name: 'Remove cloud layer: Cumulus layer 1'}))
         expect(screen.getByRole('heading', {name: 'Layer settings · Cirrus'})).toBeTruthy()
@@ -239,7 +330,7 @@ describe('cloud controls', () => {
         render(<CloudControlsHarness initialCloud={makeCloudScene('fair')}/>)
 
         const gallery = screen.getByRole('group', {name: 'Cloud types'})
-        const selector = screen.getByRole('list', {name: 'Selected cloud layers'})
+        const selector = screen.getByRole('group', {name: /^Active layers/})
         const cloudCard = within(gallery).getByRole('img', {name: 'Stratus clouds'}).closest('article')
         const addTransfer = makeDataTransfer()
 
@@ -248,15 +339,16 @@ describe('cloud controls', () => {
         fireEvent.drop(selector, {dataTransfer: addTransfer})
 
         expect(screen.getByRole('heading', {name: 'Layer settings · Stratus'})).toBeTruthy()
-        expect(within(selector).getAllByRole('listitem')).toHaveLength(3)
+        const layerSelect = within(selector).getByRole('combobox', {name: 'Cloud layer'})
+        expect(within(layerSelect).getAllByRole('option')).toHaveLength(3)
 
-        const activeLayer = within(selector).getByText(/Layer \d+ · Stratus/).closest('article')
+        const activeLayer = within(layerSelect).getByRole('option', {name: /Stratus/})
         const removeTransfer = makeDataTransfer()
         fireEvent.dragStart(activeLayer, {dataTransfer: removeTransfer})
         fireEvent.dragOver(gallery, {dataTransfer: removeTransfer})
         fireEvent.drop(gallery, {dataTransfer: removeTransfer})
 
-        expect(within(selector).getAllByRole('listitem')).toHaveLength(2)
+        expect(within(layerSelect).getAllByRole('option')).toHaveLength(2)
         expect(within(gallery).getAllByLabelText('0 active layers')).toHaveLength(4)
     })
 
@@ -309,16 +401,16 @@ describe('cloud controls', () => {
         }
         render(<CloudControlsHarness initialCloud={initialCloud}/>)
 
-        const activeLayers = screen.getByRole('list', {name: 'Selected cloud layers'})
-        /** Read visible cloud-layer names in their rendered order. */
-        const readLayerLabels = () => Array.from(activeLayers.querySelectorAll('.cloud-layer-option-label'))
-            .map(label => label.textContent)
+        const layerSelect = screen.getByRole('combobox', {name: 'Cloud layer'})
+        /** Read cloud-layer option labels in their current altitude order. */
+        const readLayerLabels = () => within(layerSelect).getAllByRole('option').map(option => option.label)
 
-        expect(readLayerLabels()).toEqual(['Layer 1 · Stratus', 'Layer 2 · Cirrus'])
-        fireEvent.click(within(activeLayers).getByRole('radio', {name: 'Layer 1 · Stratus'}))
+        expect(readLayerLabels()).toEqual(['Stratus', 'Cirrus'])
+        const stratusOption = within(layerSelect).getByRole('option', {name: /Stratus/})
+        fireEvent.change(layerSelect, {target: {value: stratusOption.value}})
         fireEvent.change(screen.getByRole('slider', {name: 'Base altitude'}), {target: {value: '10000'}})
 
         expect(screen.getByRole('slider', {name: 'Base altitude'}).value).toBe('10000')
-        expect(readLayerLabels()).toEqual(['Layer 1 · Cirrus', 'Layer 2 · Stratus'])
+        expect(readLayerLabels()).toEqual(['Cirrus', 'Stratus'])
     })
 })

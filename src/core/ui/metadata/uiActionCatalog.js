@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -67,6 +67,7 @@ export const UI_LABELS = Object.freeze({
     pointsOfInterest: 'Points of Interest',
     pois: 'POIs',
     widgets: 'Widgets',
+    cloudLayer: 'Cloud layer',
     colorsAndTheme: 'Colors and Theme',
     replayTimelinePosition: 'Replay timeline position',
     clips: 'Clips',
@@ -334,6 +335,10 @@ export const UI_ACTIONS = Object.freeze({
     removeCloudLayer: {
         label: 'Remove cloud layer',
         icon: UI_ICONS.remove,
+    },
+    cloneCloudLayer: {
+        label: 'Clone cloud layer',
+        icon: UI_ICONS.clone,
     },
     enableSelectedCloudLayer: {
         label: 'Enable selected cloud layer',

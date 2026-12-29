@@ -14,8 +14,14 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-/** Maximum number of independently configured cloud layers. */
-export const MAX_CLOUD_LAYERS = 6
+/** Maximum number of cloud layers that can contribute to one render pass. */
+export const MAX_ACTIVE_CLOUD_LAYERS = 6
+/** Maximum number of cloud layers stored in one cloud scene. */
+export const MAX_TOTAL_CLOUD_LAYERS = 10
+/** Minimum vertical padding added around a cloud layer to form a soft envelope. */
+export const CLOUD_ENVELOPE_MIN_PADDING = 200
+/** Fraction of configured layer thickness used for vertical envelope padding. */
+export const CLOUD_ENVELOPE_PADDING_RATIO = 0.12
 /** Default geometry and wind settings for each supported cloud kind. */
 export const CLOUD_KINDS = Object.freeze({
     cumulus: {
@@ -59,15 +65,15 @@ export const CLOUD_WIND_DIRECTIONS = Object.freeze([
 ])
 /** Render quality limits and labels for the volumetric shader. */
 export const CLOUD_QUALITY = Object.freeze({
-    eco: {label: 'Economy', scale: 0.4, steps: 28, stepSize: 1000, lightSteps: 1, shadowSteps: 4, maxDistance: 500000},
-    balanced: {label: 'Balanced', scale: 0.5, steps: 44, stepSize: 750, lightSteps: 1, shadowSteps: 4, maxDistance: 650000},
-    high: {label: 'Detailed', scale: 0.65, steps: 60, stepSize: 500, lightSteps: 2, shadowSteps: 6, maxDistance: 850000},
+    eco: {label: 'Economy', scale: 0.4, steps: 28, stepSize: 1000, lightSteps: 1, shadowSteps: 4, maxDistance: 800000},
+    balanced: {label: 'Balanced', scale: 0.5, steps: 44, stepSize: 750, lightSteps: 1, shadowSteps: 4, maxDistance: 1600000},
+    high: {label: 'Detailed', scale: 0.65, steps: 60, stepSize: 500, lightSteps: 2, shadowSteps: 6, maxDistance: 3000000},
 })
 /** Bound the cloud volume workload across viewport sizes and saved quality presets. */
 export const CLOUD_RENDER_BUDGET = Object.freeze({
     maxVolumePixels: 300000,
     maxSteps: 20,
-    maxDistance: 300000,
+    maxDistance: 3000000,
     maxShadowSteps: 1,
 })
 /** Available cloud scenes and the cloud kinds used by each preset. */
@@ -168,17 +174,24 @@ export const makeCloudScene = (name = 'mixed') => {
     }
 }
 
-/** Normalize saved cloud state and repair duplicate layer identifiers. */
+/** Normalize saved cloud state, enforce layer limits, and repair duplicate identifiers. */
 export const normalizeCloudState = (raw = {}) => {
     const source = raw && typeof raw === 'object' ? raw : {}
     const defaults = makeCloudScene()
     const layers = sortCloudLayersByBase(
-        (Array.isArray(source.layers) ? source.layers.slice(0, MAX_CLOUD_LAYERS) : defaults.layers)
+        (Array.isArray(source.layers) ? source.layers.slice(0, MAX_TOTAL_CLOUD_LAYERS) : defaults.layers)
             .map((layer, index) => normalizeCloudLayer(layer, index)),
     )
     const usedIds = new Set()
+    let activeLayerCount = 0
 
     for (const layer of layers) {
+        if (layer.enabled) {
+            activeLayerCount += 1
+            if (activeLayerCount > MAX_ACTIVE_CLOUD_LAYERS) {
+                layer.enabled = false
+            }
+        }
         while (usedIds.has(layer.id)) {
             layer.id += '-x'
         }

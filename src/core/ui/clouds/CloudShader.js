@@ -14,7 +14,9 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { CLOUD_KIND_KEYS } from './CloudState'
+import {
+  CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_KIND_KEYS,
+} from './CloudState'
 
 /** Shared uniforms and functions used by both cloud render passes. */
 const common = `
@@ -43,6 +45,11 @@ const float A = 6378137.0;
 const float B = 6356752.314245;
 const vec3 AX = vec3(1.0, 1.0, B / A);
 const float SIGMA = 0.0027;
+const float VIEW_SIGMA = 0.00085;
+
+float cloudEnvelopePadding(float thickness) {
+  return max(${CLOUD_ENVELOPE_MIN_PADDING}.0, thickness * ${CLOUD_ENVELOPE_PADDING_RATIO});
+}
 
 float altitude(vec3 p) {
   vec3 q = (p / A) / AX;
@@ -68,30 +75,45 @@ float acValueNoise(vec3 p) {
   return mix(n0, n1, f.z);
 }
 
+float acValueNoise2D(vec2 p, float slice) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 s = mod(cell, 64.0);
+  float z = mod(floor(slice), 64.0);
+  ivec2 tile = ivec2(mod(z, 8.0), floor(z / 8.0)) * 66;
+  vec2 atlasSize = vec2(textureSize(u_noise, 0));
+  vec2 uv = (vec2(tile + ivec2(s) + ivec2(1)) + f + vec2(0.5)) / atlasSize;
+  return texture(u_noise, uv).r;
+}
+
 // a = base, thickness, coverage, density
 // b = kind, scale, wind speed, bearing towards which wind blows
 // c = erosion, shear, seed, enabled
 float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
   if (c.w < 0.5 || a.z <= 0.0 || a.w <= 0.0) return 0.0;
-  if (alt < a.x || alt > a.x + a.y) return 0.0;
+  float envelopeBottom = max(0.0, a.x - cloudEnvelopePadding(a.y));
+  float envelopeTop = a.x + a.y + cloudEnvelopePadding(a.y);
+  if (alt < envelopeBottom || alt > envelopeTop) return 0.0;
   float kind = b.x;
-  float topRelief = 0.42;
+  float topRelief = 0.62;
   if (kind > 0.5 && kind < 1.5) topRelief = 0.18;
-  else if (kind > 1.5 && kind < 2.5) topRelief = 0.08;
-  else if (kind > 2.5 && kind < 3.5) topRelief = 0.34;
-  else if (kind > 3.5 && kind < 4.5) topRelief = 0.12;
-  else if (kind > 4.5) topRelief = 0.48;
+  else if (kind > 1.5 && kind < 2.5) topRelief = 0.24;
+  else if (kind > 2.5 && kind < 3.5) topRelief = 0.50;
+  else if (kind > 3.5 && kind < 4.5) topRelief = 0.28;
+  else if (kind > 4.5) topRelief = 0.66;
   vec3 east = vec3(-p.y, p.x, 0.0);
   east = length(east) > 0.01 ? normalize(east) : vec3(0.0, 1.0, 0.0);
   vec3 north = normalize(cross(up, east));
   float bearing = radians(b.w);
   vec3 windDir = east * sin(bearing) + north * cos(bearing);
   vec3 seed = vec3(c.z * 13.17, c.z * 7.31, c.z * 3.73);
-  float approximateHeight = clamp((alt - a.x) / a.y, 0.0, 1.0);
+  float envelopeThickness = max(100.0, envelopeTop - envelopeBottom);
+  float approximateHeight = clamp((alt - envelopeBottom) / envelopeThickness, 0.0, 1.0);
   vec3 initialPosition = p - windDir * b.z * u_time * (1.0 + c.y * (approximateHeight - 0.5));
   vec3 surface = initialPosition - up * alt;
   // Advect a broad surface field into the layer so cloud ceilings form rounded billows.
-  float topScale = max(3400.0, a.y * 1.75) * b.y;
+  float topScale = max(5500.0, a.y * 2.6) * b.y;
   float topNoise = acValueNoise(surface / topScale + seed + 43.0);
   // Reuse the same low-frequency sample for coverage to keep volume sampling cost stable.
   float mask = smoothstep(0.85 - a.z, 1.13 - a.z, topNoise);
@@ -100,23 +122,31 @@ float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
   if (kind > 0.5 && kind < 1.5) {
     vec3 n = normalize(surface);
     vec2 km = vec2(atan(n.y, n.x), asin(clamp(n.z, -1.0, 1.0))) * 6378.137;
-    vec2 cell = texture(u_noise, fract(km / (82.0 * b.y))).gb;
-    float fine = texture(u_noise, fract(km / (31.0 * b.y))).g;
+    vec2 cellPoint = km / (82.0 * b.y) + seed.xy;
+    float cell = acValueNoise2D(cellPoint, c.z * 3.73);
+    float cellVariation = acValueNoise2D(cellPoint + vec2(19.0, 37.0), c.z * 7.31 + 23.0);
+    float fine = acValueNoise2D(km / (31.0 * b.y) + seed.yx + vec2(11.0, 29.0), c.z * 13.17 + 41.0);
     float bank = acValueNoise(surface / 18500.0 + seed);
-    float dome = 0.58 * cell.x + 0.22 * fine + 0.20 * topNoise;
+    float dome = 0.58 * cell + 0.22 * fine + 0.20 * topNoise;
     float moisture = bank * 0.55 + dome * 0.45 + a.z - 1.24;
-    float ceiling = clamp(0.12 + moisture + dome * cell.y * 0.65, 0.08, 1.0);
-    float edge = c.x * (acValueNoise(initialPosition / 280.0 + seed) - 0.5);
+    float ceiling = clamp(0.14 + moisture * 0.45 + topNoise * 0.50 + dome * cellVariation * 0.30, 0.16, 1.0);
+    float cloudBase = 0.04 + (1.0 - topNoise) * 0.12;
+    float cloudHeight = (approximateHeight - cloudBase) / max(ceiling - cloudBase, 0.12);
+    float edge = c.x * 0.5 * (acValueNoise(initialPosition / 760.0 + seed) - 0.5);
     return a.w * smoothstep(-0.02, 0.17, moisture + edge)
-      * smoothstep(0.0, 0.09, approximateHeight)
-      * (1.0 - smoothstep(ceiling - 0.14, ceiling + 0.04, approximateHeight + edge));
+      * smoothstep(0.0, 0.14, cloudHeight)
+      * (1.0 - smoothstep(0.82, 0.98, cloudHeight + edge));
   }
-  float localTop = 1.0 - topRelief * (1.0 - topNoise);
-  float h = (alt - a.x) / (a.y * localTop);
+  float envelope = smoothstep(0.06, 0.52, mask);
+  float topShape = smoothstep(0.15, 0.85, topNoise);
+  float localTop = 1.0 - topRelief * (1.0 - topShape);
+  float baseRelief = kind > 4.5 ? 0.05 : 0.12;
+  float localBase = baseRelief * (1.0 - topShape);
+  float h = (approximateHeight - localBase) / max(localTop - localBase, 0.2);
   if (h <= 0.0 || h >= 1.0) return 0.0;
   vec3 adv = p - windDir * b.z * u_time * (1.0 + c.y * (h - 0.5));
   surface = adv - up * alt;
-  float profile = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.53, 1.0, h));
+  float profile = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.78, 1.0, h));
   vec3 shapeP = adv;
   float size = 1600.0 * b.y;
   if (kind > 0.5 && kind < 1.5) { // stratocumulus
@@ -124,7 +154,10 @@ float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
     size *= 1.4;
     profile = smoothstep(0.0, 0.15, h) * (1.0 - smoothstep(0.65, 1.0, h));
   } else if (kind > 1.5 && kind < 2.5) { // stratus
-    profile = smoothstep(0.0, 0.2, h) * (1.0 - smoothstep(0.72, 1.0, h));
+    float ceiling = 0.30 + 0.70 * topNoise;
+    float cloudBase = 0.03 + (1.0 - topNoise) * 0.12;
+    float cloudHeight = (approximateHeight - cloudBase) / max(ceiling - cloudBase, 0.2);
+    profile = smoothstep(0.0, 0.16, cloudHeight) * (1.0 - smoothstep(0.76, 1.0, cloudHeight));
     return clamp(a.w * profile * mask * 1.4, 0.0, 1.5);
   } else if (kind > 2.5 && kind < 3.5) { // altocumulus
     size *= 0.5;
@@ -132,18 +165,24 @@ float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
     shapeP -= windDir * dot(shapeP, windDir) * 0.91;
     shapeP += up * alt * 1.8;
     size *= 1.2;
-    profile = smoothstep(0.0, 0.27, h) * (1.0 - smoothstep(0.55, 1.0, h));
+    profile = smoothstep(0.0, 0.27, h) * (1.0 - smoothstep(0.70, 1.0, h));
   } else if (kind > 4.5) { // cumulonimbus with a spreading upper canopy
-    float anvil = smoothstep(0.70, 0.94, h);
+    float anvil = smoothstep(0.64, 0.82, h);
     shapeP -= windDir * alt * (0.25 + 1.8 * anvil);
-    size *= 2.0;
-    profile = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.89, 1.0, h));
-    mask = pow(mask, 1.8);
+    size *= mix(2.8, 4.8, anvil);
+    float towerProfile = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(0.66, 0.82, h));
+    float anvilProfile = smoothstep(0.66, 0.80, h) * (1.0 - smoothstep(0.94, 1.0, h));
+    profile = max(towerProfile, anvilProfile * 0.88);
+    mask = pow(mask, 1.35);
+    envelope = smoothstep(0.10, 0.58, mask);
   }
   float n = acValueNoise(shapeP / size + seed) * 0.76;
   n += acValueNoise(shapeP / (size * 0.52) + seed + 17.0) * 0.24;
   float threshold = mix(0.69, 0.30, mask) + c.x * 0.04;
   float body = smoothstep(threshold, threshold + 0.20, n);
+  // Keep each cloud envelope continuous while body noise adds softer interior variation.
+  if (kind > 4.5) body = envelope * mix(0.58, body, 0.5);
+  else body = envelope * mix(0.36, body, 0.64);
   return clamp(a.w * profile * body, 0.0, 1.5);
 }
 
@@ -162,7 +201,10 @@ float densityAt(vec3 p, out vec3 up) {
   up = upAt(p);
   float d = 0.0;
   for (int layer = 0; layer < 6; ++layer) {
-    if (alt < bases[layer].x || alt > bases[layer].x + bases[layer].y) continue;
+    float padding = cloudEnvelopePadding(bases[layer].y);
+    float envelopeBottom = max(0.0, bases[layer].x - padding);
+    float envelopeTop = bases[layer].x + bases[layer].y + padding;
+    if (alt < envelopeBottom || alt > envelopeTop) continue;
     d += layerDensity(p, alt, up, bases[layer], winds[layer], shapes[layer]);
   }
   return min(d, 1.5);
@@ -211,9 +253,11 @@ void addSpan(float lo, float hi, float limit) {
 }
 void layerSpans(vec4 a, vec4 c, vec3 cam, vec3 ray, float limit) {
   if (c.w < 0.5 || a.z <= 0.0 || a.w <= 0.0) return;
-  vec2 outer = shellHit(cam, ray, a.x + a.y);
+  float envelopeBottom = max(0.0, a.x - cloudEnvelopePadding(a.y));
+  float envelopeTop = a.x + a.y + cloudEnvelopePadding(a.y);
+  vec2 outer = shellHit(cam, ray, envelopeTop);
   if (outer.x > outer.y) return;
-  vec2 inner = shellHit(cam, ray, a.x);
+  vec2 inner = shellHit(cam, ray, envelopeBottom);
   if (inner.x > inner.y) {
     addSpan(outer.x, outer.y, limit);
   } else {
@@ -239,19 +283,25 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     up = upAt(p);
     float rho = layerDensity(p, altitude(p), up, bases[currentLayer], winds[currentLayer], shapes[currentLayer]);
     if (rho < 0.003) continue;
-    float haze = smoothstep(16000.0, 78000.0, length(p - cam));
-    float alpha = (1.0 - exp(-rho * SIGMA * min(ds, 1200.0))) * (1.0 - haze);
+    float cameraDistance = length(p - cam);
+    float viewSigma = VIEW_SIGMA;
+    float kind = winds[currentLayer].x;
+    if (kind > 0.5 && kind < 1.5) viewSigma *= 1.6;
+    else if (kind > 1.5 && kind < 2.5) viewSigma *= 2.2;
+    else if (kind > 4.5) viewSigma *= 0.55;
+    float alpha = 1.0 - exp(-rho * viewSigma * ds);
     float sunUp = dot(up, u_sun);
     float sun = exp(-rho * SIGMA * min(ds, 280.0) * 0.75) * smoothstep(0.0, 0.07, sunUp);
     vec3 ambient = vec3(0.58, 0.65, 0.76) * (0.65 + 0.35 * (1.0 - rho));
     float heightFraction = clamp((altitude(p) - bases[currentLayer].x) / bases[currentLayer].y, 0.0, 1.0);
     float lit = smoothstep(0.03, 0.76, heightFraction + 0.18 * (1.0 - rho));
-    ambient *= 0.72 + 0.45 * lit;
-    sun *= 0.34 + 1.24 * lit;
+    ambient *= 0.58 + 0.58 * lit;
+    sun *= 0.18 + 1.42 * lit;
     vec3 light = ambient + vec3(1.0, 0.94, 0.82) * sun * phase;
     // Soft compression approximates the bright multiple-scattering fill.
     light = light / (1.0 + 0.25 * light);
-    light = mix(light, vec3(0.72, 0.81, 0.91), 1.0 - exp(-length(p - cam) / 85000.0));
+    float atmosphericPerspective = 0.52 * (1.0 - exp(-cameraDistance / 300000.0));
+    light = mix(light, vec3(0.72, 0.81, 0.91), atmosphericPerspective);
     radiance += trans * alpha * light;
     trans *= 1.0 - alpha;
   }
@@ -295,15 +345,27 @@ void main() {
       mergedSpanCount++;
     }
   }
+  float remainingSpanLength = 0.0;
+  for (int i = 0; i < 12; ++i) {
+    if (i >= mergedSpanCount) break;
+    remainingSpanLength += mergedSpans[i].y - mergedSpans[i].x;
+  }
+  // Give longer cloud intervals more of the fixed ray budget, especially tall storm columns.
   int remainingSteps = int(u_steps);
   for (int i = 0; i < 12; ++i) {
     if (i >= mergedSpanCount || remainingSteps <= 0) break;
     int spansLeft = mergedSpanCount - i;
-    int spanBudget = max(1, int(ceil(float(remainingSteps) / float(spansLeft))));
+    float spanLength = mergedSpans[i].y - mergedSpans[i].x;
+    int proportionalSteps = int(floor(float(remainingSteps) * spanLength / max(remainingSpanLength, 0.1) + 0.5));
+    int maxSpanBudget = remainingSteps - (spansLeft - 1);
+    int spanBudget = spansLeft == 1
+      ? remainingSteps
+      : min(maxSpanBudget, max(1, proportionalSteps));
     currentLayer = int(mergedSpans[i].z);
     int usedSteps = march(mergedSpans[i].x, mergedSpans[i].y, cam, ray, jitter,
                           spanBudget, rgb, trans);
     remainingSteps -= usedSteps;
+    remainingSpanLength = max(0.0, remainingSpanLength - spanLength);
   }
   out_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0 - trans);
 }

@@ -8,19 +8,19 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-28
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import {
-    CLOUD_KINDS, CLOUD_QUALITY, CLOUD_SCENES, MAX_CLOUD_LAYERS,
+    CLOUD_KINDS, CLOUD_QUALITY, CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS, MAX_TOTAL_CLOUD_LAYERS,
     CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene, nextCloudLayerSeed,
     normalizeCloudWindDirection, sortCloudLayersByBase,
 } from '@Core/ui/clouds/CloudState'
 import { resolveCloudControlUnits } from '@Core/ui/clouds/CloudControlUnits'
-import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
+import { UI_ACTIONS, UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import { INTERNATIONAL } from '@Utils/UnitUtils'
 import {
     WaBadge, WaButton, WaCallout, WaCard, WaCarousel, WaCarouselItem, WaDivider, WaIcon, WaOption, WaSelect, WaSlider,
@@ -138,7 +138,29 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
     const [dropTarget, setDropTarget] = useState(null)
     const tooltipIdPrefix = 'cloud-controls-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const layers = sortCloudLayersByBase(cloud.layers)
+    const activeLayerCount = layers.filter(layer => layer.enabled).length
+    const layerCapacityMessage = layers.length >= MAX_TOTAL_CLOUD_LAYERS
+        ? (activeLayerCount >= MAX_ACTIVE_CLOUD_LAYERS
+            ? `All ${MAX_ACTIVE_CLOUD_LAYERS} visible slots and all ${MAX_TOTAL_CLOUD_LAYERS} layer slots are full. Hide one layer to show another, or remove one before adding a replacement.`
+            : `All ${MAX_TOTAL_CLOUD_LAYERS} layer slots are in use. Remove a layer to add another.`)
+        : (activeLayerCount >= MAX_ACTIVE_CLOUD_LAYERS
+            ? `All ${MAX_ACTIVE_CLOUD_LAYERS} visible slots are in use. New layers are added hidden; hide one to show another.`
+            : `Show up to ${MAX_ACTIVE_CLOUD_LAYERS} layers at once; a scene can hold ${MAX_TOTAL_CLOUD_LAYERS} layers.`)
     const selectedLayer = layers.find(layer => layer.id === selectedLayerId) ?? layers[0]
+    const selectedLayerIndex = layers.findIndex(layer => layer.id === selectedLayer?.id)
+    const selectedCloudKind = selectedLayer ? CLOUD_KINDS[selectedLayer.kind] : null
+    const selectedLayerVisibilityAction = selectedLayer
+        ? (selectedLayer.enabled ? UI_ACTIONS.hide : UI_ACTIONS.show)
+        : null
+    const selectedLayerVisibilityLabel = selectedLayer && selectedCloudKind
+        ? selectedLayerVisibilityAction.label + ' ' + selectedCloudKind.label + ' layer ' + (selectedLayerIndex + 1)
+        : ''
+    const selectedLayerRemoveLabel = selectedLayer && selectedCloudKind
+        ? UI_ACTIONS.removeCloudLayer.label + ': ' + selectedCloudKind.label + ' layer ' + (selectedLayerIndex + 1)
+        : ''
+    const selectedLayerCloneLabel = selectedLayer && selectedCloudKind
+        ? UI_ACTIONS.cloneCloudLayer.label + ': ' + selectedCloudKind.label + ' layer ' + (selectedLayerIndex + 1)
+        : UI_ACTIONS.cloneCloudLayer.label
     const selectedWindDirection = selectedLayer ? normalizeCloudWindDirection(selectedLayer.windDirection) : 0
     const selectedWindArrowRotation = (selectedWindDirection + 180) % 360
 
@@ -208,12 +230,30 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 
     /** Add one cloud layer when the simulator still has capacity. */
     const addLayer = kind => {
-        if (!Object.hasOwn(CLOUD_KINDS, kind) || cloud.layers.length >= MAX_CLOUD_LAYERS) {
+        if (!Object.hasOwn(CLOUD_KINDS, kind) || layers.length >= MAX_TOTAL_CLOUD_LAYERS) {
             return
         }
 
         const seed = nextCloudLayerSeed(layers)
         const layer = makeCloudLayer(kind, seed)
+        layer.enabled = activeLayerCount < MAX_ACTIVE_CLOUD_LAYERS
+        onUpdate({scene: 'custom', layers: sortCloudLayersByBase([...layers, layer])})
+        setSelectedLayerId(layer.id)
+    }
+
+    /** Duplicate the selected cloud layer with a unique seed and select the clone. */
+    const cloneSelectedLayer = () => {
+        if (!selectedLayer || layers.length >= MAX_TOTAL_CLOUD_LAYERS) {
+            return
+        }
+
+        const seed = nextCloudLayerSeed(layers)
+        const layer = {
+            ...selectedLayer,
+            id: `layer-${seed}`,
+            seed,
+            enabled: selectedLayer.enabled && activeLayerCount < MAX_ACTIVE_CLOUD_LAYERS,
+        }
         onUpdate({scene: 'custom', layers: sortCloudLayersByBase([...layers, layer])})
         setSelectedLayerId(layer.id)
     }
@@ -244,7 +284,7 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
     /** Toggle the visibility of one cloud layer without changing the selection. */
     const toggleLayerVisibility = layerId => {
         const layer = layers.find(candidate => candidate.id === layerId)
-        if (!layer) {
+        if (!layer || (!layer.enabled && activeLayerCount >= MAX_ACTIVE_CLOUD_LAYERS)) {
             return
         }
 
@@ -271,7 +311,7 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 
     /** Allow a cloud-kind card to be dropped into the active-layer selector. */
     const allowLayerDrop = event => {
-        if (cloud.layers.length >= MAX_CLOUD_LAYERS) {
+        if (layers.length >= MAX_TOTAL_CLOUD_LAYERS) {
             return
         }
 
@@ -421,8 +461,9 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                             onDragLeave={() => setDropTarget(null)}
                         >
                             {Object.entries(CLOUD_KINDS).map(([kind, cloudKind]) => {
-                                const kindLayerCount = layers.filter(layer => layer.kind === kind).length
-                                const canAddLayer = layers.length < MAX_CLOUD_LAYERS
+                                const kindLayers = layers.filter(layer => layer.kind === kind)
+                                const kindLayerCount = kindLayers.filter(layer => layer.enabled).length
+                                const canAddLayer = layers.length < MAX_TOTAL_CLOUD_LAYERS
                                 const addLabel = UI_ACTIONS.addCloudLayer.label + ': ' + cloudKind.label
                                 const removeLabel = UI_ACTIONS.removeCloudLayer.label + ': ' + cloudKind.label
 
@@ -463,7 +504,7 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                                                             disabled={!canAddLayer}
                                                             onClick={() => addLayer(kind)}
                                                         />
-                                                        {kindLayerCount > 0 && (
+                                                        {kindLayers.length > 0 && (
                                                             <CloudActionButton
                                                                 id={getActionId(kind, 'remove')}
                                                                 label={removeLabel}
@@ -487,81 +528,88 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                     <section className="cloud-layer-list-panel" aria-labelledby="cloud-layer-active-title">
                         <h4 className="cloud-layer-panel-title wa-split wa-align-items-center" id="cloud-layer-active-title">
                             <span>Active layers</span>
-                            <span>{layers.length} / {MAX_CLOUD_LAYERS}</span>
+                            <span>
+                                {activeLayerCount} / {MAX_ACTIVE_CLOUD_LAYERS} shown · {layers.length} / {MAX_TOTAL_CLOUD_LAYERS} total
+                            </span>
                         </h4>
+                        <p className="cloud-layer-capacity-message" aria-live="polite">{layerCapacityMessage}</p>
                         {layers.length > 0 ? (
-                            <fieldset
+                            <div
                                 className="cloud-layer-selector"
+                                role="group"
+                                aria-labelledby="cloud-layer-active-title"
                                 data-drop-active={dropTarget === 'layers'}
                                 onDragOver={allowLayerDrop}
                                 onDrop={handleLayerDrop}
                                 onDragLeave={() => setDropTarget(null)}
                             >
-                                <legend className="screen-reader-only">Selected cloud layers</legend>
-                                <ul className="cloud-layer-option-list wa-stack wa-gap-2xs"
-                                    aria-label="Selected cloud layers">
-                                    {layers.map((layer, index) => {
+                                <WaSelect
+                                    aria-label={UI_LABELS.cloudLayer}
+                                    className="cloud-layer-select"
+                                    size="s"
+                                    value={selectedLayer?.id ?? ''}
+                                    onChange={event => {
+                                        const nextLayerId = getCloudControlValue(event)
+                                        if (layers.some(layer => layer.id === nextLayerId)) {
+                                            setSelectedLayerId(nextLayerId)
+                                        }
+                                    }}
+                                >
+                                    {layers.map(layer => {
                                         const cloudKind = CLOUD_KINDS[layer.kind]
-                                        const isSelected = selectedLayer?.id === layer.id
-                                        const visibilityAction = layer.enabled ? UI_ACTIONS.hide : UI_ACTIONS.show
-                                        const visibilityLabel = visibilityAction.label + ' ' + cloudKind.label
-                                            + ' layer ' + (index + 1)
-                                        const removeLabel = UI_ACTIONS.removeCloudLayer.label + ': '
-                                            + cloudKind.label + ' layer ' + (index + 1)
+                                        const optionLabel = cloudKind.label
 
                                         return (
-                                            <li key={layer.id}>
-                                                <WaCard
-                                                    className="cloud-layer-option"
-                                                    appearance={isSelected ? 'filled-outlined' : 'outlined'}
-                                                    data-selected={isSelected}
-                                                    draggable
-                                                    onDragStart={event => startLayerDrag(event, layer.id)}
-                                                    onDragEnd={() => setDropTarget(null)}
-                                                >
-                                                    <div className="cloud-layer-option-content wa-split wa-align-items-center wa-gap-xs">
-                                                        <label className="cloud-layer-option-select">
-                                                            <input
-                                                                className="cloud-layer-option-radio"
-                                                                type="radio"
-                                                                name={tooltipIdPrefix + '-selected-cloud-layer'}
-                                                                value={layer.id}
-                                                                checked={isSelected}
-                                                                aria-label={'Layer ' + (index + 1) + ' · '
-                                                                    + cloudKind.label}
-                                                                onChange={() => setSelectedLayerId(layer.id)}
-                                                            />
-                                                            <span className="cloud-layer-option-label">
-                                                                Layer {index + 1} · {cloudKind.label}
-                                                            </span>
-                                                            <small>
-                                                                {layer.enabled ? 'Shown' : 'Hidden'}
-                                                                {' · '}
-                                                                {formatCloudValue(layer.base, 'm')}
-                                                            </small>
-                                                        </label>
-                                                        <div className="cloud-layer-option-actions wa-cluster wa-gap-2xs wa-align-items-center">
-                                                            <CloudActionButton
-                                                                id={getActionId(layer.id, 'visibility')}
-                                                                label={visibilityLabel}
-                                                                icon={visibilityAction.icon}
-                                                                onClick={() => toggleLayerVisibility(layer.id)}
-                                                            />
-                                                            <CloudActionButton
-                                                                id={getActionId(layer.id, 'remove')}
-                                                                label={removeLabel}
-                                                                icon={UI_ACTIONS.removeCloudLayer.icon}
-                                                                variant="danger"
-                                                                onClick={() => removeLayer(layer.id)}
-                                                            />
-                                                        </div>
-                                                    </div>
-                                                </WaCard>
-                                            </li>
+                                            <WaOption
+                                                key={layer.id}
+                                                value={layer.id}
+                                                label={optionLabel}
+                                                draggable
+                                                onDragStart={event => startLayerDrag(event, layer.id)}
+                                                onDragEnd={() => setDropTarget(null)}
+                                            >
+                                                {optionLabel}
+                                                <small slot="end" className="cloud-layer-option-summary">
+                                                    {layer.enabled ? 'Shown' : 'Hidden'}
+                                                    {' · '}
+                                                    {formatCloudValue(layer.base, 'm')}
+                                                </small>
+                                            </WaOption>
                                         )
                                     })}
-                                </ul>
-                            </fieldset>
+                                    {selectedLayer && selectedLayerVisibilityAction && (
+                                        <div
+                                            slot="end"
+                                            className="cloud-layer-option-actions"
+                                            onClick={event => event.stopPropagation()}
+                                            onPointerDown={event => event.stopPropagation()}
+                                            onKeyDown={event => event.stopPropagation()}
+                                        >
+                                            <CloudActionButton
+                                                id={getActionId(selectedLayer.id, 'visibility')}
+                                                label={selectedLayerVisibilityLabel}
+                                                icon={selectedLayerVisibilityAction.icon}
+                                                disabled={!selectedLayer.enabled && activeLayerCount >= MAX_ACTIVE_CLOUD_LAYERS}
+                                                onClick={() => toggleLayerVisibility(selectedLayer.id)}
+                                            />
+                                            <CloudActionButton
+                                                id={getActionId(selectedLayer.id, 'remove')}
+                                                label={selectedLayerRemoveLabel}
+                                                icon={UI_ACTIONS.removeCloudLayer.icon}
+                                                variant="danger"
+                                                onClick={() => removeLayer(selectedLayer.id)}
+                                            />
+                                            <CloudActionButton
+                                                id={getActionId(selectedLayer.id, 'clone')}
+                                                label={selectedLayerCloneLabel}
+                                                icon={UI_ACTIONS.cloneCloudLayer.icon}
+                                                disabled={layers.length >= MAX_TOTAL_CLOUD_LAYERS}
+                                                onClick={cloneSelectedLayer}
+                                            />
+                                        </div>
+                                    )}
+                                </WaSelect>
+                            </div>
                         ) : (
                             <WaCallout
                                 className="weather-settings-empty-state cloud-layer-empty-state"
@@ -575,7 +623,7 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                         )}
                     </section>
 
-                    {selectedLayer && (
+                    {selectedLayer && (selectedLayer.enabled ? (
                         <section className="cloud-layer-editor" aria-labelledby="cloud-layer-settings-title">
                             <h4 className="cloud-layer-settings-title" id="cloud-layer-settings-title">
                                 Layer settings · {CLOUD_KINDS[selectedLayer.kind].label}
@@ -630,7 +678,18 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
                                 )
                             })}
                         </section>
-                    )}
+                    ) : (
+                        <WaCallout
+                            className="weather-settings-warning-callout cloud-layer-empty-state"
+                            open
+                            size="s"
+                            variant="warning"
+                            appearance="outlined"
+                        >
+                            <WaIcon slot="icon" {...UI_ICONS.warning}/>
+                            {CLOUD_KINDS[selectedLayer.kind].label} layer is disabled
+                        </WaCallout>
+                    ))}
                 </div>
             </WaCard>
         </div>
