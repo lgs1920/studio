@@ -22,7 +22,7 @@ filter:
 
 ## Providers List
 providers:
-  ## Mapterhorn public Terrarium terrain
+  ## Mapterhorn public terrain and imagery
   - id: mapterhorn
     name: Mapterhorn
     fullname: Mapterhorn
@@ -41,6 +41,21 @@ providers:
         url: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'
         maximumLevel: 17
         heightmapResolution: 65
+
+      - name: World Imagery
+        id: mapterhorn-imagery
+        image: mapterhorn-provider.png
+        credits: 'Imagery data © Mapterhorn and its source data providers'
+        usage:
+          type: free
+          doc: 'https://mapterhorn.com/data-access/'
+        tile: xyz
+        url: 'https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp'
+        tileWidth: 512
+        tileHeight: 512
+        minimumLevel: 0
+        maximumLevel: 20
+        type: base
 
   - id: reearth
     name: Re:Earth

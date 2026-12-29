@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-05-16
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -34,6 +34,7 @@ export const THUNDERFOREST = 'thunderforest'
 export const SWISSTOPO = 'swisstopo'
 export const WAYBACK = 'wayback'
 export const MAPTILER = 'maptiler'
+export const XYZ = 'xyz'
 export const ION = 'ion'
 
 const stripTrailingSlash = url => (url?.endsWith('/') ? url.replace(/\/+$/, '') : url)
@@ -41,6 +42,16 @@ const stripTrailingSlash = url => (url?.endsWith('/') ? url.replace(/\/+$/, '') 
 const readLevelOption = value => {
     const level = Number(value)
     return Number.isInteger(level) && level >= 0 ? level : undefined
+}
+
+/**
+ * Return a positive integer pixel dimension from a layer configuration.
+ * @param {unknown} value - Configured tile dimension.
+ * @returns {number|undefined} Pixel dimension or undefined when invalid.
+ */
+const readTileDimension = value => {
+    const dimension = Number(value)
+    return Number.isInteger(dimension) && dimension > 0 ? dimension : undefined
 }
 
 const buildLegacyWmtsUrl = layer => {
@@ -266,6 +277,8 @@ export const MapLayer = (props) => {
     const layerUsageUnlocked = theLayer?.usage?.unlocked
     const layerMinimumLevel = theLayer?.minimumLevel
     const layerMaximumLevel = theLayer?.maximumLevel
+    const layerTileWidth = readTileDimension(theLayer?.tileWidth)
+    const layerTileHeight = readTileDimension(theLayer?.tileHeight)
     const minLevel = readLevelOption(layerMinimumLevel)
     const maxLevel = readLevelOption(layerMaximumLevel)
     const imageryProvider = useMemo(() => {
@@ -304,6 +317,17 @@ export const MapLayer = (props) => {
         if (layerTile === MAPTILER && layerType === props.type) {
             return new UrlTemplateImageryProvider({
                                                       url:               theURL,
+                                                      credit:            props.type,
+                                                      tileDiscardPolicy: NeverTileDiscardPolicy(),
+                                                      ...levelOptions,
+                                                  })
+        }
+
+        if (layerTile === XYZ && layerType === props.type) {
+            return new UrlTemplateImageryProvider({
+                                                      url:               theURL,
+                                                      ...(layerTileWidth ? {tileWidth: layerTileWidth} : {}),
+                                                      ...(layerTileHeight ? {tileHeight: layerTileHeight} : {}),
                                                       credit:            props.type,
                                                       tileDiscardPolicy: NeverTileDiscardPolicy(),
                                                       ...levelOptions,
@@ -401,6 +425,8 @@ export const MapLayer = (props) => {
         props.type,
         layerType,
         layerTile,
+        layerTileWidth,
+        layerTileHeight,
         layerUrl,
         layerName,
         layerFormat,

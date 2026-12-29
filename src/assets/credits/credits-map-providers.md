@@ -23,6 +23,7 @@
 * GIS User Community
 * Re:Earth Terrain
 * Terrain data © [Mapterhorn](https://mapterhorn.com/) and its source data providers. See the [official attribution and source licenses](https://mapterhorn.com/attribution/) and [complete source catalogue](https://download.mapterhorn.com/attribution.json).
+* Imagery data © [Mapterhorn](https://mapterhorn.com/) and its source data providers. See the [official attribution and source licenses](https://mapterhorn.com/attribution/) and [complete imagery source catalogue](https://download.mapterhorn.com/imagery/attribution.json).
 * EGM2008.
 * BNF - IGN.
 * © Instituto Geográfico Nacional / Centro Nacional de Información Geográfica (Spain).

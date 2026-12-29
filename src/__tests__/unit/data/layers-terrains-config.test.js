@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-13
- * Last modified: 2026-10-14
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -136,5 +136,28 @@ describe('layers-terrains configuration', () => {
         expect(existsSync(`public${provider.logo}`)).toBe(true)
         expect(existsSync(`public/assets/images/layers/thumbnails/${layer.image}`)).toBe(true)
         expect(readFileSync('src/assets/credits/credits-map-providers.md', 'utf8')).toContain('https://mapterhorn.com/attribution/')
+    })
+
+    it('declares free Mapterhorn imagery with 512-pixel XYZ tiles and source attribution', () => {
+        const config = loadLayersTerrains()
+        const provider = config.providers.find(candidate => candidate.id === 'mapterhorn')
+        const layer = indexLayersById(config).get('mapterhorn-imagery')
+
+        expect(layer).toMatchObject({
+            provider: 'mapterhorn',
+            type: 'base',
+            tile: 'xyz',
+            url: 'https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp',
+            tileWidth: 512,
+            tileHeight: 512,
+            minimumLevel: 0,
+            maximumLevel: 20,
+            credits: 'Imagery data © Mapterhorn and its source data providers',
+            usage: {type: 'free'},
+        })
+        expect(provider.url).toBe('https://mapterhorn.com/attribution/')
+        expect(existsSync(`public/assets/images/layers/thumbnails/${layer.image}`)).toBe(true)
+        expect(readFileSync('src/assets/credits/credits-map-providers.md', 'utf8'))
+            .toContain('https://download.mapterhorn.com/imagery/attribution.json')
     })
 })

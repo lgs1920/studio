@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-25
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -81,17 +81,18 @@ const createImageryCollection = () => {
 /**
  * Mount the selected 2D base with a configurable 3D globe fallback.
  * @param {boolean} showGlobe Whether the selected 3D base displays the globe.
+ * @param {object} [baseLayer] Selected base imagery record.
  * @returns {object} The viewer imagery collection.
  */
-const mountBaseLayer = showGlobe => {
+const mountBaseLayer = (showGlobe, baseLayer = {
+    id: 'base-2d',
+    type: BASE_ENTITY,
+    tile: WAYBACK,
+    url: 'https://tiles.example/22869/',
+}) => {
     const {collection} = createImageryCollection()
     const records = {
-        'base-2d': {
-            id: 'base-2d',
-            type: BASE_ENTITY,
-            tile: WAYBACK,
-            url: 'https://tiles.example/22869/',
-        },
+        [baseLayer.id]: baseLayer,
         'base-3d': {
             id: 'base-3d',
             base3d: {showGlobe},
@@ -101,7 +102,7 @@ const mountBaseLayer = showGlobe => {
 
     globalThis.__ = {layersAndTerrainManager: manager}
     globalThis.lgs = {
-        settings: {layers: {base: 'base-2d', base3d: 'base-3d', colorSettings: null}},
+        settings: {layers: {base: baseLayer.id, base3d: 'base-3d', colorSettings: null}},
         stores: {ion: {source: 'user'}, main: {theLayer: null, theLayerOverlay: null}},
         viewer: {
             isDestroyed: () => false,
@@ -133,6 +134,27 @@ describe('MapLayer', () => {
         const collection = mountBaseLayer(false)
 
         expect(collection.add).not.toHaveBeenCalled()
+    })
+
+    it('passes Mapterhorn XYZ tile dimensions and zoom limits to Cesium', () => {
+        const collection = mountBaseLayer(true, {
+            id: 'mapterhorn-imagery',
+            type: BASE_ENTITY,
+            tile: 'xyz',
+            url: 'https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp',
+            tileWidth: 512,
+            tileHeight: 512,
+            minimumLevel: 0,
+            maximumLevel: 20,
+        })
+
+        expect(collection.add.mock.calls[0][0].imageryProvider.options).toMatchObject({
+            url: 'https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp',
+            tileWidth: 512,
+            tileHeight: 512,
+            minimumLevel: 0,
+            maximumLevel: 20,
+        })
     })
 
     it('applies overlay selections from Map Layers to the active 3D base and removes the previous selection', () => {

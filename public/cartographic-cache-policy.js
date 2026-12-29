@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-11-06
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -93,11 +93,15 @@ export const classifyTileRequest = (request, rules = [], siteOrigin = globalThis
     const query = new Map([...url.searchParams].map(([key, value]) => [key.toLowerCase(), value]))
     for (const rule of rules) {
         if (rule.kind === 'exclude' || !matchesPath(rule)) continue
-        if (rule.kind === 'terrain' && (terrain
-            || rule.mode === 'mapterhorn' && /\/\d+\/\d+\/\d+\.webp$/i.test(url.pathname))) {
-            return networkOnly
-                ? {kind: 'bypass', ion: false, provider: rule.provider ?? 'configured-provider'}
-                : {kind: 'terrain', ion: false, provider: rule.provider ?? 'configured-provider'}
+        if (rule.kind === 'terrain') {
+            const isTerrainTile = rule.mode === 'mapterhorn'
+                ? /^\/\d+\/\d+\/\d+\.webp$/i.test(url.pathname)
+                : terrain
+            if (isTerrainTile) {
+                return networkOnly
+                    ? {kind: 'bypass', ion: false, provider: rule.provider ?? 'configured-provider'}
+                    : {kind: 'terrain', ion: false, provider: rule.provider ?? 'configured-provider'}
+            }
         }
         if (rule.kind === 'tiles3d' && content3d) {
             return networkOnly

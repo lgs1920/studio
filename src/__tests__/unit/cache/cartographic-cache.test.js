@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-12-20
+ * Last modified: 2026-12-29
  *
  *
  * Copyright © 2026 LGS1920
@@ -100,9 +100,11 @@ describe('cartographic routing and freshness', () => {
         expect(classifyTileRequest(new Request('https://wms.example/map?REQUEST=GetFeatureInfo&LAYERS=public-map'), wmsRules)).toBeNull()
     })
 
-    it('routes only Mapterhorn XYZ WebP tiles through the terrain cache', () => {
+    it('routes Mapterhorn terrain and imagery XYZ WebP tiles through their cache categories', () => {
         expect(classifyTileRequest(new Request('https://tiles.mapterhorn.com/12/2112/1500.webp'), rules))
             .toMatchObject({kind: 'terrain', ion: false, provider: 'mapterhorn'})
+        expect(classifyTileRequest(new Request('https://tiles.mapterhorn.com/imagery/12/2112/1500.webp'), rules))
+            .toMatchObject({kind: 'imagery', ion: false, provider: 'mapterhorn'})
         expect(classifyTileRequest(new Request('https://tiles.mapterhorn.com/tilejson.json'), rules)).toBeNull()
         expect(classifyTileRequest(new Request('https://tiles.mapterhorn.com/logo.webp'), rules)).toBeNull()
         const heightmapRules = buildTileCacheRules([{id: 'heightmaps', layers: [
