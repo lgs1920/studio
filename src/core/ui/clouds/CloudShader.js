@@ -17,6 +17,7 @@
 import {
   CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_KIND_KEYS,
 } from './CloudState'
+import { auroraShader } from './AuroraShader'
 
 /** Shared uniforms and functions used by both cloud render passes. */
 const common = `
@@ -43,6 +44,8 @@ uniform float u_sunsetWarmth;
 uniform float u_sunsetMix;
 uniform float u_iridescence;
 uniform float u_auroraIntensity;
+uniform float u_auroraColorMode;
+uniform float u_auroraLayerCount;
 uniform float u_lightEffectEnabled;
 uniform vec4 u_a0; uniform vec4 u_b0; uniform vec4 u_c0;
 uniform vec4 u_a1; uniform vec4 u_b1; uniform vec4 u_c1;
@@ -455,7 +458,7 @@ void main() {
 `;
 
 /** Composite the cloud volume and optional cloud shadows over Cesium's scene. */
-export const compositeShader = common + `
+export const compositeShader = common + auroraShader + `
 uniform sampler2D colorTexture;
 uniform sampler2D u_volume;
 vec4 upscale(vec2 uv, float centerDepth) {
@@ -534,39 +537,14 @@ void main() {
       scene.rgb = mix(scene.rgb, skyColor * skyBrightness, clamp(sunsetAmount, 0.0, 0.96));
       vec3 sunColor = mix(vec3(1.0, 0.94, 0.82), u_sunsetYellowOrange, sunsetWindow * u_sunsetWarmth * 0.72);
       scene.rgb = mix(scene.rgb, sunColor * 1.6, sunDisk);
-      if (u_auroraIntensity > 0.001) {
-        vec3 localEast = vec3(-u_camera.y, u_camera.x, 0.0);
-        if (length(localEast) < 0.001) localEast = vec3(0.0, 1.0, 0.0);
-        localEast = normalize(localEast);
-        vec3 localNorth = normalize(cross(cameraUp, localEast));
-        float auroraNight = 1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation);
-        float northFacing = smoothstep(0.2, 0.8, dot(ray, localNorth));
-        float auroraAzimuth = atan(dot(ray, localEast), dot(ray, localNorth));
-        float auroraWave = sin(auroraAzimuth * 2.4 + u_time * 0.018
-          + sin(auroraAzimuth * 1.3 - u_time * 0.012) * 1.1);
-        float verticalWave = radians(0.8) * sin(auroraAzimuth * 2.7 + u_time * 0.045
-          + sin(auroraAzimuth * 1.8 - u_time * 0.018) * 0.45);
-        float auroraViewElevation = viewElevation - verticalWave;
-        float curtainTop = radians(15.0) + radians(3.0) * auroraWave;
-        float auroraBand = smoothstep(radians(2.0), radians(4.0), auroraViewElevation)
-          * (1.0 - smoothstep(curtainTop - radians(2.0), curtainTop + radians(2.5), auroraViewElevation));
-        float ribbonPhase = auroraAzimuth * 11.0
-          + sin(auroraAzimuth * 2.1 - u_time * 0.01) * 0.75 + u_time * 0.014;
-        float auroraRibbons = pow(max(0.0, cos(ribbonPhase)), 8.0);
-        float auroraFolds = 0.5 + 0.5 * sin(ribbonPhase * 0.7 + viewElevation * 14.0);
-        float auroraVerticalBrightness = mix(0.28, 1.35,
-          smoothstep(radians(3.0), curtainTop, auroraViewElevation));
-        float auroraRibbonBlend = mix(0.24, 1.0, auroraRibbons);
-        float auroraAmount = u_auroraIntensity * auroraNight * northFacing * auroraBand
-          * auroraRibbonBlend * (0.38 + 0.62 * auroraFolds) * auroraVerticalBrightness;
-        scene.rgb += vec3(0.018, 0.94, 0.075) * auroraAmount * 0.68;
-      }
+      scene.rgb += auroraSkyRadiance(ray, cameraUp, sunElevation, viewElevation);
     } else {
       vec3 cameraUp = upAt(u_camera * A);
       float sunElevation = asin(clamp(dot(cameraUp, u_sun), -1.0, 1.0));
       float nightAmount = 1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation);
       vec3 nightSurfaceColor = scene.rgb * vec3(0.12, 0.17, 0.32) + vec3(0.002, 0.004, 0.018);
       scene.rgb = mix(scene.rgb, nightSurfaceColor, nightAmount * 0.9);
+      scene.rgb += auroraGroundRadiance(sunElevation);
       float sunsetWindow = smoothstep(radians(-14.0), radians(-6.0), sunElevation)
         * (1.0 - smoothstep(radians(10.0), radians(22.0), sunElevation));
       if (u_sunsetWarmth > 0.001 && sunsetWindow > 0.001) {

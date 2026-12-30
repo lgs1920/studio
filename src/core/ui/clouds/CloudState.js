@@ -82,6 +82,13 @@ export const CLOUD_SUNSET_TONES = Object.freeze({
     rose: Object.freeze({label: 'Rose', color: CLOUD_SUNSET_MIX_COLORS.rose}),
     darkOrange: Object.freeze({label: 'Dark orange', color: CLOUD_SUNSET_MIX_COLORS.darkOrange}),
 })
+/** Supported aurora palettes and their stable shader mode identifiers. */
+export const CLOUD_AURORA_COLOR_MODES = Object.freeze({
+    green: Object.freeze({label: 'Monochrome green', shaderValue: 0}),
+    redViolet: Object.freeze({label: 'Dark red-violet', shaderValue: 1}),
+    mixed: Object.freeze({label: 'Green + dark red-violet mix', shaderValue: 2}),
+})
+
 /** Bound the cloud volume workload across viewport sizes and saved quality presets. */
 export const CLOUD_RENDER_BUDGET = Object.freeze({
     maxVolumePixels: 300000,
@@ -188,6 +195,8 @@ export const makeCloudScene = (name = 'mixed') => {
         sunsetTone: 'mixed',
         iridescence: 0.35,
         auroraIntensity: 0.65,
+        auroraColor: 'green',
+        auroraLayerCount: 3,
     }
 }
 
@@ -231,6 +240,10 @@ export const normalizeCloudState = (raw = {}) => {
         sunsetTone: Object.hasOwn(CLOUD_SUNSET_TONES, source.sunsetTone) ? source.sunsetTone : defaults.sunsetTone,
         iridescence: clampCloudNumber(source.iridescence, 0, 1, defaults.iridescence),
         auroraIntensity: clampCloudNumber(source.auroraIntensity, 0, 1, defaults.auroraIntensity),
+        auroraColor: Object.hasOwn(CLOUD_AURORA_COLOR_MODES, source.auroraColor)
+            ? source.auroraColor
+            : defaults.auroraColor,
+        auroraLayerCount: Math.round(clampCloudNumber(source.auroraLayerCount, 1, 5, defaults.auroraLayerCount)),
     }
 }
 

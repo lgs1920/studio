@@ -35,6 +35,8 @@ export const DEFAULT_APP_CLOUD_SETTINGS = Object.freeze({
     sunsetTone: defaultCloudState.sunsetTone,
     iridescence: defaultCloudState.iridescence,
     auroraIntensity: defaultCloudState.auroraIntensity,
+    auroraColor: defaultCloudState.auroraColor,
+    auroraLayerCount: defaultCloudState.auroraLayerCount,
 })
 
 /** Normalize app-level cloud settings and omit simulator-only camera metadata. */
@@ -62,5 +64,7 @@ export const normalizeAppCloudSettings = settings => {
         sunsetTone: normalized.sunsetTone,
         iridescence: normalized.iridescence,
         auroraIntensity: normalized.auroraIntensity,
+        auroraColor: normalized.auroraColor,
+        auroraLayerCount: normalized.auroraLayerCount,
     }
 }

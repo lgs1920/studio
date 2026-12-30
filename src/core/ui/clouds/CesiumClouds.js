@@ -18,7 +18,7 @@ import { CLOUD_NOISE_ATLAS_SIZE, createCloudNoiseCanvas } from './CloudNoise'
 import { createCloudAnimationScheduler } from './CloudAnimationScheduler'
 import { packCloudLayer, volumeShader, compositeShader } from './CloudShader'
 import {
-    CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_QUALITY, CLOUD_RENDER_BUDGET,
+    CLOUD_AURORA_COLOR_MODES, CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_QUALITY, CLOUD_RENDER_BUDGET,
     CLOUD_SUNSET_MIX_COLORS, CLOUD_SUNSET_TONES, MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState, makeCloudScene,
     normalizeCloudState,
 } from './CloudState'
@@ -216,6 +216,8 @@ export class CesiumClouds {
             u_lightEffectEnabled: () => this.#state.lightEffectEnabled ? 1 : 0,
             u_sunsetWarmth: () => this.#state.lightEffectEnabled ? this.#state.sunsetWarmth : 0,
             u_auroraIntensity: () => this.#state.lightEffectEnabled ? this.#state.auroraIntensity : 0,
+            u_auroraColorMode: () => CLOUD_AURORA_COLOR_MODES[this.#state.auroraColor].shaderValue,
+            u_auroraLayerCount: () => this.#state.auroraLayerCount,
             u_sunsetColor: () => this.#sunsetColor,
             u_sunsetMix: () => CLOUD_SUNSET_TONES[this.#state.sunsetTone].mix ? 1 : 0,
             u_sunsetRose: () => this.#sunsetRose,

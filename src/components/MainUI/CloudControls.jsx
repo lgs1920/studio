@@ -15,7 +15,7 @@
  ******************************************************************************/
 
 import {
-    CLOUD_KINDS, CLOUD_QUALITY, CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS, MAX_TOTAL_CLOUD_LAYERS,
+    CLOUD_AURORA_COLOR_MODES, CLOUD_KINDS, CLOUD_QUALITY, CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS, MAX_TOTAL_CLOUD_LAYERS,
     CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene, nextCloudLayerSeed,
     normalizeCloudWindDirection, sortCloudLayersByBase,
 } from '@Core/ui/clouds/CloudState'
@@ -66,6 +66,10 @@ const getCloudNumberPatch = (event, key, scale = 1) => {
 /** Format a cloud-control value with its unit. */
 const formatCloudValue = (value, unit) => {
     const formatted = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2}).format(Number(value) || 0)
+    if (!unit) {
+        return formatted
+    }
+
     if (unit === '%') {
         return `${formatted}%`
     }
@@ -738,6 +742,14 @@ export const CloudSunControls = ({cloud, onInput, onUpdate, onCancelInput}) => {
             onUpdate({sunsetTone: tone})
         }
     }
+    /** Commit one supported aurora color palette. */
+    const setAuroraColor = event => {
+        const color = getCloudControlValue(event)
+        if (Object.hasOwn(CLOUD_AURORA_COLOR_MODES, color)) {
+            onUpdate({auroraColor: color})
+        }
+    }
+
 
     return (
         <div className="weather-settings-content cloud-settings-content">
@@ -776,6 +788,27 @@ export const CloudSunControls = ({cloud, onInput, onUpdate, onCancelInput}) => {
                         onChange={setNumericSetting('auroraIntensity', 100)}
                         onCancelInput={onCancelInput}
                     />
+                    <CloudSlider
+                        label="Aurora curtains"
+                        value={cloud.auroraLayerCount}
+                        minimum={1}
+                        maximum={5}
+                        step={1}
+                        unit=""
+                        onInput={previewSetting('auroraLayerCount')}
+                        onChange={setNumericSetting('auroraLayerCount')}
+                        onCancelInput={onCancelInput}
+                    />
+                    <WaSelect
+                        label="Aurora color"
+                        label-at-start
+                        value={cloud.auroraColor}
+                        onChange={setAuroraColor}
+                    >
+                        {Object.entries(CLOUD_AURORA_COLOR_MODES).map(([color, {label}]) => (
+                            <WaOption key={color} value={color}>{label}</WaOption>
+                        ))}
+                    </WaSelect>
                     <CloudSlider
                         label="Sunset warmth"
                         value={Math.round(cloud.sunsetWarmth * 100)}
