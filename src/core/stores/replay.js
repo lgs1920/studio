@@ -8,18 +8,22 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-06
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { defaultJourneyReplaySettings } from '@Core/ui/replay/JourneyReplayProgressionStyle'
+import {
+    defaultJourneyReplayNightSettings,
+    defaultJourneyReplaySettings,
+} from '@Core/ui/replay/JourneyReplayProgressionStyle'
 
 const defaults = defaultJourneyReplaySettings()
 
 export const replay = {
     ...defaults,
+    nightReplay: defaultJourneyReplayNightSettings(),
     active:        false,
     playing:       false,
     paused:        false,

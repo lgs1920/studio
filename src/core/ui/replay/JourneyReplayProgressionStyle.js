@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-03
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -34,6 +34,7 @@ import {
     resolveReplaySampleSelection,
 } from './ReplayModeSettings'
 import {normalizeReplayPOIBehavior} from './JourneyReplayPOISettings'
+import {DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES} from './JourneyReplayMoonPhase'
 
 export const REPLAY_PROGRESSION_FILL_MIN_WIDTH = 1
 export const REPLAY_PROGRESSION_FILL_MAX_WIDTH = 10
@@ -215,6 +216,16 @@ export const DEFAULT_REPLAY_READINESS = {
     prewarmEnabled:          true,
 }
 
+/** Defaults for Journey-owned night lighting shared by Basic and Expert Replay. */
+export const DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS = Object.freeze({
+    enabled: false,
+    intensity: 60,
+    beamIntensity: 100,
+    beamDiameterMeters: 300,
+    traceBrightness: 60,
+    moonPhaseIntensities: {...DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES},
+})
+
 const REPLAY_CAMERA_PRESET_HYSTERESIS = {
     [REPLAY_CAMERA_PRESET_DEFAULT]: {
         marginRatio:   DEFAULT_REPLAY_CAMERA.hysteresis.marginRatio,
@@ -241,6 +252,56 @@ export const defaultJourneyReplaySmoothing = () => ({...DEFAULT_REPLAY_SMOOTHING
 export const defaultJourneyReplayMarkerStyle = () => ({...DEFAULT_REPLAY_MARKER})
 export const defaultJourneyReplayCameraStyle = () => ({...DEFAULT_REPLAY_CAMERA})
 export const defaultJourneyReplayReadiness = () => ({...DEFAULT_REPLAY_READINESS})
+
+/** Return a fresh copy of the Journey Replay night lighting defaults. */
+export const defaultJourneyReplayNightSettings = () => ({
+    ...DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS,
+    moonPhaseIntensities: {...DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS.moonPhaseIntensities},
+})
+
+/** Normalize Journey-owned night lighting controls to supported ranges. */
+export const normalizeJourneyReplayNightSettings = settings => {
+    const diameter = clampJourneyReplayNumber(
+        settings?.beamDiameterMeters,
+        DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS.beamDiameterMeters,
+        10,
+        500,
+    )
+
+    return {
+        enabled: settings?.enabled === true,
+        intensity: Math.round(clampJourneyReplayNumber(
+            settings?.intensity,
+            DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS.intensity,
+            0,
+            100,
+        )),
+        beamIntensity: Math.round(clampJourneyReplayNumber(
+            settings?.beamIntensity,
+            DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS.beamIntensity,
+            0,
+            100,
+        )),
+        beamDiameterMeters: Math.round(diameter / 10) * 10,
+        traceBrightness: Math.round(clampJourneyReplayNumber(
+            settings?.traceBrightness,
+            DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS.traceBrightness,
+            0,
+            100,
+        )),
+        moonPhaseIntensities: Object.fromEntries(
+            Object.entries(DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES).map(([phase, defaultIntensity]) => [
+                phase,
+                Math.round(clampJourneyReplayNumber(
+                    settings?.moonPhaseIntensities?.[phase],
+                    defaultIntensity,
+                    0,
+                    100,
+                )),
+            ]),
+        ),
+    }
+}
 
 /**
  * Resolve Basic Replay product defaults from the replay YAML settings.
@@ -848,6 +909,9 @@ export const normalizeJourneyReplaySettings = (settings = {}) => {
         recordingSync: settings?.recordingSync === true,
         includeHiddenTracks: settings?.includeHiddenTracks === true,
         readiness:   normalizeJourneyReplayReadiness(settings?.readiness),
+        ...(settings?.nightReplay !== undefined ? {
+            nightReplay: normalizeJourneyReplayNightSettings(settings.nightReplay),
+        } : {}),
         progression: normalizeJourneyReplayProgressionStyle(settings?.progression),
         profileInfo: normalizeJourneyReplayProfileInfo(settings?.profileInfo),
         trace:       normalizeJourneyReplayTrace(settings?.trace),
@@ -973,6 +1037,7 @@ export const getJourneyReplaySettings = ({journey = currentReplayJourney()} = {}
             },
         )
         const journeyReplay = journey?.replay
+        const nightReplay = normalizeJourneyReplayNightSettings(journeyReplay?.nightReplay)
         const basic = resolveReplayBasicSettingsForRuntime({
             journey: getBasicReplaySettings(journeyReplay),
             user: getBasicReplaySettings(settings),
@@ -981,6 +1046,7 @@ export const getJourneyReplaySettings = ({journey = currentReplayJourney()} = {}
             return {
                 ...settings,
                 basic,
+                nightReplay,
                 duration: basic.duration,
                 sampleCount: basic.sampleCount,
                 sampleIntervalSeconds: basic.sampleIntervalSeconds,
@@ -1007,6 +1073,7 @@ export const getJourneyReplaySettings = ({journey = currentReplayJourney()} = {}
         })
         return {
             ...settings,
+            nightReplay,
             camera,
             ...(expert ? {
                 progression: expert.progression ?? settings.progression,

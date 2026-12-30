@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -60,7 +60,7 @@ import {
     REPLAY_EFFECT_GLOW, REPLAY_EFFECT_NEON, REPLAY_EFFECT_NONE,
     REPLAY_SMOOTHING_MAX_STEP, REPLAY_SMOOTHING_MIN_STEP,
     getJourneyReplayCameraPresetKey, getJourneyReplayCameraPresetUpdates, getJourneyReplaySettings, normalizeJourneyReplayCamera, normalizeJourneyReplayMarker, normalizeJourneyReplayProfileInfo,
-    normalizeJourneyReplayProgressionStyle, normalizeJourneyReplaySmoothing, normalizeJourneyReplayTrace,
+    normalizeJourneyReplayNightSettings, normalizeJourneyReplayProgressionStyle, normalizeJourneyReplaySmoothing, normalizeJourneyReplayTrace,
     normalizeJourneyReplayReadiness, toGlobalReplayCameraSettings,
 }                 from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import { normalizeJourneyReplayClips } from '@Core/ui/replay/JourneyReplayClips'
@@ -72,6 +72,7 @@ import { REPLAY_CAMERA_ANGLE_GUIDE_CHANGE_EVENT } from '@Core/ui/replay/JourneyR
 import {setJourneyReplayHideOtherJourneys} from '@Core/ui/JourneyVisibility'
 import {currentReplayJourney} from '@Core/ui/replay/ReplayUserModeConstants'
 import {getBasicReplaySettings, writeBasicReplaySettings} from '@Core/ui/replay/ReplayModeSettings'
+import {ReplayNightSettingsControls} from '@Components/JourneyReplay/ReplayNightSettingsControls'
 import {
     normalizeBasicReplaySettings,
     syncJourneyExpertReplayCamera,
@@ -79,6 +80,8 @@ import {
     syncJourneyBasicReplayDuration,
     syncJourneyBasicReplayCamera,
     syncJourneyBasicReplayTrace,
+    flushJourneyReplayNightSettingsPersistence,
+    syncJourneyReplayNightSettings,
     REPLAY_USER_MODE_EXPERT,
 } from '@Core/ui/replay/ReplayUserModes'
 import {
@@ -397,6 +400,9 @@ const JourneyReplayProgressionGroup = ({
                                         onColorInput,
                                         onOpacityInput,
                                         onWidthInput,
+                                        nightTraceBrightness,
+                                        onNightTraceBrightnessInput,
+                                        onNightTraceBrightnessCommit,
                                     }) => (
     <section className="replay-style-subsection">
         <h4 className="replay-style-subtitle">{title}</h4>
@@ -420,6 +426,22 @@ const JourneyReplayProgressionGroup = ({
                     disabled={disabled}
                     onInput={onWidthInput}
                 />
+                {nightTraceBrightness !== undefined && (
+                    <WaSlider
+                        className="replay-night-trace-brightness-slider"
+                        label="Night trace brightness"
+                        label-at-start
+                        size="s"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={nightTraceBrightness}
+                        withTooltip
+                        valueFormatter={value => `${Math.round(Number(value) || 0)}%`}
+                        onInput={onNightTraceBrightnessInput}
+                        onChange={onNightTraceBrightnessCommit}
+                    />
+                )}
         </div>
     </section>
 )
@@ -503,12 +525,40 @@ export const JourneyReplayDrawer = memo(({
     const showExpertTabNavigation = showExpertPanelContent && !isEmbeddedExpertPanel
     const showToolsTabs = embeddedPanel !== 'expert'
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
+    const journeyNightReplay = useProxyValue(
+        lgs.stores.main,
+        main => main.theJourney?.replay?.nightReplay,
+        null,
+    )
     const currentJourney = currentReplayJourney()
+    const replayNightJourneyDate = useMemo(() => currentJourney?.getDate?.() ?? null, [currentJourney, journeySlug])
     const poiList = lgs.stores.main.components.pois.list
     const replayState = useSnapshot(lgs.stores.replay)
+    const replayNightSample = replayState.dynamicFrameState?.sample
+        ?? replayState.sample
+        ?? replayState.liveSample
+        ?? null
+    const replayNightActive = Boolean(
+        replayState.dynamicFrameState?.active
+        || replayState.active
+        || replayState.playing
+        || replayState.paused
+        || replayState.clipSequenceActive,
+    )
+    const replayNightCameraPosition = lgs.viewer?.camera?.positionCartographic
+        ?? lgs.scene?.camera?.positionCartographic
+    const replayNightLongitude = Number.isFinite(Number(replayNightSample?.longitude))
+        ? Number(replayNightSample.longitude)
+        : Number(replayNightCameraPosition?.longitude) * 180 / Math.PI
+    const replayNightLatitude = Number.isFinite(Number(replayNightSample?.latitude))
+        ? Number(replayNightSample.latitude)
+        : Number(replayNightCameraPosition?.latitude) * 180 / Math.PI
     // Startup normalizes Replay settings. Replacing them here would invalidate the parent editor during render.
     const replaySettings = useSnapshot(lgs.settings.ui.replay)
     const effectiveReplaySettings = getJourneyReplaySettings({journey: currentJourney})
+    const nightReplay = normalizeJourneyReplayNightSettings(
+        journeyNightReplay ?? effectiveReplaySettings.nightReplay,
+    )
     const {current: unitSystem} = useSnapshot(lgs.settings.unitSystem)
     const {drawer: drawerPlacement} = useSnapshot(lgs.editorSettingsProxy.menu)
     const swatches = useOptionalSnapshot(lgs.settings.swatches, {list: []}).list.join(';')
@@ -642,6 +692,7 @@ export const JourneyReplayDrawer = memo(({
         replayRuntime.trace = normalizeJourneyReplayTrace(effectiveReplaySettings.trace)
         replayRuntime.smoothing = normalizeJourneyReplaySmoothing(effectiveReplaySettings.smoothing)
         replayRuntime.marker = normalizeJourneyReplayMarker(effectiveReplaySettings.marker)
+        replayRuntime.nightReplay = normalizeJourneyReplayNightSettings(effectiveReplaySettings.nightReplay)
         // Runtime duration/style updates must not rehydrate older persisted camera
         // values over the live Basic preparation. Explicit camera controls own it.
         if (journeyChanged || replayRuntime.basicPreparationActive !== true) {
@@ -673,6 +724,15 @@ export const JourneyReplayDrawer = memo(({
         replaySettings.smoothing,
         replaySettings.trace,
         replaySettings.marker,
+        effectiveReplaySettings.nightReplay.enabled,
+        effectiveReplaySettings.nightReplay.intensity,
+        effectiveReplaySettings.nightReplay.beamIntensity,
+        effectiveReplaySettings.nightReplay.beamDiameterMeters,
+        effectiveReplaySettings.nightReplay.traceBrightness,
+        effectiveReplaySettings.nightReplay.moonPhaseIntensities.newMoon,
+        effectiveReplaySettings.nightReplay.moonPhaseIntensities.firstQuarter,
+        effectiveReplaySettings.nightReplay.moonPhaseIntensities.fullMoon,
+        effectiveReplaySettings.nightReplay.moonPhaseIntensities.lastQuarter,
         replaySettings.camera,
         replaySettings.readiness,
         replaySettings.hideAllPoisDuringJourneyReplay,
@@ -936,6 +996,40 @@ export const JourneyReplayDrawer = memo(({
         lgs.stores.replay.trace = nextTrace
         refreshJourneyReplay(false)
     }, [isExpertMode, refreshJourneyReplay, trace])
+
+    /** Persist the shared Journey night settings and refresh an active Replay render. */
+    const updateNightReplay = useCallback((updates) => {
+        const nextNightReplay = normalizeJourneyReplayNightSettings({
+            ...normalizeJourneyReplayNightSettings(currentJourney?.replay?.nightReplay),
+            ...updates,
+        })
+        const syncedNightReplay = syncJourneyReplayNightSettings(nextNightReplay, currentJourney)
+        if (!syncedNightReplay) {
+            return
+        }
+
+        lgs.stores.replay.nightReplay = syncedNightReplay
+        refreshJourneyReplay(false)
+    }, [currentJourney, refreshJourneyReplay])
+
+    /** Finish the pending Journey database write when a night control is committed. */
+    const commitNightReplay = useCallback(() => {
+        flushJourneyReplayNightSettingsPersistence(currentJourney)
+    }, [currentJourney])
+
+    /** Update the persisted trace brightness while Night Replay is enabled. */
+    const updateNightTraceBrightness = useCallback((event) => {
+        const value = Number(event?.target?.value ?? event?.currentTarget?.value ?? event?.detail?.value)
+        if (Number.isFinite(value)) {
+            updateNightReplay({traceBrightness: value})
+        }
+    }, [updateNightReplay])
+
+    /** Persist the final trace brightness slider value. */
+    const commitNightTraceBrightness = useCallback((event) => {
+        updateNightTraceBrightness(event)
+        commitNightReplay()
+    }, [commitNightReplay, updateNightTraceBrightness])
 
     /** Save smoothing settings immediately and debounce sampler rebuilds while editing the step. */
     const updateSmoothing = useCallback((updates, {deferRefresh = false} = {}) => {
@@ -1535,8 +1629,7 @@ export const JourneyReplayDrawer = memo(({
     }, [camera, updateCamera])
 
     const handleRequestClose = useCallback((event) => {
-        if (event.target.tagName !== 'WA-DRAWER') {
-            event.preventDefault()
+        if (event.target !== event.currentTarget) {
             return
         }
         if (!__.ui.drawerManager.isCurrent(REPLAY_DRAWER)) {
@@ -2034,6 +2127,18 @@ export const JourneyReplayDrawer = memo(({
                                                          </div>
                                                      </PopupDrawer>
                                                  )}
+                                                 <WaDivider/>
+                                                 <ReplayNightSettingsControls
+                                                     settings={nightReplay}
+                                                     disabled={!hasJourney}
+                                                     sample={replayNightSample}
+                                                     journeyDate={replayNightJourneyDate}
+                                                     replayActive={replayNightActive}
+                                                     longitude={Number.isFinite(replayNightLongitude) ? replayNightLongitude : 0}
+                                                     latitude={Number.isFinite(replayNightLatitude) ? replayNightLatitude : 0}
+                                                     onSettingsChange={updateNightReplay}
+                                                     onSettingsCommit={commitNightReplay}
+                                                 />
                                              </div>
                                          </ReplayDrawerTabPanelContent>
                                      </ReplayDrawerTabPanel>
@@ -2128,6 +2233,11 @@ export const JourneyReplayDrawer = memo(({
                                                              onColorInput={updateFillColor}
                                                              onOpacityInput={updateFillOpacity}
                                                              onWidthInput={updateFillWidth}
+                                                             nightTraceBrightness={nightReplay.enabled
+                                                                 ? nightReplay.traceBrightness
+                                                                 : undefined}
+                                                             onNightTraceBrightnessInput={updateNightTraceBrightness}
+                                                             onNightTraceBrightnessCommit={commitNightTraceBrightness}
                                                          />
                                                          <JourneyReplayProgressionGroup
                                                              title="Border"

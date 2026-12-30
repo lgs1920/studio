@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-25
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,6 +23,7 @@ import {
     normalizeJourneyReplayProgressionStyle,
     normalizeJourneyReplayProfileInfo,
     normalizeJourneyReplayTrace,
+    normalizeJourneyReplayNightSettings,
     normalizeBasicReplayDuration,
     resolveBasicReplayPresentation,
     toGlobalReplayCameraSettings,
@@ -73,6 +74,8 @@ const basicPOIBehaviorPersistTimers = new WeakMap()
 const basicWidgetVisibilityPersistTimers = new WeakMap()
 const journeyReplayStartPositionPersistPromises = new WeakMap()
 const journeyReplayCompositionPersistTimers = new WeakMap()
+const replayNightPersistTimers = new WeakMap()
+const replayNightPersistPromises = new WeakMap()
 const EXPERT_CAMERA_PERSIST_DELAY_MS = 250
 const EXPERT_TIMELINE_PERSIST_DELAY_MS = 250
 
@@ -107,6 +110,64 @@ export const journeyReplayStartPosition = (journey, mode) => {
         ? journey?.replay?.expert
         : getBasicReplaySettings(journey?.replay)
     return normalizeJourneyReplayStartPosition(settings?.startPosition)
+}
+
+/** Persist normalized night lighting controls on the active Journey. */
+const persistJourneyReplayNightSettings = journey => {
+    if (typeof journey?.persistToDatabase !== 'function') {
+        return false
+    }
+
+    const previousPersistence = replayNightPersistPromises.get(journey)
+    const persistence = previousPersistence
+        ? previousPersistence.catch(() => {}).then(() => journey.persistToDatabase())
+        : Promise.resolve().then(() => journey.persistToDatabase())
+    replayNightPersistPromises.set(journey, persistence)
+    void persistence.catch(error => {
+        console.error(`[Replay persistence] Failed to save night lighting for ${journey.slug ?? 'a Journey'}.`, error)
+    })
+
+    return true
+}
+
+/** Keep one night lighting configuration on the Journey for Basic and Expert Replay. */
+export const syncJourneyReplayNightSettings = (settings, journeyOverride = null) => {
+    const journey = journeyOverride ?? currentReplayJourney()
+    if (!journey) {
+        return null
+    }
+
+    const normalized = normalizeJourneyReplayNightSettings(settings)
+    journey.replay = {
+        ...(journey.replay ?? {}),
+        nightReplay: normalized,
+    }
+
+    if (typeof journey.persistToDatabase === 'function') {
+        clearTimeout(replayNightPersistTimers.get(journey))
+        replayNightPersistTimers.set(journey, setTimeout(() => {
+            replayNightPersistTimers.delete(journey)
+            persistJourneyReplayNightSettings(journey)
+        }, EXPERT_CAMERA_PERSIST_DELAY_MS))
+    }
+
+    return normalized
+}
+
+/** Flush a pending night settings write when a control interaction is committed. */
+export const flushJourneyReplayNightSettingsPersistence = journey => {
+    if (!journey || typeof journey.persistToDatabase !== 'function') {
+        return false
+    }
+
+    const pendingTimer = replayNightPersistTimers.get(journey)
+    if (pendingTimer === undefined) {
+        return false
+    }
+
+    clearTimeout(pendingTimer)
+    replayNightPersistTimers.delete(journey)
+    return persistJourneyReplayNightSettings(journey)
 }
 
 /** Normalize a Journey-owned Replay camera pivot in geographic coordinates. */

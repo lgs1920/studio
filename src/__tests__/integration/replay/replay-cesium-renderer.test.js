@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -234,6 +234,81 @@ describe('JourneyReplayCesiumRenderer', () => {
         expect(entities.some(entity => String(entity.id).includes('#cap-'))).toBe(false)
 
         renderer.clear()
+    })
+
+    it('owns Night Replay lighting on the explicit HD render target and removes it on clear', () => {
+        const mainDataSources = makeDataSources()
+        const targetDataSources = makeDataSources()
+        const mainPostProcessStages = {
+            add: vi.fn(),
+            remove: vi.fn(),
+        }
+        const targetStages = []
+        const targetPostProcessStages = {
+            add: vi.fn(stage => {
+                targetStages.push(stage)
+                return stage
+            }),
+            remove: vi.fn(stage => {
+                const index = targetStages.indexOf(stage)
+                if (index >= 0) {
+                    targetStages.splice(index, 1)
+                    return true
+                }
+                return false
+            }),
+        }
+        installReplayGlobals({dataSources: mainDataSources})
+        globalThis.lgs.scene.postProcessStages = mainPostProcessStages
+        const journey = makeJourney([])
+        journey.replay = {
+            nightReplay: {
+                enabled: true,
+                intensity: 68,
+                beamIntensity: 92,
+                beamDiameterMeters: 240,
+            },
+        }
+        globalThis.lgs.theJourney = journey
+        const targetScene = {
+            canvas: {width: 1920, height: 1080},
+            frameState: {frameNumber: 1},
+            globe: {getHeight: vi.fn(() => 80)},
+            postProcessStages: targetPostProcessStages,
+            requestRender: vi.fn(),
+        }
+        const sampler = {
+            journey,
+            segments: [],
+            samples: [],
+            totalDistance: 0,
+            completedSegmentsAt: () => [],
+            remainingSegmentsAt: () => [],
+        }
+        const renderer = new JourneyReplayCesiumRenderer({
+            renderTarget: {
+                canvas: targetScene.canvas,
+                scene: targetScene,
+                viewer: {dataSources: targetDataSources, scene: targetScene},
+            },
+        })
+
+        renderer.show({sampler})
+        renderer.update({
+            sample: {longitude: 2, latitude: 48, altitude: 0, progress: 0, distanceFromStart: 0},
+            sampler,
+            forceGeometry: true,
+        })
+
+        expect(targetPostProcessStages.add).toHaveBeenCalledTimes(1)
+        expect(targetStages[0].uniforms.nightIntensity()).toBe(0.68)
+        expect(targetStages[0].uniforms.beamIntensity()).toBe(0.92)
+        expect(mainPostProcessStages.add).not.toHaveBeenCalled()
+
+        renderer.clear()
+
+        expect(targetPostProcessStages.remove).toHaveBeenCalledTimes(1)
+        expect(targetStages).toHaveLength(0)
     })
 
     it('keeps the replay trace hidden when the global scene is not the video scene', () => {

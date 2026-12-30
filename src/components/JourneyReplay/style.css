@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -305,6 +305,13 @@
     display: flex;
     flex-direction: column;
     gap: var(--wa-space-s, 0.75rem);
+    min-width: 0;
+    width: 100%;
+}
+
+.replay-night-trace-brightness-slider {
+    box-sizing: border-box;
+    max-width: 24rem;
     min-width: 0;
     width: 100%;
 }

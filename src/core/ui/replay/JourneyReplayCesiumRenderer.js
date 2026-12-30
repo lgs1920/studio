@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-22
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,6 +18,7 @@ import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {getPolylineEndCapRotation} from '@Utils/cesium/TrackEndCapUtils'
 import {TrackUtils} from '@Utils/cesium/TrackUtils'
 import {resolveReplayTraceSampleCount} from './ReplayModeSettings'
+import {JourneyReplayNightLighting} from './JourneyReplayNightLighting'
 import {
     ArcType, CallbackProperty, Cartesian3, Cartographic, Color, CustomDataSource, Event, HeightReference,
     ColorMaterialProperty, HorizontalOrigin, Material, PolylineGlowMaterialProperty, VerticalOrigin,
@@ -191,6 +192,10 @@ export class JourneyReplayCesiumRenderer {
     #traceHidden = false
     #traceVisible = true
     #renderTarget = null
+    #nightLighting = null
+    #nightLightingScene = null
+    #nightJourneyDateSampler = null
+    #nightJourneyDate = null
     #traceSampleCount = null
     #traceSampleBudget = MAX_RENDER_POINTS
     #traceSampleIntervalSeconds = null
@@ -233,6 +238,35 @@ export class JourneyReplayCesiumRenderer {
     }
 
     #requestRender = () => this.#scene()?.requestRender?.()
+
+    /** Cache Journey date bounds so solar and lunar Replay updates do not rescan Journey metrics. */
+    #journeyDateForSampler = sampler => {
+        if (sampler !== this.#nightJourneyDateSampler) {
+            this.#nightJourneyDateSampler = sampler
+            this.#nightJourneyDate = sampler?.journey?.getDate?.() ?? null
+        }
+
+        return this.#nightJourneyDate
+    }
+
+    /** Keep night lighting owned by the renderer's current Cesium target. */
+    #syncNightLighting = (settings, sample, traceColor, journeyDate) => {
+        const scene = this.#scene()
+        if (!scene) {
+            this.#nightLighting?.clear()
+            this.#nightLighting = null
+            this.#nightLightingScene = null
+            return
+        }
+
+        if (scene !== this.#nightLightingScene) {
+            this.#nightLighting?.clear()
+            this.#nightLighting = new JourneyReplayNightLighting(scene)
+            this.#nightLightingScene = scene
+        }
+
+        this.#nightLighting.update({settings, sample, traceColor, journeyDate, replayActive: true})
+    }
 
     /** Install a playback guide whose normalized positions remain stable until the next show call. */
     show = ({sampler, options = {}, traceSampleCount = null} = {}) => {
@@ -305,6 +339,13 @@ export class JourneyReplayCesiumRenderer {
         this.#sampler = sampler
         this.#journeySlug = sampler?.journey?.slug ?? globalThis.lgs?.theJourney?.slug ?? 'current'
         this.#sample = sample
+        const style = this.#style()
+        this.#syncNightLighting(
+            style.nightReplay,
+            sample,
+            style.traceFillColor,
+            this.#journeyDateForSampler(this.#sampler),
+        )
         const requestedTraceVisibility = hideTrace === true
             ? false
             : (typeof showTrace === 'boolean' ? showTrace : null)
@@ -338,7 +379,6 @@ export class JourneyReplayCesiumRenderer {
             })
         }
         const wasTraceHidden = this.#traceHidden
-        const style = this.#style()
         this.#traceSampleBudget = style.traceSampleBudget
         this.#traceSampleIntervalSeconds = style.traceSampleIntervalSeconds
         this.#maxRenderPoints = style.maxRenderPoints
@@ -438,6 +478,11 @@ export class JourneyReplayCesiumRenderer {
     clear = () => {
         const source = this.#source
 
+        this.#nightLighting?.clear()
+        this.#nightLighting = null
+        this.#nightLightingScene = null
+        this.#nightJourneyDateSampler = null
+        this.#nightJourneyDate = null
         this.#restoreOriginalTrackSources()
         this.#removeTraceGeometry(source)
 
@@ -1251,18 +1296,20 @@ export class JourneyReplayCesiumRenderer {
         const remaining = trace.remaining
         const fillColor = fill.color ?? this.#options.color ?? DEFAULT_COLOR
         const borderColor = border.color ?? this.#options.border ?? DEFAULT_BORDER
+        const nightReplay = settings.nightReplay
         const hasVisibleBorder = border.width > 0 && border.opacity > 0
         const effectBorderBaseColor = hasVisibleBorder ? borderColor : fillColor
         const effect = progression.effect
         const renderPixelScale = this.#renderPixelScale()
         const effectBorderOpacity = hasVisibleBorder ? border.opacity : fill.opacity
-        const effectBorderColor = cssColor(effectBorderBaseColor, Color.fromCssColorString(DEFAULT_COLOR))
+        const effectBorderBase = cssColor(effectBorderBaseColor, Color.fromCssColorString(DEFAULT_COLOR))
             .withAlpha(effectBorderOpacity)
-        const effectFillColor = cssColor(fillColor, Color.fromCssColorString(DEFAULT_COLOR))
-            .withAlpha(fill.opacity)
+        const effectFillBase = cssColor(fillColor, Color.fromCssColorString(DEFAULT_COLOR)).withAlpha(fill.opacity)
+        const effectBorderColor = effectBorderBase
+        const effectFillColor = effectFillBase
         const effectFillEdgeColor = Color.lerp(
-            effectFillColor,
-            effectBorderColor,
+            effectFillBase,
+            effectBorderBase,
             REPLAY_EFFECT_EDGE_BLEND,
             new Color(),
         ).withAlpha(fill.opacity)
@@ -1288,6 +1335,7 @@ export class JourneyReplayCesiumRenderer {
             traceMode: trace.mode,
             colorMode,
             fillColor: cssColor(fillColor, Color.fromCssColorString(DEFAULT_COLOR)).withAlpha(fill.opacity),
+            traceFillColor: cssColor(fillColor, Color.fromCssColorString(DEFAULT_COLOR)).withAlpha(fill.opacity),
             cursorColor: cssColor(fillColor, Color.fromCssColorString(DEFAULT_COLOR)).withAlpha(Math.max(0.85, fill.opacity)),
             borderColor: cssColor(borderColor, Color.WHITE).withAlpha(border.opacity),
             effectMode: effect.mode,
@@ -1307,6 +1355,7 @@ export class JourneyReplayCesiumRenderer {
             cursorDiameter: Math.max(CURSOR_MIN_RADIUS_METERS * 2, fill.width),
             cursorSizeScale: markerSizeScale,
             cursorBorder: Math.max(0, border.width) * markerSizeScale * renderPixelScale,
+            nightReplay,
         }
     }
 

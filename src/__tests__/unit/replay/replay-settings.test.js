@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,7 +38,9 @@ import {
     REPLAY_READINESS_POLICY_ADAPTIVE, REPLAY_READINESS_POLICY_OFF,
     REPLAY_EFFECT_GLOW, REPLAY_EFFECT_NEON, REPLAY_EFFECT_NONE,
     REPLAY_MARKER_MODE_HYSTERESIS, REPLAY_MARKER_MODE_NAVIGATION, REPLAY_MARKER_MODE_TRACE,
-    ensureJourneyReplaySettings, getJourneyReplayCameraPresetKey, getJourneyReplaySettings, normalizeJourneyReplayCamera, normalizeJourneyReplayMarker, normalizeJourneyReplayReadiness, normalizeJourneyReplaySettings,
+    ensureJourneyReplaySettings, getJourneyReplayCameraPresetKey, getJourneyReplaySettings,
+    normalizeJourneyReplayCamera, normalizeJourneyReplayMarker, normalizeJourneyReplayNightSettings,
+    normalizeJourneyReplayReadiness, normalizeJourneyReplaySettings,
 }                                                                      from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import { gpx }                                                         from '@tmcw/togeojson'
 import { applyGpxStyleExtensionProperties, extractLgsTrackProperties } from '@Utils/JourneyGpxUtils'
@@ -59,6 +61,44 @@ vi.mock('@Components/Toast', () => ({
 import {makeJourney, makeTrack} from './replay-phase1-fixtures'
 
 describe('replay settings normalization', () => {
+    it('normalizes Journey-owned Night Replay intensity and diameter settings', () => {
+        expect(normalizeJourneyReplayNightSettings()).toEqual({
+            enabled: false,
+            intensity: 60,
+            beamIntensity: 100,
+            beamDiameterMeters: 300,
+            traceBrightness: 60,
+            moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+        })
+        expect(normalizeJourneyReplayNightSettings({
+            enabled: true,
+            intensity: -5,
+            beamIntensity: 124,
+            beamDiameterMeters: 8,
+        })).toEqual({
+            enabled: true,
+            intensity: 0,
+            beamIntensity: 100,
+            beamDiameterMeters: 10,
+            traceBrightness: 60,
+            moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+        })
+        expect(normalizeJourneyReplayNightSettings({
+            enabled: true,
+            intensity: 44.6,
+            beamIntensity: 72.2,
+            beamDiameterMeters: 253,
+        })).toEqual({
+            enabled: true,
+            intensity: 45,
+            beamIntensity: 72,
+            beamDiameterMeters: 250,
+            traceBrightness: 60,
+            moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+        })
+        expect(normalizeJourneyReplayNightSettings({beamDiameterMeters: 540}).beamDiameterMeters).toBe(500)
+    })
+
     it('normalizes persisted timeline view settings', () => {
         expect(defaultJourneyReplaySettings().timeline).toBeUndefined()
         expect(normalizeJourneyReplaySettings({
@@ -276,6 +316,54 @@ describe('replay settings normalization', () => {
             if (previousLgs === undefined) {
                 delete globalThis.lgs
             } else {
+                globalThis.lgs = previousLgs
+            }
+        }
+    })
+
+    it('resolves the same Journey-owned Night Replay settings in Basic and Expert modes', () => {
+        const previousLgs = globalThis.lgs
+        const journey = {
+            replay: {
+                nightReplay: {
+                    enabled: true,
+                    intensity: 72,
+                    beamIntensity: 88,
+                    beamDiameterMeters: 420,
+                },
+            },
+        }
+        globalThis.lgs = {
+            settings: {ui: {replay: {userMode: 'basic'}}},
+            stores: {replay: {}},
+        }
+
+        try {
+            expect(getJourneyReplaySettings({journey}).nightReplay).toEqual({
+                enabled: true,
+                intensity: 72,
+                beamIntensity: 88,
+                beamDiameterMeters: 420,
+                traceBrightness: 60,
+                moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+            })
+
+            globalThis.lgs.settings.ui.replay.userMode = 'expert'
+
+            expect(getJourneyReplaySettings({journey}).nightReplay).toEqual({
+                enabled: true,
+                intensity: 72,
+                beamIntensity: 88,
+                beamDiameterMeters: 420,
+                traceBrightness: 60,
+                moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+            })
+        }
+        finally {
+            if (previousLgs === undefined) {
+                delete globalThis.lgs
+            }
+            else {
                 globalThis.lgs = previousLgs
             }
         }

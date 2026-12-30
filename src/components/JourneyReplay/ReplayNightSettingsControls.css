@@ -1,0 +1,85 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: ReplayNightSettingsControls.css
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2026-12-30
+ * Last modified: 2026-12-30
+ *
+ *
+ * Copyright © 2026 LGS1920
+ ******************************************************************************/
+
+.replay-night-settings {
+    & .replay-fieldset {
+        max-width: 24rem;
+        width: 100%;
+    }
+
+    & .replay-night-slider {
+        box-sizing: border-box;
+        max-width: 24rem;
+        min-width: 0;
+        width: 100%;
+    }
+
+    & .replay-night-slider[label-at-start] {
+        /* Keep the label gap inside the slider width so pointer positions match the visible track. */
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    & .replay-night-slider[label-at-start]::part(slider) {
+        min-width: 0;
+        width: 100%;
+    }
+
+    & .replay-night-realtime-status {
+        display: grid;
+        gap: calc(var(--wa-space-xs, 0.5rem) / 2);
+        max-width: 24rem;
+        padding: var(--wa-space-xs, 0.5rem) var(--wa-space-s, 0.75rem);
+        border: 1px solid var(--wa-color-neutral-border-quiet);
+        border-radius: var(--wa-border-radius-m);
+        font-size: var(--wa-font-size-s);
+    }
+
+    & .replay-night-realtime-status--night {
+        border-color: var(--wa-color-indigo-border-loud, var(--wa-color-neutral-border-quiet));
+    }
+
+    & .replay-night-realtime-status--twilight {
+        border-color: var(--wa-color-purple-border-loud, var(--wa-color-neutral-border-quiet));
+    }
+
+    & .replay-night-realtime-status__label {
+        color: var(--wa-color-neutral-text-quiet);
+        font-size: var(--wa-font-size-xs);
+        text-transform: uppercase;
+    }
+
+    & .replay-night-realtime-status__phase {
+        align-items: center;
+        display: inline-flex;
+        gap: calc(var(--wa-space-xs, 0.5rem) / 2);
+    }
+
+    & .replay-night-phase-presets {
+        align-items: center;
+        color: var(--wa-color-neutral-text-quiet);
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--wa-space-xs, 0.5rem);
+        font-size: var(--wa-font-size-xs);
+        max-width: 24rem;
+
+        & span {
+            align-items: center;
+            display: inline-flex;
+            gap: calc(var(--wa-space-xs, 0.5rem) / 2);
+        }
+    }
+}

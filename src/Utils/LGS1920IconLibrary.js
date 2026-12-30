@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-09-11
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,8 +18,9 @@ import * as kitIcons from '@awesome.me/kit-eb5c406148/icons/kit/custom'
 import * as kitDuotoneIcons from '@awesome.me/kit-eb5c406148/icons/kit-duotone/custom'
 import {
     faArrowRightArrowLeft, faBuilding, faCircleDot, faCirclePlus, faFrame, faGlassesRound, faLocationArrowUp, faMagnet,
-    faPaintbrushFine, faQuestion, faRulerVertical, faSpinnerScale, faSquare, faSquareB, faSquareCheck, faSquareH,
-    faSquareM,
+    faMoonFirstQuarter, faMoonFull, faMoonLastQuarter, faMoonNew, faMoonWaningCrescent, faMoonWaningGibbous,
+    faMoonWaxingCrescent, faMoonWaxingGibbous, faPaintbrushFine, faQuestion, faRulerVertical, faSpinnerScale,
+    faSquare, faSquareB, faSquareCheck, faSquareH, faSquareM,
 } from '@fortawesome/pro-regular-svg-icons'
 import {
     faArrowsLeftRight, faArrowsUpDown, faBasketShopping, faBottleWater, faBridge, faBusStop, faCableCar,
@@ -83,6 +84,14 @@ export const LGS1920_ICON_KITS = [
             faCirclePlus,
             faGlassesRound,
             faLocationArrowUp,
+            faMoonFirstQuarter,
+            faMoonFull,
+            faMoonLastQuarter,
+            faMoonNew,
+            faMoonWaningCrescent,
+            faMoonWaningGibbous,
+            faMoonWaxingCrescent,
+            faMoonWaxingGibbous,
             faPaintbrushFine,
             faQuestion,
             faRulerVertical,

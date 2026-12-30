@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { act, cleanup, fireEvent, render, waitFor }       from '@testing-library/react'
-import { forwardRef }                                      from 'react'
+import { forwardRef, useEffect, useRef }                    from 'react'
 import { REPLAY_DRAWER, REPLAY_TERRAIN_CORRECTION_CONTROL_ID }                               from '@Core/constants'
 import {
     defaultJourneyReplaySettings, REPLAY_CAMERA_PRESET_ULTRA_SMOOTH, REPLAY_MARKER_MODE_HYSTERESIS,
@@ -42,6 +42,10 @@ const cameraGuideHarness = vi.hoisted(() => ({
     })),
     changeEvent: 'lgs:replay:camera-angle-guide-change',
     update: vi.fn(() => true),
+}))
+
+const drawerLifecycleHarness = vi.hoisted(() => ({
+    afterHide: null,
 }))
 
 vi.mock('@Core/ui/replay/JourneyReplayCameraAngleGuide', () => ({
@@ -100,9 +104,12 @@ vi.mock('@Components/PanelsActions', () => ({
 }))
 
 vi.mock('@Components/WaDrawerNonModal', () => ({
-    default: ({children, open, resize, ...props}) => open ? (
-        <div data-testid="wa-drawer" data-resize={String(Boolean(resize))} {...props}>{children}</div>
-    ) : null,
+    default: ({children, open, resize, onWaAfterHide, ...props}) => {
+        drawerLifecycleHarness.afterHide = onWaAfterHide
+        return open ? (
+            <div data-testid="wa-drawer" data-resize={String(Boolean(resize))} {...props}>{children}</div>
+        ) : null
+    },
 }))
 
 vi.mock('@awesome.me/webawesome/dist/react', () => {
@@ -115,10 +122,11 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     const WaDivider = () => <hr/>
     const WaIcon = ({name, ...props}) => <span data-icon={name} {...props}/>
     const WaDetails = ({children, ...props}) => <div {...props}>{children}</div>
-    const WaNumberInput = ({label, onInput, value, ...props}) => (
+    const WaNumberInput = ({label, children, onInput, value, ...props}) => (
         <label>
             {label}
             <input aria-label={label} value={value} onInput={onInput} {...props}/>
+            {children}
         </label>
     )
     const WaOption = ({children, value}) => <option value={value}>{children}</option>
@@ -132,12 +140,41 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
             <select aria-label={label} value={value} onChange={onChange} {...props}>{children}</select>
         </label>
     )
-    const WaSlider = forwardRef(({label, onInput, value, ...props}, ref) => (
-        <label>
-            {label}
-            <input ref={ref} type="range" aria-label={label} value={value} onInput={onInput} {...props}/>
-        </label>
-    ))
+    const WaSlider = forwardRef(({label, children, onChange, onInput, value, ...props}, forwardedRef) => {
+        const _slider = useRef(null)
+
+        useEffect(() => {
+            const element = _slider.current
+            if (!element || !onChange) {
+                return undefined
+            }
+            element.addEventListener('change', onChange)
+            return () => element.removeEventListener('change', onChange)
+        }, [onChange])
+
+        return (
+            <label>
+                {label}
+                <input
+                    ref={element => {
+                        _slider.current = element
+                        if (typeof forwardedRef === 'function') {
+                            forwardedRef(element)
+                        }
+                        else if (forwardedRef) {
+                            forwardedRef.current = element
+                        }
+                    }}
+                    type="range"
+                    aria-label={label}
+                    value={value}
+                    onInput={onInput}
+                    {...props}
+                />
+                {children}
+            </label>
+        )
+    })
     const WaSwitch = ({children, checked, onChange, onInput, ...props}) => (
         <label>
             <input type="checkbox" checked={checked} onChange={onInput ?? onChange} {...props}/>
@@ -347,9 +384,82 @@ describe('JourneyReplayDrawer', () => {
     afterEach(() => {
         cleanup()
         vi.clearAllMocks()
+        drawerLifecycleHarness.afterHide = null
         globalThis.lgs = undefined
         globalThis.__ = undefined
         vi.unstubAllGlobals()
+    })
+
+    it('persists Night Replay switch and slider values on the active Journey', async () => {
+        const view = render(<JourneyReplayDrawer/>)
+        const journey = globalThis.lgs.stores.main.theJourney
+        journey.persistToDatabase = vi.fn().mockResolvedValue(undefined)
+        const nightSwitch = view.getByLabelText('Night replay')
+
+        expect(nightSwitch.checked).toBe(false)
+        fireEvent.click(nightSwitch)
+
+        await waitFor(() => {
+            expect(globalThis.lgs.stores.main.theJourney.replay.nightReplay).toEqual({
+                enabled: true,
+                intensity: 60,
+                beamIntensity: 100,
+                beamDiameterMeters: 300,
+                traceBrightness: 60,
+                moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+            })
+        })
+
+        fireEvent.input(view.getByLabelText('Night intensity'), {target: {value: '82'}})
+        fireEvent.input(view.getByLabelText('Projector intensity'), {target: {value: '64'}})
+        const diameterSlider = view.getByLabelText('Projector diameter (m)')
+        fireEvent.input(diameterSlider, {target: {value: '500'}})
+        fireEvent.input(diameterSlider, {target: {value: '230'}})
+        fireEvent.change(diameterSlider, {target: {value: '230'}})
+
+        await waitFor(() => {
+            expect(journey.replay.nightReplay).toEqual({
+                enabled: true,
+                intensity: 82,
+                beamIntensity: 64,
+                beamDiameterMeters: 230,
+                traceBrightness: 60,
+                moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+            })
+            expect(globalThis.lgs.stores.replay.nightReplay).toEqual({
+                enabled: true,
+                intensity: 82,
+                beamIntensity: 64,
+                beamDiameterMeters: 230,
+                traceBrightness: 60,
+                moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+            })
+            expect(journey.persistToDatabase).toHaveBeenCalledTimes(2)
+        })
+    })
+
+    it('ignores descendant hide events and closes only for its own drawer hide event', () => {
+        render(<JourneyReplayDrawer/>)
+        const drawer = {tagName: 'WA-DRAWER'}
+        const descendant = {tagName: 'WA-TOOLTIP'}
+        const descendantEvent = {
+            target: descendant,
+            currentTarget: drawer,
+            preventDefault: vi.fn(),
+        }
+
+        drawerLifecycleHarness.afterHide(descendantEvent)
+
+        expect(descendantEvent.preventDefault).not.toHaveBeenCalled()
+        expect(__.ui.drawerManager.close).not.toHaveBeenCalled()
+
+        drawerLifecycleHarness.afterHide({
+            target: drawer,
+            currentTarget: drawer,
+            preventDefault: vi.fn(),
+        })
+
+        expect(__.ui.drawerManager.close).toHaveBeenCalledTimes(1)
     })
 
     it('keeps the prepared Basic camera when recording changes the runtime duration', async () => {
@@ -431,6 +541,7 @@ describe('JourneyReplayDrawer', () => {
         expect(view.container.querySelector('wa-tab-group')).toBeNull()
         expect(view.getByRole('region', {name: 'Preparation data'})).not.toBeNull()
         expect(view.getByRole('region', {name: 'Style preview'})).not.toBeNull()
+        expect(view.getByLabelText('Night replay')).not.toBeNull()
         expect(view.queryByRole('button', {name: /Intro \/ Outro/})).toBeNull()
         expect(view.queryByRole('button', {name: /POIs/})).toBeNull()
         expect(view.queryByTestId('wa-drawer')).toBeNull()
