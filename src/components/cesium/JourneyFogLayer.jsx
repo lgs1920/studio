@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import { createJourneyFogStage, updateJourneyFogStage } from '@Core/ui/JourneyFogRenderer'
+import { createJourneyFogLightingStateProvider } from '@Core/ui/JourneyFogLighting'
 import {
     APP_FOG_TRANSITION_HEIGHT, DEFAULT_APP_FOG_CONTINUITY, DEFAULT_APP_FOG_INTENSITY, DEFAULT_APP_FOG_MAX_HEIGHT,
     DEFAULT_APP_FOG_MIN_HEIGHT, DEFAULT_APP_FOG_SHADE,
@@ -68,6 +69,10 @@ export const JourneyFogLayer = () => {
         APP_FOG_TRANSITION_HEIGHT,
     )
     const fogStage = useRef(null)
+    const fogLightingState = useRef(null)
+    if (!fogLightingState.current) {
+        fogLightingState.current = createJourneyFogLightingStateProvider()
+    }
 
     useEffect(() => {
         const scene = lgs.scene
@@ -77,7 +82,7 @@ export const JourneyFogLayer = () => {
         }
 
         const settings = normalizeAppFogSettings(lgs.settings.ui.weather?.fog)
-        const stage = createJourneyFogStage(settings)
+        const stage = createJourneyFogStage(settings, fogLightingState.current)
         stageCollection.add(stage)
         fogStage.current = stage
         const removeFogPreviewListener = subscribeJourneyFogPreview(preview => {

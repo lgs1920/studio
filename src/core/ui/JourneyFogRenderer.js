@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { PostProcessStage } from 'cesium'
+import { Cartesian3, PostProcessStage } from 'cesium'
 import {
     APP_FOG_CLOUD_EDGE_HEIGHT_RATIO, APP_FOG_CLOUD_EDGE_MAX_AMPLITUDE, APP_FOG_CLOUD_EDGE_MIN_AMPLITUDE,
     APP_FOG_GREY_LEVEL, APP_FOG_LOWER_BLUR_STRENGTH, normalizeAppFogSettings,
@@ -30,6 +30,10 @@ uniform float fogShade;
 uniform float fogContinuity;
 uniform float fogBottomFadeHeight;
 uniform float fogTopFadeHeight;
+uniform float fogUsesCustomSunDirection;
+uniform vec3 fogCustomSunDirectionWC;
+uniform vec3 fogMoonDirectionWC;
+uniform float fogMoonIllumination;
 
 in vec2 v_textureCoordinates;
 
@@ -56,6 +60,16 @@ float fogGeodeticHeight(vec3 positionWC) {
         return horizontalRadius / cosLatitude - primeVerticalRadius;
     }
     return positionWC.z / sinLatitude - primeVerticalRadius * (1.0 - eccentricitySquared);
+}
+
+vec3 fogGeodeticNormal(vec3 positionWC) {
+    const float semiMajorAxis = 6378137.0;
+    const float semiMinorAxis = 6356752.314245;
+    return normalize(vec3(
+        positionWC.x / (semiMajorAxis * semiMajorAxis),
+        positionWC.y / (semiMajorAxis * semiMajorAxis),
+        positionWC.z / (semiMinorAxis * semiMinorAxis)
+    ));
 }
 
 float fogHash(vec3 coordinate) {
@@ -178,6 +192,7 @@ void main() {
 
     float depthOrLogDepth = texture(depthTexture, v_textureCoordinates).r;
     if (depthOrLogDepth >= 1.0) {
+        // Preserve sky pixels so the native or custom Sun remains visible above the fog.
         out_FragColor = sourceColor;
         return;
     }
@@ -203,8 +218,11 @@ void main() {
     float accumulatedOpticalDepth = 0.0;
     float accumulatedFogWeight = 0.0;
     float lowerBlurDepth = 0.0;
+    float accumulatedAmbientLight = 0.0;
     vec3 accumulatedFogColor = vec3(0.0);
-    vec3 sunDirectionWC = normalize(czm_sunDirectionWC);
+    vec3 sunDirectionWC = normalize(
+        fogUsesCustomSunDirection > 0.5 ? fogCustomSunDirectionWC : czm_sunDirectionWC
+    );
 
     // Sample only the altitude-bounded shell so the slab remains horizontal over changing terrain.
     for (int sampleIndex = 0; sampleIndex < 8; sampleIndex++) {
@@ -226,16 +244,26 @@ void main() {
         float patternedCoverage = smoothstep(coverageThreshold, coverageThreshold + 0.20, cloudNoise);
         // Keep a continuous mist base; continuity fills the remaining cloud-shaped gaps.
         float coverage = mix(0.55 + 0.45 * patternedCoverage, 1.0, fogContinuity);
-        float cloudDensity = coverage * lowerFade * upperFade;
+        float upperCloudZone = smoothstep(0.35, 0.9, bandPosition);
+        float upperVolumeVariation = mix(1.0, 0.985 + 0.03 * cloudNoise, upperCloudZone);
+        float cloudDensity = coverage * lowerFade * upperFade * upperVolumeVariation;
         float sunwardCloudNoise = fogCloudNoise(samplePositionWC + sunDirectionWC * 240.0);
         float sunwardCoverage = smoothstep(coverageThreshold, coverageThreshold + 0.20, sunwardCloudNoise);
-        float upperCloudZone = smoothstep(0.35, 0.9, bandPosition);
         float sunwardSlope = sunwardCloudNoise - cloudNoise;
         float bumpLight = -sunwardSlope * mix(0.25, 0.5, upperCloudZone);
         float cloudShadow = sunwardCoverage * mix(0.10, 0.14, upperCloudZone);
+        vec3 localUp = fogGeodeticNormal(samplePositionWC);
+        float sunElevation = asin(clamp(dot(localUp, sunDirectionWC), -1.0, 1.0));
+        float daylight = smoothstep(radians(-14.0), radians(-6.0), sunElevation);
+        float directSun = smoothstep(radians(-0.5), radians(7.0), sunElevation);
+        float moonAboveHorizon = smoothstep(-0.04, 0.12, dot(localUp, fogMoonDirectionWC));
+        float moonlight = fogMoonIllumination * (1.0 - daylight) * moonAboveHorizon;
+        float ambientLight = mix(0.18, 0.68, daylight) + moonlight * 0.12;
+        float directSunFill = directSun * mix(0.06, 0.18, upperCloudZone);
         float cloudLighting = clamp(
-            1.0 - cloudShadow + bumpLight + upperCloudZone * 0.08,
-            0.78,
+            (1.0 - cloudShadow + bumpLight + upperCloudZone * 0.08)
+                * (ambientLight + directSunFill),
+            0.12,
             1.12
         );
         float sampleOpticalDepth = cloudDensity
@@ -247,19 +275,22 @@ void main() {
 
         accumulatedFogColor += fogTint * cloudLighting * sampleWeight;
         accumulatedFogWeight += sampleWeight;
+        accumulatedAmbientLight += ambientLight * sampleWeight;
         accumulatedOpticalDepth += sampleOpticalDepth;
         lowerBlurDepth += sampleOpticalDepth * (1.0 - smoothstep(0.22, 0.56, bandPosition));
     }
 
     float fogAmount = clamp(1.0 - exp(-accumulatedOpticalDepth), 0.0, 1.0);
     vec3 volumeFogColor = accumulatedFogColor / max(accumulatedFogWeight, 0.0001);
+    float volumeAmbientLight = accumulatedAmbientLight / max(accumulatedFogWeight, 0.0001);
     float lowerBlur = clamp(
         (1.0 - exp(-lowerBlurDepth * 0.28)) * ${APP_FOG_LOWER_BLUR_STRENGTH.toFixed(2)},
         0.0,
         ${APP_FOG_LOWER_BLUR_STRENGTH.toFixed(2)}
     );
     vec3 softenedColor = mix(sourceColor.rgb, fogBlurColor(v_textureCoordinates, sourceColor.rgb), lowerBlur);
-    vec3 foggedColor = mix(softenedColor, volumeFogColor, fogAmount);
+    float underFogAmbient = fogAmount * fogIntensity * volumeAmbientLight * 0.10;
+    vec3 foggedColor = mix(softenedColor, volumeFogColor, fogAmount) + fogTint * underFogAmbient;
     out_FragColor = vec4(foggedColor, sourceColor.a);
 }`
 
@@ -267,10 +298,16 @@ void main() {
  * Create the screen-space stage that renders the altitude-bounded application fog.
  *
  * @param {Object} settings - Normalized application fog settings.
+ * @param {Function|null} getFogLightingState - Provider for the current solar and lunar directions.
  * @returns {PostProcessStage} Fog, cloud-edge, and lower-band blur stage.
  */
-export const createJourneyFogStage = settings => {
+export const createJourneyFogStage = (settings, getFogLightingState = null) => {
     const normalized = normalizeAppFogSettings(settings)
+    /** Return a valid live lighting state or let the shader use its neutral defaults. */
+    const getLightingState = () => {
+        const state = getFogLightingState?.()
+        return state && typeof state === 'object' ? state : null
+    }
 
     return new PostProcessStage({
         fragmentShader: JOURNEY_FOG_FRAGMENT_SHADER,
@@ -282,6 +319,10 @@ export const createJourneyFogStage = settings => {
             fogContinuity: normalized.continuity,
             fogBottomFadeHeight: normalized.bottomFadeHeight,
             fogTopFadeHeight: normalized.topFadeHeight,
+            fogUsesCustomSunDirection: () => getLightingState()?.useCustomSunDirection ? 1 : 0,
+            fogCustomSunDirectionWC: () => getLightingState()?.sunDirectionWC ?? Cartesian3.UNIT_Z,
+            fogMoonDirectionWC: () => getLightingState()?.moonDirectionWC ?? Cartesian3.UNIT_Z,
+            fogMoonIllumination: () => getLightingState()?.moonIllumination ?? 0,
         },
     })
 }
