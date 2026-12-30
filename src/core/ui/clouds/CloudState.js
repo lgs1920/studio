@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-29
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -68,6 +68,19 @@ export const CLOUD_QUALITY = Object.freeze({
     eco: {label: 'Economy', scale: 0.4, steps: 28, stepSize: 1000, lightSteps: 1, shadowSteps: 4, maxDistance: 800000},
     balanced: {label: 'Balanced', scale: 0.5, steps: 44, stepSize: 750, lightSteps: 1, shadowSteps: 4, maxDistance: 1600000},
     high: {label: 'Detailed', scale: 0.65, steps: 60, stepSize: 500, lightSteps: 2, shadowSteps: 6, maxDistance: 3000000},
+})
+/** Linear RGB colors used to blend warm low-sun cloud light. */
+export const CLOUD_SUNSET_MIX_COLORS = Object.freeze({
+    rose: Object.freeze([1, 0.1, 0.34]),
+    orange: Object.freeze([1, 0.32, 0.012]),
+    yellowOrange: Object.freeze([1, 0.68, 0.045]),
+    darkOrange: Object.freeze([0.78, 0.075, 0.004]),
+})
+/** Supported low-sun cloud color tones. */
+export const CLOUD_SUNSET_TONES = Object.freeze({
+    mixed: Object.freeze({label: 'Rose+Orange mix', color: CLOUD_SUNSET_MIX_COLORS.orange, mix: true}),
+    rose: Object.freeze({label: 'Rose', color: CLOUD_SUNSET_MIX_COLORS.rose}),
+    darkOrange: Object.freeze({label: 'Dark orange', color: CLOUD_SUNSET_MIX_COLORS.darkOrange}),
 })
 /** Bound the cloud volume workload across viewport sizes and saved quality presets. */
 export const CLOUD_RENDER_BUDGET = Object.freeze({
@@ -171,6 +184,10 @@ export const makeCloudScene = (name = 'mixed') => {
         speed: 1,
         sunAzimuth: 225,
         sunElevation: 32,
+        sunsetWarmth: 0.9,
+        sunsetTone: 'mixed',
+        iridescence: 0.35,
+        auroraIntensity: 0.65,
     }
 }
 
@@ -204,11 +221,16 @@ export const normalizeCloudState = (raw = {}) => {
         layers,
         quality: Object.hasOwn(CLOUD_QUALITY, source.quality) ? source.quality : defaults.quality,
         visible: source.visible !== false,
+        lightEffectEnabled: source.lightEffectEnabled === true,
         shadows: source.shadows === true,
         playing: source.playing !== false,
         speed: clampCloudNumber(source.speed, 0, 30, defaults.speed),
         sunAzimuth: clampCloudNumber(source.sunAzimuth, 0, 360, defaults.sunAzimuth),
-        sunElevation: clampCloudNumber(source.sunElevation, 5, 85, defaults.sunElevation),
+        sunElevation: clampCloudNumber(source.sunElevation, -18, 85, defaults.sunElevation),
+        sunsetWarmth: clampCloudNumber(source.sunsetWarmth, 0, 1, defaults.sunsetWarmth),
+        sunsetTone: Object.hasOwn(CLOUD_SUNSET_TONES, source.sunsetTone) ? source.sunsetTone : defaults.sunsetTone,
+        iridescence: clampCloudNumber(source.iridescence, 0, 1, defaults.iridescence),
+        auroraIntensity: clampCloudNumber(source.auroraIntensity, 0, 1, defaults.auroraIntensity),
     }
 }
 

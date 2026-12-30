@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-29
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,6 +22,7 @@
         display: flex;
         flex-direction: column;
         gap: var(--lgs-gutter-s);
+        min-height: 0;
     }
 }
 
@@ -32,6 +33,16 @@
     width: 100%;
     min-width: 0;
     gap: var(--lgs-gutter-s);
+}
+
+.cloud-settings-content {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.weather-settings-panel {
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 .weather-settings-fog-controls {
@@ -52,12 +63,9 @@
 
 .weather-settings-tab-scroll {
     width: 100%;
-    height: clamp(6rem, calc(100dvh - 25rem), 36rem);
+    height: 100%;
+    min-height: 0;
     min-width: 0;
-
-    &.weather-settings-tab-scroll--cloud {
-        height: max(6rem, calc(100dvh - 25rem));
-    }
 }
 
 .weather-settings-toggles {
@@ -94,11 +102,38 @@
 }
 
 .weather-settings-tabs {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     width: 100%;
+    min-height: 0;
     min-width: 0;
 
     &::part(body) {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 0;
         min-width: 0;
+    }
+
+    &::part(tab-group) {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 0;
+    }
+}
+
+.weather-settings-tabs > wa-tab-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+
+    &::part(tab-panel) {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
     }
 }
 
@@ -139,24 +174,9 @@
     }
 }
 
-.cloud-layer-capacity-message {
-    margin: 0;
-    color: var(--wa-color-text-quiet);
-    font-size: var(--lgs-font-size-s);
-}
-
 .cloud-layer-selector {
     width: 100%;
     min-width: 0;
-
-    &[data-drop-active="true"] {
-        & .cloud-layer-select::part(combobox) {
-            outline: var(--lgs-border-s);
-            outline-color: var(--wa-color-brand-60);
-            outline-offset: var(--lgs-gutter-xxs);
-            border-radius: var(--wa-border-radius-m);
-        }
-    }
 }
 
 .cloud-layer-select {
@@ -194,12 +214,6 @@
         grid-auto-columns: calc((100% - var(--slide-gap) - var(--slide-gap)) / 3) !important;
     }
 
-    &[data-drop-active="true"]::part(carousel) {
-        outline: var(--lgs-border-s);
-        outline-color: var(--wa-color-brand-60);
-        outline-offset: var(--lgs-gutter-xxs);
-        border-radius: var(--wa-border-radius-m);
-    }
 }
 
 .cloud-kind-slide {
@@ -219,14 +233,9 @@
     aspect-ratio: 1 / 1;
     border-radius: var(--wa-border-radius-m);
     background: var(--wa-color-surface-lowered);
-    cursor: grab;
     transition: outline-color 0.3s ease, box-shadow 0.3s ease, transform 0.2s ease;
     outline: 2px solid transparent;
     outline-offset: 1px;
-
-    &:active {
-        cursor: grabbing;
-    }
 
     &:hover,
     &:focus-within {
@@ -263,6 +272,7 @@
 .cloud-kind-overlay {
     position: absolute;
     inset: 0;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     align-items: center;

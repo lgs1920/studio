@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,7 +37,7 @@ export const APP_SNOW_LINE_RANGE_M = Object.freeze([0, 9000])
 /** Supported snowline transition height range in metres. */
 export const APP_SNOW_TRANSITION_HEIGHT_RANGE_M = Object.freeze([0, 300])
 /** Supported maximum terrain slope range in degrees. */
-export const APP_SNOW_MAX_SLOPE_RANGE_DEG = Object.freeze([20, 75])
+export const APP_SNOW_MAX_SLOPE_RANGE_DEG = Object.freeze([5, 75])
 /** Supported snow brightness range in percent of the neutral appearance. */
 export const APP_SNOW_LIGHT_RANGE_PERCENT = Object.freeze([50, 250])
 /** Supported snow relief-shadow strength range in percent of the neutral appearance. */

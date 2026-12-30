@@ -8,14 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-29
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
 import DrawerFooter from '@Components/DrawerFooter'
-import { CloudControls } from '@Components/MainUI/CloudControls'
+import { CloudControls, CloudSunControls } from '@Components/MainUI/CloudControls'
 import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { WidgetStabilityIcon } from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import PanelActions from '@Components/PanelsActions'
@@ -137,6 +137,9 @@ export const WeatherControls = () => {
         if (settings.cloud.enabled) {
             return 'cloud'
         }
+        if (settings.cloud.lightEffectEnabled) {
+            return 'sun'
+        }
         return settings.snow.enabled ? 'snow' : 'fog'
     })
     const [tintPreview, setTintPreview] = useState(null)
@@ -190,6 +193,25 @@ export const WeatherControls = () => {
             setActiveTab(kind)
         }
         updateSettings(kind, {enabled})
+    }
+
+    /** Toggle the solar light effects independently from cloud volume rendering. */
+    const setLightEffectEnabled = event => {
+        const enabled = event?.target?.checked === true
+        updateSettings('cloud', {lightEffectEnabled: enabled})
+        if (enabled) {
+            setActiveTab('sun')
+        } else if (activeTab === 'sun') {
+            if (fog.enabled) {
+                setActiveTab('fog')
+            } else if (settings.cloud.enabled) {
+                setActiveTab('cloud')
+            } else if (snow.enabled) {
+                setActiveTab('snow')
+            } else {
+                setActiveTab('fog')
+            }
+        }
     }
 
     /** Cancel a queued snow preview frame without changing persisted settings. */
@@ -438,7 +460,7 @@ export const WeatherControls = () => {
     /** Keep the controlled tab selection aligned with Web Awesome's native tab events. */
     const handleTabShow = event => {
         const name = event.detail?.name
-        if (name === 'snow' || name === 'fog' || name === 'cloud') {
+        if (name === 'snow' || name === 'fog' || name === 'cloud' || name === 'sun') {
             setActiveTab(name)
         }
     }
@@ -455,6 +477,7 @@ export const WeatherControls = () => {
         const activeTabIsDisabled = (activeTab === 'snow' && !snow.enabled)
             || (activeTab === 'fog' && settings.cloud.enabled)
             || (activeTab === 'cloud' && fog.enabled)
+            || (activeTab === 'sun' && !settings.cloud.lightEffectEnabled)
         if (!activeTabIsDisabled) {
             return
         }
@@ -468,10 +491,10 @@ export const WeatherControls = () => {
         } else {
             setActiveTab('fog')
         }
-    }, [activeTab, snow.enabled, fog.enabled, settings.cloud.enabled])
+    }, [activeTab, snow.enabled, fog.enabled, settings.cloud.enabled, settings.cloud.lightEffectEnabled])
 
     return (
-        <div className="weather-settings-content">
+        <div className="weather-settings-content weather-settings-panel">
             <div className="weather-settings-toggles">
                 <WeatherEnableSwitch
                     id="weather-enable-snow"
@@ -491,6 +514,12 @@ export const WeatherControls = () => {
                     checked={settings.cloud.enabled}
                     onChange={setEnabled('cloud')}
                     experimental
+                />
+                <WeatherEnableSwitch
+                    id="weather-enable-light-effect"
+                    label={UI_ACTIONS.enableLightEffect.label}
+                    checked={settings.cloud.lightEffectEnabled}
+                    onChange={setLightEffectEnabled}
                 />
             </div>
             <TabGroup className="weather-settings-tabs" active={activeTab} onWaTabShow={handleTabShow}>
@@ -516,6 +545,7 @@ export const WeatherControls = () => {
                         />
                     </span>
                 </Tab>
+                <Tab slot="nav" panel="sun" disabled={!settings.cloud.lightEffectEnabled}>Sun</Tab>
                 <TabPanel name="snow">
                     <div className="weather-settings-tab-scroll">
                         <LGSScrollbars>
@@ -811,6 +841,18 @@ export const WeatherControls = () => {
                                 onUpdate={commitCloudInput}
                                 onCancelInput={clearCloudInputPreview}
                                 unitSystem={unitSystem}
+                            />
+                        </LGSScrollbars>
+                    </div>
+                </TabPanel>
+                <TabPanel name="sun">
+                    <div className="weather-settings-tab-scroll">
+                        <LGSScrollbars>
+                            <CloudSunControls
+                                cloud={settings.cloud}
+                                onInput={previewCloudInput}
+                                onUpdate={commitCloudInput}
+                                onCancelInput={clearCloudInputPreview}
                             />
                         </LGSScrollbars>
                     </div>

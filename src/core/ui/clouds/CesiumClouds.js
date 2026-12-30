@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-29
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -19,7 +19,8 @@ import { createCloudAnimationScheduler } from './CloudAnimationScheduler'
 import { packCloudLayer, volumeShader, compositeShader } from './CloudShader'
 import {
     CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_QUALITY, CLOUD_RENDER_BUDGET,
-    MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState, makeCloudScene, normalizeCloudState,
+    CLOUD_SUNSET_MIX_COLORS, CLOUD_SUNSET_TONES, MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState, makeCloudScene,
+    normalizeCloudState,
 } from './CloudState'
 
 const EARTH_SEMI_MAJOR_AXIS = 6378137
@@ -58,6 +59,11 @@ export class CesiumClouds {
     #camera
     #rotation
     #sun
+    #sunsetColor
+    #sunsetRose
+    #sunsetOrange
+    #sunsetYellowOrange
+    #sunsetDarkOrange
     #packedLayers
     #minimumBase = 0
     #maximumTop = 0
@@ -84,6 +90,11 @@ export class CesiumClouds {
         this.#camera = new Cesium.Cartesian3()
         this.#rotation = new Cesium.Matrix3()
         this.#sun = new Cesium.Cartesian3()
+        this.#sunsetColor = new Cesium.Cartesian3()
+        this.#sunsetRose = new Cesium.Cartesian3(...CLOUD_SUNSET_MIX_COLORS.rose)
+        this.#sunsetOrange = new Cesium.Cartesian3(...CLOUD_SUNSET_MIX_COLORS.orange)
+        this.#sunsetYellowOrange = new Cesium.Cartesian3(...CLOUD_SUNSET_MIX_COLORS.yellowOrange)
+        this.#sunsetDarkOrange = new Cesium.Cartesian3(...CLOUD_SUNSET_MIX_COLORS.darkOrange)
         this.#animationScheduler = createCloudAnimationScheduler(viewer.scene)
         this.#refresh()
         const worker = new Worker(new URL('./CloudNoise.worker.js', import.meta.url), {type: 'module'})
@@ -117,6 +128,7 @@ export class CesiumClouds {
             this.#state.sunAzimuth,
             this.#state.sunElevation,
         )
+        this.#sunsetColor = new Cesium.Cartesian3(...CLOUD_SUNSET_TONES[this.#state.sunsetTone].color)
         this.#packedLayers = Array.from(
             {length: MAX_ACTIVE_CLOUD_LAYERS},
             (_, index) => packCloudLayer(Cesium, activeLayers[index]),
@@ -201,6 +213,16 @@ export class CesiumClouds {
             ),
             u_eyeToWorld: () => Cesium.Matrix4.getRotation(this.#viewer.camera.inverseViewMatrix, this.#rotation),
             u_sun: () => this.#sun,
+            u_lightEffectEnabled: () => this.#state.lightEffectEnabled ? 1 : 0,
+            u_sunsetWarmth: () => this.#state.lightEffectEnabled ? this.#state.sunsetWarmth : 0,
+            u_auroraIntensity: () => this.#state.lightEffectEnabled ? this.#state.auroraIntensity : 0,
+            u_sunsetColor: () => this.#sunsetColor,
+            u_sunsetMix: () => CLOUD_SUNSET_TONES[this.#state.sunsetTone].mix ? 1 : 0,
+            u_sunsetRose: () => this.#sunsetRose,
+            u_sunsetOrange: () => this.#sunsetOrange,
+            u_sunsetYellowOrange: () => this.#sunsetYellowOrange,
+            u_sunsetDarkOrange: () => this.#sunsetDarkOrange,
+            u_iridescence: () => this.#state.lightEffectEnabled ? this.#state.iridescence : 0,
             u_time: () => this.#time,
             u_minBase: () => this.#minimumBase,
             u_maxTop: () => this.#maximumTop,

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-29
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -328,9 +328,13 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Enable clouds',
         icon: iconProps('cloud'),
     },
+    enableLightEffect: {
+        label: 'Enable Light effect',
+        icon: iconProps('sun'),
+    },
     addCloudLayer: {
         label: 'Add cloud layer',
-        icon: iconProps('circle-plus'),
+        icon: UI_ICONS.add,
     },
     removeCloudLayer: {
         label: 'Remove cloud layer',

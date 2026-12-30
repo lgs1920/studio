@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 
 vi.mock('@Components/DrawerFooter', () => ({default: () => null}))
-vi.mock('@Components/MainUI/CloudControls', () => ({CloudControls: () => null}))
+vi.mock('@Components/MainUI/CloudControls', () => ({CloudControls: () => null, CloudSunControls: () => null}))
 vi.mock('@Components/WaDrawerNonModal', () => ({
     default: ({children}) => <section data-testid="weather-settings-drawer">{children}</section>,
 }))

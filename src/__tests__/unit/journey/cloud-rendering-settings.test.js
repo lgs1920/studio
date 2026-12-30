@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,9 +16,10 @@
 
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {
-    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene,
+    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene,
     normalizeCloudState, normalizeCloudWindDirection,
 } from '@Core/ui/clouds/CloudState'
+import {DEFAULT_APP_CLOUD_SETTINGS, normalizeAppCloudSettings} from '@Core/ui/AppCloudSettings'
 import {resolveCloudControlUnits} from '@Core/ui/clouds/CloudControlUnits'
 import {
     CLOUD_ANIMATION_FRAME_INTERVAL_MS, createCloudAnimationScheduler,
@@ -80,6 +81,46 @@ describe('volumetric cloud rendering settings', () => {
         expect(normalizeCloudWindDirection(337.5)).toBe(0)
     })
 
+    it('normalizes low-sun warmth, color tone, and iridescence settings', () => {
+        expect(makeCloudScene()).toMatchObject({
+            sunsetWarmth: 0.9,
+            sunsetTone: 'mixed',
+            iridescence: 0.35,
+        })
+        expect(Object.keys(CLOUD_SUNSET_TONES)).toEqual([
+            'mixed', 'rose', 'darkOrange',
+        ])
+        expect(CLOUD_SUNSET_TONES.mixed.label).toBe('Rose+Orange mix')
+        expect(normalizeCloudState({sunsetWarmth: 1.4, sunsetTone: 'rose', iridescence: -0.2})).toMatchObject({
+            sunsetWarmth: 1,
+            sunsetTone: 'rose',
+            iridescence: 0,
+        })
+        expect(normalizeCloudState({sunsetWarmth: -1, sunsetTone: 'invalid', iridescence: 3})).toMatchObject({
+            sunsetWarmth: 0,
+            sunsetTone: 'mixed',
+            iridescence: 1,
+        })
+    })
+
+    it('keeps low-sun cloud lighting settings in app weather preferences', () => {
+        expect(DEFAULT_APP_CLOUD_SETTINGS).toMatchObject({
+            sunsetWarmth: 0.9,
+            sunsetTone: 'mixed',
+            iridescence: 0.35,
+        })
+        expect(normalizeAppCloudSettings({
+            sunsetWarmth: 0.8,
+            sunsetTone: 'darkOrange',
+            iridescence: 0.45,
+        })).toMatchObject({
+            sunsetWarmth: 0.8,
+            sunsetTone: 'darkOrange',
+            iridescence: 0.45,
+        })
+        expect(normalizeAppCloudSettings({sunsetTone: 'lavender'}).sunsetTone).toBe('mixed')
+    })
+
     it('converts the meteorological wind-from bearing to downwind shader travel', () => {
         class Cartesian4 {
             constructor(x = 0, y = 0, z = 0, w = 0) {
@@ -132,6 +173,22 @@ describe('volumetric cloud rendering settings', () => {
         expect(volumeShader).toContain('acValueNoise(shapeP / size + seed) * 0.76')
         expect(volumeShader).toContain('shapeP / (size * 0.52) + seed + 17.0) * 0.24')
         expect(volumeShader).toContain('0.38 + 0.24 * fract(52.9829189')
+    })
+
+    it('warms direct cloud light near the horizon and adds restrained iridescence near the sun', () => {
+        expect(volumeShader).toContain('uniform vec3 u_sunsetColor;')
+        expect(volumeShader).toContain('uniform float u_sunsetMix;')
+        expect(volumeShader).toContain('uniform float u_sunsetWarmth;')
+        expect(volumeShader).toContain('uniform float u_iridescence;')
+        expect(volumeShader).toContain('float lowSun = smoothstep(-0.02, 0.1, sunUp)')
+        expect(volumeShader).toContain('mix(vec3(1.0, 0.94, 0.82), selectedSunsetColor, lowSun * u_sunsetWarmth)')
+        expect(volumeShader).toContain('mix(u_sunsetDarkOrange, u_sunsetOrange, smoothstep(0.0, 0.48, tonePosition))')
+        expect(volumeShader).toContain('mix(mixedSunsetColor, u_sunsetRose, smoothstep(0.44, 0.98, tonePosition))')
+        expect(volumeShader).toContain(
+            'heightFraction * 0.56 + sparseCloudMix * 0.22 + awayFromSun * 0.22',
+        )
+        expect(volumeShader).toContain('float nearSun = smoothstep(radians(0.75), radians(2.5), sunSeparation)')
+        expect(volumeShader).toContain('float thinCloud = step(2.5, cloudKind) * (1.0 - step(4.5, cloudKind))')
     })
 
     it('shares one ray-step budget across disjoint cloud spans', () => {

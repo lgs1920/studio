@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-29
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -26,6 +26,11 @@ uniform sampler2D u_noise;
 uniform vec3 u_camera;
 uniform mat3 u_eyeToWorld;
 uniform vec3 u_sun;
+uniform vec3 u_sunsetColor;
+uniform vec3 u_sunsetRose;
+uniform vec3 u_sunsetOrange;
+uniform vec3 u_sunsetYellowOrange;
+uniform vec3 u_sunsetDarkOrange;
 uniform float u_time;
 uniform float u_minBase;
 uniform float u_maxTop;
@@ -34,6 +39,11 @@ uniform float u_steps;
 uniform float u_stepSize;
 uniform float u_shadows;
 uniform float u_shadowSteps;
+uniform float u_sunsetWarmth;
+uniform float u_sunsetMix;
+uniform float u_iridescence;
+uniform float u_auroraIntensity;
+uniform float u_lightEffectEnabled;
 uniform vec4 u_a0; uniform vec4 u_b0; uniform vec4 u_c0;
 uniform vec4 u_a1; uniform vec4 u_b1; uniform vec4 u_c1;
 uniform vec4 u_a2; uniform vec4 u_b2; uniform vec4 u_c2;
@@ -57,8 +67,8 @@ float altitude(vec3 p) {
 }
 vec3 upAt(vec3 p) { return normalize(p / (AX * AX)); }
 
-// Trilinear value noise from two padded atlas slices. The atlas repeats in 3D.
-float acValueNoise(vec3 p) {
+// Interpolate value-noise and cellular channels from adjacent atlas slices.
+vec3 acNoise3D(vec3 p) {
   vec3 cell = floor(p);
   vec3 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -70,9 +80,21 @@ float acValueNoise(vec3 p) {
   vec2 atlasSize = vec2(textureSize(u_noise, 0));
   vec2 uv0 = (vec2(tile0 + ivec2(s.xy) + ivec2(1)) + f.xy + vec2(0.5)) / atlasSize;
   vec2 uv1 = (vec2(tile1 + ivec2(s.xy) + ivec2(1)) + f.xy + vec2(0.5)) / atlasSize;
-  float n0 = texture(u_noise, uv0).r;
-  float n1 = texture(u_noise, uv1).r;
+  vec3 n0 = texture(u_noise, uv0).rgb;
+  vec3 n1 = texture(u_noise, uv1).rgb;
   return mix(n0, n1, f.z);
+}
+
+float acValueNoise(vec3 p) {
+  return acNoise3D(p).r;
+}
+
+vec2 acCellularNoise(vec3 p) {
+  vec2 packed = acNoise3D(p).gb;
+  // Decode the worker-packed cellular potential and dome radius.
+  float potential = clamp((packed.x * 255.0 - 128.0) / 127.0, -1.0, 1.0);
+  float radius = packed.y * 255.0 / 220.0;
+  return vec2(potential, radius);
 }
 
 float acValueNoise2D(vec2 p, float slice) {
@@ -90,7 +112,7 @@ float acValueNoise2D(vec2 p, float slice) {
 // a = base, thickness, coverage, density
 // b = kind, scale, wind speed, bearing towards which wind blows
 // c = erosion, shear, seed, enabled
-float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
+float layerDensity(vec3 p, float alt, vec3 up, float footprint, vec4 a, vec4 b, vec4 c) {
   if (c.w < 0.5 || a.z <= 0.0 || a.w <= 0.0) return 0.0;
   float envelopeBottom = max(0.0, a.x - cloudEnvelopePadding(a.y));
   float envelopeTop = a.x + a.y + cloudEnvelopePadding(a.y);
@@ -132,7 +154,11 @@ float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
     float ceiling = clamp(0.14 + moisture * 0.45 + topNoise * 0.50 + dome * cellVariation * 0.30, 0.16, 1.0);
     float cloudBase = 0.04 + (1.0 - topNoise) * 0.12;
     float cloudHeight = (approximateHeight - cloudBase) / max(ceiling - cloudBase, 0.12);
-    float edge = c.x * 0.5 * (acValueNoise(initialPosition / 760.0 + seed) - 0.5);
+    float edge = 0.0;
+    if (footprint < 760.0) {
+      edge = c.x * 0.5 * (acValueNoise(initialPosition / 760.0 + seed) - 0.5)
+        * (1.0 - smoothstep(190.0, 760.0, footprint));
+    }
     return a.w * smoothstep(-0.02, 0.17, moisture + edge)
       * smoothstep(0.0, 0.14, cloudHeight)
       * (1.0 - smoothstep(0.82, 0.98, cloudHeight + edge));
@@ -148,6 +174,8 @@ float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
   surface = adv - up * alt;
   float profile = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.78, 1.0, h));
   vec3 shapeP = adv;
+  float fineWeight = 0.24;
+  float cellularWeight = 0.10 + c.x * 0.28;
   float size = 1600.0 * b.y;
   if (kind > 0.5 && kind < 1.5) { // stratocumulus
     shapeP -= up * alt * 1.8;
@@ -165,19 +193,42 @@ float layerDensity(vec3 p, float alt, vec3 up, vec4 a, vec4 b, vec4 c) {
     shapeP -= windDir * dot(shapeP, windDir) * 0.91;
     shapeP += up * alt * 1.8;
     size *= 1.2;
+    cellularWeight = 0.0;
     profile = smoothstep(0.0, 0.27, h) * (1.0 - smoothstep(0.70, 1.0, h));
   } else if (kind > 4.5) { // cumulonimbus with a spreading upper canopy
     float anvil = smoothstep(0.64, 0.82, h);
     shapeP -= windDir * alt * (0.25 + 1.8 * anvil);
-    size *= mix(2.8, 4.8, anvil);
+    // Scaling Earth-centered coordinates with height sweeps hundreds of noise
+    // cells through the anvil. Keep the lattice fixed and smooth the canopy
+    // by fading fine detail instead.
+    size *= 2.8;
+    fineWeight *= 1.0 - anvil;
+    cellularWeight *= 1.0 - anvil;
     float towerProfile = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(0.66, 0.82, h));
     float anvilProfile = smoothstep(0.66, 0.80, h) * (1.0 - smoothstep(0.94, 1.0, h));
     profile = max(towerProfile, anvilProfile * 0.88);
     mask = pow(mask, 1.35);
     envelope = smoothstep(0.10, 0.58, mask);
   }
-  float n = acValueNoise(shapeP / size + seed) * 0.76;
-  n += acValueNoise(shapeP / (size * 0.52) + seed + 17.0) * 0.24;
+  float n = acValueNoise(shapeP / size + seed);
+  // Fade unresolved detail to its mean to preserve cloud coverage at distance.
+  float fineSize = size * 0.52;
+  float fineNoise = 0.5;
+  if (fineWeight > 0.0 && footprint < fineSize) {
+    fineNoise = mix(acValueNoise(shapeP / fineSize + seed + 17.0), 0.5,
+                    smoothstep(0.25 * fineSize, fineSize, footprint));
+  }
+  n = mix(n, fineNoise, fineWeight);
+  if (cellularWeight > 0.0 && footprint < size * 0.5) {
+    vec3 cellularPosition = shapeP / max(180.0, size * 0.14) + seed + vec3(19.0, 37.0, 11.0);
+    vec2 cellular = acCellularNoise(cellularPosition);
+    float radiusFraction = clamp((cellular.y - 0.48) / 0.60, 0.0, 1.0);
+    float cellThreshold = mix(-0.28, -0.56, radiusFraction);
+    float cellCoverage = smoothstep(cellThreshold, cellThreshold + 0.44, cellular.x);
+    float cellShape = mix(0.12, 0.88, cellCoverage);
+    float detailFade = 1.0 - smoothstep(size * 0.12, size * 0.5, footprint);
+    n = mix(n, n * 0.76 + cellShape * 0.24, cellularWeight * detailFade);
+  }
   float threshold = mix(0.69, 0.30, mask) + c.x * 0.04;
   float body = smoothstep(threshold, threshold + 0.20, n);
   // Keep each cloud envelope continuous while body noise adds softer interior variation.
@@ -205,7 +256,7 @@ float densityAt(vec3 p, out vec3 up) {
     float envelopeBottom = max(0.0, bases[layer].x - padding);
     float envelopeTop = bases[layer].x + bases[layer].y + padding;
     if (alt < envelopeBottom || alt > envelopeTop) continue;
-    d += layerDensity(p, alt, up, bases[layer], winds[layer], shapes[layer]);
+    d += layerDensity(p, alt, up, 0.0, bases[layer], winds[layer], shapes[layer]);
   }
   return min(d, 1.5);
 }
@@ -242,6 +293,7 @@ float surfaceDistance(vec2 uv) {
 export const volumeShader = common + `
 vec3 spans[12];
 int currentLayer;
+float pixelAngle;
 int spanCount;
 void addSpan(float lo, float hi, float limit) {
   lo = max(0.0, lo);
@@ -274,18 +326,29 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
   float g = 0.62;
   float phase = (1.0 - g * g) / pow(max(0.08, 1.0 + g*g - 2.0*g*mu), 1.5);
   phase = min(2.6, 0.45 + 0.28 * phase);
+  // Reduce screen-space grain when adjacent rays are far apart.
+  jitter = mix(jitter, 0.5, 0.8 * smoothstep(80.0, 500.0, lo * pixelAngle));
+  float cloudKind = winds[currentLayer].x;
+  float thinCloud = step(2.5, cloudKind) * (1.0 - step(4.5, cloudKind));
+  float sunSeparation = acos(mu);
+  float nearSun = smoothstep(radians(0.75), radians(2.5), sunSeparation)
+      * (1.0 - smoothstep(radians(12.0), radians(18.0), sunSeparation));
+  float lowSunNearSun = smoothstep(radians(0.2), radians(1.0), sunSeparation)
+      * (1.0 - smoothstep(radians(18.0), radians(34.0), sunSeparation));
+  nearSun = max(nearSun, lowSunNearSun);
   int samples = 0;
   for (int i = 0; i < 14; ++i) {
     if (i >= count || trans < 0.012) break;
     samples++;
-    vec3 p = cam + ray * (lo + (float(i) + jitter) * ds);
+    float cameraDistance = lo + (float(i) + jitter) * ds;
+    vec3 p = cam + ray * cameraDistance;
+    float alt = altitude(p);
     vec3 up;
     up = upAt(p);
-    float rho = layerDensity(p, altitude(p), up, bases[currentLayer], winds[currentLayer], shapes[currentLayer]);
+    float rho = layerDensity(p, alt, up, cameraDistance * pixelAngle, bases[currentLayer], winds[currentLayer], shapes[currentLayer]);
     if (rho < 0.003) continue;
-    float cameraDistance = length(p - cam);
     float viewSigma = VIEW_SIGMA;
-    float kind = winds[currentLayer].x;
+    float kind = cloudKind;
     if (kind > 0.5 && kind < 1.5) viewSigma *= 1.6;
     else if (kind > 1.5 && kind < 2.5) viewSigma *= 2.2;
     else if (kind > 4.5) viewSigma *= 0.55;
@@ -293,11 +356,29 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     float sunUp = dot(up, u_sun);
     float sun = exp(-rho * SIGMA * min(ds, 280.0) * 0.75) * smoothstep(0.0, 0.07, sunUp);
     vec3 ambient = vec3(0.58, 0.65, 0.76) * (0.65 + 0.35 * (1.0 - rho));
-    float heightFraction = clamp((altitude(p) - bases[currentLayer].x) / bases[currentLayer].y, 0.0, 1.0);
+    float heightFraction = clamp((alt - bases[currentLayer].x) / bases[currentLayer].y, 0.0, 1.0);
     float lit = smoothstep(0.03, 0.76, heightFraction + 0.18 * (1.0 - rho));
     ambient *= 0.58 + 0.58 * lit;
+    ambient *= mix(0.14, 1.0, smoothstep(-0.12, 0.08, sunUp));
     sun *= 0.18 + 1.42 * lit;
-    vec3 light = ambient + vec3(1.0, 0.94, 0.82) * sun * phase;
+    float cloudEdge = smoothstep(0.015, 0.12, rho) * (1.0 - smoothstep(0.12, 0.38, rho));
+    float sparseCloudMix = 1.0 - smoothstep(0.08, 0.35, rho);
+    float awayFromSun = smoothstep(radians(2.0), radians(18.0), sunSeparation);
+    float tonePosition = clamp(heightFraction * 0.56 + sparseCloudMix * 0.22 + awayFromSun * 0.22, 0.0, 1.0);
+    vec3 mixedSunsetColor = mix(u_sunsetDarkOrange, u_sunsetOrange, smoothstep(0.0, 0.48, tonePosition));
+    float orangeLift = 0.62 * (1.0 - smoothstep(0.35, 0.78, tonePosition));
+    mixedSunsetColor = mix(mixedSunsetColor, u_sunsetOrange, orangeLift);
+    mixedSunsetColor = mix(mixedSunsetColor, u_sunsetYellowOrange, smoothstep(0.14, 0.46, tonePosition));
+    mixedSunsetColor = mix(mixedSunsetColor, u_sunsetRose, smoothstep(0.44, 0.98, tonePosition));
+    vec3 selectedSunsetColor = mix(u_sunsetColor, mixedSunsetColor, u_sunsetMix);
+    float lowSun = smoothstep(-0.02, 0.1, sunUp) * (1.0 - smoothstep(0.14, 0.48, sunUp));
+    vec3 directSunColor = mix(vec3(1.0, 0.94, 0.82), selectedSunsetColor, lowSun * u_sunsetWarmth);
+    vec3 light = ambient + directSunColor * sun * phase;
+    float lowSunIridescence = 1.0 - smoothstep(0.18, 0.42, abs(sunUp));
+    float iridescentStrength = min(1.0, u_iridescence * 1.5 * thinCloud * nearSun * cloudEdge * lowSunIridescence);
+    float spectralPhase = sunSeparation * 96.0 + heightFraction * 3.7;
+    vec3 spectralLight = 0.5 + 0.5 * cos(spectralPhase + vec3(0.0, 2.094, 4.188));
+    light = mix(light, light * (0.7 + 0.7 * spectralLight), iridescentStrength);
     // Soft compression approximates the bright multiple-scattering fill.
     light = light / (1.0 + 0.25 * light);
     float atmosphericPerspective = 0.52 * (1.0 - exp(-cameraDistance / 300000.0));
@@ -312,6 +393,8 @@ void main() {
   vec2 uv = v_textureCoordinates;
   vec3 cam = u_camera * A;
   vec3 ray = viewRay(uv);
+  // Evaluate derivatives before rays diverge at terrain and layer boundaries.
+  pixelAngle = length(dFdx(ray));
   float limit = min(u_maxDistance, surfaceDistance(uv));
   vec2 earth = shellHit(cam, ray, 0.0);
   if (earth.x > 1.0 && earth.x < limit) limit = earth.x;
@@ -375,12 +458,11 @@ void main() {
 export const compositeShader = common + `
 uniform sampler2D colorTexture;
 uniform sampler2D u_volume;
-vec4 upscale(vec2 uv) {
+vec4 upscale(vec2 uv, float centerDepth) {
   ivec2 size = textureSize(u_volume, 0);
   vec2 p = uv * vec2(size) - 0.5;
   ivec2 base = ivec2(floor(p));
   vec2 f = fract(p);
-  float centerDepth = surfaceDistance(uv);
   vec4 sum = vec4(0.0);
   float weights = 0.0;
   for (int y = 0; y < 2; ++y) {
@@ -415,14 +497,132 @@ void main() {
   unpackLayers();
   vec2 uv = v_textureCoordinates;
   vec4 scene = texture(colorTexture, uv);
+  float dist = surfaceDistance(uv);
+  if (u_lightEffectEnabled > 0.5) {
+    if (dist > 1e19) {
+      vec3 ray = viewRay(uv);
+      vec3 cameraUp = upAt(u_camera * A);
+      float sunUp = dot(cameraUp, u_sun);
+      float sunElevation = asin(clamp(sunUp, -1.0, 1.0));
+      float sunsetWindow = smoothstep(radians(-14.0), radians(-6.0), sunElevation)
+        * (1.0 - smoothstep(radians(10.0), radians(22.0), sunElevation));
+      float viewElevation = asin(clamp(dot(ray, cameraUp), -1.0, 1.0));
+      float nightAmount = 1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation);
+      float sunSeparation = acos(clamp(dot(ray, u_sun), -1.0, 1.0));
+      vec3 nightSkyColor = mix(vec3(0.026, 0.008, 0.052), vec3(0.003, 0.008, 0.03),
+        smoothstep(radians(-3.0), radians(35.0), viewElevation));
+      scene.rgb = mix(scene.rgb, nightSkyColor, nightAmount * 0.96);
+      float horizonBand = 1.0 - smoothstep(radians(-4.0), radians(15.0), viewElevation);
+      float upperRoseBand = smoothstep(radians(1.0), radians(20.0), viewElevation)
+        * (1.0 - smoothstep(radians(29.0), radians(48.0), viewElevation));
+      float sunHalo = exp(-pow(sunSeparation / radians(22.0), 2.0));
+      float sunDisk = 1.0 - smoothstep(radians(0.18), radians(0.3), sunSeparation);
+      float skyTonePosition = clamp(
+        0.24
+          + upperRoseBand * 0.54
+          + smoothstep(radians(5.0), radians(58.0), sunSeparation) * 0.22,
+        0.0,
+        1.0
+      );
+      vec3 mixedSkyColor = mix(u_sunsetDarkOrange, u_sunsetOrange, smoothstep(0.0, 0.48, skyTonePosition));
+      mixedSkyColor = mix(mixedSkyColor, u_sunsetYellowOrange, smoothstep(0.14, 0.46, skyTonePosition));
+      mixedSkyColor = mix(mixedSkyColor, u_sunsetRose, smoothstep(0.44, 0.98, skyTonePosition));
+      vec3 skyColor = mix(u_sunsetColor, mixedSkyColor, u_sunsetMix);
+      float sunsetAmount = sunsetWindow * u_sunsetWarmth
+        * max(horizonBand * 0.86, max(upperRoseBand * 0.58, sunHalo * 0.94));
+      float skyBrightness = 0.5 + horizonBand * 0.46 + sunHalo * 0.26;
+      scene.rgb = mix(scene.rgb, skyColor * skyBrightness, clamp(sunsetAmount, 0.0, 0.96));
+      vec3 sunColor = mix(vec3(1.0, 0.94, 0.82), u_sunsetYellowOrange, sunsetWindow * u_sunsetWarmth * 0.72);
+      scene.rgb = mix(scene.rgb, sunColor * 1.6, sunDisk);
+      if (u_auroraIntensity > 0.001) {
+        vec3 localEast = vec3(-u_camera.y, u_camera.x, 0.0);
+        if (length(localEast) < 0.001) localEast = vec3(0.0, 1.0, 0.0);
+        localEast = normalize(localEast);
+        vec3 localNorth = normalize(cross(cameraUp, localEast));
+        float auroraNight = 1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation);
+        float northFacing = smoothstep(0.2, 0.8, dot(ray, localNorth));
+        float auroraAzimuth = atan(dot(ray, localEast), dot(ray, localNorth));
+        float auroraWave = sin(auroraAzimuth * 2.4 + u_time * 0.018
+          + sin(auroraAzimuth * 1.3 - u_time * 0.012) * 1.1);
+        float verticalWave = radians(0.8) * sin(auroraAzimuth * 2.7 + u_time * 0.045
+          + sin(auroraAzimuth * 1.8 - u_time * 0.018) * 0.45);
+        float auroraViewElevation = viewElevation - verticalWave;
+        float curtainTop = radians(15.0) + radians(3.0) * auroraWave;
+        float auroraBand = smoothstep(radians(2.0), radians(4.0), auroraViewElevation)
+          * (1.0 - smoothstep(curtainTop - radians(2.0), curtainTop + radians(2.5), auroraViewElevation));
+        float ribbonPhase = auroraAzimuth * 11.0
+          + sin(auroraAzimuth * 2.1 - u_time * 0.01) * 0.75 + u_time * 0.014;
+        float auroraRibbons = pow(max(0.0, cos(ribbonPhase)), 8.0);
+        float auroraFolds = 0.5 + 0.5 * sin(ribbonPhase * 0.7 + viewElevation * 14.0);
+        float auroraVerticalBrightness = mix(0.28, 1.35,
+          smoothstep(radians(3.0), curtainTop, auroraViewElevation));
+        float auroraRibbonBlend = mix(0.24, 1.0, auroraRibbons);
+        float auroraAmount = u_auroraIntensity * auroraNight * northFacing * auroraBand
+          * auroraRibbonBlend * (0.38 + 0.62 * auroraFolds) * auroraVerticalBrightness;
+        scene.rgb += vec3(0.018, 0.94, 0.075) * auroraAmount * 0.68;
+      }
+    } else {
+      vec3 cameraUp = upAt(u_camera * A);
+      float sunElevation = asin(clamp(dot(cameraUp, u_sun), -1.0, 1.0));
+      float nightAmount = 1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation);
+      vec3 nightSurfaceColor = scene.rgb * vec3(0.12, 0.17, 0.32) + vec3(0.002, 0.004, 0.018);
+      scene.rgb = mix(scene.rgb, nightSurfaceColor, nightAmount * 0.9);
+      float sunsetWindow = smoothstep(radians(-14.0), radians(-6.0), sunElevation)
+        * (1.0 - smoothstep(radians(10.0), radians(22.0), sunElevation));
+      if (u_sunsetWarmth > 0.001 && sunsetWindow > 0.001) {
+        vec3 center = u_camera * A + viewRay(uv) * dist;
+        float terrainHeight = altitude(center);
+        float landscapeExposure = mix(0.42, 1.0, smoothstep(0.0, 1600.0, terrainHeight));
+        vec3 mixedTerrainTone = mix(u_sunsetOrange, u_sunsetYellowOrange, 0.38);
+        vec3 terrainTone = mix(u_sunsetColor, mixedTerrainTone, u_sunsetMix);
+        vec3 surfaceColor = scene.rgb;
+        vec3 warmLight = surfaceColor * (vec3(1.0) + terrainTone * 0.5) + terrainTone * 0.04;
+        vec3 terrainRay = viewRay(uv);
+        float viewElevation = asin(clamp(dot(terrainRay, cameraUp), -1.0, 1.0));
+        float horizonBand = 1.0 - smoothstep(radians(-3.0), radians(22.0), viewElevation);
+        float sunSeparation = acos(clamp(dot(terrainRay, u_sun), -1.0, 1.0));
+        float sunHalo = exp(-pow(sunSeparation / radians(48.0), 2.0));
+        float distanceFade = smoothstep(18000.0, 180000.0, dist);
+        float distantGlow = distanceFade * horizonBand * (0.55 + 0.45 * sunHalo);
+        float ambientTerrainLight = sunsetWindow * u_sunsetWarmth * landscapeExposure
+          * (0.3 + 0.42 * distantGlow);
+        scene.rgb = mix(scene.rgb, warmLight, ambientTerrainLight);
+        vec2 uvStep = 2.0 / vec2(textureSize(depthTexture, 0));
+        vec2 uvX = clamp(uv + vec2(uvStep.x, 0.0), vec2(0.0), vec2(1.0));
+        vec2 uvY = clamp(uv + vec2(0.0, uvStep.y), vec2(0.0), vec2(1.0));
+        float distX = surfaceDistance(uvX);
+        float distY = surfaceDistance(uvY);
+        float depthTolerance = max(80.0, dist * 0.015);
+        // Reject depth discontinuities before estimating the terrain normal.
+        if (distX < 1e19 && distY < 1e19
+          && abs(distX - dist) < depthTolerance && abs(distY - dist) < depthTolerance) {
+          vec3 tangentX = u_camera * A + viewRay(uvX) * distX - center;
+          vec3 tangentY = u_camera * A + viewRay(uvY) * distY - center;
+          vec3 normalCross = cross(tangentX, tangentY);
+          float normalLength = length(normalCross);
+          if (normalLength > 0.001) {
+            vec3 terrainNormal = normalCross / normalLength;
+            vec3 terrainUp = upAt(center);
+            if (dot(terrainNormal, terrainUp) < 0.0) terrainNormal = -terrainNormal;
+            float sunFacing = max(dot(terrainNormal, u_sun), 0.0);
+            float litSlope = smoothstep(0.0, 0.25, sunFacing);
+            vec3 coolShadow = surfaceColor * vec3(0.52, 0.62, 0.8);
+            vec3 directionalTerrainLight = mix(coolShadow, warmLight, litSlope);
+            float terrainLight = sunsetWindow * u_sunsetWarmth * landscapeExposure
+              * min(1.0, 0.3 + 0.42 * distantGlow + 0.46 * litSlope);
+            scene.rgb = mix(surfaceColor, directionalTerrainLight, clamp(terrainLight, 0.0, 0.88));
+          }
+        }
+      }
+    }
+  }
   if (u_shadows > 0.5) {
-    float dist = surfaceDistance(uv);
     if (dist < min(u_maxDistance, 150000.0)) {
       vec3 p = u_camera * A + viewRay(uv) * dist;
       scene.rgb *= groundShadow(p);
     }
   }
-  vec4 cloud = upscale(uv);
+  vec4 cloud = upscale(uv, dist);
   out_FragColor = vec4(cloud.rgb + (1.0 - cloud.a) * scene.rgb, scene.a);
 }
 `;

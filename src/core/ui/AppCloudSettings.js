@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -22,6 +22,7 @@ const defaultCloudState = makeCloudScene()
 /** Default app-level cloud settings, with rendering disabled until enabled. */
 export const DEFAULT_APP_CLOUD_SETTINGS = Object.freeze({
     enabled: false,
+    lightEffectEnabled: false,
     scene: defaultCloudState.scene,
     layers: Object.freeze(defaultCloudState.layers.map(layer => Object.freeze(layer))),
     quality: defaultCloudState.quality,
@@ -30,6 +31,10 @@ export const DEFAULT_APP_CLOUD_SETTINGS = Object.freeze({
     speed: defaultCloudState.speed,
     sunAzimuth: defaultCloudState.sunAzimuth,
     sunElevation: defaultCloudState.sunElevation,
+    sunsetWarmth: defaultCloudState.sunsetWarmth,
+    sunsetTone: defaultCloudState.sunsetTone,
+    iridescence: defaultCloudState.iridescence,
+    auroraIntensity: defaultCloudState.auroraIntensity,
 })
 
 /** Normalize app-level cloud settings and omit simulator-only camera metadata. */
@@ -42,6 +47,9 @@ export const normalizeAppCloudSettings = settings => {
 
     return {
         enabled: source.enabled === true,
+        lightEffectEnabled: typeof source.lightEffectEnabled === 'boolean'
+            ? source.lightEffectEnabled
+            : source.enabled === true,
         scene: normalized.scene,
         layers: normalized.layers,
         quality: normalized.quality,
@@ -50,5 +58,9 @@ export const normalizeAppCloudSettings = settings => {
         speed: normalized.speed,
         sunAzimuth: normalized.sunAzimuth,
         sunElevation: normalized.sunElevation,
+        sunsetWarmth: normalized.sunsetWarmth,
+        sunsetTone: normalized.sunsetTone,
+        iridescence: normalized.iridescence,
+        auroraIntensity: normalized.auroraIntensity,
     }
 }

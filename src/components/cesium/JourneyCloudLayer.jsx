@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-29
+ * Last modified: 2026-12-30
  *
  *
  * Copyright © 2026 LGS1920
@@ -32,13 +32,20 @@ const getCloudSunAnchor = viewer => {
     return [Cesium.Math.toDegrees(position.longitude), Cesium.Math.toDegrees(position.latitude)]
 }
 
+/** Prepare app weather settings for the cloud and light post-process passes. */
+const getCloudRenderState = settings => ({
+    ...settings,
+    layers: settings.enabled ? settings.layers : [],
+    visible: settings.enabled || settings.lightEffectEnabled,
+})
+
 /** Apply app-level volumetric cloud settings to the active Cesium Viewer. */
 export const JourneyCloudLayer = () => {
     const weather = useSnapshot(lgs.settings.ui.weather)
     const demo = new URLSearchParams(window.location.search).get('cloud-atlas')
     const scene = demo === '1' ? 'all' : demo === 'stratocumulus' ? demo : null
     const cloud = scene ? {...makeCloudScene(scene), enabled: true} : normalizeAppWeatherSettings(weather).cloud
-    const enabled = cloud.enabled
+    const enabled = cloud.enabled || cloud.lightEffectEnabled
     const settingsSignature = JSON.stringify(cloud)
     const _cloudEngine = useRef(null)
 
@@ -52,9 +59,11 @@ export const JourneyCloudLayer = () => {
             return undefined
         }
 
-        const settings = cloud
+        const settings = scene
+            ? {...makeCloudScene(scene), enabled: true}
+            : normalizeAppWeatherSettings(globalThis.lgs?.settings?.ui?.weather).cloud
         const engine = new CesiumClouds(Cesium, viewer, {
-            state: {...settings, visible: true},
+            state: getCloudRenderState(settings),
             sunAnchor: getCloudSunAnchor(viewer),
         })
         const removeCameraMoveEnd = viewer.camera.moveEnd?.addEventListener?.(() => {
@@ -62,7 +71,7 @@ export const JourneyCloudLayer = () => {
         })
         const removeCloudPreviewListener = subscribeJourneyCloudPreview(preview => {
             const nextCloud = preview ?? (scene ? settings : normalizeAppWeatherSettings(globalThis.lgs?.settings?.ui?.weather).cloud)
-            engine.setState({...nextCloud, visible: nextCloud.enabled})
+            engine.setState(getCloudRenderState(nextCloud))
         })
         _cloudEngine.current = engine
 
@@ -82,7 +91,7 @@ export const JourneyCloudLayer = () => {
         }
 
         const settings = JSON.parse(settingsSignature)
-        _cloudEngine.current.setState({...settings, visible: settings.enabled})
+        _cloudEngine.current.setState(getCloudRenderState(settings))
     }, [settingsSignature])
 
     return null
