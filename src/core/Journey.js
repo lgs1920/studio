@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-04-08
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -695,15 +695,18 @@ export class Journey extends MapElement {
                         && getCoordKey(existingPoi.longitude, existingPoi.latitude) === key
                         ? existingPoi.timeZone
                         : null
+                    const hasMatchingExistingLocation = existingPoi
+                        && getCoordKey(existingPoi.longitude, existingPoi.latitude) === key
+                    const surfacePOI = hasMatchingExistingLocation
+                        ? existingPoi
+                        : {
+                            longitude: lon,
+                            latitude: lat,
+                            simulatedHeightsByTerrain: lgsPoi.simulatedHeightsByTerrain,
+                        }
 
                     const [clampedHeight, timeZone] = await Promise.all([
-                        lgsPoi.simulatedHeight ?? __.ui.poiManager.getHeightFromTerrain({
-                            coordinates: {
-                                longitude: lon,
-                                latitude:  lat,
-                                height:    importedHeight ?? 0,
-                            },
-                        }),
+                        __.ui.poiManager.getPOISurfaceHeight(surfacePOI),
                         poiTime ? existingTimeZone ?? resolveTimeZone({longitude: lon, latitude: lat}) : null,
                     ])
 
@@ -720,6 +723,7 @@ export class Journey extends MapElement {
                         latitude:        lat,
                         height:          importedHeight,
                         simulatedHeight: clampedHeight,
+                        simulatedHeightsByTerrain: surfacePOI.simulatedHeightsByTerrain,
                         color:   lgsPoi.color ?? lgs.colors.dark,
                         bgColor: lgsPoi.bgColor ?? lgs.colors.light,
                         ...(lgsPoi.borderColor !== undefined ? {borderColor: lgsPoi.borderColor} : {}),
@@ -783,13 +787,8 @@ export class Journey extends MapElement {
                         const previousFlagId = isStart ? track.flags.start : track.flags.stop
                         const existingPoi = existingLookup.get(key)
 
-                        const clampedHeight = await __.ui.poiManager.getHeightFromTerrain({
-                                                                                              coordinates: {
-                                                                                                  longitude: lon,
-                                                                                                  latitude:  lat,
-                                                                                                  height:    z ?? 0,
-                                                                                              },
-                                                                                          })
+                        const surfacePOI = existingPoi ?? {longitude: lon, latitude: lat}
+                        const clampedHeight = await __.ui.poiManager.getPOISurfaceHeight(surfacePOI)
                         const startPoi = isStart ? null : __.ui.poiManager.list.get(track.flags.start)
                         const tooClose = !isStart
                             && startPoi
@@ -803,6 +802,7 @@ export class Journey extends MapElement {
                             latitude:        lat,
                             height:          z ?? undefined,
                             simulatedHeight: clampedHeight,
+                            simulatedHeightsByTerrain: surfacePOI.simulatedHeightsByTerrain,
                             tooClose:        tooClose === true,
                         }
 

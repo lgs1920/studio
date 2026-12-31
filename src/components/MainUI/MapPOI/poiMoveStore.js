@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-10-26
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -64,6 +64,7 @@ export const startPOIMove = poi => {
             latitude: poi.latitude,
             height: poi.height,
             simulatedHeight: poi.simulatedHeight,
+            simulatedHeightsByTerrain: poi.simulatedHeightsByTerrain,
             expanded: poi.expanded === true,
             visible: poi.visible !== false,
         },

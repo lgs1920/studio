@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-03-01
- * Last modified: 2026-12-17
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -189,6 +189,15 @@ const journeyForPOI = poi => globalThis.__?.ui?.poiManager?.getJourneyForPOI?.(p
 
 
 export class POIUtils {
+
+    /** Resolve the active surface reference from terrain relief and visible 3D Tilesets. */
+    static getSurfaceHeightReference = () => {
+        const hasVisibleTileset = [globalThis.lgs?.base3dTileset, globalThis.lgs?.theTiles3DLayer]
+            .some(tileset => tileset && tileset.show !== false)
+        return __.ui.sceneManager.noRelief() && !hasVisibleTileset
+            ? HeightReference.NONE
+            : HeightReference.CLAMP_TO_GROUND
+    }
 
 
     /** Request a map frame through the scene lifecycle's shared scheduler. */
@@ -495,9 +504,7 @@ export class POIUtils {
         const visible = effectiveVisibility === null
             ? POIUtils.setPOIVisibility(poi, parentVisibility)
             : effectiveVisibility === true
-        const heightReference = __.ui.sceneManager.noRelief()
-                                   ? HeightReference.NONE
-                                   : HeightReference.CLAMP_TO_GROUND
+        const heightReference = POIUtils.getSurfaceHeightReference()
         const scale = finiteNumber(poi.scale) ?? 1
         const scaleByDistance = new NearFarScalar(POI_BILLBOARD_NEAR_DISTANCE, 1.0, POI_BILLBOARD_FAR_DISTANCE, 0)
 
@@ -505,7 +512,7 @@ export class POIUtils {
         const options = {
             name:                     poi.name,
             id:                       poi.id,
-            position:                 Cartesian3.fromDegrees(poi.longitude, poi.latitude, poi.simulatedHeight ?? poi.height),
+            position:                 Cartesian3.fromDegrees(poi.longitude, poi.latitude, 0),
             show:                     visible,
         };
 

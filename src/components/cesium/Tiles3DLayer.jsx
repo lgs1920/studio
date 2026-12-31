@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-26
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -37,6 +37,7 @@ export const Tiles3DLayer = () => {
             }
             lgs.theTiles3DLayer = null
             lgs.stores.main.theTiles3DLayer = null
+            void __.ui.poiManager?.refreshTerrainClamping?.()
             return undefined
         }
 
@@ -75,6 +76,8 @@ export const Tiles3DLayer = () => {
                     lgs.viewer.scene.primitives.add(tileset)
                 }
 
+                await __.ui.poiManager?.refreshTerrainClamping?.()
+
                 if (layer?.tiles3d?.flyToOnLoad ?? false) {
                     await lgs.viewer.flyTo(tileset)
                 }
@@ -102,6 +105,7 @@ export const Tiles3DLayer = () => {
             if (lgs.stores.main.theTiles3DLayer?.id === layer?.id) {
                 lgs.stores.main.theTiles3DLayer = null
             }
+            void __.ui.poiManager?.refreshTerrainClamping?.()
         }
     }, [ion.source, layer])
 

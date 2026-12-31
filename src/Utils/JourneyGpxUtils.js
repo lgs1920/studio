@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-03
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -565,6 +565,7 @@ const poiToGpx = (journey, poi) => {
         lgsElement('animated', poi.animated),
         lgsElement('height', poi.height),
         lgsElement('simulatedHeight', poi.simulatedHeight),
+        lgsElement('simulatedHeightsByTerrain', toJson(poi.simulatedHeightsByTerrain)),
         lgsElement('distance', poi.distance),
         lgsElement('cameraDistance', poi.cameraDistance),
         lgsElement('camera', toJson(poi.camera)),
@@ -606,6 +607,7 @@ const getPoiLgsProperties = (journey, poi) => lgsProperties({
     animated:         poi.animated,
     height:           poi.height,
     simulatedHeight:  poi.simulatedHeight,
+    simulatedHeightsByTerrain: poi.simulatedHeightsByTerrain,
     distance:         poi.distance,
     cameraDistance:   poi.cameraDistance,
     camera:           isSerializableObject(poi.camera) ? poi.camera : undefined,
@@ -861,6 +863,7 @@ export const extractLgsPoiProperties = (properties = {}) => ({
     animated:         parseBoolean(lgsProperty(properties, 'animated')),
     height:           finiteNumber(lgsProperty(properties, 'height')),
     simulatedHeight:  finiteNumber(lgsProperty(properties, 'simulatedHeight')),
+    simulatedHeightsByTerrain: parseJson(lgsProperty(properties, 'simulatedHeightsByTerrain')),
     distance:         finiteNumber(lgsProperty(properties, 'distance')),
     cameraDistance:   finiteNumber(lgsProperty(properties, 'cameraDistance')),
     camera:           parseJson(lgsProperty(properties, 'camera')),

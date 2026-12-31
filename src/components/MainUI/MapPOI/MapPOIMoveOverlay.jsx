@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-26
- * Last modified: 2026-12-09
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -354,6 +354,7 @@ export const MapPOIMoveOverlay = () => {
                     latitude: original.latitude,
                     height: original.height,
                     simulatedHeight: original.simulatedHeight,
+                    simulatedHeightsByTerrain: original.simulatedHeightsByTerrain,
                 }, {skipPersist: true, skipLocationUpdate: true})
             }
             catch (rollbackError) {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-13
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,12 +20,15 @@ import {
 }                                                  from '@Core/constants'
 import { MapPOI }                                  from '@Core/MapPOI'
 import { normalizePOIDisplaySettings }              from '@Core/POIDisplaySettings'
+import {
+    getPOISurfaceHeightForTerrain, normalizePOISurfaceHeightCache, setPOISurfaceHeightForTerrain,
+} from '@Core/POISurfaceHeightCache'
 import { getOrbitSettings, setOrbitStoreSettings } from '@Core/OrbitSettings'
 import { Export }                                  from '@Core/ui/Export'
 import { geocodingFeatureLabel }                   from '@Core/ui/Geocoder'
 import { POIUtils }                                from '@Utils/cesium/POIUtils'
 import { KM, UnitUtils }                           from '@Utils/UnitUtils'
-import { Cartesian3, HeightReference, JulianDate }   from 'cesium'
+import { Cartesian3, JulianDate }   from 'cesium'
 import { v4 as uuid }                              from 'uuid'
 import { batch, subscribe }                               from 'valtio'
 
@@ -368,6 +371,7 @@ export class POIManager {
     #journeySegmentCache = new Map()
     #locationUpdatePromises = new Map()
     #promotionPromises = new Map()
+    #surfaceHeightRefreshRevision = 0
 
     constructor() {
         if (POIManager.instance) {
@@ -454,6 +458,15 @@ export class POIManager {
         const poiOptions = Object.assign({}, defaults, poiOverrides, {
             display: {...defaults.display, ...displayOverrides},
         })
+
+        const terrainId = this.getCurrentTerrainId()
+        if (terrainId && finiteNumber(poiOptions.simulatedHeight) !== null) {
+            poiOptions.simulatedHeightsByTerrain = setPOISurfaceHeightForTerrain(
+                poiOptions,
+                terrainId,
+                poiOptions.simulatedHeight,
+            )
+        }
 
         return new MapPOI(poiOptions)
     }
@@ -561,6 +574,9 @@ export class POIManager {
             && !Number.isFinite(safeUpdates.simulatedHeight)) {
             delete safeUpdates.simulatedHeight
         }
+        if (Object.prototype.hasOwnProperty.call(safeUpdates, 'simulatedHeightsByTerrain')) {
+            safeUpdates.simulatedHeightsByTerrain = normalizePOISurfaceHeightCache(safeUpdates.simulatedHeightsByTerrain)
+        }
         if (Object.prototype.hasOwnProperty.call(safeUpdates, 'display')) {
             const currentDisplay = normalizePOIDisplaySettings(poi.display)
             const displayUpdates = safeUpdates.display && typeof safeUpdates.display === 'object'
@@ -582,6 +598,26 @@ export class POIManager {
         const hasCoordinatesChanged = ['longitude', 'latitude'].some(key =>
             Object.prototype.hasOwnProperty.call(safeUpdates, key)
             && Number(safeUpdates[key]) !== Number(poi[key]))
+        const nextSimulatedHeight = finiteNumber(safeUpdates.simulatedHeight)
+        const terrainId = this.getCurrentTerrainId()
+        const hasSurfaceCacheUpdate = Object.prototype.hasOwnProperty.call(safeUpdates, 'simulatedHeightsByTerrain')
+        let surfaceHeightCache = hasSurfaceCacheUpdate
+            ? normalizePOISurfaceHeightCache(safeUpdates.simulatedHeightsByTerrain)
+            : normalizePOISurfaceHeightCache(poi.simulatedHeightsByTerrain)
+        if (hasCoordinatesChanged && !hasSurfaceCacheUpdate) {
+            surfaceHeightCache = {}
+        }
+        if (terrainId && nextSimulatedHeight !== null && !hasSurfaceCacheUpdate) {
+            surfaceHeightCache = setPOISurfaceHeightForTerrain(
+                {simulatedHeightsByTerrain: surfaceHeightCache},
+                terrainId,
+                nextSimulatedHeight,
+            )
+        }
+        if (hasCoordinatesChanged || hasSurfaceCacheUpdate || (terrainId && nextSimulatedHeight !== null)) {
+            safeUpdates.simulatedHeightsByTerrain = surfaceHeightCache
+        }
+        const clearSimulatedHeight = hasCoordinatesChanged && nextSimulatedHeight === null
         if (hasCoordinatesChanged && !Object.prototype.hasOwnProperty.call(safeUpdates, 'timeZone')) {
             safeUpdates.timeZone = undefined
         }
@@ -589,7 +625,12 @@ export class POIManager {
         const hasVisibilityUpdate = Object.prototype.hasOwnProperty.call(safeUpdates, 'visible')
         const previousVisible = poi.visible
         // Publish the edited fields together. Reassigning the same map entry no longer notifies.
-        batch(() => Object.assign(poi, safeUpdates))
+        batch(() => {
+            Object.assign(poi, safeUpdates)
+            if (clearSimulatedHeight) {
+                delete poi.simulatedHeight
+            }
+        })
 
         if (hasVisibilityUpdate && previousVisible !== poi.visible) {
             poi.toggleVisibility()
@@ -1078,12 +1119,10 @@ export class POIManager {
         })
         if (simulate) {
             try {
-                point.simulatedHeight = await this.getHeightFromTerrain({
-                                                                            coordinates: {
-                                                                                longitude,
-                                                                                latitude,
-                                                                            },
-                                                                        })
+                point.simulatedHeight = await this.getPOISurfaceHeight(point)
+                if (finiteNumber(point.simulatedHeight) === null) {
+                    point.simulatedHeight = 0
+                }
             }
             catch {
                 point.simulatedHeight = 0
@@ -1097,34 +1136,81 @@ export class POIManager {
 
     /**
      * Reapply terrain clamping to rendered POIs after the scene terrain changes.
-     * @returns {number} The number of POI billboards updated.
+     * @returns {Promise<number>} The number of POI billboards updated.
      */
-    refreshTerrainClamping = () => {
-        const heightReference = __.ui.sceneManager.noRelief()
-            ? HeightReference.NONE
-            : HeightReference.CLAMP_TO_GROUND
+    refreshTerrainClamping = async ({terrainId = this.getCurrentTerrainId()} = {}) => {
+        const refreshRevision = ++this.#surfaceHeightRefreshRevision
+        const heightReference = POIUtils.getSurfaceHeightReference()
         const currentTime = JulianDate.now()
         let updated = 0
+        const positionsToSample = []
+        const cachedSurfaceHeights = []
 
         for (const poi of this.list.values()) {
             const container = POIUtils.getEntityContainer(poi)
             const entity = container?.getById(poi.id)
-            if (!entity?.billboard) {
-                continue
+            if (entity?.billboard) {
+                const currentHeightReference = entity.billboard.heightReference?.getValue?.(currentTime)
+                    ?? entity.billboard.heightReference
+                if (currentHeightReference !== heightReference) {
+                    entity.billboard.heightReference = heightReference
+                    updated += 1
+                }
             }
 
-            const currentHeightReference = entity.billboard.heightReference?.getValue?.(currentTime)
-                ?? entity.billboard.heightReference
-            if (currentHeightReference === heightReference) {
-                continue
+            const cachedHeight = getPOISurfaceHeightForTerrain(poi, terrainId)
+            if (cachedHeight !== null) {
+                if (finiteNumber(poi.simulatedHeight) !== cachedHeight) {
+                    cachedSurfaceHeights.push({poi, height: cachedHeight})
+                }
             }
-
-            entity.billboard.heightReference = heightReference
-            updated += 1
+            else if (finiteNumber(poi.longitude) !== null && finiteNumber(poi.latitude) !== null) {
+                positionsToSample.push(poi)
+            }
         }
 
         if (updated > 0) {
             POIUtils.requestRender()
+        }
+
+        // Reject stale batches after another terrain selection starts sampling.
+        if (refreshRevision !== this.#surfaceHeightRefreshRevision) {
+            return updated
+        }
+
+        const selectedTerrainId = this.getCurrentTerrainId()
+        if (terrainId && selectedTerrainId && terrainId !== selectedTerrainId) {
+            return updated
+        }
+
+        for (const {poi, height} of cachedSurfaceHeights) {
+            await this.updatePOISurfaceHeight(poi, height, terrainId)
+        }
+
+        if (positionsToSample.length > 0) {
+            let sampledHeights
+            try {
+                sampledHeights = await this.getHeightFromTerrain({
+                    coordinates: positionsToSample.map(poi => ({
+                        longitude: poi.longitude,
+                        latitude:  poi.latitude,
+                    })),
+                })
+            }
+            catch (error) {
+                console.error('[POIManager] Failed to refresh cached terrain elevations:', error)
+                return updated
+            }
+            const activeTerrainId = this.getCurrentTerrainId()
+            if (refreshRevision === this.#surfaceHeightRefreshRevision
+                && (!terrainId || !activeTerrainId || terrainId === activeTerrainId)) {
+                const heights = Array.isArray(sampledHeights) ? sampledHeights : [sampledHeights]
+                for (let index = 0; index < positionsToSample.length; index += 1) {
+                    if (finiteNumber(heights[index]) !== null) {
+                        await this.updatePOISurfaceHeight(positionsToSample[index], heights[index], terrainId)
+                    }
+                }
+            }
         }
 
         return updated
@@ -1239,6 +1325,83 @@ export class POIManager {
     }
 
     getHeightFromTerrain = async (args) => __.ui.sceneManager.getHeightFromTerrain(args)
+
+    /** Resolve the active terrain layer ID used to key per-POI surface elevations. */
+    getCurrentTerrainId = () => {
+        const terrain = globalThis.lgs?.settings?.layers?.terrain
+        const terrainId = typeof terrain === 'string' ? terrain : terrain?.id
+        const normalizedTerrainId = String(terrainId ?? '').trim()
+        return normalizedTerrainId || null
+    }
+
+    /** Store a resolved surface elevation on a POI and keep its active-height compatibility field current. */
+    updatePOISurfaceHeight = async (poiOrId, height, terrainId = this.getCurrentTerrainId(), {immediate = false} = {}) => {
+        const normalizedHeight = finiteNumber(height)
+        const poi = typeof poiOrId === 'string' ? this.list.get(poiOrId) : poiOrId
+        if (!poi || normalizedHeight === null) {
+            return null
+        }
+
+        const surfaceHeightCache = setPOISurfaceHeightForTerrain(poi, terrainId, normalizedHeight)
+        const currentPOI = poi.id ? this.list.get(poi.id) : null
+        if (currentPOI) {
+            await this.updatePOI(poi.id, {
+                simulatedHeight: normalizedHeight,
+                simulatedHeightsByTerrain: surfaceHeightCache,
+            }, {
+                immediate,
+                skipLocationUpdate: true,
+            })
+        }
+        else {
+            Object.assign(poi, {
+                simulatedHeight: normalizedHeight,
+                simulatedHeightsByTerrain: surfaceHeightCache,
+            })
+        }
+
+        return normalizedHeight
+    }
+
+    /** Resolve a POI surface elevation from its terrain-specific cache before sampling the active terrain. */
+    getPOISurfaceHeight = async (poi, {terrainId = this.getCurrentTerrainId(), force = false} = {}) => {
+        if (finiteNumber(poi?.longitude) === null || finiteNumber(poi?.latitude) === null) {
+            return null
+        }
+
+        const currentPOI = poi?.id ? this.list.get(poi.id) : null
+        if (currentPOI && (currentPOI.longitude !== poi.longitude || currentPOI.latitude !== poi.latitude)) {
+            return null
+        }
+        const target = currentPOI ?? poi
+
+        if (!force) {
+            const cachedHeight = getPOISurfaceHeightForTerrain(target, terrainId)
+            if (cachedHeight !== null) {
+                if (finiteNumber(target.simulatedHeight) !== cachedHeight) {
+                    await this.updatePOISurfaceHeight(target, cachedHeight, terrainId)
+                }
+                return cachedHeight
+            }
+        }
+
+        const sampledHeight = await this.getHeightFromTerrain({
+            coordinates: {
+                longitude: poi.longitude,
+                latitude:  poi.latitude,
+            },
+        })
+        const activeTerrainId = this.getCurrentTerrainId()
+        if (terrainId && activeTerrainId && terrainId !== activeTerrainId) {
+            return null
+        }
+        if (finiteNumber(sampledHeight) === null) {
+            return null
+        }
+
+        await this.updatePOISurfaceHeight(target, sampledHeight, terrainId)
+        return sampledHeight
+    }
 
     persistToDatabase = async (poi) => {
         const target = typeof poi === 'string' ? this.list.get(poi) : poi

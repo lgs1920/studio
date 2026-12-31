@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-26
- * Last modified: 2026-11-07
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,6 +24,19 @@ const DEFAULT_CACHE_QUOTA = 512 * 1024 * 1024
 const normalizeToken = value => typeof value === 'string' ? value.trim() : ''
 
 const getActiveToken = () => normalizeToken(globalThis.lgs?.stores?.ion?.token)
+
+/** Enable 3D Tiles surface collision so clamped map entities can resolve the visible tileset surface. */
+const enableTilesetSurfaceCollision = (tileset, layer) => {
+    if (!tileset) {
+        return tileset
+    }
+
+    const configuredValue = layer?.tiles3d?.enableCollision
+        ?? layer?.base3d?.enableCollision
+        ?? layer?.enableCollision
+    tileset.enableCollision = configuredValue !== false
+    return tileset
+}
 
 export class IonLayerUtils {
     static lastSyncedToken = null
@@ -119,6 +132,7 @@ export class IonLayerUtils {
         return IonImageryProvider.fromAssetId(id, {accessToken: token})
     }
 
+    /** Create a 3D Tileset with surface collision enabled for terrain-clamped entities. */
     static async createTileset(layer, {accessToken = getActiveToken(), maximumScreenSpaceError = null} = {}) {
         const kind = `${layer?.sceneKind ?? layer?.base3d?.kind ?? layer?.tiles3d?.kind ?? ''}`.toLowerCase()
         const assetId = Number(layer?.ionAssetId ?? layer?.assetId)
@@ -136,13 +150,14 @@ export class IonLayerUtils {
             const previousToken = Ion.defaultAccessToken
             Ion.defaultAccessToken = token
             try {
-                return await createGooglePhotorealistic3DTileset(
+                const tileset = await createGooglePhotorealistic3DTileset(
                     {onlyUsingWithGoogleGeocoder: true},
                     {
                         show: layer?.show ?? true,
                         maximumScreenSpaceError: resolvedScreenSpaceError,
                     },
                 )
+                return enableTilesetSurfaceCollision(tileset, layer)
             }
             finally {
                 Ion.defaultAccessToken = previousToken
@@ -154,10 +169,11 @@ export class IonLayerUtils {
                 throw new Error(`Missing 3D tiles URL for layer: ${layer?.id ?? 'unknown'}`)
             }
 
-            return Cesium3DTileset.fromUrl(tilesetUrl, {
+            const tileset = await Cesium3DTileset.fromUrl(tilesetUrl, {
                 maximumScreenSpaceError: resolvedScreenSpaceError,
                 show: layer?.show ?? true,
             })
+            return enableTilesetSurfaceCollision(tileset, layer)
         }
 
         if (!Number.isInteger(assetId) || assetId <= 0) {
@@ -165,10 +181,11 @@ export class IonLayerUtils {
         }
 
         const resource = await IonLayerUtils.ionResourceFromAssetId(assetId, accessToken)
-        return Cesium3DTileset.fromUrl(resource, {
+        const tileset = await Cesium3DTileset.fromUrl(resource, {
             maximumScreenSpaceError: resolvedScreenSpaceError,
             show: layer?.show ?? true,
         })
+        return enableTilesetSurfaceCollision(tileset, layer)
     }
 
     static isIonDependentLayer = layer => {

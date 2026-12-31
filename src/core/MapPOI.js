@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-02-14
- * Last modified: 2026-11-03
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,6 +17,7 @@
 import { CURRENT_POI, POI_CATEGORY_ICONS, POI_STANDARD_TYPE, POI_TMP_TYPE, POIS_STORE } from '@Core/constants'
 import { MapElement }                                                                   from '@Core/MapElement'
 import { normalizePOIDisplaySettings }                                                  from '@Core/POIDisplaySettings'
+import { normalizePOISurfaceHeightCache }                                                from '@Core/POISurfaceHeightCache'
 import { POIUtils }                                                                     from '@Utils/cesium/POIUtils'
 import { v4 as uuid }                                                                   from 'uuid'
 
@@ -138,6 +139,9 @@ export class MapPOI extends MapElement {
      */
     simulatedHeight
 
+    /** @type {Record<string, number>} Surface elevations sampled for each terrain layer ID. */
+    simulatedHeightsByTerrain = {}
+
     /**
      * @type {string}
      */
@@ -185,6 +189,7 @@ export class MapPOI extends MapElement {
             ...poiOptions,
             id: options.id,
             slug: options.slug,
+            simulatedHeightsByTerrain: normalizePOISurfaceHeightCache(poiOptions.simulatedHeightsByTerrain),
             borderColor: poiOptions.borderColor ?? poiOptions.color,
             background: options.background ?? true,
             display: normalizePOIDisplaySettings(options.display),
@@ -309,10 +314,14 @@ export class MapPOI extends MapElement {
                         height = this.height,
                         simulatedHeight = this.simulatedHeight,
                     }) {
+        const hasLocationChanged = longitude !== this.longitude || latitude !== this.latitude
         this.longitude = longitude
         this.latitude = latitude
         this.height = height
         this.simulatedHeight = simulatedHeight
+        if (hasLocationChanged) {
+            this.simulatedHeightsByTerrain = {}
+        }
     }
 
     /**

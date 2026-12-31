@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-26
- * Last modified: 2026-09-13
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -67,6 +67,7 @@ export const Base3DLayer = () => {
             }
             lgs.base3dTileset = null
             lgs.stores.main.theBase3DLayer = null
+            void __.ui.poiManager?.refreshTerrainClamping?.()
             setBase3DLoading(false)
             return undefined
         }
@@ -122,6 +123,8 @@ export const Base3DLayer = () => {
                     await tileset.readyPromise.catch(() => null)
                 }
 
+                await __.ui.poiManager?.refreshTerrainClamping?.()
+
                 if (layer?.base3d?.flyToOnLoad ?? false) {
                     await lgs.viewer.flyTo(tileset)
                 }
@@ -156,6 +159,7 @@ export const Base3DLayer = () => {
             if (lgs.stores.main.theBase3DLayer?.id === layer?.id) {
                 lgs.stores.main.theBase3DLayer = null
             }
+            void __.ui.poiManager?.refreshTerrainClamping?.()
             if (lgs.viewer && !lgs.viewer.isDestroyed()) {
                 lgs.viewer.scene.globe.show = previousGlobeShow
                 lgs.viewer.scene.globe.depthTestAgainstTerrain = previousDepthTestAgainstTerrain

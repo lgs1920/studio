@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-06
- * Last modified: 2026-12-24
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,6 +20,7 @@ import {
     SCENE_MODE_COLUMBUS, UPDATE_JOURNEY_SILENTLY,
 }                    from '@Core/constants'
 import { MapTarget } from '@Core/MapTarget'
+import { getPOISurfaceHeightForTerrain } from '@Core/POISurfaceHeightCache'
 import { setMainSceneCameraPivot } from '@Core/ui/MainSceneCameraPivot'
 import { isCameraOwnedByReplay } from '@Core/ui/replay/ReplayCameraOwnership'
 import bbox          from '@turf/bbox'
@@ -304,9 +305,29 @@ export class SceneUtils {
         const noRelief = __.ui.sceneManager.noRelief()
         let simulatedHeight
         if (clampToGround && !noRelief) {
-            const terrainPosition = Cartographic.fromDegrees(point.longitude, point.latitude)
-            simulatedHeight = scene.globe.getHeight(terrainPosition)
-                ?? await SceneUtils.getHeightFromTerrain({coordinates: point})
+            const poiManager = __.ui.poiManager
+            const terrainId = poiManager?.getCurrentTerrainId?.()
+            const cachedHeight = getPOISurfaceHeightForTerrain(
+                point,
+                terrainId,
+            )
+            if (cachedHeight !== null) {
+                simulatedHeight = cachedHeight
+            }
+            else {
+                simulatedHeight = typeof poiManager?.getPOISurfaceHeight === 'function'
+                    ? await poiManager.getPOISurfaceHeight(point)
+                    : null
+
+                if (!Number.isFinite(simulatedHeight)) {
+                    const terrainPosition = Cartographic.fromDegrees(point.longitude, point.latitude)
+                    simulatedHeight = scene.globe.getHeight(terrainPosition)
+                        ?? await SceneUtils.getHeightFromTerrain({coordinates: point})
+                    if (Number.isFinite(simulatedHeight) && terrainId) {
+                        await poiManager?.updatePOISurfaceHeight?.(point, simulatedHeight, terrainId)
+                    }
+                }
+            }
         }
         else {
             simulatedHeight = point.simulatedHeight

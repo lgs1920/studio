@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-01-21
- * Last modified: 2026-11-10
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -134,12 +134,7 @@ export const GeocodingUI = () => {
     const resolvePOITerrainHeight = async (poi) => {
         let simulatedHeight
         try {
-            simulatedHeight = await __.ui.poiManager.getHeightFromTerrain({
-                coordinates: {
-                    longitude: poi.longitude,
-                    latitude:  poi.latitude,
-                },
-            })
+            simulatedHeight = await __.ui.poiManager.getPOISurfaceHeight(poi)
         }
         catch (error) {
             console.error('[GeocodingUI] Failed to sample terrain altitude:', error)
@@ -152,17 +147,6 @@ export const GeocodingUI = () => {
             || currentPOI.latitude !== poi.latitude
             || !Number.isFinite(simulatedHeight)) {
             return null
-        }
-
-        try {
-            await __.ui.poiManager.updatePOI(poi.id, {simulatedHeight}, {
-                immediate:          true,
-                skipLocationUpdate: true,
-            })
-        }
-        catch (error) {
-            // Retain the sampled altitude for camera focus if the temporary marker redraw fails.
-            console.error('[GeocodingUI] Failed to update the temporary marker altitude:', error)
         }
 
         return simulatedHeight

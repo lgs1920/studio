@@ -109,7 +109,7 @@ export class TerrainUtils {
             const terrain = new Terrain(await TerrainUtils.setTerrain(theEntity))
             if (terrain) {
                 await lgs.scene.setTerrain(terrain)
-                __.ui.poiManager?.refreshTerrainClamping?.()
+                await __.ui.poiManager?.refreshTerrainClamping?.({terrainId: theEntity?.id})
                 await refreshTracksOnTerrainChange()
             }
         }
