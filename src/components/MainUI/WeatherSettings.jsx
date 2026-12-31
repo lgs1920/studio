@@ -20,6 +20,7 @@ import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { WidgetStabilityIcon } from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import PanelActions from '@Components/PanelsActions'
 import WaDrawer from '@Components/WaDrawerNonModal'
+import {frameSun} from '@Core/ui/clouds/FrameSun'
 import { normalizeAppCloudSettings } from '@Core/ui/AppCloudSettings'
 import { normalizeAppFogSettings } from '@Core/ui/AppFogSettings'
 import { WEATHER_SETTINGS_DRAWER } from '@Core/constants'
@@ -942,6 +943,7 @@ export const WeatherControls = () => {
                             </WaCard>
                             <WaDivider className="weather-settings-divider"/>
                             <CloudSunControls
+                                onFrameSun={cloud => frameSun(lgs.scene, __.ui.cameraManager, cloud)}
                                 cloud={settings.cloud}
                                 disabled={!settings.cloud.lightEffectEnabled}
                                 onInput={previewCloudInput}

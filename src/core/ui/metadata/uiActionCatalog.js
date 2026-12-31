@@ -328,6 +328,18 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Enable clouds',
         icon: iconProps('cloud'),
     },
+    frameSunriseEast: {
+        label: 'Set sunrise due east (90°) and center',
+        icon: iconProps('sun'),
+    },
+    frameSunsetWest: {
+        label: 'Set sunset due west (270°) and center',
+        icon: iconProps('sun'),
+    },
+    frameSun: {
+        label: 'Center sun in view',
+        icon: iconProps('sun'),
+    },
     enableLightEffect: {
         label: 'Enable Light effect',
         icon: iconProps('sun'),

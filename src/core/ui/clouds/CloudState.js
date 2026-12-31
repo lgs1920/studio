@@ -82,6 +82,9 @@ export const CLOUD_SUNSET_TONES = Object.freeze({
     rose: Object.freeze({label: 'Rose', color: CLOUD_SUNSET_MIX_COLORS.rose}),
     darkOrange: Object.freeze({label: 'Dark orange', color: CLOUD_SUNSET_MIX_COLORS.darkOrange}),
 })
+/** Solar elevation in degrees from astronomical twilight to the zenith. */
+export const SUN_ELEVATION = Object.freeze({min: -18, max: 90})
+
 /** Supported daylight appearance modes and their stable shader identifiers. */
 export const CLOUD_SUN_EFFECT_MODES = Object.freeze({
     sunrise: Object.freeze({label: 'Sunrise', shaderValue: 0, azimuth: 90, elevation: 4}),
@@ -114,7 +117,8 @@ export const solarPositionForMode = (source, mode) => {
     const elevation = active ? source.sunElevation : undefined
     return {
         sunAzimuth: clampCloudNumber(azimuth ?? source[mode + 'Azimuth'], 0, 360, defaults.azimuth),
-        sunElevation: clampCloudNumber(elevation ?? source[mode + 'Elevation'], -18, 85, defaults.elevation),
+        sunElevation: clampCloudNumber(elevation ?? source[mode + 'Elevation'],
+            SUN_ELEVATION.min, SUN_ELEVATION.max, defaults.elevation),
     }
 }
 

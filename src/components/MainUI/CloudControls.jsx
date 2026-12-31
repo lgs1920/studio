@@ -16,7 +16,7 @@
 
 import {
     CLOUD_AURORA_COLOR_MODES, CLOUD_KINDS, CLOUD_QUALITY, CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS,
-    MAX_TOTAL_CLOUD_LAYERS, SOLAR_FIELDS, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
+    MAX_TOTAL_CLOUD_LAYERS, SOLAR_FIELDS, SUN_ELEVATION, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
     makeCloudLayer, makeCloudScene,
     nextCloudLayerSeed, normalizeCloudWindDirection, solarPositionForMode, sortCloudLayersByBase,
 } from '@Core/ui/clouds/CloudState'
@@ -728,7 +728,18 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 }
 
 /** Render daylight, night-view, aurora, and cloud-iridescence settings. */
-export const CloudSunControls = ({cloud, onInput, onUpdate, onCancelInput, disabled = false}) => {
+export const CloudSunControls = ({cloud, onFrameSun, onInput, onUpdate, onCancelInput, disabled = false}) => {
+    const [sunNotice, setSunNotice] = useState('')
+    const cardinalAzimuth = CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].azimuth
+    const cardinalAction = cloud.sunEffectMode === 'sunrise' ? UI_ACTIONS.frameSunriseEast : UI_ACTIONS.frameSunsetWest
+
+    /** Restore the cardinal bearing without resetting the chosen elevation or palette. */
+    const centerCardinalSun = () => {
+        const patch = {sunAzimuth: cardinalAzimuth}
+        onUpdate(patch)
+        setSunNotice(onFrameSun({...cloud, ...patch}))
+    }
+
     /** Keep daylight and night view exclusive, while allowing both to be off. */
     const setLightMode = (mode, event) => {
         const enabled = event?.target?.checked === true
@@ -766,6 +777,7 @@ export const CloudSunControls = ({cloud, onInput, onUpdate, onCancelInput, disab
             return
         }
 
+        setSunNotice('')
         onUpdate(patch)
     }
 
@@ -781,6 +793,7 @@ export const CloudSunControls = ({cloud, onInput, onUpdate, onCancelInput, disab
     const setSunEffectMode = event => {
         const mode = getCloudControlValue(event)
         if (Object.hasOwn(CLOUD_SUN_EFFECT_MODES, mode)) {
+            setSunNotice('')
             onUpdate({sunEffectMode: mode, ...solarPositionForMode(cloud, mode)})
         }
     }
@@ -820,8 +833,8 @@ export const CloudSunControls = ({cloud, onInput, onUpdate, onCancelInput, disab
                             <CloudSlider
                                 label="Sun elevation"
                                 value={cloud.sunElevation}
-                                minimum={-18}
-                                maximum={85}
+                                minimum={SUN_ELEVATION.min}
+                                maximum={SUN_ELEVATION.max}
                                 step={1}
                                 unit="°"
                                 disabled={disabled}
@@ -841,6 +854,25 @@ export const CloudSunControls = ({cloud, onInput, onUpdate, onCancelInput, disab
                                     <WaOption key={mode} value={mode}>{label}</WaOption>
                                 ))}
                             </WaSelect>
+                            {onFrameSun && <WaButton
+                                size="s"
+                                appearance="outlined"
+                                disabled={disabled}
+                                onClick={() => setSunNotice(onFrameSun(cloud))}
+                            >
+                                <WaIcon slot="start" {...UI_ACTIONS.frameSun.icon}/>
+                                {UI_ACTIONS.frameSun.label}
+                            </WaButton>}
+                            {onFrameSun && cloud.sunAzimuth !== cardinalAzimuth && <WaButton
+                                size="s"
+                                appearance="outlined"
+                                disabled={disabled}
+                                onClick={centerCardinalSun}
+                            >
+                                <WaIcon slot="start" {...cardinalAction.icon}/>
+                                {cardinalAction.label}
+                            </WaButton>}
+                            {sunNotice && <span role="status">{sunNotice}</span>}
                             {SOLAR_FIELDS.map(({suffix, label, propagation}) => {
                                 const key = cloud.sunEffectMode + suffix
                                 return <CloudSlider

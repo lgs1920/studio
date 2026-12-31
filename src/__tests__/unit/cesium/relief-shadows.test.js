@@ -15,11 +15,42 @@
  ******************************************************************************/
 
 import {describe, expect, it, vi} from 'vitest'
+import {frameSun} from '@Core/ui/clouds/FrameSun'
 import * as Cesium from 'cesium'
 import {applyAppReliefShadowSettings} from '@Utils/cesium/ReliefShadowUtils'
 import {cloudSunDirectionAt, createSolarLight} from '@Core/ui/clouds/CesiumClouds'
 
 describe('mountain shadows', () => {
+    it('frames the eastern sun from a downward view without moving the observer', () => {
+        const scene = {
+            canvas: {clientWidth: 800, clientHeight: 480},
+            drawingBufferWidth: 800, drawingBufferHeight: 480,
+            ellipsoid: Cesium.Ellipsoid.WGS84, mapProjection: new Cesium.GeographicProjection(),
+            mode: Cesium.SceneMode.SCENE3D, requestRender: vi.fn(),
+        }
+        const camera = scene.camera = new Cesium.Camera(scene)
+        camera.update(scene.mode)
+        camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(6, 45, 2000),
+            orientation: {heading: Math.PI / 4, pitch: -Math.PI / 6, roll: 0},
+        })
+        const start = Cesium.Cartesian3.clone(camera.positionWC)
+        const cloud = {sunEffectMode: 'sunrise', sunriseIntensity: 0.7, sunriseDisk: 0.7, sunAzimuth: 90, sunElevation: 4}
+        const manager = {syncPositionInformation: vi.fn()}
+        expect(frameSun(scene, manager, cloud)).toBe('')
+        expect(manager.syncPositionInformation).toHaveBeenCalledWith({skipTargetPick: true})
+        expect(Cesium.Math.toDegrees(camera.heading)).toBeCloseTo(90, 6)
+        const sun = cloudSunDirectionAt(Cesium, 6, 45, 90, 4)
+        expect(Cesium.Cartesian3.dot(camera.directionWC, sun)).toBeCloseTo(1, 8)
+        expect(Cesium.Cartesian3.distance(start, camera.positionWC)).toBeLessThan(0.001)
+        expect(frameSun(scene, manager, {...cloud, sunElevation: 90})).toBe('')
+        const zenith = cloudSunDirectionAt(Cesium, 6, 45, 270, 90)
+        expect(Cesium.Cartesian3.dot(camera.directionWC, zenith)).toBeCloseTo(1, 8)
+        scene.globe = {pick: () => start, ellipsoid: Cesium.Ellipsoid.WGS84}
+        expect(frameSun(scene, {}, cloud)).toContain('Terrain')
+        expect(frameSun(scene, {}, {...cloud, sunriseDisk: 0})).toContain('brightness')
+    })
+
     it('enables the shadow map and darkens terrain as intensity increases', () => {
         const scene = {globe: {}, shadowMap: {enabled: false, maximumDistance: 5000}, requestRender: vi.fn()}
         applyAppReliefShadowSettings(scene, {enabled: true, intensityPercent: 30})
