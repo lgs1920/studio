@@ -369,6 +369,10 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
   float sunSeparation = acos(mu);
   float nearSun = smoothstep(radians(0.75), radians(2.5), sunSeparation)
       * (1.0 - smoothstep(radians(12.0), radians(18.0), sunSeparation));
+  // Account for forward transmission along long, nearly horizontal morning rays.
+  float dawnPath = u_daylightEffectEnabled * (1.0 - u_sunEffectMode) * u_solarIntensity
+    * (1.0 - smoothstep(0.09, 0.38, dot(upAt(cam), u_sun)))
+    * (1.0 - smoothstep(0.0, radians(23.0), sunSeparation));
   float lowSunNearSun = smoothstep(radians(0.2), radians(1.0), sunSeparation)
       * (1.0 - smoothstep(radians(18.0), radians(34.0), sunSeparation));
   nearSun = max(nearSun, lowSunNearSun);
@@ -391,6 +395,7 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     if (kind > 0.5 && kind < 1.5) viewSigma *= 1.6;
     else if (kind > 1.5 && kind < 2.5) viewSigma *= 2.2;
     else if (kind > 4.5) viewSigma *= 0.55;
+    viewSigma *= exp(-3.1 * dawnPath * (1.0 - smoothstep(0.2, 0.72, rho)));
     float alpha = 1.0 - exp(-rho * viewSigma * ds);
     float sunUp = dot(up, u_sun);
     float sun = exp(-rho * SIGMA * min(ds, 280.0) * 0.75)
@@ -449,6 +454,10 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     light = mix(light, light * (0.7 + 0.7 * spectralLight), iridescentStrength);
     // Soft compression approximates the bright multiple-scattering fill.
     light = light / (1.0 + 0.25 * light);
+    // Compress forward scattering before the volume texture clips to white.
+    float dawnExposure = (1.0 - u_sunEffectMode) * u_daylightEffectEnabled * u_solarIntensity
+      * (1.0 - smoothstep(0.09, 0.38, sunUp));
+    light = mix(light, (1.0 - exp(-light)) * vec3(1.0, 0.88, 0.76), min(1.0, dawnExposure * 1.6));
     float atmosphericPerspective = 0.52 * (1.0 - exp(-cameraDistance / 300000.0));
     light = mix(light, vec3(0.72, 0.81, 0.91), atmosphericPerspective);
     radiance += trans * alpha * light;
@@ -566,6 +575,7 @@ void main() {
   vec2 uv = v_textureCoordinates;
   vec4 scene = texture(colorTexture, uv);
   vec3 originalSceneColor = scene.rgb;
+  float dawnBeam = 0.0;
   float dist = surfaceDistance(uv);
   if (u_lightEffectEnabled > 0.5) {
     vec3 cameraUp = upAt(u_camera * A);
@@ -634,9 +644,11 @@ void main() {
         float flatten = 1.0 - smoothstep(0.0, radians(2.0), abs(sunElevation + dip));
         float radius = length(vec2(length(ray - u_sun), (viewElevation - sunElevation) * 0.55 * flatten));
         float edge = max(0.00012, abs(czm_inverseProjection[1][1]) / czm_viewport.w);
-        float disk = 1.0 - smoothstep(radians(0.2666) - edge, radians(0.2666) + edge, radius);
+        // Preserve the bright apparent limb at dawn, including on small viewports.
+        float diskRadius = radians(0.2666) + morning * lowSunWindow * max(radians(0.18), edge);
+        float disk = 1.0 - smoothstep(diskRadius - edge, diskRadius + edge, radius);
         disk *= smoothstep(-edge, edge, viewElevation + dip);
-        float limb = sqrt(max(0.0, 1.0 - pow(radius / radians(0.2666), 2.0)));
+        float limb = sqrt(max(0.0, 1.0 - pow(radius / diskRadius, 2.0)));
         vec3 solarTint = mix(vec3(1.0, 0.86, 0.57), vec3(1.0, 0.32, 0.08), u_sunEffectMode);
         solarTint = mix(solarTint, vec3(1.0, 0.83, 0.45), smoothstep(0.0, radians(6.0), sunElevation));
         vec3 sunColor = mix(vec3(1.0, 0.97, 0.9), solarTint, u_solarWarmth);
@@ -667,6 +679,14 @@ void main() {
             halo += vec3(1.0, 0.81, 0.46) * shafts * lowSunWindow * u_solarScattering * u_solarHalo * 0.65;
           }
         }
+        // Reserve headroom around the white disk instead of clipping the entire aureole.
+        float core = morning * lowSunWindow * exp(-distanceRatio * 0.48);
+        vec3 amberLimit = mix(vec3(0.85), vec3(1.0, 0.72, 0.35), warmth);
+        vec3 luminousSky = scene.rgb + halo;
+        vec3 compressed = min(luminousSky, amberLimit) + 0.12 * max(luminousSky - amberLimit, vec3(0.0));
+        scene.rgb += (compressed - luminousSky) * min(1.0, core * 1.65);
+        dawnBeam = morning * disk * u_solarDisk * lowSunWindow;
+        diskColor *= 1.0 + morning * lowSunWindow * 0.55;
         scene.rgb = mix(scene.rgb, diskColor * (1.14 + 0.52 * limb), disk * u_solarDisk * u_solarIntensity) + halo;
       }
       scene.rgb += auroraSkyRadiance(ray, cameraUp, sunElevation, viewElevation);
@@ -758,6 +778,11 @@ void main() {
     }
   }
   vec4 cloud = upscale(uv, dist);
+  // Direct sunlight penetrates thin mist but remains hidden behind opaque clouds and terrain.
+  if (dawnBeam > 0.0) {
+    float transmission = max(0.0, 1.0 - cloud.a);
+    cloud.rgb += vec3(1.0, 0.92, 0.7) * dawnBeam * (pow(transmission, 0.32) - transmission) * 2.8;
+  }
   out_FragColor = vec4(cloud.rgb + (1.0 - cloud.a) * scene.rgb, scene.a);
 }
 `;
