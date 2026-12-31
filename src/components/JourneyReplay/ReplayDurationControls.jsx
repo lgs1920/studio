@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-23
- * Last modified: 2026-12-23
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -108,7 +108,7 @@ export const ReplayDurationControls = ({duration, durationLocked, onDurationChan
             >
                 <span slot="label" className="replay-expert-duration-label">
                     <WaIcon name="clock" variant="regular" label=""/>
-                    <span>{'Duration'}</span>
+                    <span>{'Duration (s)'}</span>
                 </span>
             </WaNumberInput>
             <div
