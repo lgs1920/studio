@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -23,7 +23,7 @@ import {POIUtils} from '@Utils/cesium/POIUtils'
 import {getTrackRenderContent} from '@Utils/cesium/trackRenderSmoothing'
 import {normalizeTrackRenderStyle} from '@Utils/cesium/trackRenderStyle'
 import {getJourneyReplayHideOtherJourneys} from '@Core/ui/JourneyVisibility'
-import {normalizeAppSnowSettings} from '@Core/ui/AppWeatherSettings'
+import {normalizeAppWeatherSettings} from '@Core/ui/AppWeatherSettings'
 
 export const REPLAY_SCENE_DESCRIPTOR_VERSION = 3
 
@@ -446,6 +446,7 @@ export const captureReplaySceneDescriptor = ({
     const additional3dDefinitions = additional3dDefinition
         ? [freezeReplayApplicationData(cloneReplayApplicationData(additional3dDefinition))].filter(Boolean)
         : []
+    const weather = normalizeAppWeatherSettings(globalThis.lgs?.settings?.ui?.weather)
 
     return {
         version: REPLAY_SCENE_DESCRIPTOR_VERSION,
@@ -464,7 +465,8 @@ export const captureReplaySceneDescriptor = ({
         additional3dDefinitions,
         poiDescriptors,
         trackDescriptors,
-        snow: normalizeAppSnowSettings(globalThis.lgs?.settings?.ui?.weather?.snow),
+        snow: weather.snow,
+        weather,
         compatibilityLimitations: findReplaySceneCompatibilityLimitations(
             viewer,
             capturedBase3dDefinition,

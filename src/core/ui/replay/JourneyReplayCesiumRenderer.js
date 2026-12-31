@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -265,7 +265,14 @@ export class JourneyReplayCesiumRenderer {
             this.#nightLightingScene = scene
         }
 
-        this.#nightLighting.update({settings, sample, traceColor, journeyDate, replayActive: true})
+        this.#nightLighting.update({
+            settings,
+            sample,
+            traceColor,
+            journeyDate,
+            replayActive: true,
+            weather: this.#renderTarget?.weather ?? globalThis.lgs?.settings?.ui?.weather,
+        })
     }
 
     /** Install a playback guide whose normalized positions remain stable until the next show call. */

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,6 +24,9 @@ import {
 } from 'cesium'
 import * as Cesium from 'cesium'
 
+import {normalizeAppWeatherSettings} from '@Core/ui/AppWeatherSettings'
+import {createJourneyFogLightingStateProvider} from '@Core/ui/JourneyFogLighting'
+import {createJourneyFogStage} from '@Core/ui/JourneyFogRenderer'
 import {createJourneySnowFilterController} from '@Core/ui/JourneySnowFilter'
 import {IonLayerUtils} from '@Utils/cesium/IonLayerUtils'
 import {POIUtils} from '@Utils/cesium/POIUtils'
@@ -226,6 +229,7 @@ export class IsolatedReplayRenderHost {
     #ownsContainer
     #widget = null
     #snowController = null
+    #fogStage = null
     #readinessCoordinator = null
     #readiness
     #createWidget
@@ -562,6 +566,15 @@ export class IsolatedReplayRenderHost {
         }
 
         applyReplayHostEnvironment(this.#widget.scene, this.#descriptor)
+        const weather = normalizeAppWeatherSettings(this.#descriptor?.weather)
+        const postProcessStages = this.#widget.scene?.postProcessStages
+        if (weather.fog.enabled && typeof postProcessStages?.add === 'function') {
+            const fogLightingState = createJourneyFogLightingStateProvider(
+                () => this.#widget,
+                () => weather,
+            )
+            this.#fogStage = postProcessStages.add(createJourneyFogStage(weather.fog, fogLightingState))
+        }
         if (this.#descriptor.base3dDefinition?.base3d?.showGlobe === false && this.#widget.scene?.globe) {
             this.#widget.scene.globe.show = false
         }
@@ -629,6 +642,7 @@ export class IsolatedReplayRenderHost {
                 height: this.#dimensions.height,
             },
             poiPixelScale: this.#poiPixelScale,
+            weather: this.#descriptor?.weather ?? null,
             viewportDimensions: {
                 width: this.#viewportDimensions.width,
                 height: this.#viewportDimensions.height,
@@ -736,6 +750,15 @@ export class IsolatedReplayRenderHost {
             destroyError = error
         }
         this.#snowController = null
+        try {
+            if (this.#fogStage) {
+                this.#widget?.scene?.postProcessStages?.remove?.(this.#fogStage)
+            }
+        }
+        catch {
+            // The owned scene may already have disposed its post-process collection.
+        }
+        this.#fogStage = null
         const widget = this.#widget
         try {
             if (widget && widget.isDestroyed?.() !== true) {

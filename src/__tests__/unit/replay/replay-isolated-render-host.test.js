@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -74,6 +74,11 @@ describe('IsolatedReplayRenderHost', () => {
             maxSlopeDeg: 48,
             lightPercent: 135,
             shadowPercent: 185,
+        }, fog: {
+            enabled: true,
+            minHeight: 40,
+            maxHeight: 620,
+            intensity: 0.72,
         }}}}}
 
         try {
@@ -92,6 +97,12 @@ describe('IsolatedReplayRenderHost', () => {
                 maxSlopeDeg: 48,
                 lightPercent: 135,
                 shadowPercent: 185,
+            })
+            expect(descriptor.weather.fog).toMatchObject({
+                enabled: true,
+                minHeight: 40,
+                maxHeight: 620,
+                intensity: 0.72,
             })
         }
         finally {
@@ -153,6 +164,64 @@ describe('IsolatedReplayRenderHost', () => {
 
         host.destroy()
         expect(snowController.destroy).toHaveBeenCalledOnce()
+    })
+
+    it('recreates captured low-visibility fog in the isolated scene and removes its stage on destroy', async () => {
+        const stages = []
+        const postProcessStages = {
+            add: vi.fn(stage => {
+                stages.push(stage)
+                return stage
+            }),
+            remove: vi.fn(stage => {
+                const index = stages.indexOf(stage)
+                if (index >= 0) {
+                    stages.splice(index, 1)
+                }
+                return index >= 0
+            }),
+        }
+        const widget = {
+            camera: {positionWC: {}},
+            canvas: {width: 320, height: 180},
+            scene: {
+                drawingBufferWidth: 320,
+                drawingBufferHeight: 180,
+                primitives: {add: vi.fn()},
+                postProcessStages,
+                screenSpaceCameraController: {},
+                globe: {},
+                fog: {},
+            },
+            imageryLayers: {add: vi.fn()},
+            resize: vi.fn(),
+            render: vi.fn(),
+            destroy: vi.fn(),
+            isDestroyed: vi.fn(() => false),
+        }
+        const weather = {
+            fog: {enabled: true, minHeight: 0, maxHeight: 1000, intensity: 0.8, shade: 0.5, continuity: 0},
+            cloud: {enabled: false},
+        }
+        const host = new IsolatedReplayRenderHost({
+            dimensions: {width: 320, height: 180},
+            descriptor: {sceneMode: 3, imageryLayers: [], environment: {}, weather, compatibilityLimitations: []},
+            container: {style: {}, remove: vi.fn()},
+            createWidget: vi.fn(() => widget),
+            createReadinessCoordinator: vi.fn(() => ({})),
+        })
+
+        await host.initialize()
+
+        expect(postProcessStages.add).toHaveBeenCalledOnce()
+        expect(stages).toHaveLength(1)
+        expect(host.renderTarget().weather).toBe(weather)
+        const [fogStage] = stages
+
+        host.destroy()
+
+        expect(postProcessStages.remove).toHaveBeenCalledWith(fogStage)
+        expect(stages).toHaveLength(0)
     })
 
     it('reapplies imagery selected for the active 3D base before the isolated first frame', async () => {
