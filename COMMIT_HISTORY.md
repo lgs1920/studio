@@ -6520,3 +6520,79 @@
 ## 2026-12-29 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/ad90f405610a481e44bede30a22abbb2eff8bed8)
 
 - Recorded automatically from Git history.
+
+## 2026-12-29 — [`feat: add Mapterhorn imagery layer`](https://github.com/lgs1920/studio/commit/bd62edebedcf40491dad72a86526902fffa1c089)
+
+- Recorded automatically from Git history.
+
+## 2026-12-29 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/a51ad71d6a29446acec1523f757616b2ac44b8e9)
+
+- Recorded automatically from Git history.
+
+## 2026-12-29 — [`feat: add Cloud Atlas volumetric cloud POC`](https://github.com/lgs1920/studio/commit/1edf4f116c2af90f6be6243f617f1bd9b2f93124)
+
+- Recorded automatically from Git history.
+
+## 2026-12-29 — [`feat: merge Cloud Atlas volumetric cloud POC into 1.0.0`](https://github.com/lgs1920/studio/commit/41b7fbd941b5e5d576e9ed1d70e5c7bfd7cd49c8)
+
+- Recorded automatically from Git history.
+
+## 2026-12-29 — [`feat: improve cloud layer controls and rendering`](https://github.com/lgs1920/studio/commit/3878d0e091d67ca83e238bc0b5cd7d41766b54d1)
+
+- Recorded automatically from Git history.
+
+## 2026-12-30 — [`feat: add independent sun weather controls`](https://github.com/lgs1920/studio/commit/22fdfa8aeda07212ed9b3be5d6553f0aa89ad9c5)
+
+- Recorded automatically from Git history.
+
+## 2026-12-30 — [`fix: apply ambient lighting to journey fog`](https://github.com/lgs1920/studio/commit/6304cae12f9eda80257864a471ab5665704d07fd)
+
+- Recorded automatically from Git history.
+
+## 2026-12-30 — [`feat: render layered aurora curtains with adjustable colors and ground glow`](https://github.com/lgs1920/studio/commit/c6ceefc119ba04eec35c72a44f9c0867b16df116)
+
+- Recorded automatically from Git history.
+
+## 2026-12-30 — [`feat: add Journey Replay night lighting`](https://github.com/lgs1920/studio/commit/d72d48dbfec9779c68e5673a5ff5cf90d27994d5)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`feat: expand weather and lighting controls`](https://github.com/lgs1920/studio/commit/03f1ff65138a1fe80c2e1c913056ed5fb1306665)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`fix: disable terrain lighting with relief shadows`](https://github.com/lgs1920/studio/commit/571120123cc86ca96be95b830120fd64b3010ae3)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`fix: improve cloud lighting and rendering`](https://github.com/lgs1920/studio/commit/4a55d8abc8bc3baba0b7cce027e0b5a6ffc588d4)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`fix: refine sunrise cloud lighting`](https://github.com/lgs1920/studio/commit/a29dc332e613dd27cdaabd7127e41b266d7d5c4e)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`feat: add sun framing to weather controls`](https://github.com/lgs1920/studio/commit/02914e74d635d86f665bc2b882296df72b7c03c9)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`feat: add night lighting controls to Basic Replay`](https://github.com/lgs1920/studio/commit/020e9a05cb33e39d431b6025d38e24ed0574aeb3)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`fix: clarify Replay duration units`](https://github.com/lgs1920/studio/commit/db56ab3d0fadc85b293f336fa7f851770452b870)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`feat: add water masks to Mapterhorn terrain`](https://github.com/lgs1920/studio/commit/dbc2ba90c6235978845706612003365b6634f947)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`feat: enhance cloud lighting and water effects`](https://github.com/lgs1920/studio/commit/cdbd89f6876f5b25b4f1dd3054d1e7512289045c)
+
+- Recorded automatically from Git history.
+
+## 2026-12-31 — [`feat: add Eiffel Tower lighting to Replay night view`](https://github.com/lgs1920/studio/commit/a73522f92c0d3623ca7e6033ab66b302c81cc93b)
+
+- Recorded automatically from Git history.
