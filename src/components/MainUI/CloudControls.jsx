@@ -728,7 +728,7 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 }
 
 /** Render daylight, night-view, aurora, and cloud-iridescence settings. */
-export const CloudSunControls = ({cloud, onFrameSun, onInput, onUpdate, onCancelInput, disabled = false}) => {
+export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdate, onCancelInput, disabled = false}) => {
     const [sunNotice, setSunNotice] = useState('')
     const cardinalAzimuth = CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].azimuth
     const cardinalAction = cloud.sunEffectMode === 'sunrise' ? UI_ACTIONS.frameSunriseEast : UI_ACTIONS.frameSunsetWest
@@ -810,14 +810,27 @@ export const CloudSunControls = ({cloud, onFrameSun, onInput, onUpdate, onCancel
         <div className="weather-settings-content cloud-settings-content">
             <WaCard className="weather-settings-card" appearance="plain">
                 <div className="weather-settings-controls">
-                    <section className="cloud-light-section" aria-label="Daylight effect">
-                        <CloudLightModeSwitch
-                            label="Daylight effect"
-                            checked={cloud.daylightEnabled}
-                            disabled={disabled}
-                            onChange={event => setLightMode('daylight', event)}
-                        />
-                        {cloud.daylightEnabled && <>
+                    <section className="cloud-light-mode-section" aria-label="Lighting mode">
+                        <h4 className="cloud-light-section-heading">Lighting mode</h4>
+                        <div className="cloud-light-mode-row">
+                            <CloudLightModeSwitch
+                                label="Daylight effect"
+                                checked={cloud.daylightEnabled}
+                                disabled={disabled}
+                                onChange={event => setLightMode('daylight', event)}
+                            />
+                            <CloudLightModeSwitch
+                                label="Night view"
+                                checked={cloud.nightViewEnabled}
+                                disabled={disabled}
+                                onChange={event => setLightMode('night', event)}
+                            />
+                        </div>
+                    </section>
+                    {(cloud.daylightEnabled || cloud.nightViewEnabled) && <WaDivider className="weather-settings-divider"/>}
+                    {cloud.daylightEnabled && <>
+                        <section className="cloud-light-section" aria-label="Sun and daylight effects">
+                            <h4 className="cloud-light-section-heading">Sun and daylight effects</h4>
                             <CloudSlider
                                 label="Sun azimuth"
                                 value={cloud.sunAzimuth}
@@ -873,11 +886,11 @@ export const CloudSunControls = ({cloud, onFrameSun, onInput, onUpdate, onCancel
                                 {cardinalAction.label}
                             </WaButton>}
                             {sunNotice && <span role="status">{sunNotice}</span>}
-                            {SOLAR_FIELDS.map(({suffix, label, propagation}) => {
+                            {SOLAR_FIELDS.filter(({propagation}) => !propagation).map(({suffix, label}) => {
                                 const key = cloud.sunEffectMode + suffix
                                 return <CloudSlider
                                     key={key}
-                                    label={propagation ? label : CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].label + ' ' + label}
+                                    label={CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].label + ' ' + label}
                                     value={Math.round(cloud[key] * 100)}
                                     minimum={0}
                                     maximum={100}
@@ -914,17 +927,34 @@ export const CloudSunControls = ({cloud, onFrameSun, onInput, onUpdate, onCancel
                                 onChange={setNumericSetting('iridescence', 100)}
                                 onCancelInput={onCancelInput}
                             />
-                        </>}
-                    </section>
-                    <WaDivider className="weather-settings-divider"/>
-                    <section className="cloud-light-section" aria-label="Night view">
-                        <CloudLightModeSwitch
-                            label="Night view"
-                            checked={cloud.nightViewEnabled}
-                            disabled={disabled}
-                            onChange={event => setLightMode('night', event)}
-                        />
-                        {cloud.nightViewEnabled && <>
+                        </section>
+                        <WaDivider className="weather-settings-divider"/>
+                        <section className="cloud-light-section" aria-label="Terrain, atmosphere, and reflections">
+                            <h4 className="cloud-light-section-heading">Terrain, atmosphere, and reflections</h4>
+                            {SOLAR_FIELDS.filter(({propagation}) => propagation).map(({suffix, label, water}) => {
+                                const key = cloud.sunEffectMode + suffix
+                                return <CloudSlider
+                                    key={key}
+                                    label={label}
+                                    value={Math.round(cloud[key] * 100)}
+                                    minimum={0}
+                                    maximum={100}
+                                    step={5}
+                                    unit="%"
+                                    disabled={disabled || (water && waterMask === false)}
+                                    onInput={previewSetting(key, 100)}
+                                    onChange={setNumericSetting(key, 100)}
+                                    onCancelInput={onCancelInput}
+                                />
+                            })}
+                            {waterMask === false && <span role="status">
+                                Water reflections and waves require a terrain water mask. Mapterhorn and Re:Earth World Terrain provide one.
+                            </span>}
+                        </section>
+                    </>}
+                    {cloud.nightViewEnabled && <>
+                        <section className="cloud-light-section" aria-label="Night lighting">
+                            <h4 className="cloud-light-section-heading">Night lighting</h4>
                             <CloudSlider
                                 label="Moon intensity"
                                 value={Math.round(cloud.moonIntensity * 100)}
@@ -937,56 +967,54 @@ export const CloudSunControls = ({cloud, onFrameSun, onInput, onUpdate, onCancel
                                 onChange={setNumericSetting('moonIntensity', 100)}
                                 onCancelInput={onCancelInput}
                             />
-                        </>}
-                    </section>
-                    {cloud.nightViewEnabled && <>
-                        <WaDivider className="weather-settings-divider"/>
-                        <section className="cloud-light-section" aria-label="Auroras">
-                            <CloudLightModeSwitch
-                                label="Auroras"
-                                checked={cloud.auroraEnabled}
-                                disabled={disabled}
-                                onChange={setAuroraEnabled}
-                            />
-                            {cloud.auroraEnabled && <>
-                                <CloudSlider
-                                    label="Aurora intensity"
-                                    value={Math.round(cloud.auroraIntensity * 100)}
-                                    minimum={0}
-                                    maximum={100}
-                                    step={5}
-                                    unit="%"
+                            <WaDivider className="weather-settings-divider"/>
+                            <section className="cloud-light-section" aria-label="Auroras">
+                                <CloudLightModeSwitch
+                                    label="Auroras"
+                                    checked={cloud.auroraEnabled}
                                     disabled={disabled}
-                                    onInput={previewSetting('auroraIntensity', 100)}
-                                    onChange={setNumericSetting('auroraIntensity', 100)}
-                                    onCancelInput={onCancelInput}
+                                    onChange={setAuroraEnabled}
                                 />
-                                <CloudSlider
-                                    label="Aurora curtains"
-                                    value={cloud.auroraLayerCount}
-                                    minimum={1}
-                                    maximum={5}
-                                    step={1}
-                                    unit=""
-                                    disabled={disabled}
-                                    onInput={previewSetting('auroraLayerCount')}
-                                    onChange={setNumericSetting('auroraLayerCount')}
-                                    onCancelInput={onCancelInput}
-                                />
-                                <WaSelect
-                                    label="Aurora color"
-                                    label-at-start
-                                    value={cloud.auroraColor}
-                                    disabled={disabled}
-                                    onChange={setAuroraColor}
-                                >
-                                    {Object.entries(CLOUD_AURORA_COLOR_MODES).map(([color, {label}]) => (
-                                        <WaOption key={color} value={color}>{label}</WaOption>
-                                    ))}
-                                </WaSelect>
-                            </>}
+                                {cloud.auroraEnabled && <>
+                                    <CloudSlider
+                                        label="Aurora intensity"
+                                        value={Math.round(cloud.auroraIntensity * 100)}
+                                        minimum={0}
+                                        maximum={100}
+                                        step={5}
+                                        unit="%"
+                                        disabled={disabled}
+                                        onInput={previewSetting('auroraIntensity', 100)}
+                                        onChange={setNumericSetting('auroraIntensity', 100)}
+                                        onCancelInput={onCancelInput}
+                                    />
+                                    <CloudSlider
+                                        label="Aurora curtains"
+                                        value={cloud.auroraLayerCount}
+                                        minimum={1}
+                                        maximum={5}
+                                        step={1}
+                                        unit=""
+                                        disabled={disabled}
+                                        onInput={previewSetting('auroraLayerCount')}
+                                        onChange={setNumericSetting('auroraLayerCount')}
+                                        onCancelInput={onCancelInput}
+                                    />
+                                    <WaSelect
+                                        label="Aurora color"
+                                        label-at-start
+                                        value={cloud.auroraColor}
+                                        disabled={disabled}
+                                        onChange={setAuroraColor}
+                                    >
+                                        {Object.entries(CLOUD_AURORA_COLOR_MODES).map(([color, {label}]) => (
+                                            <WaOption key={color} value={color}>{label}</WaOption>
+                                        ))}
+                                    </WaSelect>
+                                </>}
+                            </section>
                         </section>
-                        </>}
+                    </>}
                 </div>
             </WaCard>
         </div>

@@ -15,60 +15,23 @@
  ******************************************************************************/
 
 import {
-  CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_KIND_KEYS,
+  CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_KIND_KEYS, CLOUD_RENDER_BUDGET,
 } from './CloudState'
 import { auroraShader } from './AuroraShader'
 
-/** Shared uniforms and functions used by both cloud render passes. */
-const common = `
-precision highp float;
-uniform sampler2D depthTexture;
-uniform sampler2D u_noise;
-uniform vec3 u_camera;
-uniform mat3 u_eyeToWorld;
-uniform vec3 u_sun;
-uniform vec3 u_moonDirection;
-uniform float u_moonPhase;
-uniform float u_moonIntensity;
-uniform float u_moonAngularRadius;
-uniform vec3 u_sunsetColor;
-uniform vec3 u_sunsetRose;
-uniform vec3 u_sunsetOrange;
-uniform vec3 u_sunsetYellowOrange;
-uniform vec3 u_sunsetDarkOrange;
-uniform float u_time;
-uniform float u_minBase;
-uniform float u_maxTop;
-uniform float u_maxDistance;
-uniform float u_steps;
-uniform float u_stepSize;
-uniform float u_shadows;
-uniform float u_shadowSteps;
-uniform float u_solarIntensity;
-uniform float u_solarWarmth;
-uniform float u_solarHalo;
-uniform float u_solarSpread;
-uniform float u_solarHaze;
-uniform float u_solarDisk;
-uniform float u_solarTerrain;
-uniform float u_solarCloud;
-uniform float u_solarScattering;
-uniform float u_sunsetMix;
-uniform float u_sunEffectMode;
-uniform float u_iridescence;
-uniform float u_daylightEffectEnabled;
-uniform float u_nightViewEnabled;
-uniform float u_auroraIntensity;
-uniform float u_auroraColorMode;
-uniform float u_auroraLayerCount;
-uniform float u_lightEffectEnabled;
-uniform vec4 u_a0; uniform vec4 u_b0; uniform vec4 u_c0;
-uniform vec4 u_a1; uniform vec4 u_b1; uniform vec4 u_c1;
-uniform vec4 u_a2; uniform vec4 u_b2; uniform vec4 u_c2;
-uniform vec4 u_a3; uniform vec4 u_b3; uniform vec4 u_c3;
-uniform vec4 u_a4; uniform vec4 u_b4; uniform vec4 u_c4;
-uniform vec4 u_a5; uniform vec4 u_b5; uniform vec4 u_c5;
-in vec2 v_textureCoordinates;
+/** Share the apparent disk dimensions between sky and water, including horizon flattening. */
+export const solarDiskShader = `
+vec3 solarDiskShape(float apparentElevation, float eveningMode) {
+    float height = abs(apparentElevation);
+    float proximity = 1.0 - smoothstep(0.0, radians(12.0), height);
+    float radius = radians(0.2666) * (1.0 + proximity * mix(0.50, 0.80, eveningMode));
+    float flattening = 0.55 * (1.0 - smoothstep(0.0, radians(2.0), height));
+    return vec3(radius, flattening, proximity);
+}
+`
+
+/** Common density and shell geometry for the sky and its reflection. */
+export const cloudDensityShader = `
 const float A = 6378137.0;
 const float B = 6356752.314245;
 const vec3 AX = vec3(1.0, 1.0, B / A);
@@ -272,6 +235,73 @@ float layerDensity(vec3 p, float alt, vec3 up, float footprint, vec4 a, vec4 b, 
   return clamp(a.w * profile * body, 0.0, 1.5);
 }
 
+// Intersection distances with an ellipsoid inflated by a height in metres.
+vec2 shellHit(vec3 origin, vec3 dir, float height) {
+  vec3 axes = AX + vec3(height / A);
+  vec3 o = (origin / A) / axes;
+  vec3 d = dir / axes;
+  float aa = dot(d, d);
+  float bb = dot(o, d);
+  float cc = dot(o, o) - 1.0;
+  float det = bb * bb - aa * cc;
+  if (det < 0.0) return vec2(1e20, -1e20);
+  float s = sqrt(max(det, 0.0));
+  return vec2(-bb - s, -bb + s) * (A / aa);
+}
+
+`
+
+/** Shared uniforms and functions used by both cloud render passes. */
+const common = `
+precision highp float;
+uniform sampler2D depthTexture;
+uniform sampler2D u_noise;
+uniform vec3 u_camera;
+uniform mat3 u_eyeToWorld;
+uniform vec3 u_sun;
+uniform vec3 u_moonDirection;
+uniform float u_moonPhase;
+uniform float u_moonIntensity;
+uniform float u_moonAngularRadius;
+uniform vec3 u_sunsetColor;
+uniform vec3 u_sunsetRose;
+uniform vec3 u_sunsetOrange;
+uniform vec3 u_sunsetYellowOrange;
+uniform vec3 u_sunsetDarkOrange;
+uniform float u_time;
+uniform float u_minBase;
+uniform float u_maxTop;
+uniform float u_maxDistance;
+uniform float u_steps;
+uniform float u_stepSize;
+uniform float u_shadows;
+uniform float u_shadowSteps;
+uniform float u_solarIntensity;
+uniform float u_solarWarmth;
+uniform float u_solarHalo;
+uniform float u_solarSpread;
+uniform float u_solarHaze;
+uniform float u_solarDisk;
+uniform float u_solarTerrain;
+uniform float u_solarCloud;
+uniform float u_solarScattering;
+uniform float u_sunsetMix;
+uniform float u_sunEffectMode;
+uniform float u_iridescence;
+uniform float u_daylightEffectEnabled;
+uniform float u_nightViewEnabled;
+uniform float u_auroraIntensity;
+uniform float u_auroraColorMode;
+uniform float u_auroraLayerCount;
+uniform float u_lightEffectEnabled;
+uniform vec4 u_a0; uniform vec4 u_b0; uniform vec4 u_c0;
+uniform vec4 u_a1; uniform vec4 u_b1; uniform vec4 u_c1;
+uniform vec4 u_a2; uniform vec4 u_b2; uniform vec4 u_c2;
+uniform vec4 u_a3; uniform vec4 u_b3; uniform vec4 u_c3;
+uniform vec4 u_a4; uniform vec4 u_b4; uniform vec4 u_c4;
+uniform vec4 u_a5; uniform vec4 u_b5; uniform vec4 u_c5;
+in vec2 v_textureCoordinates;
+${cloudDensityShader}
 vec4 bases[6], winds[6], shapes[6];
 void unpackLayers() {
   bases = vec4[6](u_a0, u_a1, u_a2, u_a3, u_a4, u_a5);
@@ -294,20 +324,6 @@ float densityAt(vec3 p, out vec3 up) {
     d += layerDensity(p, alt, up, 0.0, bases[layer], winds[layer], shapes[layer]);
   }
   return min(d, 1.5);
-}
-
-// Intersection distances with an ellipsoid inflated by a height in metres.
-vec2 shellHit(vec3 origin, vec3 dir, float height) {
-  vec3 axes = AX + vec3(height / A);
-  vec3 o = (origin / A) / axes;
-  vec3 d = dir / axes;
-  float aa = dot(d, d);
-  float bb = dot(o, d);
-  float cc = dot(o, o) - 1.0;
-  float det = bb * bb - aa * cc;
-  if (det < 0.0) return vec2(1e20, -1e20);
-  float s = sqrt(max(det, 0.0));
-  return vec2(-bb - s, -bb + s) * (A / aa);
 }
 
 vec3 viewRay(vec2 uv) {
@@ -363,7 +379,8 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
   phase = min(2.6, 0.45 + 0.28 * phase);
   // Long intervals near the horizon also undersample noise along the ray.
   float sampleWidth = ds * 0.22;
-  jitter = mix(jitter, 0.5, 0.8 * smoothstep(80.0, 500.0, max(lo * pixelAngle, sampleWidth)));
+  // Long grazing rays need staggered samples to avoid tracing the same slices on adjacent rows.
+  float undersampling = smoothstep(600.0, 3200.0, ds);
   float cloudKind = winds[currentLayer].x;
   float thinCloud = step(2.5, cloudKind) * (1.0 - step(4.5, cloudKind));
   float sunSeparation = acos(mu);
@@ -377,11 +394,13 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
       * (1.0 - smoothstep(radians(18.0), radians(34.0), sunSeparation));
   nearSun = max(nearSun, lowSunNearSun);
   int samples = 0;
-  for (int i = 0; i < 14; ++i) {
+  for (int i = 0; i < ${CLOUD_RENDER_BUDGET.maxSteps}; ++i) {
     if (i >= count || trans < 0.012) break;
     samples++;
     // Opposite offsets in adjacent intervals avoid shifting the whole profile per pixel.
     float offset = (i % 2 == 0) ? jitter : 1.0 - jitter;
+    float stratified = fract((jitter - 0.38) / 0.24 + float(i) * 0.618034);
+    offset = mix(offset, 0.06 + 0.88 * stratified, undersampling);
     float cameraDistance = lo + (float(i) + offset) * ds;
     vec3 p = cam + ray * cameraDistance;
     float alt = altitude(p);
@@ -402,15 +421,16 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
       * smoothstep(0.0, 0.07, sunUp);
     // Keep ordinary daylight neutral. The optional solar effect only tints the light near dawn and dusk.
     vec3 ambient = vec3(0.88, 0.91, 0.95) * (0.78 + 0.22 * (1.0 - rho));
-    float lunarNight = 1.0 - smoothstep(-0.12, 0.08, sunUp);
+    // Night view overrides solar elevation while moonlight still follows phase and local visibility.
     float moonAboveHorizon = smoothstep(-0.04, 0.12, dot(up, u_moonDirection));
-    float moonlight = u_nightViewEnabled * u_moonIntensity * u_moonPhase * lunarNight * moonAboveHorizon;
+    float moonlight = u_nightViewEnabled * u_moonIntensity * u_moonPhase * moonAboveHorizon;
     ambient += vec3(0.045, 0.06, 0.11) * moonlight;
     float heightFraction = clamp((alt - bases[currentLayer].x) / bases[currentLayer].y, 0.0, 1.0);
     float lit = smoothstep(0.03, 0.76, heightFraction + 0.18 * (1.0 - rho));
     ambient *= 0.58 + 0.58 * lit;
-    ambient *= mix(1.0, smoothstep(-0.12, 0.08, sunUp), u_nightViewEnabled);
-    sun *= 0.18 + 1.42 * lit;
+    // Keep the cloud volume dark when the global night mode is active.
+    ambient *= mix(1.0, 0.18 + 0.22 * moonlight, u_nightViewEnabled);
+    sun *= (1.0 - u_nightViewEnabled) * (0.18 + 1.42 * lit);
     float cloudEdge = smoothstep(0.015, 0.12, rho) * (1.0 - smoothstep(0.12, 0.38, rho));
     float sparseCloudMix = 1.0 - smoothstep(0.08, 0.35, rho);
     float awayFromSun = smoothstep(radians(2.0), radians(18.0), sunSeparation);
@@ -458,6 +478,16 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     float dawnExposure = (1.0 - u_sunEffectMode) * u_daylightEffectEnabled * u_solarIntensity
       * (1.0 - smoothstep(0.09, 0.38, sunUp));
     light = mix(light, (1.0 - exp(-light)) * vec3(1.0, 0.88, 0.76), min(1.0, dawnExposure * 1.6));
+    // Let sunlit fringes retain their color after exposure compression.
+    float sunlit = smoothstep(-0.009, 0.012, sunUp + horizonDip);
+    float fringe = cloudEdge * (0.18 + 0.55 * backlight) + underside * (0.20 + 0.16 * backlight);
+    vec3 reflectedSun = mix(pearl, ember, u_sunEffectMode);
+    light += reflectedSun * fringe * sunlit * lowSun * u_solarWarmth * (1.0 - 0.65 * undersampling);
+    // Compress all channels together to preserve the warm hue of bright edges.
+    float peak = max(light.r, max(light.g, light.b));
+    float excess = max(0.0, peak - 0.76);
+    float shoulder = 0.76 + 0.24 * excess / (0.24 + excess);
+    light *= mix(1.0, min(1.0, shoulder / max(peak, 0.001)), lowSun * undersampling);
     float atmosphericPerspective = 0.52 * (1.0 - exp(-cameraDistance / 300000.0));
     light = mix(light, vec3(0.72, 0.81, 0.91), atmosphericPerspective);
     radiance += trans * alpha * light;
@@ -532,7 +562,7 @@ void main() {
 `;
 
 /** Composite the cloud volume and optional cloud shadows over Cesium's scene. */
-export const compositeShader = common + auroraShader + `
+export const compositeShader = common + auroraShader + solarDiskShader + `
 uniform sampler2D colorTexture;
 uniform sampler2D u_volume;
 vec4 upscale(vec2 uv, float centerDepth) {
@@ -542,12 +572,23 @@ vec4 upscale(vec2 uv, float centerDepth) {
   vec2 f = fract(p);
   vec4 sum = vec4(0.0);
   float weights = 0.0;
-  for (int y = 0; y < 2; ++y) {
-    for (int x = 0; x < 2; ++x) {
+  // Reconstruct the premultiplied volume across nearby sky samples only.
+  float grazing = centerDepth > 1e19
+    ? 1.0 - smoothstep(0.04, 0.16, abs(dot(viewRay(uv), upAt(u_camera * A)))) : 0.0;
+  int margin = grazing > 0.0 ? 1 : 0;
+  for (int y = -margin; y < 2 + margin; ++y) {
+    for (int x = -margin; x < 2 + margin; ++x) {
       ivec2 ij = clamp(base + ivec2(x, y), ivec2(0), size - ivec2(1));
       vec2 suv = (vec2(ij) + 0.5) / vec2(size);
       float other = surfaceDistance(suv);
-      float spatial = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y);
+      vec2 delta = vec2(x, y) - f;
+      vec2 tent = max(vec2(0.0), 1.0 - abs(delta));
+      float spatial = tent.x * tent.y;
+      if (margin > 0) {
+        vec2 taper = 1.0 - smoothstep(vec2(1.0), vec2(2.0), abs(delta));
+        float gaussian = 0.25 * exp(-0.65 * dot(delta, delta)) * taper.x * taper.y;
+        spatial = mix(spatial, gaussian, grazing);
+      }
       float relativeDepthDelta = abs(centerDepth - other) / max(1000.0, centerDepth * 0.05);
       float similarity = 1.0 - smoothstep(0.5, 3.0, relativeDepthDelta);
       float weight = spatial * similarity;
@@ -587,8 +628,8 @@ void main() {
     if (dist > 1e19) {
       vec3 ray = viewRay(uv);
       float viewElevation = asin(clamp(dot(ray, cameraUp), -1.0, 1.0));
-      float nightAmount = u_nightViewEnabled
-        * (1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation));
+      // The explicit switch owns night intensity independently of the configured Sun position.
+      float nightAmount = u_nightViewEnabled;
       float moonAboveHorizon = smoothstep(-0.04, 0.12, dot(cameraUp, u_moonDirection));
       float moonlight = nightAmount * u_moonPhase * u_moonIntensity * moonAboveHorizon;
       float sunSeparation = acos(clamp(dot(ray, u_sun), -1.0, 1.0));
@@ -628,6 +669,10 @@ void main() {
         vec3 afterglow = mix(violet, amber, belt * (0.45 + 0.55 * arc));
         afterglow += vec3(0.52, 0.34, 0.12) * arc * veil * u_solarScattering;
         sky = mix(sky, afterglow, evening * 0.89);
+        // Deep orange near the setting Sun, fading to cooler tones away from its azimuth.
+        float sunsetBand = evening * arc * exp(-height / radians(25.0));
+        sky = mix(sky, mix(vec3(0.94, 0.21, 0.025), vec3(1.0, 0.53, 0.065), belt),
+          sunsetBand * 0.78);
         // The rose band recedes as the rising sun illuminates the blue sky.
         float morning = 1.0 - u_sunEffectMode;
         float rise = smoothstep(radians(-3.0), radians(7.0), sunElevation);
@@ -641,23 +686,25 @@ void main() {
         scene.rgb = mix(scene.rgb, sky, min(1.0, lowSunWindow * (0.42 + mix(0.94, 0.56, u_sunEffectMode) * veil)));
 
         // Chord length retains precision across the small disk. Compress its vertical axis near the horizon.
-        float flatten = 1.0 - smoothstep(0.0, radians(2.0), abs(sunElevation + dip));
-        float radius = length(vec2(length(ray - u_sun), (viewElevation - sunElevation) * 0.55 * flatten));
-        float edge = max(0.00012, abs(czm_inverseProjection[1][1]) / czm_viewport.w);
-        // Preserve the bright apparent limb at dawn, including on small viewports.
-        float diskRadius = radians(0.2666) + morning * lowSunWindow * max(radians(0.18), edge);
+        vec3 shape = solarDiskShape(sunElevation + dip, u_sunEffectMode);
+        float diskRadius = shape.x;
+        float nearHorizon = shape.z;
+        float radius = length(vec2(length(ray - u_sun), (viewElevation - sunElevation) * shape.y));
+        float edge = max(0.000001, abs(czm_inverseProjection[1][1]) / czm_viewport.w);
         float disk = 1.0 - smoothstep(diskRadius - edge, diskRadius + edge, radius);
         disk *= smoothstep(-edge, edge, viewElevation + dip);
         float limb = sqrt(max(0.0, 1.0 - pow(radius / diskRadius, 2.0)));
-        vec3 solarTint = mix(vec3(1.0, 0.86, 0.57), vec3(1.0, 0.32, 0.08), u_sunEffectMode);
-        solarTint = mix(solarTint, vec3(1.0, 0.83, 0.45), smoothstep(0.0, radians(6.0), sunElevation));
+        vec3 solarTint = mix(vec3(1.0, 0.72, 0.38), vec3(1.0, 0.43, 0.16), u_sunEffectMode);
+        solarTint = mix(solarTint, vec3(1.0, 0.78, 0.43), smoothstep(radians(6.0), radians(20.0), sunElevation));
         vec3 sunColor = mix(vec3(1.0, 0.97, 0.9), solarTint, u_solarWarmth);
-        float distanceRatio = sunSeparation / radians(0.45 + 5.5 * u_solarSpread);
+        float haloScale = sqrt(clamp(abs(czm_inverseProjection[1][1]) / 0.48, 0.15, 1.0));
+        float haloRadius = radians(0.35 + 3.2 * u_solarSpread) * mix(0.62, 1.0, nearHorizon);
+        float distanceRatio = sunSeparation / max(diskRadius, haloRadius * haloScale);
         float glow = 0.48 * exp(-distanceRatio) + 0.2 * exp(-0.23 * distanceRatio);
         vec3 halo = sunColor * glow * lowSunWindow * u_solarHalo * (0.4 + 0.6 * daylight);
         vec3 diskColor = mix(vec3(1.0, 0.97, 0.9), sunColor, lowSunWindow);
         // Keep a white-hot center inside the orange limb and diffuse aureole.
-        diskColor = mix(diskColor, vec3(1.0, 0.99, 0.84), evening * limb * lowSunWindow);
+        diskColor = mix(diskColor, vec3(1.0, 0.84, 0.52), evening * limb * lowSunWindow);
         halo += vec3(1.0, 0.63, 0.21) * evening * u_solarHalo * lowSunWindow
           * (0.54 * exp(-distanceRatio * 3.2) + 0.22 * exp(-distanceRatio * 0.44));
         diskColor = mix(diskColor, vec3(1.0, 0.99, 0.94), morning * limb * lowSunWindow);
@@ -680,16 +727,17 @@ void main() {
           }
         }
         // Reserve headroom around the white disk instead of clipping the entire aureole.
-        float core = morning * lowSunWindow * exp(-distanceRatio * 0.48);
-        vec3 amberLimit = mix(vec3(0.85), vec3(1.0, 0.72, 0.35), warmth);
+        float core = mix(1.0, 0.82, evening) * lowSunWindow * exp(-distanceRatio * 0.48);
+        vec3 amberLimit = mix(vec3(0.85), vec3(1.0, 0.72 - 0.21 * evening, 0.35 - 0.24 * evening), warmth);
         vec3 luminousSky = scene.rgb + halo;
         vec3 compressed = min(luminousSky, amberLimit) + 0.12 * max(luminousSky - amberLimit, vec3(0.0));
         scene.rgb += (compressed - luminousSky) * min(1.0, core * 1.65);
+        diskColor = mix(diskColor, vec3(1.0, 0.97, 0.81), evening * lowSunWindow * limb);
         dawnBeam = morning * disk * u_solarDisk * lowSunWindow;
         diskColor *= 1.0 + morning * lowSunWindow * 0.55;
         scene.rgb = mix(scene.rgb, diskColor * (1.14 + 0.52 * limb), disk * u_solarDisk * u_solarIntensity) + halo;
       }
-      scene.rgb += auroraSkyRadiance(ray, cameraUp, sunElevation, viewElevation);
+      scene.rgb += auroraSkyRadiance(ray, cameraUp, viewElevation);
       float moonSeparation = acos(clamp(dot(ray, u_moonDirection), -1.0, 1.0));
       float moonRadius = max(u_moonAngularRadius, radians(0.03));
       float moonDisk = (1.0 - smoothstep(moonRadius * 0.92, moonRadius * 1.08, moonSeparation))
@@ -699,73 +747,86 @@ void main() {
       float moonHalo = exp(-pow(moonSeparation / radians(1.8), 2.0));
       scene.rgb += vec3(0.018, 0.025, 0.052) * moonlight * moonHalo;
     } else {
-      float nightAmount = u_nightViewEnabled
-        * (1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation));
+      // The explicit switch owns night intensity independently of the configured Sun position.
+      float nightAmount = u_nightViewEnabled;
       vec3 nightSurfaceColor = scene.rgb * vec3(0.12, 0.17, 0.32) + vec3(0.002, 0.004, 0.018);
       scene.rgb = mix(scene.rgb, nightSurfaceColor, nightAmount * 0.9);
-      if (lowSunWindow > 0.001) {
+      if (u_daylightEffectEnabled > 0.5 && u_solarIntensity > 0.001) {
         vec3 center = u_camera * A + viewRay(uv) * dist;
         float terrainHeight = altitude(center);
-        float landscapeExposure = mix(0.42, 1.0, smoothstep(0.0, 1600.0, terrainHeight));
-        vec3 mixedTerrainTone = mix(u_sunsetOrange, u_sunsetYellowOrange, 0.38);
-        vec3 terrainTone = mix(vec3(1.0, 0.66, 0.57), mix(u_sunsetColor, mixedTerrainTone, u_sunsetMix),
-          u_sunEffectMode) * u_solarWarmth;
-        vec3 surfaceColor = scene.rgb;
-        vec3 warmLight = surfaceColor * (vec3(1.0) + terrainTone * 0.65) + terrainTone * 0.08;
-        vec3 terrainRay = viewRay(uv);
-        float viewElevation = asin(clamp(dot(terrainRay, cameraUp), -1.0, 1.0));
-        float horizonBand = 1.0 - smoothstep(radians(-3.0), radians(22.0), viewElevation);
-        float sunSeparation = acos(clamp(dot(terrainRay, u_sun), -1.0, 1.0));
-        float sunHalo = exp(-pow(sunSeparation / radians(48.0), 2.0));
-        float distanceFade = 1.0 - exp(-dist / 48000.0);
-        float distantGlow = u_solarScattering * distanceFade * horizonBand * (0.55 + 0.45 * sunHalo);
-        float ambientTerrainLight = lowSunWindow * u_solarTerrain * landscapeExposure
-          * (0.3 + 0.42 * distantGlow);
-        scene.rgb = mix(scene.rgb, warmLight, ambientTerrainLight * daylight);
-        vec2 uvStep = 2.0 / vec2(textureSize(depthTexture, 0));
-        vec2 uvX = clamp(uv + vec2(uvStep.x, 0.0), vec2(0.0), vec2(1.0));
-        vec2 uvY = clamp(uv + vec2(0.0, uvStep.y), vec2(0.0), vec2(1.0));
-        float distX = surfaceDistance(uvX);
-        float distY = surfaceDistance(uvY);
-        float depthTolerance = max(80.0, dist * 0.015);
-        // Reject depth discontinuities before estimating the terrain normal.
-        if (distX < 1e19 && distY < 1e19
-          && abs(distX - dist) < depthTolerance && abs(distY - dist) < depthTolerance) {
-          vec3 tangentX = u_camera * A + viewRay(uvX) * distX - center;
-          vec3 tangentY = u_camera * A + viewRay(uvY) * distY - center;
-          vec3 normalCross = cross(tangentX, tangentY);
-          float normalLength = length(normalCross);
-          if (normalLength > 0.001) {
-            vec3 terrainNormal = normalCross / normalLength;
-            vec3 terrainUp = upAt(center);
-            if (dot(terrainNormal, terrainUp) < 0.0) terrainNormal = -terrainNormal;
-            float sunFacing = max(dot(terrainNormal, u_sun), 0.0);
-            float litSlope = smoothstep(0.0, 0.25, sunFacing)
-              * smoothstep(-0.01, 0.02, dot(terrainUp, u_sun) + sqrt(2.0 * max(terrainHeight, 0.0) / A));
-            vec3 coolShadow = surfaceColor * mix(vec3(0.76, 0.84, 0.96), vec3(0.42, 0.51, 0.74), u_sunEffectMode);
-            vec3 directionalTerrainLight = mix(coolShadow, warmLight, litSlope);
-            float terrainLight = lowSunWindow * u_solarTerrain * landscapeExposure
-              * min(1.0, 0.3 + 0.42 * distantGlow + 0.46 * litSlope);
-            scene.rgb = mix(surfaceColor, directionalTerrainLight, clamp(terrainLight, 0.0, 0.88));
+        vec3 terrainUp = upAt(center);
+        // Compute twilight per terrain point; elevated peaks see the Sun before low ground.
+        float localSunElevation = asin(clamp(dot(terrainUp, u_sun), -1.0, 1.0));
+        float horizonDip = acos(clamp(A / (A + max(terrainHeight, 0.0)), 0.0, 1.0));
+        float apparentSunElevation = localSunElevation + horizonDip;
+        float localLowSunWindow = u_solarIntensity
+          * smoothstep(radians(-12.0), radians(-3.0), apparentSunElevation)
+          * (1.0 - smoothstep(radians(5.0), radians(22.0), apparentSunElevation));
+        float localDaylight = smoothstep(radians(-5.0), radians(4.0), apparentSunElevation);
+        if (localLowSunWindow > 0.001) {
+          float landscapeExposure = mix(0.42, 1.0, smoothstep(0.0, 1600.0, terrainHeight));
+          vec3 mixedTerrainTone = mix(u_sunsetOrange, u_sunsetYellowOrange, 0.38);
+          vec3 terrainTone = mix(vec3(1.0, 0.66, 0.57), mix(u_sunsetColor, mixedTerrainTone, u_sunsetMix),
+            u_sunEffectMode) * u_solarWarmth;
+          vec3 surfaceColor = scene.rgb;
+          vec3 warmLight = surfaceColor * (vec3(1.0) + terrainTone * 0.65) + terrainTone * 0.08;
+          vec3 terrainRay = viewRay(uv);
+          float viewElevation = asin(clamp(dot(terrainRay, cameraUp), -1.0, 1.0));
+          float horizonBand = 1.0 - smoothstep(radians(-3.0), radians(22.0), viewElevation);
+          float sunSeparation = acos(clamp(dot(terrainRay, u_sun), -1.0, 1.0));
+          float sunHalo = exp(-pow(sunSeparation / radians(48.0), 2.0));
+          float distanceFade = 1.0 - exp(-dist / 48000.0);
+          float distantGlow = u_solarScattering * distanceFade * horizonBand * (0.55 + 0.45 * sunHalo);
+          float ambientTerrainLight = localLowSunWindow * u_solarTerrain * landscapeExposure * localDaylight
+            * (0.3 + 0.42 * distantGlow);
+          scene.rgb = mix(scene.rgb, warmLight, ambientTerrainLight);
+          vec2 uvStep = 2.0 / vec2(textureSize(depthTexture, 0));
+          vec2 uvX = clamp(uv + vec2(uvStep.x, 0.0), vec2(0.0), vec2(1.0));
+          vec2 uvY = clamp(uv + vec2(0.0, uvStep.y), vec2(0.0), vec2(1.0));
+          float distX = surfaceDistance(uvX);
+          float distY = surfaceDistance(uvY);
+          float depthTolerance = max(80.0, dist * 0.015);
+          // Reject depth discontinuities before estimating the terrain normal.
+          if (distX < 1e19 && distY < 1e19
+            && abs(distX - dist) < depthTolerance && abs(distY - dist) < depthTolerance) {
+            vec3 tangentX = u_camera * A + viewRay(uvX) * distX - center;
+            vec3 tangentY = u_camera * A + viewRay(uvY) * distY - center;
+            vec3 normalCross = cross(tangentX, tangentY);
+            float normalLength = length(normalCross);
+            if (normalLength > 0.001) {
+              vec3 terrainNormal = normalCross / normalLength;
+              if (dot(terrainNormal, terrainUp) < 0.0) terrainNormal = -terrainNormal;
+              float sunFacing = max(dot(terrainNormal, u_sun), 0.0);
+              float litSlope = smoothstep(0.0, 0.25, sunFacing)
+                * smoothstep(radians(-1.5), radians(1.0), apparentSunElevation);
+              vec3 coolShadow = surfaceColor * mix(vec3(0.76, 0.84, 0.96), vec3(0.42, 0.51, 0.74), u_sunEffectMode);
+              float relief = smoothstep(0.004, 0.12, 1.0 - clamp(dot(terrainNormal, terrainUp), 0.0, 1.0));
+              float elevatedRelief = smoothstep(30.0, 180.0, terrainHeight);
+              float terrainShadow = relief * elevatedRelief * (1.0 - litSlope);
+              vec3 directionalTerrainLight = mix(warmLight, coolShadow, terrainShadow);
+              float terrainLight = localLowSunWindow * u_solarTerrain * landscapeExposure
+                * min(1.0, 0.3 + 0.42 * distantGlow + 0.46 * litSlope);
+              scene.rgb = mix(surfaceColor, directionalTerrainLight, clamp(terrainLight, 0.0, 0.88));
+            }
           }
+          // Aerial perspective builds with distance, even when slope lighting is disabled.
+          vec3 air = mix(vec3(0.49, 0.57, 0.76), terrainTone, sunHalo * u_solarWarmth);
+          // Warm haze separates distant ridges while the foreground stays in silhouette.
+          float duskAir = u_sunEffectMode * u_solarWarmth * sunHalo;
+          air = mix(air, vec3(0.93, 0.39, 0.23), duskAir * 0.7);
+          scene.rgb *= 1.0 - 0.24 * duskAir * localLowSunWindow * u_solarTerrain * (1.0 - distanceFade);
+          // Backlit mist settles below the crests and builds over successive valleys.
+          float valley = 1.0 - smoothstep(0.0, 1150.0, terrainHeight);
+          float dawnAir = (1.0 - u_sunEffectMode) * sunHalo * u_solarWarmth;
+          vec3 firstLight = mix(vec3(1.0, 0.49, 0.38), vec3(1.0, 0.78, 0.34), localDaylight);
+          float fogPath = (1.0 - exp(-dist / 9000.0)) * (0.23 + 0.58 * valley);
+          scene.rgb = mix(scene.rgb, firstLight, dawnAir * fogPath * localLowSunWindow * u_solarHaze * u_solarScattering);
+          float scatter = localLowSunWindow * u_solarScattering * distanceFade * horizonBand;
+          scene.rgb = mix(scene.rgb, air, scatter * (0.16 + 0.34 * sunHalo + 0.22 * duskAir) * (0.6 + u_solarHaze));
         }
-        // Aerial perspective builds with distance, even when slope lighting is disabled.
-        vec3 air = mix(vec3(0.49, 0.57, 0.76), terrainTone, sunHalo * u_solarWarmth);
-        // Warm haze separates distant ridges while the foreground stays in silhouette.
-        float duskAir = u_sunEffectMode * u_solarWarmth * sunHalo;
-        air = mix(air, vec3(0.93, 0.39, 0.23), duskAir * 0.7);
-        scene.rgb *= 1.0 - 0.24 * duskAir * lowSunWindow * u_solarTerrain * (1.0 - distanceFade);
-        // Backlit mist settles below the crests and builds over successive valleys.
-        float valley = 1.0 - smoothstep(0.0, 1150.0, terrainHeight);
-        float dawnAir = (1.0 - u_sunEffectMode) * sunHalo * u_solarWarmth;
-        vec3 firstLight = mix(vec3(1.0, 0.49, 0.38), vec3(1.0, 0.78, 0.34), daylight);
-        float fogPath = (1.0 - exp(-dist / 9000.0)) * (0.23 + 0.58 * valley);
-        scene.rgb = mix(scene.rgb, firstLight, dawnAir * fogPath * lowSunWindow * u_solarHaze * u_solarScattering);
-        float scatter = lowSunWindow * u_solarScattering * distanceFade * horizonBand;
-        scene.rgb = mix(scene.rgb, air, scatter * (0.16 + 0.34 * sunHalo + 0.22 * duskAir) * (0.6 + u_solarHaze));
       }
       vec3 surfacePosition = u_camera * A + viewRay(uv) * dist;
-      scene.rgb += auroraGroundRadiance(sunElevation);
+      scene.rgb += auroraGroundRadiance();
       float moonAboveTerrain = smoothstep(-0.04, 0.12, dot(upAt(surfacePosition), u_moonDirection));
       float moonlight = nightAmount * u_moonPhase * u_moonIntensity * moonAboveTerrain;
       scene.rgb += vec3(0.012, 0.018, 0.042) * moonlight;
@@ -774,7 +835,8 @@ void main() {
   if (u_shadows > 0.5) {
     if (dist < min(u_maxDistance, 150000.0)) {
       vec3 p = u_camera * A + viewRay(uv) * dist;
-      scene.rgb *= groundShadow(p);
+      float reliefVisibility = smoothstep(30.0, 180.0, altitude(p));
+      scene.rgb *= mix(1.0, groundShadow(p), reliefVisibility);
     }
   }
   vec4 cloud = upscale(uv, dist);

@@ -100,7 +100,8 @@ export const SOLAR_FIELDS = Object.freeze([
     {suffix: 'Disk', label: 'disk brightness', sunrise: 0.7, sunset: 0.95},
     {suffix: 'Terrain', propagation: true, label: 'Terrain illumination', sunrise: 0.55, sunset: 0.9},
     {suffix: 'Cloud', propagation: true, label: 'Cloud illumination', sunrise: 0.65, sunset: 0.9},
-    {suffix: 'Water', propagation: true, label: 'Water reflection', sunrise: 0.45, sunset: 0.8},
+    {suffix: 'Water', water: true, propagation: true, label: 'Water reflection', sunrise: 0.45, sunset: 0.8},
+    {suffix: 'WaveSpeed', water: true, propagation: true, label: 'Wave speed', sunrise: 0.35, sunset: 0.55},
     {suffix: 'Scattering', propagation: true, label: 'Atmospheric scattering', sunrise: 0.5, sunset: 0.75},
 ])
 

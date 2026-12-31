@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -33,7 +33,7 @@ export const createCloudAnimationScheduler = (
     }
 
     return {
-        request() {
+        request(requestedIntervalMs = intervalMs) {
             if (destroyed || timer !== null) {
                 return false
             }
@@ -43,7 +43,7 @@ export const createCloudAnimationScheduler = (
                 if (!destroyed) {
                     scene.requestRender()
                 }
-            }, intervalMs)
+            }, Math.max(0, requestedIntervalMs))
             return true
         },
         cancel,

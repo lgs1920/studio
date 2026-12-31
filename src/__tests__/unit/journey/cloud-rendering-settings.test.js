@@ -14,7 +14,7 @@
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import {beforeSnow, createSolarWater, waterUniforms} from '@Core/ui/clouds/SolarWater'
+import {beforeSnow, createSolarWater, waterShader, waterUniforms} from '@Core/ui/clouds/SolarWater'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {
     CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
@@ -232,7 +232,7 @@ describe('volumetric cloud rendering settings', () => {
         })
     })
 
-    it('uses only masked water and releases the shared snow material on teardown', () => {
+    it('uses Cesium water masks for smooth native waves and solar tint', () => {
         class Material {
             /** Retain the public Fabric uniforms used by the renderer. */
             constructor({fabric}) {
@@ -242,22 +242,34 @@ describe('volumetric cloud rendering settings', () => {
         }
         const water = createSolarWater({Material})
         const state = {...makeCloudScene(), lightEffectEnabled: true}
-        const globe = {terrainProvider: {hasWaterMask: false}}
-        const sun = {x: 1, y: 0, z: 0}
-        water.update(globe, state, sun, 0, true)
+        const globe = {showWaterEffect: true, terrainProvider: {hasWaterMask: false}}
+        water.update(globe, state, true)
         expect(globe.material).toBeUndefined()
+        expect(globe.showWaterEffect).toBe(true)
         globe.terrainProvider.hasWaterMask = true
-        water.update(globe, state, sun, 1, true)
+        water.update(globe, state, true)
         const owned = globe.material
+        expect(globe.showWaterEffect).toBe(true)
         expect(owned.uniforms.reflectionPower).toBeCloseTo(0.72)
+        expect(water.advance()).toBeCloseTo(0.55)
+        expect(waterShader).not.toContain('sin(')
+        expect(waterShader).not.toContain('dFdx(')
+        expect(waterShader).toContain('base.diffuse = mix(base.diffuse, tint')
         expect(beforeSnow(owned)).toBeUndefined()
+
         const snow = {uniforms: waterUniforms()}
         globe.material = snow
-        water.update(globe, {...state, sunEffectMode: 'sunrise'}, sun, 2, true)
+        water.update(globe, {...state, sunEffectMode: 'sunrise'}, true)
         expect(snow.uniforms.reflectionPower).toBeCloseTo(0.315)
-        water.update(globe, {...state, daylightEnabled: false}, sun, 3, true)
+        expect(water.advance()).toBeCloseTo(0.35)
+        water.update(globe, {...state, sunEffectMode: 'sunrise', sunriseWaveSpeed: 0}, true)
+        expect(globe.showWaterEffect).toBe(false)
+        expect(water.advance()).toBe(0)
+        expect(snow.uniforms.reflectionPower).toBeCloseTo(0.315)
+        water.update(globe, {...state, sunEffectMode: 'sunrise', daylightEnabled: false}, true)
         expect(snow.uniforms.reflectionPower).toBe(0)
-        water.destroy(globe)
+        expect(globe.showWaterEffect).toBe(true)
+        water.destroy()
         expect(globe.material).toBe(snow)
         expect(owned.destroy).toHaveBeenCalledOnce()
     })
@@ -305,10 +317,15 @@ describe('volumetric cloud rendering settings', () => {
         await vi.advanceTimersByTimeAsync(1)
         expect(scene.requestRender).toHaveBeenCalledOnce()
 
+        expect(scheduler.request(CLOUD_ANIMATION_FRAME_INTERVAL_MS * 2)).toBe(true)
+        await vi.advanceTimersByTimeAsync(CLOUD_ANIMATION_FRAME_INTERVAL_MS * 2 - 1)
+        expect(scene.requestRender).toHaveBeenCalledOnce()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(scene.requestRender).toHaveBeenCalledTimes(2)
         expect(scheduler.request()).toBe(true)
         scheduler.destroy()
         await vi.advanceTimersByTimeAsync(CLOUD_ANIMATION_FRAME_INTERVAL_MS)
-        expect(scene.requestRender).toHaveBeenCalledOnce()
+        expect(scene.requestRender).toHaveBeenCalledTimes(2)
         expect(scheduler.request()).toBe(false)
     })
 })

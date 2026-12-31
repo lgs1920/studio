@@ -269,7 +269,7 @@ export class CesiumClouds {
 
         return {
             scale: Math.min(quality.scale, budgetScale),
-            steps: Math.min(14, quality.steps, CLOUD_RENDER_BUDGET.maxSteps),
+            steps: Math.min(quality.steps, CLOUD_RENDER_BUDGET.maxSteps),
             stepSize: Math.min(350, quality.stepSize),
             maxDistance,
             shadowSteps: Math.min(quality.shadowSteps, CLOUD_RENDER_BUDGET.maxShadowSteps),
@@ -341,7 +341,7 @@ export class CesiumClouds {
             u_daylightEffectEnabled: () => this.#state.lightEffectEnabled && this.#state.daylightEnabled ? 1 : 0,
             u_nightViewEnabled: () => this.#state.lightEffectEnabled && this.#state.nightViewEnabled ? 1 : 0,
             u_sunEffectMode: () => CLOUD_SUN_EFFECT_MODES[this.#state.sunEffectMode].shaderValue,
-            ...Object.fromEntries(SOLAR_FIELDS.filter(field => field.suffix !== 'Water').map(({suffix}) => [
+            ...Object.fromEntries(SOLAR_FIELDS.filter(field => !field.water).map(({suffix}) => [
                 'u_solar' + suffix,
                 () => this.#state[this.#state.sunEffectMode + suffix],
             ])),
@@ -391,16 +391,16 @@ export class CesiumClouds {
             this.#build()
         }
 
-        if (this.#state.playing && this.#state.visible && this.#state.speed > 0) {
-            this.#time += deltaSeconds * this.#state.speed
-            if (scene.requestRenderMode) {
-                this.#animationScheduler.request()
-            }
+        const movingClouds = this.#state.playing && this.#state.visible && this.#state.speed > 0
+        if (movingClouds) this.#time += deltaSeconds * this.#state.speed
+        this.#updateStageEnabled()
+        const waterSpeed = this.#water.advance(deltaSeconds)
+        const cloudAnimationActive = this.#stage?.enabled && movingClouds
+        if (scene.requestRenderMode && (cloudAnimationActive || waterSpeed > 0)) {
+            this.#animationScheduler.request(waterSpeed > 0 ? 40 : undefined)
         } else {
             this.#animationScheduler.cancel()
         }
-
-        this.#updateStageEnabled()
         this.#syncNativeMoonVisibility()
     }
 
@@ -411,8 +411,15 @@ export class CesiumClouds {
                 && this.#viewer.scene.mode === this.#Cesium.SceneMode.SCENE3D
             const daylight = this.#stage.enabled && this.#state.lightEffectEnabled && this.#state.daylightEnabled
             this.#solarLight(this.#viewer.scene, daylight ? this.#sun : undefined)
-            this.#water.update(this.#viewer.scene.globe, this.#state, this.#sun, this.#time, this.#stage.enabled)
-            if (!this.#stage.enabled) {
+            this.#water.update(
+                this.#viewer.scene.globe,
+                this.#state,
+                this.#stage.enabled,
+                this.#viewer.scene.mode === this.#Cesium.SceneMode.SCENE3D,
+                this.#sun,
+            )
+            this.#water.illuminate(this.#noise, this.#packedLayers, this.#time, this.#viewer.scene)
+            if (!this.#stage.enabled && !this.#water.advance()) {
                 this.#animationScheduler.cancel()
             }
         }
@@ -516,7 +523,7 @@ export class CesiumClouds {
         this.#removeUpdate?.()
         const viewerAlive = !this.#viewer.isDestroyed?.()
         if (viewerAlive) this.#solarLight(this.#viewer.scene)
-        this.#water.destroy(viewerAlive ? this.#viewer.scene.globe : undefined)
+        this.#water.destroy(viewerAlive ? this.#viewer.scene.globe : null)
         if (viewerAlive && this.#viewer.scene.sun && typeof this.#originalSunVisibility === 'boolean') {
             this.#viewer.scene.sun.show = this.#originalSunVisibility
         }

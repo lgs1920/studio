@@ -137,6 +137,14 @@ const WeatherEnableSwitch = ({id, label, checked, onChange, experimental = false
 /** Render and persist the application-wide weather controls. */
 export const WeatherControls = () => {
     const weather = useSnapshot(lgs.settings.ui.weather)
+    const globe = lgs.scene?.globe
+    const [waterMask, setWaterMask] = useState(globe?.terrainProvider?.hasWaterMask)
+    useEffect(() => {
+        /** Keep water availability in sync when the terrain provider changes. */
+        const refresh = () => setWaterMask(globe?.terrainProvider?.hasWaterMask)
+        refresh()
+        return globe?.terrainProviderChanged?.addEventListener?.(refresh)
+    }, [globe])
     const settings = normalizeAppWeatherSettings(weather)
     const unitSystem = Number(useSnapshot(lgs.settings.unitSystem).current ?? INTERNATIONAL)
     const elevationUnit = ELEVATION_UNITS[unitSystem] ?? ELEVATION_UNITS[INTERNATIONAL]
@@ -943,6 +951,7 @@ export const WeatherControls = () => {
                             </WaCard>
                             <WaDivider className="weather-settings-divider"/>
                             <CloudSunControls
+                                waterMask={waterMask}
                                 onFrameSun={cloud => frameSun(lgs.scene, __.ui.cameraManager, cloud)}
                                 cloud={settings.cloud}
                                 disabled={!settings.cloud.lightEffectEnabled}

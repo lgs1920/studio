@@ -310,10 +310,18 @@ describe('cloud controls', () => {
         expect([azimuth.value, elevation.value]).toEqual(['110', '90'])
     })
 
-    it('remembers the four light propagation sliders separately for dawn and dusk', () => {
+    it('explains why water controls are unavailable on terrain without masks', () => {
+        render(<CloudSunControls cloud={makeCloudScene()} waterMask={false} onUpdate={vi.fn()}/>)
+        expect(screen.getByRole('status').textContent).toContain('water mask')
+        expect(screen.getByRole('slider', {name: 'Wave speed'}).disabled).toBe(true)
+        expect(screen.getByRole('slider', {name: 'Water reflection'}).disabled).toBe(true)
+        expect(screen.getByRole('slider', {name: 'Terrain illumination'}).disabled).toBe(false)
+    })
+
+    it('remembers the light propagation sliders and wave speed separately for dawn and dusk', () => {
         render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
         const mode = screen.getByRole('combobox', {name: 'Sun effect'})
-        const labels = ['Terrain illumination', 'Cloud illumination', 'Water reflection', 'Atmospheric scattering']
+        const labels = ['Terrain illumination', 'Cloud illumination', 'Water reflection', 'Atmospheric scattering', 'Wave speed']
         /** Read the four visible propagation settings in panel order. */
         const values = () => labels.map(name => screen.getByRole('slider', {name}).value)
 
@@ -321,9 +329,9 @@ describe('cloud controls', () => {
             fireEvent.change(screen.getByRole('slider', {name}), {target: {value: String(index * 10)}})
         })
         fireEvent.change(mode, {target: {value: 'sunrise'}})
-        expect(values()).toEqual(['55', '65', '45', '50'])
+        expect(values()).toEqual(['55', '65', '45', '50', '35'])
         fireEvent.change(mode, {target: {value: 'sunset'}})
-        expect(values()).toEqual(['0', '10', '20', '30'])
+        expect(values()).toEqual(['0', '10', '20', '30', '40'])
     })
 
     it('lets the user switch between sunrise colors and adjustable sunset lighting', () => {

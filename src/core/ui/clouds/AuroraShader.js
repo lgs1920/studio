@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -16,14 +16,14 @@
 
 /** GLSL function source for animated, north-facing auroral curtains. */
 export const auroraShader = `
-vec3 auroraGroundRadiance(float sunElevation) {
-  float auroraNight = 1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation);
+// The host enables aurora intensity only while Night view is active.
+vec3 auroraGroundRadiance() {
   vec3 greenGroundGlow = vec3(0.0010, 0.0048, 0.0018);
   vec3 violetGroundGlow = vec3(0.0030, 0.0009, 0.0020);
   vec3 groundGlow = u_auroraColorMode < 0.5
     ? greenGroundGlow
     : (u_auroraColorMode < 1.5 ? violetGroundGlow : mix(greenGroundGlow, violetGroundGlow, 0.5));
-  return groundGlow * u_auroraIntensity * auroraNight;
+  return groundGlow * u_auroraIntensity;
 }
 
 // Bend each hem locally while keeping the curtain anchored in azimuth.
@@ -36,7 +36,7 @@ float auroraEdgeFold(float position, float time, float layer) {
   return radians(1.65) * sin(fold) + radians(0.55) * ripple;
 }
 
-vec3 auroraSkyRadiance(vec3 ray, vec3 cameraUp, float sunElevation, float viewElevation) {
+vec3 auroraSkyRadiance(vec3 ray, vec3 cameraUp, float viewElevation) {
   if (u_auroraIntensity <= 0.001) return vec3(0.0);
 
   float auroraTime = u_time * 0.10;
@@ -45,8 +45,7 @@ vec3 auroraSkyRadiance(vec3 ray, vec3 cameraUp, float sunElevation, float viewEl
   localEast = normalize(localEast);
   vec3 localNorth = normalize(cross(cameraUp, localEast));
   float northFacing = smoothstep(-0.26, 0.42, dot(ray, localNorth) + 0.38 * sin(viewElevation));
-  float auroraNight = 1.0 - smoothstep(radians(-14.0), radians(-6.0), sunElevation);
-  if (auroraNight * northFacing <= 0.001 || viewElevation < -0.32) return vec3(0.0);
+  if (northFacing <= 0.001 || viewElevation < -0.32) return vec3(0.0);
   vec2 sky = vec2(dot(ray, localEast), sin(viewElevation));
 
   float motionSeed = acValueNoise2D(vec2(17.0, 31.0), 47.0);
@@ -157,6 +156,6 @@ vec3 auroraSkyRadiance(vec3 ray, vec3 cameraUp, float sunElevation, float viewEl
   radiance *= gain;
   float peak = max(radiance.r, max(radiance.g, radiance.b));
   radiance += vec3(0.62, 0.48, 0.44) * smoothstep(0.8, 2.6, peak);
-  return (1.0 - exp(-radiance)) * auroraNight * northFacing * smoothstep(-0.32, -0.12, viewElevation);
+  return (1.0 - exp(-radiance)) * northFacing * smoothstep(-0.32, -0.12, viewElevation);
 }
 `
