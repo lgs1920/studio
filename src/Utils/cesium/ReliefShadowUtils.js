@@ -20,7 +20,7 @@ import {normalizeAppReliefShadowSettings} from '@Core/ui/AppWeatherSettings'
 /** Maximum shadow-map darkness exposed by the relief-shadow intensity slider. */
 const MAX_RELIEF_SHADOW_DARKNESS = 0.2
 
-/** Apply app-wide terrain shadow visibility and strength to one Cesium scene. */
+/** Apply app-wide terrain shadow visibility, terrain lighting, and strength to one Cesium scene. */
 export const applyAppReliefShadowSettings = (scene, settings) => {
     if (!scene?.globe) {
         return false
@@ -28,6 +28,7 @@ export const applyAppReliefShadowSettings = (scene, settings) => {
 
     const normalized = normalizeAppReliefShadowSettings(settings)
     scene.globe.shadows = normalized.enabled ? ShadowMode.ENABLED : ShadowMode.DISABLED
+    scene.globe.enableLighting = normalized.enabled
     if (scene.shadowMap) {
         const map = scene.shadowMap
         // Cesium uses darkness as the minimum remaining light in shadow.
