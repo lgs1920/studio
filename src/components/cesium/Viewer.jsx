@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-11
- * Last modified: 2026-12-21
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -20,7 +20,9 @@ import { RETIRED_SCENE_MODE_2D_VALUE, SCENE_MODE_3D } from '@Core/constants'
 import { CanvasEventManager } from '@Core/events/CanvasEventManager'
 import {constrainReplayCesiumCameraAboveTerrain} from '@Core/ui/replay/ReplayCesiumCameraAdapter'
 import {normalizeGpuRenderingSettings} from '@Core/ui/GpuRenderingSettings'
+import {normalizeAppWeatherSettings} from '@Core/ui/AppWeatherSettings'
 import {getOrCreateSceneRenderScheduler, requestSceneRender} from '@Utils/cesium/SceneRenderScheduler'
+import {applyAppReliefShadowSettings} from '@Utils/cesium/ReliefShadowUtils'
 import { SceneUtils }                                                                                  from '@Utils/cesium/SceneUtils'
 import { Color, ScreenSpaceEventType, Viewer as CesiumViewer, WebMercatorProjection } from 'cesium'
 import { useEffect }                                                                                   from 'react'
@@ -518,7 +520,7 @@ export const ensureViewer = () => {
     viewer.scene.sceneMode = SceneUtils.modeFromLGSToGIS(lgs.settings.scene.mode)
 
     // Add some globe parameters
-    lgs.scene.globe.enableLighting = false
+    lgs.scene.globe.enableLighting = true
     lgs.scene.globe.depthTestAgainstTerrain = true
     lgs.scene.globe.baseColor = VIEWER_BASE_COLOR.clone()
     lgs.scene.backgroundColor = VIEWER_BASE_COLOR.clone()
@@ -534,6 +536,7 @@ export const ensureViewer = () => {
     //lgs.scene.debugShowFramesPerSecond=true
 
     lgs.scene.shadows = true
+    applyAppReliefShadowSettings(lgs.scene, normalizeAppWeatherSettings(lgs.settings.ui.weather).reliefShadows)
     lgs.scene.requestRenderMode = true
 
     viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)

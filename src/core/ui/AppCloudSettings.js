@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
-import { makeCloudScene, normalizeCloudState } from './clouds/CloudState'
+import { makeCloudScene, normalizeCloudState, solarSettings } from './clouds/CloudState'
 
 /** Default cloud preset used to seed app-level weather preferences. */
 const defaultCloudState = makeCloudScene()
@@ -31,12 +31,17 @@ export const DEFAULT_APP_CLOUD_SETTINGS = Object.freeze({
     speed: defaultCloudState.speed,
     sunAzimuth: defaultCloudState.sunAzimuth,
     sunElevation: defaultCloudState.sunElevation,
-    sunsetWarmth: defaultCloudState.sunsetWarmth,
+    daylightEnabled: defaultCloudState.daylightEnabled,
+    sunEffectMode: defaultCloudState.sunEffectMode,
+    nightViewEnabled: defaultCloudState.nightViewEnabled,
+    auroraEnabled: defaultCloudState.auroraEnabled,
+    ...solarSettings(defaultCloudState),
     sunsetTone: defaultCloudState.sunsetTone,
     iridescence: defaultCloudState.iridescence,
-    auroraIntensity: defaultCloudState.auroraIntensity,
     auroraColor: defaultCloudState.auroraColor,
+    auroraIntensity: defaultCloudState.auroraIntensity,
     auroraLayerCount: defaultCloudState.auroraLayerCount,
+    moonIntensity: defaultCloudState.moonIntensity,
 })
 
 /** Normalize app-level cloud settings and omit simulator-only camera metadata. */
@@ -60,11 +65,16 @@ export const normalizeAppCloudSettings = settings => {
         speed: normalized.speed,
         sunAzimuth: normalized.sunAzimuth,
         sunElevation: normalized.sunElevation,
-        sunsetWarmth: normalized.sunsetWarmth,
+        daylightEnabled: normalized.daylightEnabled,
+        sunEffectMode: normalized.sunEffectMode,
+        nightViewEnabled: normalized.nightViewEnabled,
+        auroraEnabled: normalized.auroraEnabled,
+        ...solarSettings(normalized),
         sunsetTone: normalized.sunsetTone,
         iridescence: normalized.iridescence,
-        auroraIntensity: normalized.auroraIntensity,
         auroraColor: normalized.auroraColor,
+        auroraIntensity: normalized.auroraIntensity,
         auroraLayerCount: normalized.auroraLayerCount,
+        moonIntensity: normalized.moonIntensity,
     }
 }

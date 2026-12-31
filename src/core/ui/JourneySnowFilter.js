@@ -8,12 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-28
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {beforeSnow, waterShader, waterUniforms} from './clouds/SolarWater'
 import {
     APP_SNOW_DEPTH_RANGE_CM, APP_SNOW_LINE_RANGE_M, APP_SNOW_MAX_SLOPE_RANGE_DEG,
     APP_SNOW_LIGHT_RANGE_PERCENT, APP_SNOW_SHADOW_RANGE_PERCENT, APP_SNOW_TRANSITION_HEIGHT_RANGE_M,
@@ -174,6 +175,7 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
     uniform vec3 axisEast;
     uniform vec3 axisNorth;
 
+    ${waterShader}
     ${snowHillshade}
 
     float snowHash(vec2 q) {
@@ -237,13 +239,14 @@ export const createSnowMaterial = (Cesium, {origin, options, enabled}) => {
         shadeNormalEC, upWC, eastWC, northWC, altitude, lightPercent, shadowPercent
       );
       material.alpha = cover;
-      return material;
+      return solarWater(terrain, material);
     }
   `
 
     return new Cesium.Material({
         fabric: {
             uniforms: {
+                ...waterUniforms(),
                 depthCm: options.depthCm,
                 lineM: options.snowLineM,
                 transitionHeightM: options.transitionHeightM,
@@ -488,7 +491,7 @@ export const createSnowFilter = ({
                 return filter
             }
             if (surface === 'globe') {
-                previous = scene.globe.material
+                previous = beforeSnow(scene.globe.material)
                 updateTerrainNormals()
                 scene.globe.material = material
                 material.uniforms.snowEnabled = 1

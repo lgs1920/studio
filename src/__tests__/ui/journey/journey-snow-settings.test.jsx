@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -181,7 +181,7 @@ describe('application snow settings controls', () => {
     it('opens the weather drawer and updates global snow preferences', async () => {
         renderWeatherSettings('right')
 
-        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Weather & lighting'}))
         expect(drawers.open).toBe('weather-settings-drawer')
         expect(screen.queryByRole('slider')).toBeNull()
 
@@ -206,7 +206,7 @@ describe('application snow settings controls', () => {
         )
 
         expect(screen.queryByTestId('weather-settings-drawer')).toBeNull()
-        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Weather & lighting'}))
 
         expect(drawers.open).toBe('weather-settings-drawer')
         expect(screen.getByTestId('weather-settings-drawer')).not.toBeNull()
@@ -215,7 +215,7 @@ describe('application snow settings controls', () => {
     it('keeps the snowline control bounded and step-based', () => {
         weather.snow.enabled = true
         renderWeatherSettings('right')
-        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Weather & lighting'}))
 
         const altitude = screen.getByRole('spinbutton', {name: 'Limit'})
         expect(altitude.min).toBe('0')
@@ -249,7 +249,7 @@ describe('application snow settings controls', () => {
         const unsubscribe = subscribeJourneySnowPreview(preview => previews.push(preview))
 
         renderWeatherSettings('right')
-        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Weather & lighting'}))
         const brightness = screen.getByRole('slider', {name: 'Brightness'})
         const reliefShadows = screen.getByRole('slider', {name: 'Relief shadows'})
 
@@ -279,7 +279,7 @@ describe('application snow settings controls', () => {
         const unsubscribe = subscribeJourneySnowPreview(preview => previews.push(preview))
 
         renderWeatherSettings('right')
-        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Weather & lighting'}))
         const coverage = screen.getByRole('slider', {name: 'Coverage'})
 
         fireEvent.input(coverage, {target: {value: '70'}})
@@ -314,7 +314,7 @@ describe('application snow settings controls', () => {
         const unsubscribe = subscribeJourneySnowPreview(preview => previews.push(preview))
 
         renderWeatherSettings('right')
-        fireEvent.click(screen.getByRole('button', {name: 'Weather settings'}))
+        fireEvent.click(screen.getByRole('button', {name: 'Weather & lighting'}))
         const limit = screen.getByRole('spinbutton', {name: 'Limit'})
 
         fireEvent.input(limit, {target: {value: '1850'}})

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -47,8 +47,8 @@ describe('Replay preparation weather settings button', () => {
         const {container} = render(<ReplayVideoPreparationHeader title="Evening Loop"/>)
 
         const title = container.querySelector('.replay-video-preparation-header__brand strong')
-        const button = screen.getByRole('button', {name: 'Weather settings'})
-        const tooltip = screen.getByText('Weather settings')
+        const button = screen.getByRole('button', {name: 'Weather & lighting'})
+        const tooltip = screen.getByText('Weather & lighting')
 
         expect(title).not.toBeNull()
         expect(button.getAttribute('variant')).toBe('brand')

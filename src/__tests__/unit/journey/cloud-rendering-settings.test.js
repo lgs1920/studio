@@ -8,23 +8,24 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {beforeSnow, createSolarWater, waterUniforms} from '@Core/ui/clouds/SolarWater'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {
-    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS, makeCloudLayer, makeCloudScene,
-    normalizeCloudState, normalizeCloudWindDirection,
+    CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
+    makeCloudLayer, makeCloudScene, normalizeCloudState, normalizeCloudWindDirection,
 } from '@Core/ui/clouds/CloudState'
 import {DEFAULT_APP_CLOUD_SETTINGS, normalizeAppCloudSettings} from '@Core/ui/AppCloudSettings'
 import {resolveCloudControlUnits} from '@Core/ui/clouds/CloudControlUnits'
 import {
     CLOUD_ANIMATION_FRAME_INTERVAL_MS, createCloudAnimationScheduler,
 } from '@Core/ui/clouds/CloudAnimationScheduler'
-import {packCloudLayer, volumeShader} from '@Core/ui/clouds/CloudShader'
+import {compositeShader, packCloudLayer, volumeShader} from '@Core/ui/clouds/CloudShader'
 import {FOOT, IMPERIAL, MPH, INTERNATIONAL} from '@Utils/UnitUtils'
 
 describe('volumetric cloud rendering settings', () => {
@@ -83,6 +84,7 @@ describe('volumetric cloud rendering settings', () => {
 
     it('normalizes low-sun warmth, color tone, and iridescence settings', () => {
         expect(makeCloudScene()).toMatchObject({
+            sunEffectMode: 'sunset',
             sunsetWarmth: 0.9,
             sunsetTone: 'mixed',
             iridescence: 0.35,
@@ -91,6 +93,12 @@ describe('volumetric cloud rendering settings', () => {
             'mixed', 'rose', 'darkOrange',
         ])
         expect(CLOUD_SUNSET_TONES.mixed.label).toBe('Rose+Orange mix')
+        expect(CLOUD_SUN_EFFECT_MODES).toMatchObject({
+            sunrise: {shaderValue: 0},
+            sunset: {shaderValue: 1},
+        })
+        expect(normalizeCloudState({sunEffectMode: 'sunrise'}).sunEffectMode).toBe('sunrise')
+        expect(normalizeCloudState({sunEffectMode: 'invalid'}).sunEffectMode).toBe('sunset')
         expect(normalizeCloudState({sunsetWarmth: 1.4, sunsetTone: 'rose', iridescence: -0.2})).toMatchObject({
             sunsetWarmth: 1,
             sunsetTone: 'rose',
@@ -105,15 +113,18 @@ describe('volumetric cloud rendering settings', () => {
 
     it('keeps low-sun cloud lighting settings in app weather preferences', () => {
         expect(DEFAULT_APP_CLOUD_SETTINGS).toMatchObject({
+            sunEffectMode: 'sunset',
             sunsetWarmth: 0.9,
             sunsetTone: 'mixed',
             iridescence: 0.35,
         })
         expect(normalizeAppCloudSettings({
+            sunEffectMode: 'sunrise',
             sunsetWarmth: 0.8,
             sunsetTone: 'darkOrange',
             iridescence: 0.45,
         })).toMatchObject({
+            sunEffectMode: 'sunrise',
             sunsetWarmth: 0.8,
             sunsetTone: 'darkOrange',
             iridescence: 0.45,
@@ -177,11 +188,13 @@ describe('volumetric cloud rendering settings', () => {
 
     it('warms direct cloud light near the horizon and adds restrained iridescence near the sun', () => {
         expect(volumeShader).toContain('uniform vec3 u_sunsetColor;')
+        expect(volumeShader).toContain('uniform float u_sunEffectMode;')
         expect(volumeShader).toContain('uniform float u_sunsetMix;')
-        expect(volumeShader).toContain('uniform float u_sunsetWarmth;')
+        expect(volumeShader).toContain('uniform float u_solarWarmth;')
         expect(volumeShader).toContain('uniform float u_iridescence;')
-        expect(volumeShader).toContain('float lowSun = smoothstep(-0.02, 0.1, sunUp)')
-        expect(volumeShader).toContain('mix(vec3(1.0, 0.94, 0.82), selectedSunsetColor, lowSun * u_sunsetWarmth)')
+        expect(volumeShader).toContain('sunUp + horizonDip')
+        expect(volumeShader).toContain('vec3 selectedSunColor = mix(sunriseColor, selectedSunsetColor, u_sunEffectMode)')
+        expect(volumeShader).toContain('mix(vec3(1.0, 0.94, 0.82), selectedSunColor, lowSun * u_solarWarmth)')
         expect(volumeShader).toContain('mix(u_sunsetDarkOrange, u_sunsetOrange, smoothstep(0.0, 0.48, tonePosition))')
         expect(volumeShader).toContain('mix(mixedSunsetColor, u_sunsetRose, smoothstep(0.44, 0.98, tonePosition))')
         expect(volumeShader).toContain(
@@ -189,6 +202,51 @@ describe('volumetric cloud rendering settings', () => {
         )
         expect(volumeShader).toContain('float nearSun = smoothstep(radians(0.75), radians(2.5), sunSeparation)')
         expect(volumeShader).toContain('float thinCloud = step(2.5, cloudKind) * (1.0 - step(4.5, cloudKind))')
+    })
+
+    it('keeps dawn and dusk settings independent across weather reloads', () => {
+        const saved = normalizeAppCloudSettings({sunsetWarmth: 0.65, sunriseDisk: 2, sunsetHaze: -1})
+        expect(saved).toMatchObject({sunsetIntensity: 0.65, sunriseDisk: 1, sunsetHaze: 0})
+        const dawn = normalizeAppCloudSettings({...saved, sunEffectMode: 'sunrise', sunriseHalo: 0.15})
+        expect(normalizeAppCloudSettings({...dawn, sunEffectMode: 'sunset'})).toMatchObject({
+            sunriseHalo: 0.15, sunsetHalo: 0.75, sunsetIntensity: 0.65, sunsetHaze: 0,
+        })
+    })
+
+    it('uses only masked water and releases the shared snow material on teardown', () => {
+        class Material {
+            /** Retain the public Fabric uniforms used by the renderer. */
+            constructor({fabric}) {
+                this.uniforms = fabric.uniforms
+                this.destroy = vi.fn()
+            }
+        }
+        const water = createSolarWater({Material})
+        const state = {...makeCloudScene(), lightEffectEnabled: true}
+        const globe = {terrainProvider: {hasWaterMask: false}}
+        const sun = {x: 1, y: 0, z: 0}
+        water.update(globe, state, sun, 0, true)
+        expect(globe.material).toBeUndefined()
+        globe.terrainProvider.hasWaterMask = true
+        water.update(globe, state, sun, 1, true)
+        const owned = globe.material
+        expect(owned.uniforms.reflectionPower).toBeCloseTo(0.72)
+        expect(beforeSnow(owned)).toBeUndefined()
+        const snow = {uniforms: waterUniforms()}
+        globe.material = snow
+        water.update(globe, {...state, sunEffectMode: 'sunrise'}, sun, 2, true)
+        expect(snow.uniforms.reflectionPower).toBeCloseTo(0.315)
+        water.update(globe, {...state, daylightEnabled: false}, sun, 3, true)
+        expect(snow.uniforms.reflectionPower).toBe(0)
+        water.destroy(globe)
+        expect(globe.material).toBe(snow)
+        expect(owned.destroy).toHaveBeenCalledOnce()
+    })
+
+    it('keeps the daylight disk outside the twilight fade and behind the cloud volume', () => {
+        expect(compositeShader).toContain('disk * u_solarDisk * u_solarIntensity')
+        expect(compositeShader).toContain('viewElevation + dip')
+        expect(compositeShader).toContain('cloud.rgb + (1.0 - cloud.a) * scene.rgb')
     })
 
     it('shares one ray-step budget across disjoint cloud spans', () => {

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -28,6 +28,12 @@ export const DEFAULT_APP_SNOW_MAX_SLOPE_DEG = 38
 export const DEFAULT_APP_SNOW_LIGHT_PERCENT = 100
 /** Default terrain-relief shadow strength applied to rendered snow. */
 export const DEFAULT_APP_SNOW_SHADOW_PERCENT = 150
+/** Default strength of Cesium terrain relief shadows in percent. */
+export const DEFAULT_APP_RELIEF_SHADOW_INTENSITY_PERCENT = 30
+/** Supported Cesium terrain relief shadow strength range in percent. */
+export const APP_RELIEF_SHADOW_INTENSITY_RANGE_PERCENT = Object.freeze([0, 100])
+/** Step size for Cesium terrain relief shadow strength in percent. */
+export const APP_RELIEF_SHADOW_INTENSITY_STEP_PERCENT = 1
 /** Supported reference snow depth range in centimetres. */
 export const APP_SNOW_DEPTH_RANGE_CM = Object.freeze([0, 180])
 /** Supported user-facing visual snow coverage range in percent. */
@@ -113,6 +119,10 @@ export const DEFAULT_APP_WEATHER_SETTINGS = Object.freeze({
         bottomFadeHeight: APP_FOG_TRANSITION_HEIGHT,
         topFadeHeight: APP_FOG_TRANSITION_HEIGHT,
     }),
+    reliefShadows: Object.freeze({
+        enabled: true,
+        intensityPercent: DEFAULT_APP_RELIEF_SHADOW_INTENSITY_PERCENT,
+    }),
     cloud: DEFAULT_APP_CLOUD_SETTINGS,
 })
 
@@ -120,6 +130,22 @@ export const DEFAULT_APP_WEATHER_SETTINGS = Object.freeze({
 const normalizeWeatherNumber = (value, fallback, minimum, maximum) => {
     const number = value !== null && value !== undefined && value !== '' ? Number(value) : fallback
     return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback
+}
+
+/** Normalize app-wide terrain relief shadow controls and their stored values. */
+export const normalizeAppReliefShadowSettings = settings => {
+    const source = settings && typeof settings === 'object' ? settings : {}
+    const [minimum, maximum] = APP_RELIEF_SHADOW_INTENSITY_RANGE_PERCENT
+
+    return {
+        enabled: source.enabled !== false,
+        intensityPercent: Math.round(normalizeWeatherNumber(
+            source.intensityPercent,
+            DEFAULT_APP_RELIEF_SHADOW_INTENSITY_PERCENT,
+            minimum,
+            maximum,
+        )),
+    }
 }
 
 /** Convert the internal coverage attenuation value to the visible coverage percentage. */
@@ -266,6 +292,7 @@ export const normalizeAppWeatherSettings = settings => {
     return {
         snow: normalizeAppSnowSettings(settings?.snow),
         fog: {...fog, enabled: fog.enabled && !cloud.enabled},
+        reliefShadows: normalizeAppReliefShadowSettings(settings?.reliefShadows),
         cloud,
     }
 }

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -18,8 +18,8 @@
 export const MAX_ACTIVE_CLOUD_LAYERS = 6
 /** Maximum number of cloud layers stored in one cloud scene. */
 export const MAX_TOTAL_CLOUD_LAYERS = 10
-/** Minimum vertical padding added around a cloud layer to form a soft envelope. */
-export const CLOUD_ENVELOPE_MIN_PADDING = 200
+/** Minimum vertical padding added around a cloud layer to soften transitions between overlapping volumes. */
+export const CLOUD_ENVELOPE_MIN_PADDING = 450
 /** Fraction of configured layer thickness used for vertical envelope padding. */
 export const CLOUD_ENVELOPE_PADDING_RATIO = 0.12
 /** Default geometry and wind settings for each supported cloud kind. */
@@ -65,9 +65,9 @@ export const CLOUD_WIND_DIRECTIONS = Object.freeze([
 ])
 /** Render quality limits and labels for the volumetric shader. */
 export const CLOUD_QUALITY = Object.freeze({
-    eco: {label: 'Economy', scale: 0.4, steps: 28, stepSize: 1000, lightSteps: 1, shadowSteps: 4, maxDistance: 800000},
-    balanced: {label: 'Balanced', scale: 0.5, steps: 44, stepSize: 750, lightSteps: 1, shadowSteps: 4, maxDistance: 1600000},
-    high: {label: 'Detailed', scale: 0.65, steps: 60, stepSize: 500, lightSteps: 2, shadowSteps: 6, maxDistance: 3000000},
+    eco: {label: 'Economy', scale: 0.45, steps: 28, stepSize: 1000, lightSteps: 1, shadowSteps: 4, maxDistance: 800000},
+    balanced: {label: 'Balanced', scale: 0.68, steps: 44, stepSize: 750, lightSteps: 1, shadowSteps: 4, maxDistance: 1600000},
+    high: {label: 'Detailed', scale: 0.8, steps: 60, stepSize: 500, lightSteps: 2, shadowSteps: 6, maxDistance: 3000000},
 })
 /** Linear RGB colors used to blend warm low-sun cloud light. */
 export const CLOUD_SUNSET_MIX_COLORS = Object.freeze({
@@ -82,16 +82,43 @@ export const CLOUD_SUNSET_TONES = Object.freeze({
     rose: Object.freeze({label: 'Rose', color: CLOUD_SUNSET_MIX_COLORS.rose}),
     darkOrange: Object.freeze({label: 'Dark orange', color: CLOUD_SUNSET_MIX_COLORS.darkOrange}),
 })
+/** Supported daylight appearance modes and their stable shader identifiers. */
+export const CLOUD_SUN_EFFECT_MODES = Object.freeze({
+    sunrise: Object.freeze({label: 'Sunrise', shaderValue: 0}),
+    sunset: Object.freeze({label: 'Sunset', shaderValue: 1}),
+})
+/** Shared percentage controls with separate dawn and dusk defaults. */
+export const SOLAR_FIELDS = Object.freeze([
+    {suffix: 'Intensity', label: 'intensity', sunrise: 0.7, sunset: 0.9},
+    {suffix: 'Warmth', label: 'warmth', sunrise: 0.55, sunset: 0.9},
+    {suffix: 'Halo', label: 'halo intensity', sunrise: 0.35, sunset: 0.75},
+    {suffix: 'Spread', label: 'halo radius', sunrise: 0.35, sunset: 0.6},
+    {suffix: 'Haze', label: 'haze', sunrise: 0.45, sunset: 0.3},
+    {suffix: 'Disk', label: 'disk brightness', sunrise: 0.7, sunset: 0.95},
+    {suffix: 'Terrain', propagation: true, label: 'Terrain illumination', sunrise: 0.55, sunset: 0.9},
+    {suffix: 'Cloud', propagation: true, label: 'Cloud illumination', sunrise: 0.65, sunset: 0.9},
+    {suffix: 'Water', propagation: true, label: 'Water reflection', sunrise: 0.45, sunset: 0.8},
+    {suffix: 'Scattering', propagation: true, label: 'Atmospheric scattering', sunrise: 0.5, sunset: 0.75},
+])
+
+/** Preserve the former warmth slider as intensity for legacy sunset preferences. */
+export const solarSettings = (source = {}) => Object.fromEntries(
+    Object.keys(CLOUD_SUN_EFFECT_MODES).flatMap(mode => SOLAR_FIELDS.map(field => {
+        const key = mode + field.suffix
+        const value = source[key] ?? (key === 'sunsetIntensity' ? source.sunsetWarmth : undefined)
+        return [key, clampCloudNumber(value, 0, 1, field[mode])]
+    })),
+)
+
 /** Supported aurora palettes and their stable shader mode identifiers. */
 export const CLOUD_AURORA_COLOR_MODES = Object.freeze({
     green: Object.freeze({label: 'Monochrome green', shaderValue: 0}),
     redViolet: Object.freeze({label: 'Dark red-violet', shaderValue: 1}),
     mixed: Object.freeze({label: 'Green + dark red-violet mix', shaderValue: 2}),
 })
-
 /** Bound the cloud volume workload across viewport sizes and saved quality presets. */
 export const CLOUD_RENDER_BUDGET = Object.freeze({
-    maxVolumePixels: 300000,
+    maxVolumePixels: 1400000,
     maxSteps: 20,
     maxDistance: 3000000,
     maxShadowSteps: 1,
@@ -182,6 +209,13 @@ export const makeCloudScene = (name = 'mixed') => {
                 layer.coverage = {stratus: 0.22, stratocumulus: 0.78, cumulus: 0.42,
                     altocumulus: 0.38, cirrus: 0.4, cumulonimbus: 0.21}[kind]
             }
+            if (selectedScene === 'mixed' && kind === 'cirrus') {
+                // Blend sparse high wisps into the mid-level volume instead of forming a detached sheet.
+                layer.base = 5000
+                layer.thickness = 2200
+                layer.coverage = 0.3
+                layer.density = 0.22
+            }
             return layer
         })),
         quality: 'balanced',
@@ -191,12 +225,17 @@ export const makeCloudScene = (name = 'mixed') => {
         speed: 1,
         sunAzimuth: 225,
         sunElevation: 32,
-        sunsetWarmth: 0.9,
+        daylightEnabled: true,
+        sunEffectMode: 'sunset',
+        nightViewEnabled: false,
+        auroraEnabled: false,
+        ...solarSettings(),
         sunsetTone: 'mixed',
         iridescence: 0.35,
-        auroraIntensity: 0.65,
         auroraColor: 'green',
+        auroraIntensity: 0.65,
         auroraLayerCount: 3,
+        moonIntensity: 0.5,
     }
 }
 
@@ -224,6 +263,11 @@ export const normalizeCloudState = (raw = {}) => {
         usedIds.add(layer.id)
     }
 
+    const nightViewEnabled = source.nightViewEnabled === true
+    const daylightEnabled = source.daylightEnabled === undefined
+        ? !nightViewEnabled
+        : source.daylightEnabled === true && !nightViewEnabled
+
     return {
         version: 1,
         scene: Object.hasOwn(CLOUD_SCENES, source.scene) ? source.scene : 'custom',
@@ -236,14 +280,21 @@ export const normalizeCloudState = (raw = {}) => {
         speed: clampCloudNumber(source.speed, 0, 30, defaults.speed),
         sunAzimuth: clampCloudNumber(source.sunAzimuth, 0, 360, defaults.sunAzimuth),
         sunElevation: clampCloudNumber(source.sunElevation, -18, 85, defaults.sunElevation),
-        sunsetWarmth: clampCloudNumber(source.sunsetWarmth, 0, 1, defaults.sunsetWarmth),
+        daylightEnabled,
+        sunEffectMode: typeof source.sunEffectMode === 'string' && Object.hasOwn(CLOUD_SUN_EFFECT_MODES, source.sunEffectMode)
+            ? source.sunEffectMode
+            : defaults.sunEffectMode,
+        nightViewEnabled,
+        auroraEnabled: nightViewEnabled && source.auroraEnabled === true,
+        ...solarSettings(source),
         sunsetTone: Object.hasOwn(CLOUD_SUNSET_TONES, source.sunsetTone) ? source.sunsetTone : defaults.sunsetTone,
         iridescence: clampCloudNumber(source.iridescence, 0, 1, defaults.iridescence),
-        auroraIntensity: clampCloudNumber(source.auroraIntensity, 0, 1, defaults.auroraIntensity),
         auroraColor: Object.hasOwn(CLOUD_AURORA_COLOR_MODES, source.auroraColor)
             ? source.auroraColor
             : defaults.auroraColor,
+        auroraIntensity: clampCloudNumber(source.auroraIntensity, 0, 1, defaults.auroraIntensity),
         auroraLayerCount: Math.round(clampCloudNumber(source.auroraLayerCount, 1, 5, defaults.auroraLayerCount)),
+        moonIntensity: clampCloudNumber(source.moonIntensity, 0, 1, defaults.moonIntensity),
     }
 }
 

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-14
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -39,13 +39,13 @@ const mapterhornLayer = () => YAML.parse(readFileSync('public/layers-terrains.ya
     .providers.find(provider => provider.id === 'mapterhorn').layers[0]
 
 describe('Mapterhorn terrain integration', () => {
-    it('requests vertex normals from Cesium terrain providers for snow slope shading', async () => {
+    it('requests terrain normals for snow and water masks for solar reflections', async () => {
         const provider = {hasVertexNormals: true}
         const fromUrl = vi.spyOn(CesiumTerrainProvider, 'fromUrl').mockResolvedValue(provider)
         const layer = {id: 'normal-terrain', terrainType: TERRAIN_FROM_URL, url: 'https://terrain.example.test/tiles'}
 
         await expect(TerrainUtils.setTerrain(layer)).resolves.toBe(provider)
-        expect(fromUrl).toHaveBeenCalledWith(layer.url, {requestVertexNormals: true})
+        expect(fromUrl).toHaveBeenCalledWith(layer.url, {requestVertexNormals: true, requestWaterMask: true})
     })
 
     it('creates the selected catalogue terrain without an Ion token', async () => {

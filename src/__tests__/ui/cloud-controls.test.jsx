@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -238,8 +238,19 @@ describe('cloud controls', () => {
 
         expect(screen.getByRole('slider', {name: 'Sun azimuth'})).toBeTruthy()
         expect(screen.getByRole('slider', {name: 'Sun elevation'})).toBeTruthy()
-        expect(screen.getByRole('slider', {name: 'Aurora intensity'})).toBeTruthy()
+        expect(screen.getByRole('combobox', {name: 'Sun effect'}).value).toBe('sunset')
+        expect(screen.queryByRole('slider', {name: 'Aurora intensity'})).toBeNull()
         expect(screen.getByRole('slider', {name: 'Cloud iridescence'})).toBeTruthy()
+    })
+
+    it('shows aurora controls when Night view is selected', () => {
+        render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
+
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Night view'}))
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Auroras'}))
+
+        expect(screen.getByRole('slider', {name: 'Aurora intensity'})).toBeTruthy()
+        expect(screen.queryByRole('combobox', {name: 'Sun effect'})).toBeNull()
     })
 
     it('uses a Web Awesome select to choose the active cloud layer', () => {
@@ -260,13 +271,31 @@ describe('cloud controls', () => {
         expect(screen.getByRole('button', {name: 'Hide Cirrus layer 2'})).toBeTruthy()
     })
 
-    it('lets the user tune low-sun warmth, choose its tone, and adjust cloud iridescence', () => {
+    it('remembers the four light propagation sliders separately for dawn and dusk', () => {
+        render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
+        const mode = screen.getByRole('combobox', {name: 'Sun effect'})
+        const labels = ['Terrain illumination', 'Cloud illumination', 'Water reflection', 'Atmospheric scattering']
+        /** Read the four visible propagation settings in panel order. */
+        const values = () => labels.map(name => screen.getByRole('slider', {name}).value)
+
+        labels.forEach((name, index) => {
+            fireEvent.change(screen.getByRole('slider', {name}), {target: {value: String(index * 10)}})
+        })
+        fireEvent.change(mode, {target: {value: 'sunrise'}})
+        expect(values()).toEqual(['55', '65', '45', '50'])
+        fireEvent.change(mode, {target: {value: 'sunset'}})
+        expect(values()).toEqual(['0', '10', '20', '30'])
+    })
+
+    it('lets the user switch between sunrise colors and adjustable sunset lighting', () => {
         render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
 
-        const warmthSlider = screen.getByRole('slider', {name: 'Sunset warmth'})
+        const sunEffectSelect = screen.getByRole('combobox', {name: 'Sun effect'})
+        const warmthSlider = screen.getByRole('slider', {name: 'Sunset intensity'})
         const toneSelect = screen.getByRole('combobox', {name: 'Sunset tone'})
         const iridescenceSlider = screen.getByRole('slider', {name: 'Cloud iridescence'})
 
+        expect(sunEffectSelect.value).toBe('sunset')
         expect(warmthSlider.value).toBe('90')
         expect(toneSelect.value).toBe('mixed')
         expect(within(toneSelect).getAllByRole('option').map(option => option.value)).toEqual(
@@ -281,6 +310,21 @@ describe('cloud controls', () => {
         expect(warmthSlider.value).toBe('80')
         expect(toneSelect.value).toBe('rose')
         expect(iridescenceSlider.value).toBe('55')
+
+        fireEvent.change(sunEffectSelect, {target: {value: 'sunrise'}})
+        expect(sunEffectSelect.value).toBe('sunrise')
+        const dawnHalo = screen.getByRole('slider', {name: 'Sunrise halo intensity'})
+        fireEvent.change(dawnHalo, {target: {value: '20'}})
+        expect(screen.getByRole('slider', {name: 'Sunrise disk brightness'}).value).toBe('70')
+        expect(screen.queryByRole('slider', {name: 'Sunset intensity'})).toBeNull()
+        expect(screen.queryByRole('combobox', {name: 'Sunset tone'})).toBeNull()
+
+        fireEvent.change(sunEffectSelect, {target: {value: 'sunset'}})
+        expect(screen.getByRole('slider', {name: 'Sunset intensity'}).value).toBe('80')
+        expect(screen.getByRole('combobox', {name: 'Sunset tone'}).value).toBe('rose')
+        expect(screen.getByRole('slider', {name: 'Sunset halo intensity'}).value).toBe('75')
+        fireEvent.change(sunEffectSelect, {target: {value: 'sunrise'}})
+        expect(screen.getByRole('slider', {name: 'Sunrise halo intensity'}).value).toBe('20')
     })
 
     it('clones the selected layer with its settings and places its action inside the select', () => {

@@ -8,23 +8,65 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
  ******************************************************************************/
 
+import {createSolarWater} from './SolarWater'
 import { CLOUD_NOISE_ATLAS_SIZE, createCloudNoiseCanvas } from './CloudNoise'
 import { createCloudAnimationScheduler } from './CloudAnimationScheduler'
 import { packCloudLayer, volumeShader, compositeShader } from './CloudShader'
 import {
-    CLOUD_AURORA_COLOR_MODES, CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_QUALITY, CLOUD_RENDER_BUDGET,
-    CLOUD_SUNSET_MIX_COLORS, CLOUD_SUNSET_TONES, MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState, makeCloudScene,
-    normalizeCloudState,
+    CLOUD_AURORA_COLOR_MODES, CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_QUALITY,
+    CLOUD_RENDER_BUDGET, SOLAR_FIELDS, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_MIX_COLORS, CLOUD_SUNSET_TONES,
+    MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState,
+    makeCloudScene, normalizeCloudState,
 } from './CloudState'
 
 const EARTH_SEMI_MAJOR_AXIS = 6378137
 let cloudInstanceId = 0
+
+/** Resolve lunar position, phase, and apparent radius for one Cesium clock time. */
+const getMoonLighting = (Cesium, time) => {
+    const date = time ?? Cesium.JulianDate.now()
+    const moonPositionInertial = Cesium.Simon1994PlanetaryPositions.computeMoonPositionInEarthInertialFrame(
+        date,
+        new Cesium.Cartesian3(),
+    )
+    const sunPositionInertial = Cesium.Simon1994PlanetaryPositions.computeSunPositionInEarthInertialFrame(
+        date,
+        new Cesium.Cartesian3(),
+    )
+    const icrfToFixed = Cesium.Transforms.computeIcrfToFixedMatrix(date, new Cesium.Matrix3())
+        ?? Cesium.Transforms.computeTemeToPseudoFixedMatrix(date, new Cesium.Matrix3())
+    if (!icrfToFixed) {
+        return null
+    }
+
+    const moonPosition = Cesium.Matrix3.multiplyByVector(
+        icrfToFixed,
+        moonPositionInertial,
+        new Cesium.Cartesian3(),
+    )
+    const moonToSun = Cesium.Cartesian3.normalize(
+        Cesium.Cartesian3.subtract(sunPositionInertial, moonPositionInertial, new Cesium.Cartesian3()),
+        new Cesium.Cartesian3(),
+    )
+    const moonToEarth = Cesium.Cartesian3.normalize(
+        Cesium.Cartesian3.negate(moonPositionInertial, new Cesium.Cartesian3()),
+        new Cesium.Cartesian3(),
+    )
+    const phase = Math.max(0, Math.min(1, (1 + Cesium.Cartesian3.dot(moonToSun, moonToEarth)) / 2))
+    const distance = Cesium.Cartesian3.magnitude(moonPositionInertial)
+
+    return {
+        position: moonPosition,
+        phase,
+        angularRadius: Math.asin(Cesium.Ellipsoid.MOON.maximumRadius / distance),
+    }
+}
 
 /** Return the vertical padding used to extend one cloud layer into a soft envelope. */
 const getCloudEnvelopePadding = thickness => Math.max(
@@ -47,6 +89,32 @@ export const cloudSunDirectionAt = (Cesium, longitude, latitude, azimuth, elevat
     return Cesium.Cartesian3.normalize(worldDirection, worldDirection)
 }
 
+/** Align terrain shadows with the rendered sun and restore the scene light on release. */
+export const createSolarLight = Cesium => {
+    let light
+    let previous
+
+    return (scene, sun) => {
+        if (!sun) {
+            if (light && scene.light === light) scene.light = previous
+            light = undefined
+            previous = undefined
+            return
+        }
+        if (!light) {
+            previous = scene.light
+            light = new Cesium.DirectionalLight({
+                direction: Cesium.Cartesian3.negate(sun, new Cesium.Cartesian3()),
+                color: previous?.color,
+                intensity: previous?.intensity,
+            })
+            scene.light = light
+        } else {
+            Cesium.Cartesian3.negate(sun, light.direction)
+        }
+    }
+}
+
 /** Add and manage procedural, georeferenced cloud volumes in a Cesium 3D Viewer. */
 export class CesiumClouds {
     #Cesium
@@ -54,11 +122,23 @@ export class CesiumClouds {
     #id
     #state
     #anchor
+    #originalSunVisibility
+    #originalMoon
+    #originalMoonVisibility
+    #createdMoon = null
     #time = 0
     #lastTime
     #camera
     #rotation
     #sun
+    #moonPosition = null
+    #moonDirection
+    #moonTime = null
+    #moonPhase = 0
+    #moonAngularRadius = 0
+    #moonAvailable = false
+    #water
+    #solarLight
     #sunsetColor
     #sunsetRose
     #sunsetOrange
@@ -83,13 +163,19 @@ export class CesiumClouds {
 
         this.#Cesium = Cesium
         this.#viewer = viewer
+        this.#water = createSolarWater(Cesium)
+        this.#solarLight = createSolarLight(Cesium)
         this.#id = `studioClouds${++cloudInstanceId}`
         this.#state = normalizeCloudState(options.state || makeCloudScene())
         this.#anchor = Array.isArray(options.sunAnchor) ? options.sunAnchor : [5.85, 45.25]
+        this.#originalSunVisibility = viewer.scene.sun?.show
+        this.#originalMoon = viewer.scene.moon
+        this.#originalMoonVisibility = this.#originalMoon?.show
         this.#lastTime = performance.now()
         this.#camera = new Cesium.Cartesian3()
         this.#rotation = new Cesium.Matrix3()
         this.#sun = new Cesium.Cartesian3()
+        this.#moonDirection = new Cesium.Cartesian3()
         this.#sunsetColor = new Cesium.Cartesian3()
         this.#sunsetRose = new Cesium.Cartesian3(...CLOUD_SUNSET_MIX_COLORS.rose)
         this.#sunsetOrange = new Cesium.Cartesian3(...CLOUD_SUNSET_MIX_COLORS.orange)
@@ -97,20 +183,25 @@ export class CesiumClouds {
         this.#sunsetDarkOrange = new Cesium.Cartesian3(...CLOUD_SUNSET_MIX_COLORS.darkOrange)
         this.#animationScheduler = createCloudAnimationScheduler(viewer.scene)
         this.#refresh()
+        this.#syncNativeMoonVisibility()
         const worker = new Worker(new URL('./CloudNoise.worker.js', import.meta.url), {type: 'module'})
         this.#worker = worker
         /** Upload the complete texture once, after the map is visible. */
         const install = event => {
             worker.terminate()
-            if (this.#destroyed || viewer.isDestroyed?.()) return
+            if (this.#destroyed || viewer.isDestroyed?.() || this.#noise) return
             const size = CLOUD_NOISE_ATLAS_SIZE
-            this.#noise = createCloudNoiseCanvas({width: size, height: size, data: new Uint8ClampedArray(event.data)})
+            // Fall back to the base atlas if the worker cannot bake cellular detail.
+            this.#noise = event.type === 'message'
+                ? createCloudNoiseCanvas({width: size, height: size, data: new Uint8ClampedArray(event.data)})
+                : createCloudNoiseCanvas()
             this.#build()
             this.#removeUpdate = viewer.scene.preUpdate.addEventListener(() => this.#tick())
             viewer.scene.requestRender()
         }
         worker.addEventListener('message', install, {once: true})
-        worker.addEventListener('error', () => worker.terminate(), {once: true})
+        worker.addEventListener('error', install, {once: true})
+        worker.addEventListener('messageerror', install, {once: true})
         worker.postMessage(null)
     }
 
@@ -128,6 +219,7 @@ export class CesiumClouds {
             this.#state.sunAzimuth,
             this.#state.sunElevation,
         )
+        this.#refreshMoon()
         this.#sunsetColor = new Cesium.Cartesian3(...CLOUD_SUNSET_TONES[this.#state.sunsetTone].color)
         this.#packedLayers = Array.from(
             {length: MAX_ACTIVE_CLOUD_LAYERS},
@@ -141,6 +233,23 @@ export class CesiumClouds {
             : 0
     }
 
+    /** Refresh lunar uniforms when the Cesium clock advances or seeks. */
+    #refreshMoon = () => {
+        const Cesium = this.#Cesium
+        const time = this.#viewer.clock?.currentTime ?? Cesium.JulianDate.now()
+        if (this.#moonTime && Cesium.JulianDate.equals(this.#moonTime, time)) {
+            return false
+        }
+
+        this.#moonTime = Cesium.JulianDate.clone(time, this.#moonTime ?? new Cesium.JulianDate())
+        const moon = getMoonLighting(Cesium, time)
+        this.#moonAvailable = Boolean(moon)
+        this.#moonPosition = moon?.position ?? null
+        this.#moonPhase = moon?.phase ?? 0
+        this.#moonAngularRadius = moon?.angularRadius ?? 0
+        return true
+    }
+
     /** Return a viewport-aware quality profile within the fixed cloud workload budget. */
     #getRenderQuality = () => {
         const quality = CLOUD_QUALITY[this.#state.quality]
@@ -151,7 +260,7 @@ export class CesiumClouds {
             (count, layer) => count + (layer.enabled && layer.coverage > 0 && layer.density > 0 ? 1 : 0),
             0,
         )
-        const pixelLimit = activeLayerCount > 4 ? 160000 : 240000
+        const pixelLimit = activeLayerCount > 4 ? 1250000 : 1400000
         const budgetScale = Math.sqrt(Math.min(pixelLimit, CLOUD_RENDER_BUDGET.maxVolumePixels) / drawingPixels)
         const maxDistance = Math.min(
             CLOUD_RENDER_BUDGET.maxDistance,
@@ -195,6 +304,8 @@ export class CesiumClouds {
         }))
         this.#volumeScale = quality.scale
         this.#updateStageEnabled()
+        this.#syncNativeSunVisibility()
+        this.#syncNativeMoonVisibility()
     }
 
     /** Create callbacks for uniforms that change with the camera or cloud state. */
@@ -213,9 +324,31 @@ export class CesiumClouds {
             ),
             u_eyeToWorld: () => Cesium.Matrix4.getRotation(this.#viewer.camera.inverseViewMatrix, this.#rotation),
             u_sun: () => this.#sun,
+            u_moonDirection: () => {
+                if (!this.#moonAvailable || !this.#moonPosition) {
+                    return Cesium.Cartesian3.UNIT_Z
+                }
+
+                Cesium.Cartesian3.subtract(this.#moonPosition, this.#viewer.camera.positionWC, this.#moonDirection)
+                return Cesium.Cartesian3.normalize(this.#moonDirection, this.#moonDirection)
+            },
+            u_moonPhase: () => this.#moonPhase,
+            u_moonIntensity: () => this.#state.lightEffectEnabled && this.#state.nightViewEnabled && this.#moonAvailable
+                ? this.#state.moonIntensity
+                : 0,
+            u_moonAngularRadius: () => this.#moonAngularRadius,
             u_lightEffectEnabled: () => this.#state.lightEffectEnabled ? 1 : 0,
-            u_sunsetWarmth: () => this.#state.lightEffectEnabled ? this.#state.sunsetWarmth : 0,
-            u_auroraIntensity: () => this.#state.lightEffectEnabled ? this.#state.auroraIntensity : 0,
+            u_daylightEffectEnabled: () => this.#state.lightEffectEnabled && this.#state.daylightEnabled ? 1 : 0,
+            u_nightViewEnabled: () => this.#state.lightEffectEnabled && this.#state.nightViewEnabled ? 1 : 0,
+            u_sunEffectMode: () => CLOUD_SUN_EFFECT_MODES[this.#state.sunEffectMode].shaderValue,
+            ...Object.fromEntries(SOLAR_FIELDS.filter(field => field.suffix !== 'Water').map(({suffix}) => [
+                'u_solar' + suffix,
+                () => this.#state[this.#state.sunEffectMode + suffix],
+            ])),
+            u_auroraIntensity: () => this.#state.lightEffectEnabled
+                && this.#state.nightViewEnabled && this.#state.auroraEnabled
+                ? this.#state.auroraIntensity
+                : 0,
             u_auroraColorMode: () => CLOUD_AURORA_COLOR_MODES[this.#state.auroraColor].shaderValue,
             u_auroraLayerCount: () => this.#state.auroraLayerCount,
             u_sunsetColor: () => this.#sunsetColor,
@@ -224,7 +357,9 @@ export class CesiumClouds {
             u_sunsetOrange: () => this.#sunsetOrange,
             u_sunsetYellowOrange: () => this.#sunsetYellowOrange,
             u_sunsetDarkOrange: () => this.#sunsetDarkOrange,
-            u_iridescence: () => this.#state.lightEffectEnabled ? this.#state.iridescence : 0,
+            u_iridescence: () => this.#state.lightEffectEnabled && this.#state.daylightEnabled
+                ? this.#state.iridescence
+                : 0,
             u_time: () => this.#time,
             u_minBase: () => this.#minimumBase,
             u_maxTop: () => this.#maximumTop,
@@ -250,6 +385,8 @@ export class CesiumClouds {
         const deltaSeconds = Math.min(0.25, Math.max(0, (now - this.#lastTime) / 1000))
         this.#lastTime = now
 
+        this.#refreshMoon()
+
         if (Math.abs(this.#getRenderQuality().scale - this.#volumeScale) > 0.002) {
             this.#build()
         }
@@ -264,6 +401,7 @@ export class CesiumClouds {
         }
 
         this.#updateStageEnabled()
+        this.#syncNativeMoonVisibility()
     }
 
     /** Apply visibility and 3D-mode constraints to the cloud post-process stage. */
@@ -271,9 +409,45 @@ export class CesiumClouds {
         if (this.#stage) {
             this.#stage.enabled = this.#state.visible
                 && this.#viewer.scene.mode === this.#Cesium.SceneMode.SCENE3D
+            const daylight = this.#stage.enabled && this.#state.lightEffectEnabled && this.#state.daylightEnabled
+            this.#solarLight(this.#viewer.scene, daylight ? this.#sun : undefined)
+            this.#water.update(this.#viewer.scene.globe, this.#state, this.#sun, this.#time, this.#stage.enabled)
             if (!this.#stage.enabled) {
                 this.#animationScheduler.cancel()
             }
+        }
+    }
+
+    /** Keep Cesium's native Sun hidden only while the shader draws its configured Sun. */
+    #syncNativeSunVisibility = () => {
+        const sun = this.#viewer.scene.sun
+        if (sun && typeof this.#originalSunVisibility === 'boolean') {
+            sun.show = this.#state.lightEffectEnabled && this.#state.daylightEnabled && this.#stage?.enabled
+                ? false
+                : this.#originalSunVisibility
+        }
+    }
+
+    /** Show the native Moon only while the custom lighting effect owns its intensity. */
+    #syncNativeMoonVisibility = () => {
+        const scene = this.#viewer.scene
+        const effectOwnsMoon = this.#state.lightEffectEnabled && this.#state.nightViewEnabled
+            && this.#stage?.enabled === true
+        const shouldShowMoon = effectOwnsMoon
+            && this.#state.moonIntensity > 0
+            && this.#moonAvailable
+
+        if (this.#originalMoon && scene.moon === this.#originalMoon) {
+            this.#originalMoon.show = effectOwnsMoon ? shouldShowMoon : this.#originalMoonVisibility
+            return
+        }
+
+        if (shouldShowMoon && !scene.moon) {
+            this.#createdMoon ??= new this.#Cesium.Moon()
+            scene.moon = this.#createdMoon
+        }
+        if (this.#createdMoon && scene.moon === this.#createdMoon) {
+            this.#createdMoon.show = shouldShowMoon
         }
     }
 
@@ -308,6 +482,8 @@ export class CesiumClouds {
             this.#build()
         }
         this.#updateStageEnabled()
+        this.#syncNativeSunVisibility()
+        this.#syncNativeMoonVisibility()
         this.#viewer.scene.requestRender()
         return this
     }
@@ -339,6 +515,22 @@ export class CesiumClouds {
         this.#animationScheduler.destroy()
         this.#removeUpdate?.()
         const viewerAlive = !this.#viewer.isDestroyed?.()
+        if (viewerAlive) this.#solarLight(this.#viewer.scene)
+        this.#water.destroy(viewerAlive ? this.#viewer.scene.globe : undefined)
+        if (viewerAlive && this.#viewer.scene.sun && typeof this.#originalSunVisibility === 'boolean') {
+            this.#viewer.scene.sun.show = this.#originalSunVisibility
+        }
+        if (viewerAlive && this.#originalMoon && this.#viewer.scene.moon === this.#originalMoon
+            && typeof this.#originalMoonVisibility === 'boolean') {
+            this.#originalMoon.show = this.#originalMoonVisibility
+        }
+        if (viewerAlive && this.#createdMoon) {
+            if (this.#viewer.scene.moon === this.#createdMoon) {
+                this.#viewer.scene.moon = undefined
+            }
+            this.#createdMoon.destroy()
+            this.#createdMoon = null
+        }
         if (viewerAlive && this.#stage) {
             this.#viewer.scene.postProcessStages.remove(this.#stage)
             this.#viewer.scene.requestRender()

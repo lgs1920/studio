@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-12-01
- * Last modified: 2026-12-26
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -76,14 +76,14 @@ export class TerrainUtils {
             }
 
             // Snow coverage uses terrain normals to distinguish slope and aspect.
-            return CesiumTerrainProvider.fromUrl(theURL, {requestVertexNormals: true})
+            return CesiumTerrainProvider.fromUrl(theURL, {requestWaterMask: true, requestVertexNormals: true})
         }
 
         if (theEntity.terrainType === TERRAIN_FROM_CESIUM) {
             const resource = await IonLayerUtils.ionResourceFromAssetId(theEntity.assetId ?? 1)
             return CesiumTerrainProvider.fromUrl(resource, {
                 // Snow coverage uses terrain normals to distinguish slope and aspect.
-                requestVertexNormals: true,
+                requestWaterMask: true, requestVertexNormals: true,
             })
         }
 

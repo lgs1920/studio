@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -38,6 +38,14 @@
 .cloud-settings-content {
     flex: 1 1 auto;
     min-height: 0;
+}
+
+.cloud-light-section {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: var(--lgs-gutter-s);
 }
 
 .weather-settings-panel {

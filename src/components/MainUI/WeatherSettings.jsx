@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-30
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -24,6 +24,7 @@ import { normalizeAppCloudSettings } from '@Core/ui/AppCloudSettings'
 import { normalizeAppFogSettings } from '@Core/ui/AppFogSettings'
 import { WEATHER_SETTINGS_DRAWER } from '@Core/constants'
 import {
+    APP_RELIEF_SHADOW_INTENSITY_RANGE_PERCENT, APP_RELIEF_SHADOW_INTENSITY_STEP_PERCENT,
     APP_FOG_BLEND_STEP, APP_FOG_FADE_HEIGHT_RANGE_M, APP_FOG_FADE_HEIGHT_STEP_M, APP_FOG_HEIGHT_RANGE_M,
     APP_FOG_HEIGHT_STEP_M, APP_FOG_MIN_BAND_HEIGHT, getAppFogFadeLimits,
     APP_SNOW_COVERAGE_RANGE_PERCENT, APP_SNOW_COVERAGE_STEP_PERCENT,
@@ -35,6 +36,7 @@ import {
     snowDepthCmToCoveragePercent,
 } from '@Core/ui/AppWeatherSettings'
 import { UI_ACTIONS, UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
+import {applyAppReliefShadowSettings} from '@Utils/cesium/ReliefShadowUtils'
 import {
     cancelJourneySnowPreview, finishJourneySnowPreview, previewJourneySnowSettings,
 } from '@Core/ui/JourneySnowFilter'
@@ -46,8 +48,8 @@ import {
 } from '@Core/ui/JourneyCloudPreview'
 import { ELEVATION_UNITS, INTERNATIONAL, UnitUtils } from '@Utils/UnitUtils'
 import {
-    WaButton, WaCallout, WaCard, WaIcon, WaNumberInput, WaSlider, WaSwitch, WaTab, WaTabGroup, WaTabPanel,
-    WaTooltip,
+    WaButton, WaCallout, WaCard, WaDivider, WaIcon, WaNumberInput, WaSlider, WaSwitch, WaTab, WaTabGroup,
+    WaTabPanel, WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
 import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
@@ -63,6 +65,16 @@ const TabPanel = WaTabPanel ?? 'wa-tab-panel'
 const formatWeatherValue = (value, unit) => {
     const formatted = new Intl.NumberFormat('en-US').format(Number(value) || 0)
     return ['°', '%'].includes(unit) ? `${formatted}${unit}` : `${formatted} ${unit}`
+}
+
+/** Read a finite numeric value from a Web Awesome weather control event. */
+const getWeatherControlNumber = event => {
+    const rawValue = event?.detail?.value ?? event?.target?.value
+    if (rawValue === '' || rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+        return null
+    }
+
+    return Number(rawValue)
 }
 
 /** Return the selected white-to-gray tint mix for the slider tooltip background. */
@@ -211,6 +223,58 @@ export const WeatherControls = () => {
             } else {
                 setActiveTab('fog')
             }
+        }
+    }
+
+    /** Persist one relief-shadow setting and apply it to the active Cesium scene. */
+    const updateReliefShadowSettings = patch => {
+        updateSettings('reliefShadows', patch)
+        applyAppReliefShadowSettings(
+            lgs.scene,
+            normalizeAppWeatherSettings(lgs.settings.ui.weather).reliefShadows,
+        )
+    }
+
+    /** Restore the persisted relief-shadow settings after cancelling slider input. */
+    const restoreReliefShadowSettings = () => applyAppReliefShadowSettings(
+        lgs.scene,
+        normalizeAppWeatherSettings(lgs.settings.ui.weather).reliefShadows,
+    )
+
+    /** Preview relief-shadow strength without persisting an unfinished slider edit. */
+    const previewReliefShadowIntensity = event => {
+        const intensityPercent = getWeatherControlNumber(event)
+        if (intensityPercent === null) {
+            restoreReliefShadowSettings()
+            return
+        }
+
+        applyAppReliefShadowSettings(lgs.scene, {
+            ...settings.reliefShadows,
+            intensityPercent,
+        })
+    }
+
+    /** Commit relief-shadow strength after the slider value changes. */
+    const setReliefShadowIntensity = event => {
+        const intensityPercent = getWeatherControlNumber(event)
+        if (intensityPercent === null) {
+            restoreReliefShadowSettings()
+            return
+        }
+
+        updateReliefShadowSettings({intensityPercent})
+    }
+
+    /** Toggle terrain relief shadows independently from cloud sunlight effects. */
+    const setReliefShadowsEnabled = event => {
+        updateReliefShadowSettings({enabled: event?.target?.checked === true})
+    }
+
+    /** Restore the current shadow strength when Escape cancels slider input. */
+    const handleReliefShadowIntensityKeyDown = event => {
+        if (event.key === 'Escape') {
+            restoreReliefShadowSettings()
         }
     }
 
@@ -477,7 +541,6 @@ export const WeatherControls = () => {
         const activeTabIsDisabled = (activeTab === 'snow' && !snow.enabled)
             || (activeTab === 'fog' && settings.cloud.enabled)
             || (activeTab === 'cloud' && fog.enabled)
-            || (activeTab === 'sun' && !settings.cloud.lightEffectEnabled)
         if (!activeTabIsDisabled) {
             return
         }
@@ -491,7 +554,7 @@ export const WeatherControls = () => {
         } else {
             setActiveTab('fog')
         }
-    }, [activeTab, snow.enabled, fog.enabled, settings.cloud.enabled, settings.cloud.lightEffectEnabled])
+    }, [activeTab, snow.enabled, fog.enabled, settings.cloud.enabled])
 
     return (
         <div className="weather-settings-content weather-settings-panel">
@@ -545,7 +608,7 @@ export const WeatherControls = () => {
                         />
                     </span>
                 </Tab>
-                <Tab slot="nav" panel="sun" disabled={!settings.cloud.lightEffectEnabled}>Sun</Tab>
+                <Tab slot="nav" panel="sun">Light effects</Tab>
                 <TabPanel name="snow">
                     <div className="weather-settings-tab-scroll">
                         <LGSScrollbars>
@@ -848,8 +911,39 @@ export const WeatherControls = () => {
                 <TabPanel name="sun">
                     <div className="weather-settings-tab-scroll">
                         <LGSScrollbars>
+                            <WaCard className="weather-settings-card" appearance="plain">
+                                <div className="weather-settings-controls">
+                                    <WeatherEnableSwitch
+                                        id="weather-enable-relief-shadows"
+                                        label={UI_ACTIONS.enableReliefShadows.label}
+                                        checked={settings.reliefShadows.enabled}
+                                        onChange={setReliefShadowsEnabled}
+                                    />
+                                    <WaSlider
+                                        className="weather-settings-slider"
+                                        label="Shadow intensity"
+                                        label-at-start
+                                        size="s"
+                                        min={APP_RELIEF_SHADOW_INTENSITY_RANGE_PERCENT[0]}
+                                        max={APP_RELIEF_SHADOW_INTENSITY_RANGE_PERCENT[1]}
+                                        step={APP_RELIEF_SHADOW_INTENSITY_STEP_PERCENT}
+                                        value={settings.reliefShadows.intensityPercent}
+                                        disabled={!settings.reliefShadows.enabled}
+                                        withTooltip
+                                        tooltipPlacement="top"
+                                        valueFormatter={value => formatWeatherValue(value, '%')}
+                                        onInput={previewReliefShadowIntensity}
+                                        onChange={setReliefShadowIntensity}
+                                        onBlur={restoreReliefShadowSettings}
+                                        onPointerCancel={restoreReliefShadowSettings}
+                                        onKeyDown={handleReliefShadowIntensityKeyDown}
+                                    />
+                                </div>
+                            </WaCard>
+                            <WaDivider className="weather-settings-divider"/>
                             <CloudSunControls
                                 cloud={settings.cloud}
+                                disabled={!settings.cloud.lightEffectEnabled}
                                 onInput={previewCloudInput}
                                 onUpdate={commitCloudInput}
                                 onCancelInput={clearCloudInputPreview}
