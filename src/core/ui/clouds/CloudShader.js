@@ -393,10 +393,10 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     else if (kind > 4.5) viewSigma *= 0.55;
     float alpha = 1.0 - exp(-rho * viewSigma * ds);
     float sunUp = dot(up, u_sun);
-    float sun = u_daylightEffectEnabled
-      * exp(-rho * SIGMA * min(ds, 280.0) * 0.75)
+    float sun = exp(-rho * SIGMA * min(ds, 280.0) * 0.75)
       * smoothstep(0.0, 0.07, sunUp);
-    vec3 ambient = vec3(0.58, 0.65, 0.76) * (0.65 + 0.35 * (1.0 - rho));
+    // Keep ordinary daylight neutral. The optional solar effect only tints the light near dawn and dusk.
+    vec3 ambient = vec3(0.88, 0.91, 0.95) * (0.78 + 0.22 * (1.0 - rho));
     float lunarNight = 1.0 - smoothstep(-0.12, 0.08, sunUp);
     float moonAboveHorizon = smoothstep(-0.04, 0.12, dot(up, u_moonDirection));
     float moonlight = u_nightViewEnabled * u_moonIntensity * u_moonPhase * lunarNight * moonAboveHorizon;
@@ -430,6 +430,18 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     light += lowSun * mix(vec3(1.0), selectedSunColor, u_solarWarmth)
       * (0.12 + rim * mix(0.32, 0.76, u_sunEffectMode));
     light *= mix(vec3(1.0), vec3(1.0, 0.76, 0.68), lowSun * u_solarWarmth);
+    // Dense clouds block the last direct rays while thin undersides catch the light.
+    float duskLight = lowSun * u_sunEffectMode * u_solarWarmth;
+    float underside = (1.0 - heightFraction) * sparseCloudMix;
+    float backlight = 1.0 - smoothstep(0.0, radians(38.0), sunSeparation);
+    vec3 ember = mix(selectedSunColor, vec3(1.0, 0.69, 0.22), backlight * 0.78);
+    light *= mix(vec3(1.0), vec3(0.27, 0.23, 0.38), duskLight * (1.0 - sparseCloudMix));
+    light += duskLight * ember * (0.32 * underside + 0.82 * cloudEdge * backlight);
+    // First light reaches thin cloud edges before the valley floor.
+    float dawnLight = lowSun * (1.0 - u_sunEffectMode) * u_solarWarmth;
+    vec3 pearl = mix(vec3(1.0, 0.47, 0.42), vec3(1.0, 0.84, 0.49), smoothstep(-0.02, 0.08, sunUp));
+    light *= mix(vec3(1.0), vec3(0.52, 0.59, 0.79), dawnLight * (1.0 - sparseCloudMix));
+    light += dawnLight * pearl * (0.55 * underside + cloudEdge * (0.3 + backlight));
     float lowSunIridescence = 1.0 - smoothstep(0.18, 0.42, abs(sunUp));
     float iridescentStrength = min(1.0, u_iridescence * 1.5 * thinCloud * nearSun * cloudEdge * lowSunIridescence);
     float spectralPhase = sunSeparation * 96.0 + heightFraction * 3.7;
@@ -594,6 +606,28 @@ void main() {
           horizon * (0.52 + 0.48 * facing));
         sky = mix(sky, tint, u_solarScattering * facing * veil * 0.45);
         sky += horizon * u_solarHaze * vec3(0.13, 0.11, 0.09);
+        // A narrow coral horizon gives way to amber, then violet and deep blue.
+        float evening = u_sunEffectMode * warmth;
+        float late = 1.0 - smoothstep(radians(-2.0), radians(6.0), sunElevation);
+        float arc = exp(-sunSeparation * (2.1 - u_solarSpread));
+        float belt = exp(-height / radians(6.0 + 8.0 * u_solarHaze));
+        vec3 zenith = mix(vec3(0.19, 0.31, 0.43), vec3(0.035, 0.055, 0.16), late);
+        vec3 violet = mix(zenith, vec3(0.51, 0.23, 0.39), veil * late);
+        vec3 amber = mix(vec3(1.0, 0.62, 0.19), vec3(1.0, 0.29, 0.17), late);
+        amber = mix(amber, dusk, 0.28 + 0.52 * (1.0 - u_sunsetMix));
+        vec3 afterglow = mix(violet, amber, belt * (0.45 + 0.55 * arc));
+        afterglow += vec3(0.52, 0.34, 0.12) * arc * veil * u_solarScattering;
+        sky = mix(sky, afterglow, evening * 0.89);
+        // The rose band recedes as the rising sun illuminates the blue sky.
+        float morning = 1.0 - u_sunEffectMode;
+        float rise = smoothstep(radians(-3.0), radians(7.0), sunElevation);
+        vec3 blue = mix(vec3(0.22, 0.29, 0.51), vec3(0.035, 0.46, 0.71), rise);
+        vec3 peach = mix(vec3(1.0, 0.43, 0.38), vec3(1.0, 0.79, 0.38), rise);
+        vec3 mist = mix(vec3(0.74, 0.76, 0.87), vec3(1.0, 0.92, 0.73), arc * warmth);
+        vec3 morningSky = mix(blue, mist, exp(-height / radians(13.0 + 9.0 * u_solarHaze)));
+        morningSky = mix(morningSky, peach, horizon * warmth * (0.55 + 0.45 * facing));
+        morningSky += vec3(0.42, 0.29, 0.12) * arc * veil * u_solarScattering;
+        sky = mix(sky, morningSky, morning * 0.9);
         scene.rgb = mix(scene.rgb, sky, min(1.0, lowSunWindow * (0.42 + mix(0.94, 0.56, u_sunEffectMode) * veil)));
 
         // Chord length retains precision across the small disk. Compress its vertical axis near the horizon.
@@ -610,6 +644,29 @@ void main() {
         float glow = 0.48 * exp(-distanceRatio) + 0.2 * exp(-0.23 * distanceRatio);
         vec3 halo = sunColor * glow * lowSunWindow * u_solarHalo * (0.4 + 0.6 * daylight);
         vec3 diskColor = mix(vec3(1.0, 0.97, 0.9), sunColor, lowSunWindow);
+        // Keep a white-hot center inside the orange limb and diffuse aureole.
+        diskColor = mix(diskColor, vec3(1.0, 0.99, 0.84), evening * limb * lowSunWindow);
+        halo += vec3(1.0, 0.63, 0.21) * evening * u_solarHalo * lowSunWindow
+          * (0.54 * exp(-distanceRatio * 3.2) + 0.22 * exp(-distanceRatio * 0.44));
+        diskColor = mix(diskColor, vec3(1.0, 0.99, 0.94), morning * limb * lowSunWindow);
+        halo += vec3(1.0, 0.84, 0.49) * morning * lowSunWindow * u_solarHalo
+          * (0.86 * exp(-distanceRatio * 2.0) + 0.38 * exp(-distanceRatio * 0.34));
+        // Sample cloud transmission along the projected sunlight path. Cloud gaps transmit more light.
+        if (morning > 0.5 && lowSunWindow > 0.001 && sunSeparation < radians(32.0) && u_solarScattering > 0.0) {
+          vec4 clip = czm_projection * vec4(transpose(u_eyeToWorld) * u_sun, 0.0);
+          vec2 sunUV = clip.xy / max(clip.w, 0.0001) * 0.5 + 0.5;
+          if (clip.w > 0.0 && all(greaterThan(sunUV, vec2(0.0))) && all(lessThan(sunUV, vec2(1.0)))
+              && surfaceDistance(sunUV) > 1e19) {
+            float openPath = 0.0;
+            float clearSun = 1.0 - texture(u_volume, sunUV).a;
+            for (int i = 0; i < 10; ++i) {
+              vec2 probe = mix(sunUV, uv, (float(i) + 0.5) * 0.1);
+              openPath += (1.0 - texture(u_volume, probe).a) * 0.1;
+            }
+            float shafts = openPath * clearSun * (1.0 - smoothstep(0.0, radians(32.0), sunSeparation));
+            halo += vec3(1.0, 0.81, 0.46) * shafts * lowSunWindow * u_solarScattering * u_solarHalo * 0.65;
+          }
+        }
         scene.rgb = mix(scene.rgb, diskColor * (1.14 + 0.52 * limb), disk * u_solarDisk * u_solarIntensity) + halo;
       }
       scene.rgb += auroraSkyRadiance(ray, cameraUp, sunElevation, viewElevation);
@@ -674,8 +731,18 @@ void main() {
         }
         // Aerial perspective builds with distance, even when slope lighting is disabled.
         vec3 air = mix(vec3(0.49, 0.57, 0.76), terrainTone, sunHalo * u_solarWarmth);
+        // Warm haze separates distant ridges while the foreground stays in silhouette.
+        float duskAir = u_sunEffectMode * u_solarWarmth * sunHalo;
+        air = mix(air, vec3(0.93, 0.39, 0.23), duskAir * 0.7);
+        scene.rgb *= 1.0 - 0.24 * duskAir * lowSunWindow * u_solarTerrain * (1.0 - distanceFade);
+        // Backlit mist settles below the crests and builds over successive valleys.
+        float valley = 1.0 - smoothstep(0.0, 1150.0, terrainHeight);
+        float dawnAir = (1.0 - u_sunEffectMode) * sunHalo * u_solarWarmth;
+        vec3 firstLight = mix(vec3(1.0, 0.49, 0.38), vec3(1.0, 0.78, 0.34), daylight);
+        float fogPath = (1.0 - exp(-dist / 9000.0)) * (0.23 + 0.58 * valley);
+        scene.rgb = mix(scene.rgb, firstLight, dawnAir * fogPath * lowSunWindow * u_solarHaze * u_solarScattering);
         float scatter = lowSunWindow * u_solarScattering * distanceFade * horizonBand;
-        scene.rgb = mix(scene.rgb, air, scatter * (0.16 + 0.34 * sunHalo) * (0.6 + u_solarHaze));
+        scene.rgb = mix(scene.rgb, air, scatter * (0.16 + 0.34 * sunHalo + 0.22 * duskAir) * (0.6 + u_solarHaze));
       }
       vec3 surfacePosition = u_camera * A + viewRay(uv) * dist;
       scene.rgb += auroraGroundRadiance(sunElevation);

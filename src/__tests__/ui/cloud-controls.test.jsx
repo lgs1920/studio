@@ -271,6 +271,24 @@ describe('cloud controls', () => {
         expect(screen.getByRole('button', {name: 'Hide Cirrus layer 2'})).toBeTruthy()
     })
 
+    it('restores independent solar bearings and elevations when switching modes', () => {
+        render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
+        const mode = screen.getByRole('combobox', {name: 'Sun effect'})
+        const azimuth = screen.getByRole('slider', {name: 'Sun azimuth'})
+        const elevation = screen.getByRole('slider', {name: 'Sun elevation'})
+        expect([azimuth.value, elevation.value]).toEqual(['270', '2'])
+        fireEvent.change(azimuth, {target: {value: '245'}})
+        fireEvent.change(elevation, {target: {value: '-1'}})
+        fireEvent.change(mode, {target: {value: 'sunrise'}})
+        expect([azimuth.value, elevation.value]).toEqual(['90', '4'])
+        fireEvent.change(azimuth, {target: {value: '110'}})
+        fireEvent.change(elevation, {target: {value: '7'}})
+        fireEvent.change(mode, {target: {value: 'sunset'}})
+        expect([azimuth.value, elevation.value]).toEqual(['245', '-1'])
+        fireEvent.change(mode, {target: {value: 'sunrise'}})
+        expect([azimuth.value, elevation.value]).toEqual(['110', '7'])
+    })
+
     it('remembers the four light propagation sliders separately for dawn and dusk', () => {
         render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
         const mode = screen.getByRole('combobox', {name: 'Sun effect'})

@@ -55,9 +55,17 @@ czm_material solarWater(czm_materialInput terrain, czm_material base) {
           * alignment * smoothstep(-0.012, 0.018, elevation);
         float ripple = sin(dot(world, vec3(0.027, 0.039, 0.061)) + reflectionTime * 1.6)
           * sin(dot(world, vec3(-0.036, 0.017, 0.046)) - reflectionTime);
-        vec3 tint = mix(vec3(1.0, 0.68, 0.55), vec3(1.0, 0.38, 0.09), reflectionEvening);
+        vec3 dawnTint = mix(vec3(1.0, 0.55, 0.48), vec3(1.0, 0.84, 0.46), smoothstep(-0.02, 0.09, elevation));
+        vec3 tint = mix(dawnTint, vec3(1.0, 0.38, 0.09), reflectionEvening);
         vec3 sky = mix(vec3(0.24, 0.42, 0.65), tint, reflectionWarmth * (0.32 + 0.68 * alignment));
         float glint = streak * (0.7 + 0.3 * ripple);
+        // Break the sunset path into bright crests and dark troughs, fading subpixel waves.
+        float phase = dot(world, vec3(0.084, -0.21, 0.16)) + ripple * 2.8 + reflectionTime;
+        float detail = 1.0 - smoothstep(8.0, 65.0, length(terrain.positionToEyeEC) * 0.001);
+        float crest = smoothstep(-0.4, 0.65, ripple + 0.55 * sin(phase));
+        float glitter = mix(0.55, 0.12 + 0.88 * crest, detail);
+        glint = mix(glint, streak * glitter, mix(0.55, 1.0, reflectionEvening));
+        sky = mix(sky, vec3(0.055, 0.085, 0.19), reflectionEvening * (0.68 - 0.36 * alignment));
         base.diffuse = mix(sky, mix(vec3(1.0), tint, reflectionWarmth * 0.6) * 1.6, glint);
         base.alpha = terrain.waterMask * reflectionPower * twilight * min(1.0, 0.28 * grazing + glint);
     }

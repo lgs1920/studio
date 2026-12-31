@@ -18,7 +18,7 @@ import {
     CLOUD_AURORA_COLOR_MODES, CLOUD_KINDS, CLOUD_QUALITY, CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS,
     MAX_TOTAL_CLOUD_LAYERS, SOLAR_FIELDS, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
     makeCloudLayer, makeCloudScene,
-    nextCloudLayerSeed, normalizeCloudWindDirection, sortCloudLayersByBase,
+    nextCloudLayerSeed, normalizeCloudWindDirection, solarPositionForMode, sortCloudLayersByBase,
 } from '@Core/ui/clouds/CloudState'
 import { resolveCloudControlUnits } from '@Core/ui/clouds/CloudControlUnits'
 import { UI_ACTIONS, UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
@@ -781,7 +781,7 @@ export const CloudSunControls = ({cloud, onInput, onUpdate, onCancelInput, disab
     const setSunEffectMode = event => {
         const mode = getCloudControlValue(event)
         if (Object.hasOwn(CLOUD_SUN_EFFECT_MODES, mode)) {
-            onUpdate({sunEffectMode: mode})
+            onUpdate({sunEffectMode: mode, ...solarPositionForMode(cloud, mode)})
         }
     }
 

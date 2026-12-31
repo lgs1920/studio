@@ -204,6 +204,18 @@ describe('volumetric cloud rendering settings', () => {
         expect(volumeShader).toContain('float thinCloud = step(2.5, cloudKind) * (1.0 - step(4.5, cloudKind))')
     })
 
+    it('migrates shared western coordinates and keeps both positions after reload', () => {
+        const dawn = normalizeAppCloudSettings({sunEffectMode: 'sunrise', sunAzimuth: 252, sunElevation: 1})
+        expect(dawn).toMatchObject({sunAzimuth: 90, sunElevation: 4, sunsetAzimuth: 252, sunsetElevation: 1})
+        const adjusted = normalizeAppCloudSettings({...dawn, sunAzimuth: 95, sunElevation: 6})
+        expect(normalizeAppCloudSettings(JSON.parse(JSON.stringify(adjusted)))).toMatchObject({
+            sunriseAzimuth: 95, sunriseElevation: 6, sunsetAzimuth: 252, sunsetElevation: 1,
+        })
+        expect(normalizeAppCloudSettings({sunAzimuth: 225, sunElevation: 32})).toMatchObject({
+            sunAzimuth: 270, sunElevation: 2,
+        })
+    })
+
     it('keeps dawn and dusk settings independent across weather reloads', () => {
         const saved = normalizeAppCloudSettings({sunsetWarmth: 0.65, sunriseDisk: 2, sunsetHaze: -1})
         expect(saved).toMatchObject({sunsetIntensity: 0.65, sunriseDisk: 1, sunsetHaze: 0})

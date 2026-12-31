@@ -84,8 +84,8 @@ export const CLOUD_SUNSET_TONES = Object.freeze({
 })
 /** Supported daylight appearance modes and their stable shader identifiers. */
 export const CLOUD_SUN_EFFECT_MODES = Object.freeze({
-    sunrise: Object.freeze({label: 'Sunrise', shaderValue: 0}),
-    sunset: Object.freeze({label: 'Sunset', shaderValue: 1}),
+    sunrise: Object.freeze({label: 'Sunrise', shaderValue: 0, azimuth: 90, elevation: 4}),
+    sunset: Object.freeze({label: 'Sunset', shaderValue: 1, azimuth: 270, elevation: 2}),
 })
 /** Shared percentage controls with separate dawn and dusk defaults. */
 export const SOLAR_FIELDS = Object.freeze([
@@ -101,13 +101,34 @@ export const SOLAR_FIELDS = Object.freeze([
     {suffix: 'Scattering', propagation: true, label: 'Atmospheric scattering', sunrise: 0.5, sunset: 0.75},
 ])
 
-/** Preserve the former warmth slider as intensity for legacy sunset preferences. */
+/** Resolve the stored position for one mode, including legacy shared coordinates. */
+export const solarPositionForMode = (source, mode) => {
+    const defaults = CLOUD_SUN_EFFECT_MODES[mode]
+    // Older preferences shared one position, even when sunrise was selected in the west.
+    const shared = source.sunriseAzimuth == null && source.sunsetAzimuth == null
+    const legacyDefault = shared && source.sunAzimuth === 225 && source.sunElevation === 32
+    const selected = source.sunEffectMode === 'sunrise' ? 'sunrise' : 'sunset'
+    const owner = shared && source.sunAzimuth > 180 ? 'sunset' : selected
+    const active = mode === owner && !legacyDefault
+    const azimuth = active ? source.sunAzimuth : undefined
+    const elevation = active ? source.sunElevation : undefined
+    return {
+        sunAzimuth: clampCloudNumber(azimuth ?? source[mode + 'Azimuth'], 0, 360, defaults.azimuth),
+        sunElevation: clampCloudNumber(elevation ?? source[mode + 'Elevation'], -18, 85, defaults.elevation),
+    }
+}
+
+/** Persist both positions and retain the original warmth fallback for legacy settings. */
 export const solarSettings = (source = {}) => Object.fromEntries(
-    Object.keys(CLOUD_SUN_EFFECT_MODES).flatMap(mode => SOLAR_FIELDS.map(field => {
-        const key = mode + field.suffix
-        const value = source[key] ?? (key === 'sunsetIntensity' ? source.sunsetWarmth : undefined)
-        return [key, clampCloudNumber(value, 0, 1, field[mode])]
-    })),
+    Object.keys(CLOUD_SUN_EFFECT_MODES).flatMap(mode => {
+        const {sunAzimuth, sunElevation} = solarPositionForMode(source, mode)
+        const controls = SOLAR_FIELDS.map(field => {
+            const key = mode + field.suffix
+            const value = source[key] ?? (key === 'sunsetIntensity' ? source.sunsetWarmth : undefined)
+            return [key, clampCloudNumber(value, 0, 1, field[mode])]
+        })
+        return [[mode + 'Azimuth', sunAzimuth], [mode + 'Elevation', sunElevation], ...controls]
+    }),
 )
 
 /** Supported aurora palettes and their stable shader mode identifiers. */
@@ -223,8 +244,7 @@ export const makeCloudScene = (name = 'mixed') => {
         shadows: false,
         playing: true,
         speed: 1,
-        sunAzimuth: 225,
-        sunElevation: 32,
+        ...solarPositionForMode({}, 'sunset'),
         daylightEnabled: true,
         sunEffectMode: 'sunset',
         nightViewEnabled: false,
@@ -263,6 +283,7 @@ export const normalizeCloudState = (raw = {}) => {
         usedIds.add(layer.id)
     }
 
+    const sunEffectMode = source.sunEffectMode === 'sunrise' ? 'sunrise' : 'sunset'
     const nightViewEnabled = source.nightViewEnabled === true
     const daylightEnabled = source.daylightEnabled === undefined
         ? !nightViewEnabled
@@ -278,12 +299,9 @@ export const normalizeCloudState = (raw = {}) => {
         shadows: source.shadows === true,
         playing: source.playing !== false,
         speed: clampCloudNumber(source.speed, 0, 30, defaults.speed),
-        sunAzimuth: clampCloudNumber(source.sunAzimuth, 0, 360, defaults.sunAzimuth),
-        sunElevation: clampCloudNumber(source.sunElevation, -18, 85, defaults.sunElevation),
+        ...solarPositionForMode(source, sunEffectMode),
         daylightEnabled,
-        sunEffectMode: typeof source.sunEffectMode === 'string' && Object.hasOwn(CLOUD_SUN_EFFECT_MODES, source.sunEffectMode)
-            ? source.sunEffectMode
-            : defaults.sunEffectMode,
+        sunEffectMode,
         nightViewEnabled,
         auroraEnabled: nightViewEnabled && source.auroraEnabled === true,
         ...solarSettings(source),
