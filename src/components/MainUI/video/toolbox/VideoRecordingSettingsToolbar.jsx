@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -36,6 +36,7 @@ import {
 import {
     normalizeBasicReplayDuration,
     BASIC_REPLAY_DURATIONS,
+    normalizeJourneyReplayNightSettings,
     toGlobalReplayCameraSettings,
 } from '@Core/ui/replay/JourneyReplayProgressionStyle'
 import {
@@ -64,6 +65,8 @@ import {
     syncJourneyBasicReplayDuration,
     syncJourneyBasicReplayEndFocus,
     syncJourneyBasicReplayWidgetVisibility,
+    flushJourneyReplayNightSettingsPersistence,
+    syncJourneyReplayNightSettings,
 } from '@Core/ui/replay/ReplayUserModes'
 import {
     WaButton,
@@ -87,6 +90,7 @@ import {BasicReplayWidgetSettings} from './BasicReplayWidgetSettings'
 import {BasicReplaySamplingSettings} from './BasicReplaySamplingSettings'
 import {BasicReplayAppearanceSettings} from './BasicReplayAppearanceSettings'
 import {BasicReplayPOISettings} from './BasicReplayPOISettings'
+import {ReplayNightSettingsControls} from '@Components/JourneyReplay/ReplayNightSettingsControls'
 import '../style.css'
 
 const RATIO_POPUP = 'ratio'
@@ -149,6 +153,10 @@ export const VideoRecordingSettingsToolbar = memo(({
     const basicSettingsDrawerOpen = drawers.open === BASIC_REPLAY_SETTINGS_DRAWER
     const compactReplaySettings = basicPreparation || timelineSettings
     const basicJourney = main?.theJourney ?? currentReplayJourney()
+    const nightReplay = normalizeJourneyReplayNightSettings(
+        basicJourney?.replay?.nightReplay ?? replay.nightReplay,
+    )
+    const hasJourney = Boolean(basicJourney?.slug)
     const basicSummary = resolveBasicReplayPreparationVideoSummary({
         journey: basicJourney,
         replay,
@@ -385,6 +393,25 @@ export const VideoRecordingSettingsToolbar = memo(({
         }
         $replay.duration = duration
     }, [$replay])
+
+    /** Persist night lighting on the active Journey and refresh the Replay render. */
+    const handleNightReplaySettingsChange = useCallback(updates => {
+        const journey = currentReplayJourney()
+        const currentSettings = normalizeJourneyReplayNightSettings(journey?.replay?.nightReplay)
+        const nextSettings = syncJourneyReplayNightSettings({...currentSettings, ...updates}, journey)
+        if (!nextSettings) {
+            return
+        }
+
+        $replay.nightReplay = nextSettings
+        __.ui.replay?.refresh?.({camera: false})
+        lgs.scene?.requestRender?.()
+    }, [$replay])
+
+    /** Finish a pending Journey write when a night control is committed. */
+    const handleNightReplaySettingsCommit = useCallback(() => {
+        flushJourneyReplayNightSettingsPersistence(currentReplayJourney())
+    }, [])
 
     /** Persist Basic Replay end-focus settings globally and on the active Journey. */
     const updateBasicEndFocus = useCallback(updates => {
@@ -670,6 +697,17 @@ export const VideoRecordingSettingsToolbar = memo(({
                         </section>
                     </WaTabPanel>
                 </WaTabGroup>
+            )}
+            {basicPreparation && (
+                <>
+                    <WaDivider className="basic-replay-settings-divider"/>
+                    <ReplayNightSettingsControls
+                        settings={nightReplay}
+                        disabled={!hasJourney}
+                        onSettingsChange={handleNightReplaySettingsChange}
+                        onSettingsCommit={handleNightReplaySettingsCommit}
+                    />
+                </>
             )}
         </div>
     )

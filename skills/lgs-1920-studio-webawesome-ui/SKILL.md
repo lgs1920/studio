@@ -50,6 +50,8 @@ documented size values `xs`, `s`, `m`, `l`, and `xl` where supported.
 
 Use `label-at-start` for every labeled Web Awesome form control by default, including inputs, number inputs, selects, switches, sliders, and groups. Supply the visible label through the component's `label` property or label slot. Choose another placement only when the component's established design requires it.
 
+Every switch label must be clickable and toggle its switch. Put the visible label inside the `WaSwitch` label slot whenever possible. If the design places the visible label outside the switch, give the switch a stable `id`, associate the label with it, and forward label clicks to `switch.click()` with the browser's default label action prevented so the switch never toggles twice. Do not leave a visible heading beside a switch that is only labelled by hidden text.
+
 For a compact `wa-switch[label-at-start]` whose toggle should sit directly beside its label, add the `width-auto` attribute. If the row still needs a fixed or half-width column, apply that width to a wrapper and keep the switch itself compact.
 
 Use the shared `half-width` class for a control intended to take half of its available row. To place two controls side by side at 50% each, use an equal two-column layout and apply `half-width` to both controls. Check the Web Awesome parts and component-scoped CSS so `label-at-start` does not accidentally shrink a control within its column.

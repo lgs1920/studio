@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-25
+ * Last modified: 2026-12-31
  *
  *
  * Copyright © 2026 LGS1920
@@ -17,7 +17,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
-import {Children, cloneElement} from 'react'
+import {Children, cloneElement, useEffect, useRef} from 'react'
 import {BASIC_REPLAY_SETTINGS_DRAWER} from '@Core/constants'
 
 vi.mock('@Components/LGSPopup', () => ({
@@ -63,9 +63,32 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
         )
     },
     /** Render a native range input for Basic Replay slider interactions. */
-    WaSlider: ({'aria-label': ariaLabel, disabled, max, min, onChange, step, value}) => (
-        <input type="range" aria-label={ariaLabel} disabled={disabled} max={max} min={min} step={step} value={value} onChange={onChange}/>
-    ),
+    WaSlider: ({'aria-label': ariaLabel, disabled, label, max, min, onChange, onInput, step, value}) => {
+        const _slider = useRef(null)
+
+        useEffect(() => {
+            const element = _slider.current
+            if (!element || !onChange) {
+                return undefined
+            }
+            element.addEventListener('change', onChange)
+            return () => element.removeEventListener('change', onChange)
+        }, [onChange])
+
+        return (
+            <input
+                ref={_slider}
+                type="range"
+                aria-label={ariaLabel ?? label}
+                disabled={disabled}
+                max={max}
+                min={min}
+                step={step}
+                value={value}
+                onInput={onInput}
+            />
+        )
+    },
     /** Render the tab navigation control for toolbar tests. */
     WaTab: ({children, panel, slot}) => (
         <button type="button" data-panel={panel} data-slot={slot}>{children}</button>
@@ -376,6 +399,57 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(globalThis.lgs.settings.ui.replay.basic.camera.cameraAngle).toBe(0)
         expect(globalThis.lgs.settings.ui.replay).not.toHaveProperty('duration')
         expect(globalThis.lgs.stores.replay.duration).toBe(20)
+    })
+
+    it('shows Journey-owned night lighting controls at the bottom of the Basic Replay settings drawer', async () => {
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+        globalThis.lgs.stores.ui.drawers.open = BASIC_REPLAY_SETTINGS_DRAWER
+        globalThis.lgs.theJourney.replay = {basic: {}}
+        globalThis.lgs.stores.main = proxy({theJourney: globalThis.lgs.theJourney})
+        let persistedReplay
+        globalThis.lgs.theJourney.persistToDatabase = vi.fn(() => {
+            persistedReplay = JSON.parse(JSON.stringify(globalThis.lgs.theJourney.replay))
+            return Promise.resolve()
+        })
+
+        render(<VideoRecordingSettingsToolbar/>)
+
+        const nightSwitch = screen.getByLabelText('Night replay')
+        expect(nightSwitch.checked).toBe(false)
+        await act(async () => fireEvent.click(nightSwitch))
+
+        expect(globalThis.lgs.theJourney.replay.nightReplay).toEqual({
+            enabled: true,
+            intensity: 60,
+            beamIntensity: 100,
+            beamDiameterMeters: 300,
+            traceBrightness: 60,
+            moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+        })
+        const diameterSlider = screen.getByLabelText('Projector diameter (m)')
+        expect(diameterSlider.min).toBe('10')
+        expect(diameterSlider.max).toBe('500')
+        expect(diameterSlider.step).toBe('10')
+        fireEvent.input(screen.getByLabelText('Night intensity'), {target: {value: '82'}})
+        fireEvent.input(screen.getByLabelText('Projector intensity'), {target: {value: '64'}})
+
+        await act(async () => fireEvent.input(diameterSlider, {target: {value: '500'}}))
+        await act(async () => fireEvent.input(diameterSlider, {target: {value: '230'}}))
+        await act(async () => fireEvent.change(diameterSlider, {target: {value: '230'}}))
+
+        expect(globalThis.lgs.theJourney.replay.nightReplay.beamDiameterMeters).toBe(230)
+        expect(globalThis.lgs.theJourney.replay.nightReplay.intensity).toBe(82)
+        expect(globalThis.lgs.theJourney.replay.nightReplay.beamIntensity).toBe(64)
+        expect(globalThis.lgs.stores.replay.nightReplay.beamDiameterMeters).toBe(230)
+        expect(globalThis.lgs.theJourney.persistToDatabase).toHaveBeenCalledTimes(2)
+        expect(persistedReplay.nightReplay).toEqual({
+            enabled: true,
+            intensity: 82,
+            beamIntensity: 64,
+            beamDiameterMeters: 230,
+            traceBrightness: 60,
+            moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+        })
     })
 
     it('includes merged POI slowdowns in the Basic video duration shown before Record', () => {
