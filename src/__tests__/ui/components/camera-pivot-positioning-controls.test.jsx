@@ -15,8 +15,9 @@
  ******************************************************************************/
 
 import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react'
-import {CameraPivotPositioningControls, cameraPivotMovementStep} from '@Components/MainUI/CameraPivotPositioningControls'
+import {CameraPivotPositioningControls} from '@Components/MainUI/CameraPivotPositioningControls'
 import {CameraPositioningSettings} from '@Components/Settings/application/style/CameraPositioningSettings'
+import {cameraPivotMovementStep} from '@Core/ui/CameraPivotMovementStep'
 import {
     clearMainSceneCameraPivot,
     getMainSceneCameraPivot,
@@ -32,8 +33,27 @@ vi.mock('@Components/JourneyReplay/ReplayCameraCamBall', () => ({
 }))
 
 vi.mock('@awesome.me/webawesome/dist/react', () => ({
-    WaButton: ({children, className, disabled, onClick, 'aria-label': ariaLabel}) => (
-        <button className={className} disabled={disabled} aria-label={ariaLabel} onClick={onClick}>
+    WaButton: ({
+        children,
+        className,
+        disabled,
+        onClick,
+        onPointerDown,
+        onPointerUp,
+        onPointerCancel,
+        onLostPointerCapture,
+        'aria-label': ariaLabel,
+    }) => (
+        <button
+            className={className}
+            disabled={disabled}
+            aria-label={ariaLabel}
+            onClick={onClick}
+            onPointerDown={onPointerDown}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerCancel}
+            onLostPointerCapture={onLostPointerCapture}
+        >
             {children}
         </button>
     ),
@@ -131,6 +151,93 @@ describe('camera pivot positioning controls', () => {
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), pivot)).toBe(true)
         expect(persistMainSceneCameraPivot).toHaveBeenCalledOnce()
         expect(syncPreparationCameraComposition).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['Move map pivot up', new Cartesian2(400, 290)],
+        ['Move map pivot down', new Cartesian2(400, 310)],
+        ['Move map pivot left', new Cartesian2(390, 300)],
+        ['Move map pivot right', new Cartesian2(410, 300)],
+    ])('moves the pivot in the requested screen direction: %s', async (label, expectedPosition) => {
+        const {scene, camera} = installCameraContext()
+        const view = render(<CameraPivotPositioningControls/>)
+
+        await act(async () => fireEvent.click(view.getByRole('button', {name: label})))
+
+        expect(getMainSceneCameraPivotScreenPosition(scene, camera)).toEqual(expectedPosition)
+    })
+
+    it('drags from an empty grid cell and clamps the pad to the viewer', () => {
+        installCameraContext()
+        const view = render(<CameraPivotPositioningControls/>)
+        const pad = view.getByRole('group', {name: 'Pivot positioning'})
+        const layer = pad.parentElement
+        pad.setPointerCapture = vi.fn()
+        pad.hasPointerCapture = vi.fn(() => false)
+
+        fireEvent.pointerDown(pad.querySelector('span'), {pointerId: 1, button: 0, clientX: 20, clientY: 280})
+        fireEvent.pointerMove(document.body, {pointerId: 1, clientX: 120, clientY: 380})
+        expect(layer.style.left).toBe('112px')
+        expect(layer.style.top).toBe('374px')
+
+        fireEvent.pointerMove(document.body, {pointerId: 1, clientX: 2000, clientY: 2000})
+        expect(layer.style.left).toBe('676px')
+        expect(layer.style.top).toBe('476px')
+        fireEvent.pointerUp(document.body, {pointerId: 1})
+        fireEvent.pointerMove(document.body, {pointerId: 1, clientX: 80, clientY: 340})
+        expect(layer.style.left).toBe('676px')
+        expect(layer.style.top).toBe('476px')
+    })
+
+    it('does not drag when pointer input begins on an arrow button', () => {
+        installCameraContext()
+        const view = render(<CameraPivotPositioningControls/>)
+        const pad = view.getByRole('group', {name: 'Pivot positioning'})
+        const button = view.getByRole('button', {name: 'Move map pivot up'})
+        const layer = pad.parentElement
+        const originalPosition = {left: layer.style.left, top: layer.style.top}
+
+        fireEvent.pointerDown(button, {pointerId: 1, button: 0, clientX: 20, clientY: 280})
+        fireEvent.pointerMove(document.body, {pointerId: 1, clientX: 120, clientY: 380})
+
+        expect({left: layer.style.left, top: layer.style.top}).toEqual(originalPosition)
+        fireEvent.pointerUp(document.body, {pointerId: 1})
+    })
+
+    it('repeats arrow movement while its pointer remains pressed and stops on release', async () => {
+        const repeatDelay = 350
+        const repeatInterval = 90
+        vi.useFakeTimers()
+        try {
+            const {scene, camera} = installCameraContext()
+            scene.cartesianToCanvasCoordinates = () =>
+                getMainSceneCameraPivotScreenPosition(scene, camera) ?? new Cartesian2(400, 300)
+            const view = render(<CameraPivotPositioningControls/>)
+            const rightButton = view.getByRole('button', {name: 'Move map pivot right'})
+            rightButton.setPointerCapture = vi.fn()
+            rightButton.hasPointerCapture = vi.fn(() => false)
+
+            fireEvent.pointerDown(rightButton, {
+                pointerId: 2,
+                button: 0,
+                ctrlKey: true,
+                clientX: 24,
+                clientY: 24,
+            })
+            expect(getMainSceneCameraPivotScreenPosition(scene, camera)).toEqual(new Cartesian2(401, 300))
+
+            await act(async () => vi.advanceTimersByTimeAsync(repeatDelay))
+            await act(async () => vi.advanceTimersByTimeAsync(repeatInterval * 2))
+            expect(getMainSceneCameraPivotScreenPosition(scene, camera)).toEqual(new Cartesian2(403, 300))
+
+            fireEvent.pointerUp(rightButton, {pointerId: 2})
+            fireEvent.click(rightButton, {detail: 1})
+            await act(async () => vi.advanceTimersByTimeAsync(repeatInterval * 3))
+            expect(getMainSceneCameraPivotScreenPosition(scene, camera)).toEqual(new Cartesian2(403, 300))
+        }
+        finally {
+            vi.useRealTimers()
+        }
     })
 
     it('creates and saves a missing normal-map pivot when Focus is activated', async () => {

@@ -16,6 +16,7 @@
 
 import {getReplayCameraViewerBounds} from '@Components/JourneyReplay/ReplayCameraCamBall'
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
+import {cameraPivotMovementStep} from '@Core/ui/CameraPivotMovementStep'
 import {
     ensureMainSceneCameraPivot,
     getMainSceneCameraPivot,
@@ -32,17 +33,15 @@ import './cameraPivotPositioningControls.css'
 
 const DEFAULT_CONTROL_SIZE = 112
 const CONTROL_INSET = 12
+const BUTTON_HOLD_REPEAT_DELAY = 350
+const BUTTON_HOLD_REPEAT_INTERVAL = 90
 
 const PIVOT_MOVEMENT_ACTIONS = Object.freeze({
-    up: {x: 0, y: -1, action: UI_ACTIONS.moveCameraPivotUp},
-    down: {x: 0, y: 1, action: UI_ACTIONS.moveCameraPivotDown},
-    left: {x: -1, y: 0, action: UI_ACTIONS.moveCameraPivotLeft},
-    right: {x: 1, y: 0, action: UI_ACTIONS.moveCameraPivotRight},
+    up: {x: 0, y: -1},
+    down: {x: 0, y: 1},
+    left: {x: -1, y: 0},
+    right: {x: 1, y: 0},
 })
-
-/** Resolve the requested pixel step, giving Ctrl precision precedence over Shift. */
-export const cameraPivotMovementStep = ({ctrlKey = false, shiftKey = false} = {}) =>
-    ctrlKey ? 1 : shiftKey ? 50 : 10
 
 /** Read the stable app, scene, camera, and Replay inputs for this control. */
 const getCameraPivotControlContext = () => {
@@ -74,7 +73,6 @@ const resolveControlPosition = (bounds, width, height, compactPreview) => {
     )
     if (!(scale > 0)) return null
 
-    const renderedWidth = width * scale
     const renderedHeight = height * scale
     const left = bounds.left + CONTROL_INSET
     const preferredTop = compactPreview
@@ -87,12 +85,25 @@ const resolveControlPosition = (bounds, width, height, compactPreview) => {
     return {left, top, scale}
 }
 
+/** Keep a dragged control inside the active map surface after pointer movement or resizing. */
+const constrainControlPosition = (bounds, width, height, position) => {
+    const minLeft = bounds.left + CONTROL_INSET
+    const minTop = bounds.top + CONTROL_INSET
+    const maxLeft = Math.max(minLeft, bounds.right - CONTROL_INSET - width * position.scale)
+    const maxTop = Math.max(minTop, bounds.bottom - CONTROL_INSET - height * position.scale)
+    return {
+        ...position,
+        left: Math.min(maxLeft, Math.max(minLeft, position.left)),
+        top: Math.min(maxTop, Math.max(minTop, position.top)),
+    }
+}
+
 /**
  * Show camera-pivot nudges in the normal map and in Replay preparation.
  * @param {Object} props - Surface mode and compact-preview placement options.
  * @param {boolean} [props.mainScene=true] - Whether the normal map camera owns the pivot.
  * @param {boolean} [props.compactPreview=false] - Whether the active Replay preview is compact.
- * @returns {JSX.Element|null} Positioning control or null outside its visible lifecycle.
+ * @returns {import('react').ReactElement|null} Positioning control or null outside its visible lifecycle.
  */
 export const CameraPivotPositioningControls = ({mainScene = true, compactPreview = false} = {}) => {
     const uiSettings = useOptionalSnapshot(lgs.settings?.ui)
@@ -109,10 +120,37 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
     const visible = available && !captureActive && !isJourneyReplayCameraActive(replay)
         && (mainScene || replayVisible)
     const _pad = useRef(null)
+    const _position = useRef(null)
+    const _userPosition = useRef(false)
+    const _drag = useRef(null)
+    const _buttonHold = useRef(null)
     const [position, setPosition] = useState(null)
+    const [dragging, setDragging] = useState(false)
+
+    /** Clear any repeat timer owned by a held movement button. */
+    const clearButtonHold = () => {
+        const hold = _buttonHold.current
+        if (!hold) return
+        window.clearTimeout(hold.delayId)
+        window.clearInterval(hold.intervalId)
+        window.removeEventListener('pointerup', hold.stopHandler, true)
+        window.removeEventListener('pointercancel', hold.stopHandler, true)
+        _buttonHold.current = null
+    }
 
     useLayoutEffect(() => {
         if (!visible || typeof window === 'undefined') {
+            const activeDrag = _drag.current
+            if (activeDrag) {
+                window.removeEventListener('pointermove', activeDrag.moveHandler, true)
+                window.removeEventListener('pointerup', activeDrag.stopHandler, true)
+                window.removeEventListener('pointercancel', activeDrag.stopHandler, true)
+            }
+            _position.current = null
+            _userPosition.current = false
+            _drag.current = null
+            clearButtonHold()
+            setDragging(false)
             setPosition(null)
             return undefined
         }
@@ -126,7 +164,19 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
             }
             const width = _pad.current?.offsetWidth || DEFAULT_CONTROL_SIZE
             const height = _pad.current?.offsetHeight || DEFAULT_CONTROL_SIZE
-            const nextPosition = resolveControlPosition(bounds, width, height, compactPreview)
+            const defaultPosition = resolveControlPosition(bounds, width, height, compactPreview)
+            if (!defaultPosition) {
+                _position.current = null
+                setPosition(null)
+                return
+            }
+            const nextPosition = _userPosition.current && _position.current
+                ? constrainControlPosition(bounds, width, height, {
+                    ..._position.current,
+                    scale: defaultPosition.scale,
+                })
+                : defaultPosition
+            _position.current = nextPosition
             setPosition(current => current?.left === nextPosition?.left
                 && current?.top === nextPosition?.top
                 && current?.scale === nextPosition?.scale
@@ -148,12 +198,77 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
         globalThis.visualViewport?.addEventListener('scroll', updatePosition)
 
         return () => {
+            const activeDrag = _drag.current
+            if (activeDrag) {
+                window.removeEventListener('pointermove', activeDrag.moveHandler, true)
+                window.removeEventListener('pointerup', activeDrag.stopHandler, true)
+                window.removeEventListener('pointercancel', activeDrag.stopHandler, true)
+                _drag.current = null
+                setDragging(false)
+            }
+            clearButtonHold()
             resizeObserver?.disconnect()
             window.removeEventListener('resize', updatePosition)
             globalThis.visualViewport?.removeEventListener('resize', updatePosition)
             globalThis.visualViewport?.removeEventListener('scroll', updatePosition)
         }
     }, [compactPreview, visible])
+
+    /** Start dragging from a transparent cell or grid gap without stealing button activation. */
+    const startPositionDrag = event => {
+        if (event.button !== 0 || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)
+            || _drag.current || !position
+            || event.target.closest?.('.camera-pivot-positioning-controls__button')) return
+        event.preventDefault()
+        _drag.current = {
+            pointerId: event.pointerId,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            left: position.left,
+            top: position.top,
+            moveHandler: movePositionDrag,
+            stopHandler: stopPositionDrag,
+        }
+        _userPosition.current = true
+        setDragging(true)
+        window.addEventListener('pointermove', movePositionDrag, true)
+        window.addEventListener('pointerup', stopPositionDrag, true)
+        window.addEventListener('pointercancel', stopPositionDrag, true)
+        _pad.current?.setPointerCapture?.(event.pointerId)
+    }
+
+    /** Follow the captured pointer while keeping the pad within the active map bounds. */
+    const movePositionDrag = event => {
+        const drag = _drag.current
+        if (!drag || drag.pointerId !== event.pointerId) return
+        const bounds = getReplayCameraViewerBounds({compactPreview})
+        if (!bounds) return
+        const width = _pad.current?.offsetWidth || DEFAULT_CONTROL_SIZE
+        const height = _pad.current?.offsetHeight || DEFAULT_CONTROL_SIZE
+        const nextPosition = constrainControlPosition(bounds, width, height, {
+            ..._position.current,
+            left: drag.left + event.clientX - drag.clientX,
+            top: drag.top + event.clientY - drag.clientY,
+        })
+        _position.current = nextPosition
+        setPosition(current => current?.left === nextPosition.left && current?.top === nextPosition.top
+            && current?.scale === nextPosition.scale ? current : nextPosition)
+    }
+
+    /** Finish a pointer drag and release capture when this control owns it. */
+    const stopPositionDrag = event => {
+        const drag = _drag.current
+        if (!drag || (event.pointerId !== undefined && drag.pointerId !== event.pointerId)) return
+        _drag.current = null
+        window.removeEventListener('pointermove', drag.moveHandler, true)
+        window.removeEventListener('pointerup', drag.stopHandler, true)
+        window.removeEventListener('pointercancel', drag.stopHandler, true)
+        setDragging(false)
+        if (event.type !== 'lostpointercapture'
+            && _pad.current?.hasPointerCapture?.(drag.pointerId)) {
+            _pad.current.releasePointerCapture?.(drag.pointerId)
+        }
+    }
 
     /** Apply one pivot movement through the correct normal-map or Replay owner. */
     const applyPivotAction = (direction, event) => {
@@ -186,6 +301,46 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
         }
     }
 
+    /** Move once on press, then repeat with the original modifier step until release. */
+    const startButtonHold = (direction, event) => {
+        if (event.button !== 0 || !Number.isFinite(event.pointerId) || _buttonHold.current) return
+        const modifiers = {ctrlKey: event.ctrlKey, shiftKey: event.shiftKey}
+        const hold = {
+            pointerId: event.pointerId,
+            target: event.currentTarget,
+            stopHandler: stopButtonHold,
+            delayId: null,
+            intervalId: null,
+        }
+        _buttonHold.current = hold
+        applyPivotAction(direction, modifiers)
+        hold.delayId = window.setTimeout(() => {
+            if (_buttonHold.current !== hold) return
+            hold.intervalId = window.setInterval(() => {
+                if (_buttonHold.current === hold) applyPivotAction(direction, modifiers)
+            }, BUTTON_HOLD_REPEAT_INTERVAL)
+        }, BUTTON_HOLD_REPEAT_DELAY)
+        window.addEventListener('pointerup', stopButtonHold, true)
+        window.addEventListener('pointercancel', stopButtonHold, true)
+        hold.target?.setPointerCapture?.(event.pointerId)
+    }
+
+    /** Stop a held-button repeat when its pointer is released or cancelled. */
+    const stopButtonHold = event => {
+        const hold = _buttonHold.current
+        if (!hold || (event.pointerId !== undefined && hold.pointerId !== event.pointerId)) return
+        clearButtonHold()
+        if (event.type !== 'lostpointercapture' && hold.target?.hasPointerCapture?.(hold.pointerId)) {
+            hold.target.releasePointerCapture?.(hold.pointerId)
+        }
+    }
+
+    /** Preserve keyboard activation while pointer presses use the hold-repeat handler. */
+    const activatePivotButton = (direction, event) => {
+        if (event.detail > 0) return
+        applyPivotAction(direction, event)
+    }
+
     if (!visible || !position) return null
 
     const scene = globalThis.lgs?.scene ?? globalThis.lgs?.viewer?.scene
@@ -197,10 +352,14 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
              style={{left: `${position.left}px`, top: `${position.top}px`, transform: `scale(${position.scale})`}}
              data-capture-exclude="true">
             <div ref={_pad}
-                 className="camera-pivot-positioning-controls__pad wa-theme-lgs1920-on-map"
+                 className={`camera-pivot-positioning-controls__pad wa-theme-lgs1920-on-map${dragging ? ' is-dragging' : ''}`}
                  role="group"
                  aria-label={UI_ACTIONS.replayCameraPositioning.label}
-                 aria-description="Default movement is 10 pixels. Hold Shift for 50 pixels or Ctrl for 1 pixel.">
+                 aria-description="Drag empty areas to move. Default movement is 10 pixels. Hold Shift for 50 pixels or Ctrl for 1 pixel."
+                 onPointerDown={startPositionDrag}
+                 onPointerUp={stopPositionDrag}
+                 onPointerCancel={stopPositionDrag}
+                 onLostPointerCapture={stopPositionDrag}>
                 <span aria-hidden="true"/>
                 <WaButton
                     className="camera-pivot-positioning-controls__button"
@@ -209,7 +368,11 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
                     appearance="filled"
                     disabled={disabled}
                     aria-label={UI_ACTIONS.moveCameraPivotUp.label}
-                    onClick={event => applyPivotAction('up', event)}
+                    onPointerDown={event => startButtonHold('up', event)}
+                    onPointerUp={stopButtonHold}
+                    onPointerCancel={stopButtonHold}
+                    onLostPointerCapture={stopButtonHold}
+                    onClick={event => activatePivotButton('up', event)}
                 >
                     <WaIcon {...UI_ACTIONS.moveCameraPivotUp.icon} aria-hidden="true"/>
                 </WaButton>
@@ -221,7 +384,11 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
                     appearance="filled"
                     disabled={disabled}
                     aria-label={UI_ACTIONS.moveCameraPivotLeft.label}
-                    onClick={event => applyPivotAction('left', event)}
+                    onPointerDown={event => startButtonHold('left', event)}
+                    onPointerUp={stopButtonHold}
+                    onPointerCancel={stopButtonHold}
+                    onLostPointerCapture={stopButtonHold}
+                    onClick={event => activatePivotButton('left', event)}
                 >
                     <WaIcon {...UI_ACTIONS.moveCameraPivotLeft.icon} aria-hidden="true"/>
                 </WaButton>
@@ -243,7 +410,11 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
                     appearance="filled"
                     disabled={disabled}
                     aria-label={UI_ACTIONS.moveCameraPivotRight.label}
-                    onClick={event => applyPivotAction('right', event)}
+                    onPointerDown={event => startButtonHold('right', event)}
+                    onPointerUp={stopButtonHold}
+                    onPointerCancel={stopButtonHold}
+                    onLostPointerCapture={stopButtonHold}
+                    onClick={event => activatePivotButton('right', event)}
                 >
                     <WaIcon {...UI_ACTIONS.moveCameraPivotRight.icon} aria-hidden="true"/>
                 </WaButton>
@@ -255,7 +426,11 @@ export const CameraPivotPositioningControls = ({mainScene = true, compactPreview
                     appearance="filled"
                     disabled={disabled}
                     aria-label={UI_ACTIONS.moveCameraPivotDown.label}
-                    onClick={event => applyPivotAction('down', event)}
+                    onPointerDown={event => startButtonHold('down', event)}
+                    onPointerUp={stopButtonHold}
+                    onPointerCancel={stopButtonHold}
+                    onLostPointerCapture={stopButtonHold}
+                    onClick={event => activatePivotButton('down', event)}
                 >
                     <WaIcon {...UI_ACTIONS.moveCameraPivotDown.icon} aria-hidden="true"/>
                 </WaButton>

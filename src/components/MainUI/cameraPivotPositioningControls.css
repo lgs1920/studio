@@ -26,17 +26,33 @@
     grid-template-columns: repeat(3, var(--wa-space-xl));
     grid-template-rows: repeat(3, var(--wa-space-xl));
     gap: var(--wa-space-3xs);
-    padding: var(--wa-space-2xs);
-    border: var(--wa-border-style) var(--wa-border-width-s) var(--wa-color-surface-border);
-    border-radius: var(--wa-border-radius-l);
-    background: var(--wa-color-surface-raised);
-    box-shadow: var(--wa-shadow-m);
     pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+
+    &.wa-theme-lgs1920-on-map {
+        display: grid;
+        align-items: stretch;
+        gap: var(--wa-space-3xs);
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        background-image: none;
+        box-shadow: none;
+        backdrop-filter: none;
+    }
+
+    &.is-dragging {
+        cursor: grabbing;
+    }
 
     & .camera-pivot-positioning-controls__button {
         width: var(--wa-space-xl);
         min-width: var(--wa-space-xl);
         height: var(--wa-space-xl);
+        cursor: pointer;
 
         &::part(button) {
             width: 100%;
