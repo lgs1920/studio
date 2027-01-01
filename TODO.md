@@ -24,7 +24,3 @@
 - verifier les effets spéciaux (virages, rolls )
 
 - prendre en compte cloud
-
-### Nuages et couleur du ciel
-
-on continue
