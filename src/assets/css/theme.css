@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-27
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 /* WebAwesome theme contract overrides. */
@@ -1912,7 +1912,7 @@ wa-slider[label-at-start] {
     display: grid;
     align-items: center;
     flex: 1;
-    grid-template-columns: 50% 50%;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--lgs-gutter-s);
 }
 
