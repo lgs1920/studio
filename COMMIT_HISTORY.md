@@ -6612,3 +6612,15 @@
 ## 2027-01-01 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/90f5215e1e2bfc99fb5736c62acc9bf5b62f9b56)
 
 - Recorded automatically from Git history.
+
+## 2027-01-01 — [`fix: raise alternating aurora curtains`](https://github.com/lgs1920/studio/commit/27a7d3a04acb93c371f428a7907056c4b4002bc5)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: reorganize Daylight weather controls`](https://github.com/lgs1920/studio/commit/9b2f01116a8367f4c750091bb52d30582251be9f)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/b73407cc92d7598e9a44fb2b143a3c2dba1f78b2)
+
+- Recorded automatically from Git history.
