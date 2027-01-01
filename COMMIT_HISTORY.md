@@ -6596,3 +6596,19 @@
 ## 2026-12-31 — [`feat: add Eiffel Tower lighting to Replay night view`](https://github.com/lgs1920/studio/commit/a73522f92c0d3623ca7e6033ab66b302c81cc93b)
 
 - Recorded automatically from Git history.
+
+## 2026-12-31 — [`feat: cache POI surface heights by terrain`](https://github.com/lgs1920/studio/commit/03e74eb9dc13ecb423c946119533eeb232eb9dbf)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: add sunset blue sky and brilliance controls and tint clouds with sky colors`](https://github.com/lgs1920/studio/commit/7c9f99d9b429a4a326f0e7d970a8ff37c27c9aa5)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: add dedicated Night View weather tab`](https://github.com/lgs1920/studio/commit/e127c4243ece670764009e4528f1c98b927cba29)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/90f5215e1e2bfc99fb5736c62acc9bf5b62f9b56)
+
+- Recorded automatically from Git history.
