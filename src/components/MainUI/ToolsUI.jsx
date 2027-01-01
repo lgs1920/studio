@@ -8,15 +8,16 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-19
- * Last modified: 2026-12-25
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { CameraAndTargetPanel }     from '@Components/cesium/CameraAndTargetPanel/CameraAndTargetPanel'
 import { VideoRecordingSettingsWidget } from '@Components/MainUI/video/toolbox/VideoRecordingSettingsWidget'
 import { VideoSettingsInfo }    from '@Components/MainUI/video/VideoSettingsInfo'
+import { WeatherSolarTimestampWidget } from '@Components/MainUI/widgets/list/WeatherSolarTimestampWidget'
 import { SceneWidgetsRenderer } from '@Components/MainUI/widgets/SceneWidgetsRenderer'
 import { DockedWidgetDrawer } from '@Components/MainUI/widgets/DockedWidgetDrawer'
 import { DetachedWidgetPortal } from '@Components/MainUI/widgets/DetachedWidgetPortal'
@@ -180,6 +181,7 @@ export const ToolsUI = () => {
 
             {videoWidgetsActive && <VideoSceneWidgetsPortal context={$cropper}/>}
             {!expertEditorOpen && <SceneWidgetsRenderer/>}
+            <WeatherSolarTimestampWidget/>
             {!expertEditorOpen && <DockedWidgetDrawer/>}
             {!expertEditorOpen && <DetachedWidgetPortal/>}
         </div>

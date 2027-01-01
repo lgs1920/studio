@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-12-14
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { COMPASS_WIDGET, CREDITS_WIDGET, LGS_VISUAL_WIDGET, LOGO_WIDGET, SCENE_WIDGETS_BOARD, VIDEO_CROP_ZONE, VIDEO_WIDGETS_BOARD } from '@Core/constants'
@@ -1284,8 +1284,12 @@ export class WidgetCoreControls {
             this.repositionWidgetsForBoard(VIDEO_WIDGETS_BOARD)
         }
 
-        if (config.persist && !config.fromDB && !config.fromRuntime) {
+        if (config.persist && ((!config.fromDB && !config.fromRuntime)
+            || config.lockStateNeedsMigration
+            || config.positionStateNeedsMigration)) {
             await __.ui.widgetManager.saveWidgetPosition(elementId, config)
+            config.lockStateNeedsMigration = false
+            config.positionStateNeedsMigration = false
         }
         return true
     }

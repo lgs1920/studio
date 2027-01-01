@@ -207,13 +207,14 @@ describe('application weather settings', () => {
         expect(container.querySelector('.weather-settings-tabs')?.dataset.active).toBe('sun')
     })
 
-    it('shows only Now and Define without a Journey and keeps custom time inline', () => {
+    it('shows None, Now, and Define without a Journey and keeps custom time inline', () => {
         const weather = proxy({cloud: {enabled: false, lightEffectEnabled: false}})
         globalThis.lgs = {settings: {ui: {weather}, unitSystem: proxy({current: 0})}}
         const {container} = render(<WeatherControls/>)
 
         const dateSelect = screen.getByRole('combobox', {name: 'Preview date'})
-        expect(Array.from(dateSelect.options).map(option => option.textContent)).toEqual(['Now', 'Define'])
+        expect(Array.from(dateSelect.options).map(option => option.textContent)).toEqual(['Now', 'None', 'Define'])
+        expect(dateSelect.value).toBe('none')
         expect(screen.queryByRole('spinbutton')).toBeNull()
 
         fireEvent.change(dateSelect, {target: {value: 'custom'}})
@@ -257,7 +258,7 @@ describe('application weather settings', () => {
             'Auto Replay follows route time. These switches apply to Weather outside Replay and to Fixed Replay.',
         )).toBeTruthy()
         expect(screen.getByText(
-            'Replay follows its route time and Sun position except during a Weather Test. Test actions use this Weather preview date.',
+            'Replay follows its route time and Sun position except during a Weather Test. Tests use the selected preview time, or the default scene time when Preview date is None.',
         )).toBeTruthy()
         expect(screen.getByTestId('cloud-sun-controls-daylight').dataset.replayDynamicSun).toBe('true')
     })
@@ -282,13 +283,13 @@ describe('application weather settings', () => {
 
         const dateSelect = screen.getByRole('combobox', {name: 'Preview date'})
         expect(Array.from(dateSelect.options).map(option => option.textContent)).toEqual([
-            'Now', 'Start Journey', 'Stop Journey', 'Median Journey', 'Define',
+            'Now', 'None', 'Define', 'Journey', 'Start', 'Median', 'Stop',
         ])
         expect(dateSelect.value).toBe('median')
         fireEvent.change(dateSelect, {target: {value: 'end'}})
 
         expect(ui.weatherSolarPreview).toEqual({mode: 'end', timestamp: Date.parse(stop)})
-        expect(screen.getByText('Stop Journey', {selector: '.weather-settings-date-preview span'})).not.toBeNull()
+        expect(screen.getByText('Stop', {selector: '.weather-settings-date-preview span'})).not.toBeNull()
         expect(screen.getByText('2024-06-01T12:00', {selector: '.weather-settings-date-preview time'})).not.toBeNull()
         expect(journey.replay.nightReplay.departureTimestamp).toBe(1234567890000)
         expect(weather.cloud.lightEffectEnabled).toBe(false)
@@ -353,7 +354,7 @@ describe('application weather settings', () => {
         const view = render(<WeatherSettingsDrawer/>)
         ui.drawers.open = WEATHER_SETTINGS_DRAWER
         view.rerender(<WeatherSettingsDrawer/>)
-        await waitFor(() => expect(ui.weatherSolarPreview?.mode).toBe('now'))
+        await waitFor(() => expect(ui.weatherSolarPreview?.mode).toBe('none'))
         ui.weatherLightTestMode = 'daylight'
         expect(ui.weatherLightTestMode).toBe('daylight')
 
@@ -467,7 +468,7 @@ describe('application weather settings', () => {
 
         expect(screen.getByRole('slider', {name: /Top fade length/}).value).toBe('30')
         expect(screen.queryByRole('slider', {name: /Bottom fade length/})).toBeNull()
-        fireEvent.change(screen.getByRole('spinbutton', {name: /Minimum fog altitude/}), {target: {value: '250'}})
+        fireEvent.change(screen.getByRole('slider', {name: /Minimum fog altitude/}), {target: {value: '250'}})
 
         await waitFor(() => expect(weather.fog.minHeight).toBe(250))
         const bottomFadeSlider = screen.getByRole('slider', {name: /Bottom fade length/})

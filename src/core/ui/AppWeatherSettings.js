@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { DEFAULT_APP_CLOUD_SETTINGS, normalizeAppCloudSettings } from './AppCloudSettings'
@@ -284,14 +284,14 @@ export const getAppFogFadeLimits = settings => {
     }
 }
 
-/** Normalize the complete application weather preference tree and cloud exclusivity. */
+/** Normalize the complete application weather preference tree. */
 export const normalizeAppWeatherSettings = settings => {
     const cloud = normalizeAppCloudSettings(settings?.cloud)
     const fog = normalizeAppFogSettings(settings?.fog)
 
     return {
         snow: normalizeAppSnowSettings(settings?.snow),
-        fog: {...fog, enabled: fog.enabled && !cloud.enabled},
+        fog,
         reliefShadows: normalizeAppReliefShadowSettings(settings?.reliefShadows),
         cloud,
     }

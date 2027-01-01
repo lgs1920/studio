@@ -16,10 +16,13 @@
 
 .weather-solar-timestamp-display {
     display: inline-flex;
+    align-items: center;
     flex-wrap: nowrap;
     justify-content: flex-start;
     gap: var(--lgs-gutter-xs);
-    max-width: calc(100% - 2 * var(--lgs-gutter-s));
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
     padding: var(--lgs-gutter-xxs) var(--lgs-gutter-xs);
     font-size: var(--lgs-font-size-s);
     text-align: left;
@@ -37,10 +40,4 @@
     z-index: var(--lgs-ui-layer-zindex);
     left: var(--lgs-gutter-s);
     bottom: var(--lgs-gutter-s);
-}
-
-.weather-solar-timestamp-overlay__label {
-    font-size: var(--lgs-font-size-xs);
-    opacity: 0.8;
-    text-transform: uppercase;
 }

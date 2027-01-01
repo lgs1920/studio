@@ -18,6 +18,7 @@ import {
     normalizeReplayDepartureTimestamp,
     resolveJourneyReplayTimestamp,
 } from '@Core/ui/replay/ReplayDateTime'
+import * as Cesium from 'cesium'
 
 const MILLISECONDS_PER_DAY = 86400000
 const MILLISECONDS_PER_MINUTE = 60000
@@ -87,6 +88,44 @@ const calculateSolarPosition = (timestamp, longitude, latitude) => {
     return {azimuth, elevation}
 }
 
+/** Calculate the Moon's north-clockwise azimuth and elevation at a location and time. */
+export const resolveJourneyMoonPosition = ({timestamp, longitude = 0, latitude = 0} = {}) => {
+    const time = normalizeReplayDepartureTimestamp(timestamp)
+    const safeLongitude = Number(longitude)
+    const safeLatitude = Number(latitude)
+    if (time === null || !Number.isFinite(safeLongitude) || !Number.isFinite(safeLatitude)) {
+        return null
+    }
+
+    const julianDate = Cesium.JulianDate.fromDate(new Date(time))
+    const moonInertial = Cesium.Simon1994PlanetaryPositions.computeMoonPositionInEarthInertialFrame(
+        julianDate,
+        new Cesium.Cartesian3(),
+    )
+    const icrfToFixed = Cesium.Transforms.computeIcrfToFixedMatrix(julianDate, new Cesium.Matrix3())
+        ?? Cesium.Transforms.computeTemeToPseudoFixedMatrix(julianDate, new Cesium.Matrix3())
+    if (!icrfToFixed) {
+        return null
+    }
+
+    const moonFixed = Cesium.Matrix3.multiplyByVector(icrfToFixed, moonInertial, new Cesium.Cartesian3())
+    const observer = Cesium.Cartesian3.fromDegrees(safeLongitude, safeLatitude, 0)
+    const observerToMoon = Cesium.Cartesian3.subtract(moonFixed, observer, new Cesium.Cartesian3())
+    const eastNorthUp = Cesium.Transforms.eastNorthUpToFixedFrame(observer)
+    const fixedToEastNorthUp = Cesium.Matrix4.inverseTransformation(eastNorthUp, new Cesium.Matrix4())
+    const localDirection = Cesium.Matrix4.multiplyByPointAsVector(
+        fixedToEastNorthUp,
+        observerToMoon,
+        new Cesium.Cartesian3(),
+    )
+    const horizontalDistance = Math.hypot(localDirection.x, localDirection.y)
+
+    return {
+        azimuth: normalizeDegrees(Math.atan2(localDirection.x, localDirection.y) * RADIANS_TO_DEGREES),
+        elevation: Math.atan2(localDirection.z, horizontalDistance) * RADIANS_TO_DEGREES,
+    }
+}
+
 /** Find solar noon on the current solar-local date at the supplied longitude. */
 const calculateSolarNoon = (now, longitude) => {
     const localSolarDate = new Date(now + longitude * 4 * MILLISECONDS_PER_MINUTE)
@@ -133,11 +172,11 @@ export const resolveWeatherSolarPreviewTimestamp = ({
     return null
 }
 
-/** Create the first Journey solar preview, using its median time when available. */
+/** Create the default Weather preview from Journey time data when available. */
 export const createWeatherSolarPreview = (journeyDate = null, now = Date.now()) => {
     const timestamp = resolveWeatherSolarPreviewTimestamp({mode: 'median', journeyDate, now})
     return timestamp === null
-        ? {mode: 'now', timestamp: normalizeReplayDepartureTimestamp(now)}
+        ? {mode: 'none', timestamp: null}
         : {mode: 'median', timestamp}
 }
 

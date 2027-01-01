@@ -8,14 +8,18 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-13
- * Last modified: 2026-10-01
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { DynamicWidget } from '@Components/MainUI/widgets/DynamicWidget'
-import { REPLAY_TIMELINE_WIDGET, SCENE_WIDGETS_BOARD } from '@Core/constants'
+import {
+    REPLAY_TIMELINE_WIDGET,
+    SCENE_WIDGETS_BOARD,
+    WEATHER_SOLAR_TIMESTAMP_WIDGET,
+} from '@Core/constants'
 import { useMemo } from 'react'
 import { useSnapshot }   from 'valtio'
 
@@ -33,7 +37,7 @@ export const SceneWidgetsRenderer = () => {
 
     const sceneWidgets = useMemo(() => {
         return Array.from(list.entries()).filter(([, props]) => props?.widgetsBoard === SCENE_WIDGETS_BOARD)
-            .filter(([id]) => id.split('#')[0] !== REPLAY_TIMELINE_WIDGET)
+            .filter(([id]) => ![REPLAY_TIMELINE_WIDGET, WEATHER_SOLAR_TIMESTAMP_WIDGET].includes(id.split('#')[0]))
             .filter(([id]) => id !== docked?.id)
     }, [docked?.id, list])
 

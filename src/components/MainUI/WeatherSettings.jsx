@@ -26,6 +26,7 @@ import { normalizeAppFogSettings } from '@Core/ui/AppFogSettings'
 import { WEATHER_SETTINGS_DRAWER } from '@Core/constants'
 import {
     createWeatherSolarPreview,
+    resolveJourneyMoonPosition,
     resolveJourneySolarPosition,
     resolveWeatherSolarMode,
     resolveWeatherSolarPreviewTimestamp,
@@ -64,6 +65,7 @@ import {
     WaButton, WaCallout, WaCard, WaDivider, WaIcon, WaInput, WaNumberInput, WaOption, WaSelect, WaSlider,
     WaSwitch, WaTab, WaTabGroup, WaTabPanel, WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
+import * as Cesium from 'cesium'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
@@ -75,11 +77,22 @@ const Tab = WaTab ?? 'wa-tab'
 const TabPanel = WaTabPanel ?? 'wa-tab-panel'
 const EMPTY_JOURNEY_METRICS = Object.freeze({points: []})
 const WEATHER_SOLAR_DATE_LABELS = Object.freeze({
-    start: 'Start Journey',
-    end: 'Stop Journey',
-    median: 'Median Journey',
+    start: 'Start',
+    end: 'Stop',
+    median: 'Median',
     custom: 'Define',
 })
+
+/** Read the active Cesium clock time for an unpinned Weather preview. */
+const getWeatherSceneTimestamp = viewer => {
+    const currentTime = viewer?.clock?.currentTime
+    if (!currentTime) {
+        return Date.now()
+    }
+
+    const timestamp = Cesium.JulianDate.toDate(currentTime).getTime()
+    return Number.isFinite(timestamp) ? timestamp : Date.now()
+}
 
 /** Read the string value from a native Web Awesome select or input event. */
 const getWeatherControlString = event => String(event?.detail?.value ?? event?.currentTarget?.value ?? event?.target?.value ?? '')
@@ -206,6 +219,7 @@ export const WeatherControls = ({returnToReplay = false}) => {
         null,
     )
     const storedSolarMode = useProxyValue(lgs.stores?.ui, ui => ui.weatherSolarMode, null)
+    const storedSceneTimestamp = useProxyValue(lgs.stores?.ui, ui => ui.weatherSceneTimestamp, null)
     const [customDateTimeDraft, setCustomDateTimeDraft] = useState(null)
     const cameraPosition = lgs.viewer?.camera?.positionCartographic
     const routeLongitude = Number(replaySample?.longitude)
@@ -214,38 +228,53 @@ export const WeatherControls = ({returnToReplay = false}) => {
     const journeyLatitude = Number(journeyDate.startCoordinates?.latitude)
     const cameraLongitude = Number(cameraPosition?.longitude) * 180 / Math.PI
     const cameraLatitude = Number(cameraPosition?.latitude) * 180 / Math.PI
-    const longitude = Number.isFinite(routeLongitude)
-        ? routeLongitude
-        : Number.isFinite(journeyLongitude) ? journeyLongitude : Number.isFinite(cameraLongitude) ? cameraLongitude : 0
-    const latitude = Number.isFinite(routeLatitude)
-        ? routeLatitude
-        : Number.isFinite(journeyLatitude) ? journeyLatitude : Number.isFinite(cameraLatitude) ? cameraLatitude : 0
+    const longitude = Number.isFinite(cameraLongitude)
+        ? cameraLongitude
+        : Number.isFinite(routeLongitude) ? routeLongitude : Number.isFinite(journeyLongitude) ? journeyLongitude : 0
+    const latitude = Number.isFinite(cameraLatitude)
+        ? cameraLatitude
+        : Number.isFinite(routeLatitude) ? routeLatitude : Number.isFinite(journeyLatitude) ? journeyLatitude : 0
+    const usesSceneClock = solarPreview?.mode === 'none'
+    const hasStoredSceneTimestamp = storedSceneTimestamp !== null && Number.isFinite(Number(storedSceneTimestamp))
+    const sceneTimestamp = usesSceneClock && !replayActive
+        ? (hasStoredSceneTimestamp ? Number(storedSceneTimestamp) : getWeatherSceneTimestamp(lgs.viewer))
+        : null
+    const previewTimestamp = usesSceneClock ? sceneTimestamp : solarPreview?.timestamp
+    const solarJourneyDate = usesSceneClock && !replayActive ? null : journeyDate
     const solarPosition = useMemo(() => resolveJourneySolarPosition({
         sample: replaySample,
-        journeyDate,
+        journeyDate: solarJourneyDate,
         replayActive,
         progress: replayProgress,
         longitude,
         latitude,
-        previewTimestamp: solarPreview?.timestamp,
+        previewTimestamp,
         previewOverridesReplay: lightTestMode !== null,
     }), [
-        journeyDate,
+        previewTimestamp,
+        solarJourneyDate,
         latitude,
         lightTestMode,
         longitude,
         replayActive,
         replayProgress,
         replaySample,
-        solarPreview?.timestamp,
     ])
+    const moonPosition = useMemo(() => resolveJourneyMoonPosition({
+        timestamp: solarPosition.timestamp,
+        longitude,
+        latitude,
+    }), [latitude, longitude, solarPosition.timestamp])
+    const weatherTimePreview = solarPreview !== null && solarPreview?.mode !== 'none' && !replayActive
+    const followsSolarTime = lightTestMode === null && (replayActive || weatherTimePreview)
+    const followsAutomaticLighting = lightTestMode === null && (replayAuto || weatherTimePreview)
     const derivedSolarMode = resolveWeatherSolarMode(solarPosition)
     const previewSolarMode = storedSolarMode ?? derivedSolarMode
 
-    const selectedSolarDateMode = hasJourney || ['now', 'custom'].includes(solarPreview?.mode)
+    const selectedSolarDateMode = solarPreview?.mode === 'none' || hasJourney || ['now', 'custom'].includes(solarPreview?.mode)
         ? solarPreview?.mode ?? 'now'
         : 'now'
-    const selectedSolarDate = selectedSolarDateMode === 'now'
+    const selectedSolarDate = ['now', 'none'].includes(selectedSolarDateMode)
         ? ''
         : formatReplayDateTimeInput(solarPreview?.timestamp, timeZone)
 
@@ -262,7 +291,13 @@ export const WeatherControls = ({returnToReplay = false}) => {
     /** Resolve a selected date preset and send its timestamp to the cloud renderer. */
     const selectSolarDateMode = event => {
         const mode = getWeatherControlString(event)
-        if (!['now', 'start', 'end', 'median', 'custom'].includes(mode)) {
+        if (!['none', 'now', 'start', 'end', 'median', 'custom'].includes(mode)) {
+            return
+        }
+
+        if (mode === 'none') {
+            setCustomDateTimeDraft(null)
+            updateSolarPreview({mode, timestamp: null})
             return
         }
 
@@ -306,8 +341,9 @@ export const WeatherControls = ({returnToReplay = false}) => {
         const timestamp = resolveWeatherSolarPreviewTimestamp({mode: solarPreview.mode, journeyDate})
         if (timestamp === null) {
             if (lgs.stores?.ui) {
-                lgs.stores.ui.weatherSolarPreview = createWeatherSolarPreview(journeyDate)
-                lgs.stores.ui.weatherSolarPreviewJourneySlug = journeySlug
+                const defaultPreview = createWeatherSolarPreview(journeyDate)
+                lgs.stores.ui.weatherSolarPreview = defaultPreview
+                lgs.stores.ui.weatherSolarPreviewJourneySlug = defaultPreview.mode === 'none' ? null : journeySlug
             }
             return
         }
@@ -377,36 +413,17 @@ export const WeatherControls = ({returnToReplay = false}) => {
             ...currentSettings,
             [kind]: {...currentSettings[kind], ...patch},
         }
-
-        if (patch.enabled === true && kind === 'fog') {
-            nextSettings.cloud = {...currentSettings.cloud, enabled: false}
-        }
-        if (patch.enabled === true && kind === 'cloud') {
-            nextSettings.fog = {...currentSettings.fog, enabled: false}
-        }
-
         const normalizedSettings = normalizeAppWeatherSettings(nextSettings)
-        if (patch.enabled === true && kind === 'fog') {
-            lgs.settings.ui.weather.cloud = normalizedSettings.cloud
-            lgs.settings.ui.weather.fog = normalizedSettings.fog
-            return
-        }
-        if (patch.enabled === true && kind === 'cloud') {
-            lgs.settings.ui.weather.fog = normalizedSettings.fog
-            lgs.settings.ui.weather.cloud = normalizedSettings.cloud
-            return
-        }
-
         lgs.settings.ui.weather[kind] = normalizedSettings[kind]
     }
 
     /** Persist the enabled state of one weather effect. */
     const setEnabled = kind => event => {
         const enabled = event?.target?.checked === true
-        if ((kind === 'fog' && !enabled) || (kind === 'cloud' && enabled)) {
+        if (kind === 'fog' && !enabled) {
             clearFogInputPreview()
         }
-        if ((kind === 'cloud' && !enabled) || (kind === 'fog' && enabled)) {
+        if (kind === 'cloud' && !enabled) {
             clearCloudInputPreview()
         }
         if (enabled) {
@@ -756,16 +773,16 @@ export const WeatherControls = ({returnToReplay = false}) => {
     const fogTintHandlers = createFogInputHandlers('shade', value => value / 100)
 
     useEffect(() => {
-        if (!fog.enabled || settings.cloud.enabled) {
+        if (!fog.enabled) {
             clearFogInputPreview()
         }
-    }, [fog.enabled, settings.cloud.enabled])
+    }, [fog.enabled])
 
     useEffect(() => {
-        if (!settings.cloud.enabled || fog.enabled) {
+        if (!settings.cloud.enabled) {
             clearCloudInputPreview()
         }
-    }, [fog.enabled, settings.cloud.enabled])
+    }, [settings.cloud.enabled])
 
     /** Keep the controlled tab selection aligned with Web Awesome's native tab events. */
     const handleTabShow = event => {
@@ -781,17 +798,15 @@ export const WeatherControls = ({returnToReplay = false}) => {
             return
         }
 
-        if (fog.enabled) {
+        if (fog.enabled && !settings.cloud.enabled) {
             setActiveTab('fog')
-        } else if (settings.cloud.enabled) {
+        } else if (settings.cloud.enabled && !fog.enabled) {
             setActiveTab('cloud')
         }
     }, [returnToReplay, fog.enabled, settings.cloud.enabled])
 
     useEffect(() => {
         const activeTabIsDisabled = (activeTab === 'snow' && !snow.enabled)
-            || (activeTab === 'fog' && settings.cloud.enabled)
-            || (activeTab === 'cloud' && fog.enabled)
             || ((activeTab === 'sun' || activeTab === 'night') && !settings.cloud.lightEffectEnabled)
         if (!activeTabIsDisabled) {
             return
@@ -831,29 +846,32 @@ export const WeatherControls = ({returnToReplay = false}) => {
                     onChange={selectSolarDateMode}
                 >
                     <WaOption value="now">Now</WaOption>
+                    <WaOption value="none">None</WaOption>
+                    <WaOption value="custom">Define</WaOption>
                     {hasJourney && <>
+                        <WaDivider/>
+                        <WaOption value="journey-section" disabled>Journey</WaOption>
                         <WaOption
                             value="start"
                             disabled={resolveWeatherSolarPreviewTimestamp({mode: 'start', journeyDate}) === null}
                         >
-                            Start Journey
-                        </WaOption>
-                        <WaOption
-                            value="end"
-                            disabled={resolveWeatherSolarPreviewTimestamp({mode: 'end', journeyDate}) === null}
-                        >
-                            Stop Journey
+                            Start
                         </WaOption>
                         <WaOption
                             value="median"
                             disabled={resolveWeatherSolarPreviewTimestamp({mode: 'median', journeyDate}) === null}
                         >
-                            Median Journey
+                            Median
+                        </WaOption>
+                        <WaOption
+                            value="end"
+                            disabled={resolveWeatherSolarPreviewTimestamp({mode: 'end', journeyDate}) === null}
+                        >
+                            Stop
                         </WaOption>
                     </>}
-                    <WaOption value="custom">Define</WaOption>
                 </WaSelect>
-                {selectedSolarDateMode !== 'now' && <div
+                {!['now', 'none'].includes(selectedSolarDateMode) && <div
                     className="weather-settings-date-preview"
                     aria-live="polite"
                 >
@@ -871,7 +889,7 @@ export const WeatherControls = ({returnToReplay = false}) => {
                     onInput={updateCustomDateTime}
                 />}
                 {replayActive && <p className="weather-settings-mode-note" role="status">
-                    Replay follows its route time and Sun position except during a Weather Test. Test actions use this Weather preview date.
+                    Replay follows its route time and Sun position except during a Weather Test. Tests use the selected preview time, or the default scene time when Preview date is None.
                 </p>}
             </div>
             <div className="weather-settings-toggles">
@@ -950,14 +968,12 @@ export const WeatherControls = ({returnToReplay = false}) => {
                 <Tab
                     slot="nav"
                     panel="fog"
-                    disabled={settings.cloud.enabled}
                 >
                     Fog
                 </Tab>
                 <Tab
                     slot="nav"
                     panel="cloud"
-                    disabled={fog.enabled}
                 >
                     <span className="weather-settings-indicated-label">
                         Clouds
@@ -1103,30 +1119,37 @@ export const WeatherControls = ({returnToReplay = false}) => {
                                 <div className="weather-settings-controls weather-settings-fog-controls">
                                     {fog.enabled ? (
                                         <>
-                                            <WaNumberInput
-                                                appearance="filled"
-                                                className="weather-settings-input half-width"
+                                            <WaSlider
+                                                className="weather-settings-slider half-width"
                                                 label={`Minimum fog altitude (${elevationUnit})`}
                                                 label-at-start
+                                                size="s"
                                                 min={displayElevation(APP_FOG_HEIGHT_RANGE_M[0])}
                                                 max={displayElevation(fog.maxHeight - APP_FOG_MIN_BAND_HEIGHT)}
                                                 step={displayElevationStep(APP_FOG_HEIGHT_STEP_M)}
                                                 value={displayElevation(fog.minHeight)}
+                                                disabled={fog.maxHeight <= APP_FOG_MIN_BAND_HEIGHT}
+                                                withTooltip
+                                                tooltipPlacement="top"
+                                                valueFormatter={value => formatWeatherValue(value, elevationUnit)}
                                                 onInput={fogMinHeightHandlers.onInput}
                                                 onChange={fogMinHeightHandlers.onChange}
                                                 onBlur={fogMinHeightHandlers.onBlur}
                                                 onPointerCancel={fogMinHeightHandlers.onPointerCancel}
                                                 onKeyDown={fogMinHeightHandlers.onKeyDown}
                                             />
-                                            <WaNumberInput
-                                                appearance="filled"
-                                                className="weather-settings-input half-width"
+                                            <WaSlider
+                                                className="weather-settings-slider half-width"
                                                 label={`Maximum fog altitude (${elevationUnit})`}
                                                 label-at-start
+                                                size="s"
                                                 min={displayElevation(fog.minHeight + APP_FOG_MIN_BAND_HEIGHT)}
                                                 max={displayElevation(APP_FOG_HEIGHT_RANGE_M[1])}
                                                 step={displayElevationStep(APP_FOG_HEIGHT_STEP_M)}
                                                 value={displayElevation(fog.maxHeight)}
+                                                withTooltip
+                                                tooltipPlacement="top"
+                                                valueFormatter={value => formatWeatherValue(value, elevationUnit)}
                                                 onInput={fogMaxHeightHandlers.onInput}
                                                 onChange={fogMaxHeightHandlers.onChange}
                                                 onBlur={fogMaxHeightHandlers.onBlur}
@@ -1279,9 +1302,13 @@ export const WeatherControls = ({returnToReplay = false}) => {
                                 onOrientNorth={() => orientCameraNorth(lgs.scene, __.ui.cameraManager)}
                                 cloud={{
                                     ...settings.cloud,
-                                    ...(replayActive && lightTestMode === null ? {
+                                    ...(followsSolarTime ? {
                                         sunAzimuth: solarPosition.azimuth,
                                         sunElevation: solarPosition.elevation,
+                                    } : {}),
+                                    ...(followsAutomaticLighting ? {
+                                        daylightEnabled: true,
+                                        nightViewEnabled: solarPosition.elevation <= 0,
                                     } : {}),
                                     ...(previewSolarMode === 'sunrise' || previewSolarMode === 'sunset'
                                         ? {sunEffectMode: previewSolarMode}
@@ -1295,7 +1322,7 @@ export const WeatherControls = ({returnToReplay = false}) => {
                                 onTestModeChange={setLightTestMode}
                                 previewSolarMode={previewSolarMode}
                                 onPreviewSolarModeChange={setPreviewSolarMode}
-                                replayDynamicSun={replayActive && lightTestMode === null}
+                                replayDynamicSun={followsSolarTime}
                                 replayAuto={replayAuto}
                             />
                         </LGSScrollbars>
@@ -1309,7 +1336,18 @@ export const WeatherControls = ({returnToReplay = false}) => {
                                 waterMask={waterMask}
                                 onFrameSun={cloud => frameSun(lgs.scene, __.ui.cameraManager, cloud)}
                                 onOrientNorth={() => orientCameraNorth(lgs.scene, __.ui.cameraManager)}
-                                cloud={settings.cloud}
+                                cloud={{
+                                    ...settings.cloud,
+                                    ...(followsSolarTime ? {
+                                        sunAzimuth: solarPosition.azimuth,
+                                        sunElevation: solarPosition.elevation,
+                                    } : {}),
+                                    ...(followsAutomaticLighting ? {
+                                        daylightEnabled: true,
+                                        nightViewEnabled: solarPosition.elevation <= 0,
+                                    } : {}),
+                                }}
+                                moonPosition={moonPosition}
                                 disabled={!settings.cloud.lightEffectEnabled}
                                 onInput={previewCloudInput}
                                 onUpdate={commitCloudInput}
@@ -1360,6 +1398,21 @@ export const WeatherSettingsDrawer = () => {
 
     useEffect(() => {
         if (lgs.stores?.ui) {
+            const journey = globalThis.lgs?.theJourney ?? null
+            const journeySlug = journey?.slug ?? null
+            if (!journeySlug) {
+                if (lgs.stores.ui.weatherSolarPreviewJourneySlug !== null
+                    || lgs.stores.ui.weatherSolarPreview === null) {
+                    lgs.stores.ui.weatherSolarPreview = {mode: 'none', timestamp: null}
+                }
+                lgs.stores.ui.weatherSolarPreviewJourneySlug = null
+            }
+            else if (lgs.stores.ui.weatherSolarPreviewJourneySlug !== journeySlug
+                || !Number.isFinite(Number(lgs.stores.ui.weatherSolarPreview?.timestamp))) {
+                const defaultPreview = createWeatherSolarPreview(journey.getDate?.() ?? null)
+                lgs.stores.ui.weatherSolarPreview = defaultPreview
+                lgs.stores.ui.weatherSolarPreviewJourneySlug = defaultPreview.mode === 'none' ? null : journeySlug
+            }
             lgs.stores.ui.weatherSolarMode = null
             const lightTestWasActive = ['daylight', 'night'].includes(lgs.stores.ui.weatherLightTestMode)
             lgs.stores.ui.weatherLightTestMode = null

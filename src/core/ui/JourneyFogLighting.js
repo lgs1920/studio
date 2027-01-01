@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { normalizeAppWeatherSettings } from './AppWeatherSettings'
+import { CLOUD_SUNSET_TONES } from './clouds/CloudState'
 import { cloudSunDirectionAt } from './clouds/CesiumClouds'
 import * as Cesium from 'cesium'
 
@@ -55,10 +56,16 @@ const getFogMoonLighting = time => {
     }
 }
 
-/** Create a cached provider for the solar and lunar directions used by fog shading. */
+/** Create a cached provider for the solar, lunar, and sunset color used by fog shading.
+ * @param {Function} getViewer - Returns the current Cesium viewer.
+ * @param {Function} getWeather - Returns the saved application weather settings.
+ * @param {Function} getWeatherSolarMode - Returns the temporary Weather solar profile.
+ * @returns {Function} Cached live fog lighting state provider.
+ */
 export const createJourneyFogLightingStateProvider = (
     getViewer = () => globalThis.lgs?.viewer,
     getWeather = () => globalThis.lgs?.settings?.ui?.weather,
+    getWeatherSolarMode = () => globalThis.lgs?.stores?.ui?.weatherSolarMode,
 ) => {
     let cachedKey = null
     let cachedState = null
@@ -71,6 +78,19 @@ export const createJourneyFogLightingStateProvider = (
         }
 
         const cloud = normalizeAppWeatherSettings(getWeather()).cloud
+        const weatherSolarMode = getWeatherSolarMode()
+        const sunEffectMode = weatherSolarMode === 'sunrise' || weatherSolarMode === 'sunset'
+            ? weatherSolarMode
+            : cloud.sunEffectMode
+        const sunAzimuth = sunEffectMode === 'sunrise' ? cloud.sunriseAzimuth : cloud.sunsetAzimuth
+        const sunElevation = sunEffectMode === 'sunrise' ? cloud.sunriseElevation : cloud.sunsetElevation
+        const sunsetTone = CLOUD_SUNSET_TONES[cloud.sunsetTone] ?? CLOUD_SUNSET_TONES.mixed
+        const sunsetReflection = cloud.lightEffectEnabled
+            && cloud.daylightEnabled
+            && weatherSolarMode !== 'night'
+            && sunEffectMode === 'sunset'
+            ? cloud.sunsetWarmth * cloud.sunsetCloud
+            : 0
         const cameraCartographic = Cesium.Cartographic.fromCartesian(cameraPositionWC)
         if (!cameraCartographic) {
             return null
@@ -82,9 +102,14 @@ export const createJourneyFogLightingStateProvider = (
         const timeKey = time ? `${time.dayNumber}:${time.secondsOfDay}` : 'current'
         const key = [
             cloud.lightEffectEnabled,
-            cloud.sunAzimuth,
-            cloud.sunElevation,
+            sunEffectMode,
+            sunAzimuth,
+            sunElevation,
             cloud.moonIntensity,
+            cloud.sunsetTone,
+            cloud.sunsetWarmth,
+            cloud.sunsetCloud,
+            weatherSolarMode,
             cameraPositionWC.x,
             cameraPositionWC.y,
             cameraPositionWC.z,
@@ -97,7 +122,7 @@ export const createJourneyFogLightingStateProvider = (
         }
 
         const sunDirectionWC = cloud.lightEffectEnabled
-            ? cloudSunDirectionAt(Cesium, longitude, latitude, cloud.sunAzimuth, cloud.sunElevation)
+            ? cloudSunDirectionAt(Cesium, longitude, latitude, sunAzimuth, sunElevation)
             : Cesium.Cartesian3.UNIT_Z
         const moon = cloud.lightEffectEnabled ? getFogMoonLighting(time) : null
         const moonDirectionWC = moon
@@ -113,6 +138,8 @@ export const createJourneyFogLightingStateProvider = (
             sunDirectionWC,
             moonDirectionWC,
             moonIllumination: moon ? cloud.moonIntensity * moon.phase : 0,
+            sunsetColor: new Cesium.Cartesian3(...sunsetTone.color),
+            sunsetReflection,
         }
         return cachedState
     }

@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-01-26
- * Last modified: 2026-12-16
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { LGS_VISUAL_WIDGET, LGS_WIDGET, SCENE_WIDGETS_BOARD, SECOND, VIDEO_CROP_ZONE, VIDEO_WIDGETS_BOARD, WIDGETS_CAPABILITIES } from '@Core/constants'
@@ -532,6 +532,10 @@ export class WidgetCoreRegistry {
                 isMobile:               initialConfig.isMobile,
                 left:                   initialConfig.left,
                 locked:                 initialConfig.locked ?? false,
+                lockStateVersion:       initialConfig.lockStateVersion ?? null,
+                lockStateNeedsMigration: false,
+                positionStateVersion:   initialConfig.positionStateVersion ?? null,
+                positionStateNeedsMigration: false,
                 mandatory:              initialConfig.mandatory ?? false,
                 margin:                 initialConfig.margin,
                 max:                    initialConfig.max ?? {width: 500, height: 500},
@@ -663,6 +667,12 @@ export class WidgetCoreRegistry {
             if (initialConfig.fitContentWidth !== undefined) {
                 config.fitContentWidth = initialConfig.fitContentWidth
             }
+            if (initialConfig.lockStateVersion !== undefined) {
+                config.lockStateVersion = initialConfig.lockStateVersion
+            }
+            if (initialConfig.positionStateVersion !== undefined) {
+                config.positionStateVersion = initialConfig.positionStateVersion
+            }
             if (initialConfig.edgeMargins !== undefined) {
                 config.edgeMargins = initialConfig.edgeMargins
             }
@@ -754,7 +764,19 @@ export class WidgetCoreRegistry {
                 config.widgetGroup = savedWidget.widgetGroup ?? config.widgetGroup ?? null
                 config.visible = savedWidget.visible !== false
                 config.collapsed = Boolean(savedWidget.collapsed)
-                config.locked = Boolean(savedWidget.locked)
+                const hasLockStateVersion = initialConfig.lockStateVersion !== undefined
+                const lockStateNeedsMigration = hasLockStateVersion
+                    && savedWidget.lockStateVersion !== initialConfig.lockStateVersion
+                const hasPositionStateVersion = initialConfig.positionStateVersion !== undefined
+                const positionStateNeedsMigration = hasPositionStateVersion
+                    && savedWidget.positionStateVersion !== initialConfig.positionStateVersion
+                config.locked = lockStateNeedsMigration
+                    ? Boolean(initialConfig.locked)
+                    : Boolean(savedWidget.locked)
+                config.lockStateVersion = initialConfig.lockStateVersion ?? savedWidget.lockStateVersion ?? null
+                config.lockStateNeedsMigration = lockStateNeedsMigration
+                config.positionStateVersion = initialConfig.positionStateVersion ?? savedWidget.positionStateVersion ?? null
+                config.positionStateNeedsMigration = positionStateNeedsMigration
                 config.expandedDimensions = savedWidget.expandedDimensions ?? config.expandedDimensions
                 config.expandedInlineDimensions = savedWidget.expandedInlineDimensions ?? config.expandedInlineDimensions
                 if (config.canReduce === false && config.collapsed) {
@@ -781,6 +803,11 @@ export class WidgetCoreRegistry {
                     this.#applyRatioToConfig(config, resolvedRatio, shouldUseRequestedRatio)
                 }
                 config.attachTo = savedWidget.attachTo || config.attachTo || 'center'
+                if (positionStateNeedsMigration) {
+                    config.position = null
+                    config.savedRatios = null
+                    config.attachTo = initialConfig.attachTo ?? config.attachTo
+                }
                 // Rebuild only unusable geometry from this widget's own anchor and intrinsic size.
                 if (requestedWidgetsBoard === VIDEO_WIDGETS_BOARD && hasCollapsedVideoGeometry(savedWidget)) {
                     config.fromDB = false
@@ -982,6 +1009,8 @@ export class WidgetCoreRegistry {
             visible:            config.visible !== false,
             expandedDimensions: expandedDimensions,
             expandedInlineDimensions: expandedInlineDimensions,
+            lockStateVersion: config.lockStateVersion ?? null,
+            positionStateVersion: config.positionStateVersion ?? null,
             positionKey:        config.positionKey ?? null,
         }
     }

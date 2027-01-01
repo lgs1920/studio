@@ -84,6 +84,8 @@ export const CLOUD_SUNSET_TONES = Object.freeze({
 })
 /** Solar elevation in degrees from astronomical twilight to the zenith. */
 export const SUN_ELEVATION = Object.freeze({min: -18, max: 90})
+/** Full geometric elevation range used by time-derived Sun and Moon positions. */
+export const CELESTIAL_ELEVATION = Object.freeze({min: -90, max: 90})
 
 /** Supported global Moon phase settings, including the clock-driven option. */
 export const CLOUD_MOON_PHASES = Object.freeze([
@@ -103,12 +105,13 @@ export const CLOUD_MOON_PHASE_ILLUMINATION = Object.freeze(Object.fromEntries(
         .map(({key, illumination}) => [key, illumination]),
 ))
 
-/** Resolve cloud lighting activation and solar coordinates for one Replay render mode. */
+/** Resolve cloud lighting and celestial positions for one Replay or Weather time preview. */
 export const resolveCloudRenderState = (
     settings,
     solarPosition = null,
     replayLightingMode = null,
     lightingTestMode = null,
+    weatherTimePreview = false,
 ) => {
     const testingDaylight = lightingTestMode === 'daylight'
     const testingNight = lightingTestMode === 'night'
@@ -119,20 +122,27 @@ export const resolveCloudRenderState = (
     const automaticReplay = replayAuto && !testingLighting
     const solarElevation = Number(solarPosition?.elevation)
     const solarAzimuth = Number(solarPosition?.azimuth)
-    const followsReplaySun = replaySkyActive && Number.isFinite(solarAzimuth) && Number.isFinite(solarElevation)
+    const followsTime = (replaySkyActive || (weatherTimePreview && !testingLighting))
+        && Number.isFinite(solarAzimuth) && Number.isFinite(solarElevation)
+    const followsWeatherPreview = weatherTimePreview && !testingLighting
 
     return {
         ...settings,
-        sunAzimuth: followsReplaySun ? solarAzimuth : settings.sunAzimuth,
-        sunElevation: followsReplaySun ? solarElevation : settings.sunElevation,
-        sunEffectMode: followsReplaySun
+        sunAzimuth: followsTime ? solarAzimuth : settings.sunAzimuth,
+        sunElevation: followsTime ? solarElevation : settings.sunElevation,
+        sunEffectMode: followsTime
             ? solarAzimuth < 180 ? 'sunrise' : 'sunset'
             : settings.sunEffectMode,
-        daylightEnabled: testingLighting ? testingDaylight : automaticReplay || settings.daylightEnabled,
+        daylightEnabled: testingLighting
+            ? testingDaylight
+            : automaticReplay || followsWeatherPreview || settings.daylightEnabled,
         nightViewEnabled: testingLighting
             ? testingNight
-            : automaticReplay ? Number.isFinite(solarElevation) && solarElevation <= 0 : settings.nightViewEnabled,
+            : automaticReplay || followsWeatherPreview
+                ? Number.isFinite(solarElevation) && solarElevation <= 0
+                : settings.nightViewEnabled,
         moonPhase: replayAuto ? 'auto' : settings.moonPhase,
+        moonPositionMode: replayAuto ? 'auto' : settings.moonPositionMode,
         layers: settings.enabled ? settings.layers : [],
         visible: settings.enabled || settings.lightEffectEnabled,
     }
@@ -180,7 +190,7 @@ export const solarPositionForMode = (source, mode) => {
     return {
         sunAzimuth: clampCloudNumber(azimuth ?? source[mode + 'Azimuth'], 0, 360, defaults.azimuth),
         sunElevation: clampCloudNumber(elevation ?? source[mode + 'Elevation'],
-            SUN_ELEVATION.min, SUN_ELEVATION.max, defaults.elevation),
+            CELESTIAL_ELEVATION.min, CELESTIAL_ELEVATION.max, defaults.elevation),
     }
 }
 
@@ -323,6 +333,9 @@ export const makeCloudScene = (name = 'mixed') => {
         auroraLayerCount: 3,
         moonIntensity: 0.5,
         moonPhase: 'auto',
+        moonPositionMode: 'auto',
+        moonAzimuth: 0,
+        moonElevation: 0,
         sceneBrightness: 1,
     }
 }
@@ -382,6 +395,14 @@ export const normalizeCloudState = (raw = {}) => {
         moonPhase: CLOUD_MOON_PHASES.some(phase => phase.key === source.moonPhase)
             ? source.moonPhase
             : defaults.moonPhase,
+        moonPositionMode: source.moonPositionMode === 'manual' ? 'manual' : 'auto',
+        moonAzimuth: clampCloudNumber(source.moonAzimuth, 0, 360, defaults.moonAzimuth),
+        moonElevation: clampCloudNumber(
+            source.moonElevation,
+            CELESTIAL_ELEVATION.min,
+            CELESTIAL_ELEVATION.max,
+            defaults.moonElevation,
+        ),
         sceneBrightness: clampCloudNumber(source.sceneBrightness, 0, 2, defaults.sceneBrightness),
     }
 }

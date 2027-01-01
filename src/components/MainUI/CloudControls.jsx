@@ -15,8 +15,9 @@
  ******************************************************************************/
 
 import {
-    CLOUD_AURORA_COLOR_MODES, CLOUD_KINDS, CLOUD_MOON_PHASES, CLOUD_QUALITY, CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS,
-    MAX_TOTAL_CLOUD_LAYERS, SOLAR_FIELDS, SUN_ELEVATION, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
+    CELESTIAL_ELEVATION, CLOUD_AURORA_COLOR_MODES, CLOUD_KINDS, CLOUD_MOON_PHASES, CLOUD_QUALITY,
+    CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS, MAX_TOTAL_CLOUD_LAYERS, SOLAR_FIELDS, SUN_ELEVATION,
+    CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
     makeCloudLayer, makeCloudScene,
     nextCloudLayerSeed, normalizeCloudWindDirection, solarPositionForMode, sortCloudLayersByBase,
 } from '@Core/ui/clouds/CloudState'
@@ -744,7 +745,7 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 /** Render the global Sun/daylight or night-lighting settings for one Weather tab. */
 export const CloudSunControls = ({
     panel = 'daylight', cloud, waterMask, onFrameSun, onOrientNorth, onInput, onUpdate, onCancelInput,
-    testMode = null, onTestModeChange = null, replayAuto = false, previewSolarMode = null,
+    testMode = null, onTestModeChange = null, replayAuto = false, moonPosition = null, previewSolarMode = null,
     onPreviewSolarModeChange = null, replayDynamicSun = false, disabled = false,
 }) => {
     const [sunNotice, setSunNotice] = useState('')
@@ -758,6 +759,11 @@ export const CloudSunControls = ({
         ? UI_ACTIONS.frameSunriseEast
         : UI_ACTIONS.frameSunsetWest
     const selectedMoonPhase = CLOUD_MOON_PHASES.find(phase => phase.key === cloud.moonPhase) ?? CLOUD_MOON_PHASES[0]
+    const moonPositionMode = replayAuto ? 'auto' : cloud.moonPositionMode ?? 'auto'
+    const displayedMoonPosition = moonPositionMode === 'manual'
+        ? {azimuth: cloud.moonAzimuth ?? 0, elevation: cloud.moonElevation ?? 0}
+        : {azimuth: moonPosition?.azimuth ?? cloud.moonAzimuth ?? 0,
+            elevation: moonPosition?.elevation ?? cloud.moonElevation ?? 0}
 
     useEffect(() => {
         if (previewSolarMode === 'sunrise' || previewSolarMode === 'sunset') {
@@ -886,6 +892,26 @@ export const CloudSunControls = ({
         }
     }
 
+    /** Choose clock-following Moon coordinates or seed a manual position from the current sky. */
+    const setMoonPositionMode = event => {
+        const mode = getCloudControlValue(event)
+        if (mode === 'auto') {
+            onUpdate({moonPositionMode: 'auto'})
+            return
+        }
+        if (mode !== 'manual') {
+            return
+        }
+
+        const azimuth = Number(moonPosition?.azimuth)
+        const elevation = Number(moonPosition?.elevation)
+        onUpdate({
+            moonPositionMode: 'manual',
+            moonAzimuth: Math.round(Number.isFinite(azimuth) ? azimuth : cloud.moonAzimuth),
+            moonElevation: Math.round(Number.isFinite(elevation) ? elevation : cloud.moonElevation),
+        })
+    }
+
     /** Stop an active orbit and restore the map camera's North heading. */
     const orientMapNorth = async () => {
         setNorthNotice('')
@@ -968,8 +994,8 @@ export const CloudSunControls = ({
                             <CloudSlider
                                 label="Sun elevation"
                                 value={cloud.sunElevation}
-                                minimum={SUN_ELEVATION.min}
-                                maximum={SUN_ELEVATION.max}
+                                minimum={replayDynamicSun ? CELESTIAL_ELEVATION.min : SUN_ELEVATION.min}
+                                maximum={CELESTIAL_ELEVATION.max}
                                 step={1}
                                 unit="°"
                                 disabled={disabled || replayDynamicSun}
@@ -1042,7 +1068,7 @@ export const CloudSunControls = ({
                         {renderLightingTestButton('daylight')}
                     </>)}
                     {panel === 'night' && <>
-                        <section className="cloud-light-section" aria-label="Moon phase settings">
+                        <section className="cloud-light-section" aria-label="Moon settings">
                             <WaSelect
                                 label="Moon phase"
                                 label-at-start
@@ -1068,8 +1094,55 @@ export const CloudSunControls = ({
                                     {phase.label}
                                 </WaOption>)}
                             </WaSelect>
+                            <WaSelect
+                                label="Moon position"
+                                label-at-start
+                                value={moonPositionMode}
+                                disabled={disabled || replayAuto}
+                                onChange={setMoonPositionMode}
+                            >
+                                <WaIcon
+                                    slot="start"
+                                    {...(moonPositionMode === 'auto'
+                                        ? getMoonPhaseIconProps(CLOUD_MOON_PHASES[0])
+                                        : UI_ICONS.compass)}
+                                    aria-hidden="true"
+                                />
+                                <WaOption value="auto" label="Follow scene time">
+                                    <WaIcon slot="start" {...getMoonPhaseIconProps(CLOUD_MOON_PHASES[0])} aria-hidden="true"/>
+                                    Follow scene time
+                                </WaOption>
+                                <WaOption value="manual" label="Manual">
+                                    <WaIcon slot="start" {...UI_ICONS.compass} aria-hidden="true"/>
+                                    Manual
+                                </WaOption>
+                            </WaSelect>
+                            <CloudSlider
+                                label="Moon azimuth"
+                                value={Math.round(displayedMoonPosition.azimuth)}
+                                minimum={0}
+                                maximum={360}
+                                step={1}
+                                unit="°"
+                                disabled={disabled || replayAuto || moonPositionMode !== 'manual'}
+                                onInput={previewSetting('moonAzimuth')}
+                                onChange={setNumericSetting('moonAzimuth')}
+                                onCancelInput={onCancelInput}
+                            />
+                            <CloudSlider
+                                label="Moon elevation"
+                                value={Math.round(displayedMoonPosition.elevation)}
+                                minimum={CELESTIAL_ELEVATION.min}
+                                maximum={CELESTIAL_ELEVATION.max}
+                                step={1}
+                                unit="°"
+                                disabled={disabled || replayAuto || moonPositionMode !== 'manual'}
+                                onInput={previewSetting('moonElevation')}
+                                onChange={setNumericSetting('moonElevation')}
+                                onCancelInput={onCancelInput}
+                            />
                             {replayAuto && <p className="weather-settings-mode-note" role="status">
-                                Auto Replay follows route time for the Moon phase. The saved Weather phase applies outside Auto Replay and in Fixed Replay.
+                                Auto Replay follows route time for the Moon phase and position. The saved Weather settings apply outside Auto Replay and in Fixed Replay.
                             </p>}
                         </section>
                         {cloud.nightViewEnabled || testMode === 'night' ? <section className="cloud-light-section" aria-label="Night lighting">

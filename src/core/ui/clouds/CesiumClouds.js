@@ -75,7 +75,7 @@ const getCloudEnvelopePadding = thickness => Math.max(
     thickness * CLOUD_ENVELOPE_PADDING_RATIO,
 )
 
-/** Calculate a fixed world-space sunlight direction from local north and elevation. */
+/** Calculate a fixed world-space celestial direction from local north and elevation. */
 export const cloudSunDirectionAt = (Cesium, longitude, latitude, azimuth, elevation) => {
     const origin = Cesium.Cartesian3.fromDegrees(longitude, latitude, 0)
     const frame = Cesium.Transforms.eastNorthUpToFixedFrame(origin)
@@ -134,6 +134,7 @@ export class CesiumClouds {
     #sun
     #moonPosition = null
     #moonDirection
+    #manualMoonDirection = null
     #moonTime = null
     #moonPhase = 0
     #moonAngularRadius = 0
@@ -220,6 +221,15 @@ export class CesiumClouds {
             this.#state.sunAzimuth,
             this.#state.sunElevation,
         )
+        this.#manualMoonDirection = this.#state.moonPositionMode === 'manual'
+            ? cloudSunDirectionAt(
+                Cesium,
+                this.#anchor[0],
+                this.#anchor[1],
+                this.#state.moonAzimuth,
+                this.#state.moonElevation,
+            )
+            : null
         this.#refreshMoon()
         this.#sunsetColor = new Cesium.Cartesian3(...CLOUD_SUNSET_TONES[this.#state.sunsetTone].color)
         this.#packedLayers = Array.from(
@@ -326,6 +336,9 @@ export class CesiumClouds {
             u_eyeToWorld: () => Cesium.Matrix4.getRotation(this.#viewer.camera.inverseViewMatrix, this.#rotation),
             u_sun: () => this.#sun,
             u_moonDirection: () => {
+                if (this.#manualMoonDirection) {
+                    return this.#manualMoonDirection
+                }
                 if (!this.#moonAvailable || !this.#moonPosition) {
                     return Cesium.Cartesian3.UNIT_Z
                 }
@@ -446,6 +459,7 @@ export class CesiumClouds {
             && this.#stage?.enabled === true
         const shouldShowMoon = effectOwnsMoon
             && this.#state.moonIntensity > 0
+            && this.#state.moonPositionMode !== 'manual'
             && this.#moonAvailable
 
         if (this.#originalMoon && scene.moon === this.#originalMoon) {

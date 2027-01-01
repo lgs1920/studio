@@ -15,12 +15,11 @@
  ******************************************************************************/
 
 import { MapOverlaySurface } from '@Components/MainUI/MapOverlaySurface'
-import {formatReplayDateTimeInput} from '@Core/ui/replay/ReplayDateTime'
 import {formatDynamicDate, formatDynamicTime} from '@Components/Stats/dynamicTimeWidgetUtils'
 import { createPortal } from 'react-dom'
 import './WeatherSolarTimestampOverlay.css'
 
-/** Render the active Weather preview date and time over the map. */
+/** Render the active Weather preview date and time inline or through a map portal. */
 export const WeatherSolarTimestampOverlay = ({
     timestamp,
     timeZone = 'UTC',
@@ -32,25 +31,24 @@ export const WeatherSolarTimestampOverlay = ({
     }
 
     const milliseconds = Number(timestamp)
-    if (!viewerContainer || !Number.isFinite(milliseconds)) {
+    if (!Number.isFinite(milliseconds)) {
         return null
     }
 
     const dateLabel = formatDynamicDate(milliseconds, timeZone, 'shortWeekday')
     const timeLabel = formatDynamicTime(milliseconds, '24', timeZone)
-    const dateTimeValue = formatReplayDateTimeInput(milliseconds, timeZone)
-    if (!dateLabel || !timeLabel || !dateTimeValue) {
+    if (!dateLabel || !timeLabel) {
         return null
     }
 
+    const dateTimeValue = new Date(milliseconds).toISOString()
     const display = <div
         className="weather-solar-timestamp-display wa-theme-lgs1920-on-map"
         role="group"
         aria-live="off"
-        aria-label={`Weather preview: ${dateLabel}, ${timeLabel}`}
+        aria-label={`${dateLabel}, ${timeLabel}`}
     >
-        <span className="weather-solar-timestamp-overlay__label">Preview</span>
-        <span>{dateLabel}</span>
+        <time dateTime={dateTimeValue}>{dateLabel}</time>
         <time dateTime={dateTimeValue}>{timeLabel}</time>
     </div>
 

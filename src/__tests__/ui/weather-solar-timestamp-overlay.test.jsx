@@ -35,7 +35,7 @@ const createViewerContainer = () => {
 }
 
 describe('Weather solar timestamp overlay', () => {
-    it('shows the active preview date and time in the map container', () => {
+    it('shows the localized date and time without a Preview label', () => {
         const container = createViewerContainer()
         const timestamp = Date.parse('2027-01-01T14:35:00Z')
 
@@ -45,12 +45,14 @@ describe('Weather solar timestamp overlay', () => {
             viewerContainer={container}
         />)
 
-        const overlay = within(container).getByRole('group', {name: /Weather preview/})
+        const dateLabel = formatDynamicDate(timestamp, 'Europe/Paris', 'shortWeekday')
+        const timeLabel = formatDynamicTime(timestamp, '24', 'Europe/Paris')
+        const overlay = within(container).getByRole('group', {name: `${dateLabel}, ${timeLabel}`})
         expect(overlay.classList.contains('wa-theme-lgs1920-on-map')).toBe(true)
-        expect(overlay.textContent).toContain('Preview')
-        expect(overlay.textContent).toContain(formatDynamicDate(timestamp, 'Europe/Paris', 'shortWeekday'))
-        expect(overlay.textContent).toContain(formatDynamicTime(timestamp, '24', 'Europe/Paris'))
-        expect(overlay.querySelector('time')?.dateTime).toBe('2027-01-01T15:35')
+        expect(overlay.textContent).toContain(dateLabel)
+        expect(overlay.textContent).toContain(timeLabel)
+        expect(overlay.textContent).not.toContain('Preview')
+        expect(overlay.querySelector('time')?.dateTime).toBe('2027-01-01T14:35:00.000Z')
     })
 
     it('stays hidden without a valid preview timestamp or map container', () => {
@@ -61,6 +63,6 @@ describe('Weather solar timestamp overlay', () => {
             viewerContainer={container}
         />)
 
-        expect(within(container).queryByRole('group', {name: /Weather preview/})).toBeNull()
+        expect(within(container).queryByRole('group')).toBeNull()
     })
 })

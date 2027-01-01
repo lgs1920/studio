@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { Cartesian3, PostProcessStage } from 'cesium'
@@ -34,6 +34,8 @@ uniform float fogUsesCustomSunDirection;
 uniform vec3 fogCustomSunDirectionWC;
 uniform vec3 fogMoonDirectionWC;
 uniform float fogMoonIllumination;
+uniform vec3 fogSunsetColor;
+uniform float fogSunsetReflection;
 
 in vec2 v_textureCoordinates;
 
@@ -256,6 +258,11 @@ void main() {
         float sunElevation = asin(clamp(dot(localUp, sunDirectionWC), -1.0, 1.0));
         float daylight = smoothstep(radians(-14.0), radians(-6.0), sunElevation);
         float directSun = smoothstep(radians(-0.5), radians(7.0), sunElevation);
+        // Blend the selected sunset palette into fog near the horizon while keeping daytime fog neutral.
+        float sunsetWindow = smoothstep(radians(-12.0), radians(-3.0), sunElevation)
+            * (1.0 - smoothstep(radians(5.0), radians(18.0), sunElevation));
+        float sunsetReflectionAmount = fogSunsetReflection * sunsetWindow * 0.35;
+        vec3 sampleFogTint = mix(fogTint, fogSunsetColor, sunsetReflectionAmount);
         float moonAboveHorizon = smoothstep(-0.04, 0.12, dot(localUp, fogMoonDirectionWC));
         float moonlight = fogMoonIllumination * (1.0 - daylight) * moonAboveHorizon;
         float ambientLight = mix(0.18, 0.68, daylight) + moonlight * 0.12;
@@ -273,7 +280,7 @@ void main() {
         float sampleOpacity = 1.0 - exp(-sampleOpticalDepth);
         float sampleWeight = sampleOpacity * exp(-accumulatedOpticalDepth);
 
-        accumulatedFogColor += fogTint * cloudLighting * sampleWeight;
+        accumulatedFogColor += sampleFogTint * cloudLighting * sampleWeight;
         accumulatedFogWeight += sampleWeight;
         accumulatedAmbientLight += ambientLight * sampleWeight;
         accumulatedOpticalDepth += sampleOpticalDepth;
@@ -290,7 +297,7 @@ void main() {
     );
     vec3 softenedColor = mix(sourceColor.rgb, fogBlurColor(v_textureCoordinates, sourceColor.rgb), lowerBlur);
     float underFogAmbient = fogAmount * fogIntensity * volumeAmbientLight * 0.10;
-    vec3 foggedColor = mix(softenedColor, volumeFogColor, fogAmount) + fogTint * underFogAmbient;
+    vec3 foggedColor = mix(softenedColor, volumeFogColor, fogAmount) + volumeFogColor * underFogAmbient;
     out_FragColor = vec4(foggedColor, sourceColor.a);
 }`
 
@@ -323,6 +330,8 @@ export const createJourneyFogStage = (settings, getFogLightingState = null) => {
             fogCustomSunDirectionWC: () => getLightingState()?.sunDirectionWC ?? Cartesian3.UNIT_Z,
             fogMoonDirectionWC: () => getLightingState()?.moonDirectionWC ?? Cartesian3.UNIT_Z,
             fogMoonIllumination: () => getLightingState()?.moonIllumination ?? 0,
+            fogSunsetColor: () => getLightingState()?.sunsetColor ?? Cartesian3.UNIT_Z,
+            fogSunsetReflection: () => getLightingState()?.sunsetReflection ?? 0,
         },
     })
 }

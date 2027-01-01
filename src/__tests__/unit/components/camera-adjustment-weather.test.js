@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-27
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {createCameraAdjustmentWeather} from '@Components/MainUI/CameraAdjustmentWeather'
@@ -109,7 +109,7 @@ describe('camera adjustment preview weather', () => {
         expect(mocks.snowController.destroy).toHaveBeenCalledOnce()
     })
 
-    it('updates fog uniforms, respects cloud precedence, and disables snow without leaking controllers', () => {
+    it('keeps fog active alongside clouds and disables snow without leaking controllers', () => {
         const scene = createScene()
         const initialSettings = {
             snow: {enabled: true, depthCm: 55},
@@ -128,8 +128,8 @@ describe('camera adjustment preview weather', () => {
             ...initialSettings,
             cloud: {enabled: true},
         })
-        expect(scene.postProcessStages.remove).toHaveBeenCalledWith(mocks.fogStage)
-        expect(mocks.updateFogStage).toHaveBeenCalledOnce()
+        expect(scene.postProcessStages.remove).not.toHaveBeenCalledWith(mocks.fogStage)
+        expect(mocks.updateFogStage).toHaveBeenCalledTimes(2)
         expect(mocks.snowController.setSettings).toHaveBeenLastCalledWith(expect.objectContaining({enabled: true}))
 
         weather.setSettings({

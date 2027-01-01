@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { createJourneyFogStage, updateJourneyFogStage } from '@Core/ui/JourneyFogRenderer'
@@ -30,7 +30,7 @@ export const JourneyFogLayer = () => {
     const weatherStore = lgs.settings.ui.weather
     const enabled = useProxyValue(
         weatherStore,
-        weather => weather?.fog?.enabled === true && weather?.cloud?.enabled !== true,
+        weather => weather?.fog?.enabled === true,
         false,
     )
     const minHeight = useProxyValue(

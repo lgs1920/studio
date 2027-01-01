@@ -48,6 +48,8 @@ export const ui = {
     weatherSolarPreviewJourneySlug: null,
     /** Temporary Sunrise, Sunset, or Night selection derived from the active preview time. */
     weatherSolarMode: null,
+    /** Baseline Cesium clock time retained while Weather previews temporarily change it. */
+    weatherSceneTimestamp: null,
     /** Temporary global light mode used by the Weather tab Test buttons. */
     weatherLightTestMode: null,
 

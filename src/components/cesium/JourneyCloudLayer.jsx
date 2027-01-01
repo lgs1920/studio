@@ -41,6 +41,17 @@ const getCloudSolarPosition = (viewer, inputs) => {
     return resolveJourneySolarPosition({...inputs, longitude, latitude})
 }
 
+/** Read the active Cesium clock time, falling back to the application clock. */
+const getSceneTimestamp = viewer => {
+    const currentTime = viewer?.clock?.currentTime
+    if (!currentTime) {
+        return Date.now()
+    }
+
+    const timestamp = Cesium.JulianDate.toDate(currentTime).getTime()
+    return Number.isFinite(timestamp) ? timestamp : Date.now()
+}
+
 /** Apply app-level volumetric cloud settings to the active Cesium Viewer. */
 export const JourneyCloudLayer = () => {
     const weather = useSnapshot(lgs.settings.ui.weather)
@@ -48,6 +59,7 @@ export const JourneyCloudLayer = () => {
     const solarPreview = useProxyValue(lgs.stores?.ui, ui => ui.weatherSolarPreview, null)
     const lightTestMode = useProxyValue(lgs.stores?.ui, ui => ui.weatherLightTestMode, null)
     const weatherSolarMode = useProxyValue(lgs.stores?.ui, ui => ui.weatherSolarMode, null)
+    const storedSceneTimestamp = useProxyValue(lgs.stores?.ui, ui => ui.weatherSceneTimestamp, null)
     const journey = globalThis.lgs?.theJourney ?? null
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
     const journeyMetrics = useSnapshot(journey?.metrics ?? lgs.stores.main.components.journeyStats)
@@ -67,19 +79,28 @@ export const JourneyCloudLayer = () => {
     const replayProgress = replayFrame?.progress ?? replay.progress ?? null
     const nightReplay = normalizeJourneyReplayNightSettings(replay.nightReplay)
     const replayLightingMode = replayActive ? nightReplay.lightingMode : null
-    const usesWeatherPreviewProfile = (solarPreview !== null && !replayActive) || lightTestMode !== null
+    const usesWeatherPreviewProfile = (
+        solarPreview !== null && solarPreview?.mode !== 'none' && !replayActive
+    ) || lightTestMode !== null
+    const weatherTimePreview = solarPreview !== null && solarPreview?.mode !== 'none' && !replayActive
     const cloud = usesWeatherPreviewProfile
         && (weatherSolarMode === 'sunrise' || weatherSolarMode === 'sunset')
         ? {...configuredCloud, sunEffectMode: weatherSolarMode}
         : configuredCloud
     const enabled = cloud.enabled || cloud.lightEffectEnabled || lightTestMode !== null
+    const usesSceneClock = solarPreview?.mode === 'none'
+    const hasStoredSceneTimestamp = storedSceneTimestamp !== null && Number.isFinite(Number(storedSceneTimestamp))
+    const sceneTimestamp = usesSceneClock && !replayActive
+        ? (hasStoredSceneTimestamp ? Number(storedSceneTimestamp) : getSceneTimestamp(lgs.viewer))
+        : null
+    const previewTimestamp = usesSceneClock ? sceneTimestamp : solarPreview?.timestamp ?? null
     const solarInputs = useMemo(() => ({
         sample: replaySample,
-        journeyDate,
+        journeyDate: usesSceneClock && !replayActive ? null : journeyDate,
         replayActive,
         progress: replayProgress,
         departureTimestamp: nightReplay.departureTimestamp,
-        previewTimestamp: solarPreview?.timestamp ?? null,
+        previewTimestamp,
         previewOverridesReplay: lightTestMode !== null,
     }), [
         journeyDate,
@@ -87,8 +108,9 @@ export const JourneyCloudLayer = () => {
         replayProgress,
         replayActive,
         replaySample,
-        solarPreview,
         lightTestMode,
+        previewTimestamp,
+        usesSceneClock,
     ])
     const [longitude, latitude] = getCloudSunAnchor(lgs.viewer)
     const solarPosition = resolveJourneySolarPosition({...solarInputs, longitude, latitude})
@@ -121,6 +143,7 @@ export const JourneyCloudLayer = () => {
                 getCloudSolarPosition(viewer, _solarInputs.current),
                 replayLightingMode,
                 lightTestMode,
+                weatherTimePreview,
             ),
             sunAnchor: getCloudSunAnchor(viewer),
         })
@@ -131,6 +154,7 @@ export const JourneyCloudLayer = () => {
                 getCloudSolarPosition(viewer, _solarInputs.current),
                 replayLightingMode,
                 lightTestMode,
+                weatherTimePreview,
             ))
         })
         _cloudEngine.current = engine
@@ -142,7 +166,7 @@ export const JourneyCloudLayer = () => {
             }
             engine.destroy()
         }
-    }, [enabled, lightTestMode, replayLightingMode, scene])
+    }, [enabled, lightTestMode, replayLightingMode, scene, weatherTimePreview])
 
     useEffect(() => {
         const viewer = lgs.viewer
@@ -152,8 +176,12 @@ export const JourneyCloudLayer = () => {
 
         const clock = viewer.clock
         const originalTime = Cesium.JulianDate.clone(clock.currentTime)
+        const originalTimestamp = Cesium.JulianDate.toDate(originalTime).getTime()
         const originalShouldAnimate = clock.shouldAnimate
         const originalClockStep = clock.clockStep
+        if (lgs.stores?.ui) {
+            lgs.stores.ui.weatherSceneTimestamp = originalTimestamp
+        }
 
         /** Apply one Journey solar timestamp to Cesium and the active cloud renderer. */
         const applySolarPosition = () => {
@@ -169,7 +197,13 @@ export const JourneyCloudLayer = () => {
             if (engine) {
                 engine.setSunAnchor(...getCloudSunAnchor(viewer))
                 const state = engine.getState()
-                engine.setState(resolveCloudRenderState(state, position, replayLightingMode, lightTestMode))
+                engine.setState(resolveCloudRenderState(
+                    state,
+                    position,
+                    replayLightingMode,
+                    lightTestMode,
+                    weatherTimePreview,
+                ))
             }
 
             viewer.scene.requestRender()
@@ -190,8 +224,11 @@ export const JourneyCloudLayer = () => {
                 clock.clockStep = originalClockStep
                 viewer.scene.requestRender()
             }
+            if (lgs.stores?.ui?.weatherSceneTimestamp === originalTimestamp) {
+                lgs.stores.ui.weatherSceneTimestamp = null
+            }
         }
-    }, [lightTestMode, replayLightingMode, scene])
+    }, [lightTestMode, replayLightingMode, scene, weatherTimePreview])
 
     useEffect(() => {
         _applySolarPosition.current?.()
@@ -209,8 +246,9 @@ export const JourneyCloudLayer = () => {
             nextSolarPosition,
             replayLightingMode,
             lightTestMode,
+            weatherTimePreview,
         ))
-    }, [lightTestMode, replayLightingMode, settingsSignature])
+    }, [lightTestMode, replayLightingMode, settingsSignature, weatherTimePreview])
 
     return null
 }
