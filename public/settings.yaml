@@ -21,6 +21,9 @@ app:
     mapResolutionScale: 2 # 1 is low sharpness and 2 is standard sharpness
     reduceMapResolutionDuringOrbit: false # Use low map sharpness while orbiting
     terrainQuality: medium # Low, medium, or high terrain refinement
+    terrainQualityDuringContinuousCameraMotion: low # Terrain refinement during rotation and panorama
+    reduceMsaaDuringContinuousCameraMotion: true # Reduce MSAA during rotation and panorama
+    disableShadowsDuringContinuousCameraMotion: true # Disable scene shadows during rotation and panorama
   debug:
     captureConsole: false # Persist application console output locally for diagnostics
   lastVisit: null         # Last visit date

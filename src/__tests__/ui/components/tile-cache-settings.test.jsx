@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-02
- * Last modified: 2026-12-13
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -144,6 +144,9 @@ describe('cartographic cache settings', () => {
                 mapResolutionScale: 2,
                 reduceMapResolutionDuringOrbit: false,
                 terrainQuality: 'medium',
+                terrainQualityDuringContinuousCameraMotion: 'low',
+                reduceMsaaDuringContinuousCameraMotion: true,
+                disableShadowsDuringContinuousCameraMotion: true,
             },
             firstVisit: true,
         })
@@ -152,6 +155,9 @@ describe('cartographic cache settings', () => {
             mapResolutionScale: 1,
             reduceMapResolutionDuringOrbit: false,
             terrainQuality: 'high',
+            terrainQualityDuringContinuousCameraMotion: 'low',
+            reduceMsaaDuringContinuousCameraMotion: true,
+            disableShadowsDuringContinuousCameraMotion: true,
         })
         expect(restored.firstVisit).toBe(true)
     })

@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-13
- * Last modified: 2026-12-25
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {acquireReplayCameraOwnership, releaseReplayCameraOwnership} from '@Core/ui/replay/ReplayCameraOwnership'
@@ -104,6 +104,9 @@ const installCameraManagerGlobals = () => {
                     mapResolutionScale: 2,
                     reduceMapResolutionDuringOrbit: false,
                     terrainQuality: 'medium',
+                    terrainQualityDuringContinuousCameraMotion: 'low',
+                    reduceMsaaDuringContinuousCameraMotion: true,
+                    disableShadowsDuringContinuousCameraMotion: true,
                 },
             },
             camera: {
@@ -310,21 +313,58 @@ describe('CameraManager orbit', () => {
         expect(lgs.scene.globe.maximumScreenSpaceError).toBe(1)
     })
 
-    it('uses low map and terrain quality during orbit and restores the selected quality', () => {
+    it('uses the configured map and terrain quality during orbit and restores the selected quality', () => {
         installCameraManagerGlobals()
         const manager = new CameraManager()
         lgs.settings.app.gpu = {
             mapResolutionScale: 2,
             reduceMapResolutionDuringOrbit: true,
             terrainQuality: 'high',
+            terrainQualityDuringContinuousCameraMotion: 'medium',
         }
         lgs.viewer = {resolutionScale: 2}
 
         expect(manager.lowerOrbitResolution()).toBe(true)
         expect(lgs.viewer.resolutionScale).toBe(1)
-        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(8)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(2)
         expect(manager.restoreOrbitResolution()).toBe(true)
         expect(lgs.viewer.resolutionScale).toBe(2)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(1)
+    })
+
+    it('applies configurable terrain, MSAA, and shadow settings during continuous camera movement', () => {
+        installCameraManagerGlobals()
+        const manager = new CameraManager()
+        lgs.viewer = {resolutionScale: 2}
+        lgs.scene.msaaSamples = 4
+        lgs.scene.shadows = true
+        Object.assign(lgs.settings.app.gpu, {
+            terrainQuality: 'high',
+            terrainQualityDuringContinuousCameraMotion: 'medium',
+            reduceMsaaDuringContinuousCameraMotion: true,
+            disableShadowsDuringContinuousCameraMotion: true,
+        })
+
+        manager.optimizeContinuousCameraRender()
+
+        expect(lgs.scene.msaaSamples).toBe(1)
+        expect(lgs.scene.shadows).toBe(false)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(2)
+
+        Object.assign(lgs.settings.app.gpu, {
+            terrainQualityDuringContinuousCameraMotion: 'high',
+            reduceMsaaDuringContinuousCameraMotion: false,
+            disableShadowsDuringContinuousCameraMotion: false,
+        })
+        expect(manager.applyGpuSettings()).toBe(true)
+        expect(lgs.scene.msaaSamples).toBe(4)
+        expect(lgs.scene.shadows).toBe(true)
+        expect(lgs.scene.globe.maximumScreenSpaceError).toBe(1)
+
+        manager.restoreContinuousCameraRender()
+
+        expect(lgs.scene.msaaSamples).toBe(4)
+        expect(lgs.scene.shadows).toBe(true)
         expect(lgs.scene.globe.maximumScreenSpaceError).toBe(1)
     })
 

@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 /** Default persistent map rendering preferences. */
@@ -19,6 +19,9 @@ export const GPU_RENDERING_DEFAULTS = Object.freeze({
     mapResolutionScale: 2,
     reduceMapResolutionDuringOrbit: false,
     terrainQuality: 'medium',
+    terrainQualityDuringContinuousCameraMotion: 'low',
+    reduceMsaaDuringContinuousCameraMotion: true,
+    disableShadowsDuringContinuousCameraMotion: true,
 })
 
 /** Supported terrain quality levels ordered from least to most detail. */
@@ -38,11 +41,23 @@ export const normalizeGpuRenderingSettings = settings => {
     const terrainQuality = TERRAIN_QUALITY_LEVELS.some(level => level.value === settings?.terrainQuality)
         ? settings.terrainQuality
         : GPU_RENDERING_DEFAULTS.terrainQuality
+    const terrainQualityDuringContinuousCameraMotion = TERRAIN_QUALITY_LEVELS.some(
+        level => level.value === settings?.terrainQualityDuringContinuousCameraMotion,
+    )
+        ? settings.terrainQualityDuringContinuousCameraMotion
+        : GPU_RENDERING_DEFAULTS.terrainQualityDuringContinuousCameraMotion
 
     return {
         mapResolutionScale,
         reduceMapResolutionDuringOrbit: settings?.reduceMapResolutionDuringOrbit === true,
         terrainQuality,
+        terrainQualityDuringContinuousCameraMotion,
+        reduceMsaaDuringContinuousCameraMotion: typeof settings?.reduceMsaaDuringContinuousCameraMotion === 'boolean'
+            ? settings.reduceMsaaDuringContinuousCameraMotion
+            : GPU_RENDERING_DEFAULTS.reduceMsaaDuringContinuousCameraMotion,
+        disableShadowsDuringContinuousCameraMotion: typeof settings?.disableShadowsDuringContinuousCameraMotion === 'boolean'
+            ? settings.disableShadowsDuringContinuousCameraMotion
+            : GPU_RENDERING_DEFAULTS.disableShadowsDuringContinuousCameraMotion,
     }
 }
 

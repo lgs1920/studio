@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-22
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {act, cleanup, fireEvent, render} from '@testing-library/react'
@@ -43,6 +43,9 @@ beforeEach(() => {
                     mapResolutionScale: 2,
                     reduceMapResolutionDuringOrbit: false,
                     terrainQuality: 'medium',
+                    terrainQualityDuringContinuousCameraMotion: 'low',
+                    reduceMsaaDuringContinuousCameraMotion: true,
+                    disableShadowsDuringContinuousCameraMotion: true,
                 },
             }),
         },
@@ -58,8 +61,8 @@ afterEach(() => {
 describe('GPU settings controls', () => {
     it('shows marked sharpness and terrain sliders with value tooltips', () => {
         const {container} = render(<GpuSettings/>)
-        const [sharpness, terrain] = container.querySelectorAll('wa-slider')
-        const orbitSwitch = container.querySelector('wa-switch')
+        const [sharpness, terrain, motionTerrain] = container.querySelectorAll('wa-slider')
+        const [orbitSwitch, msaaSwitch, shadowsSwitch] = container.querySelectorAll('wa-switch')
         const sharpnessLabels = sharpness.nextElementSibling
 
         expect(container.querySelector('[slot="summary"]').textContent.trim()).toBe('GPU Load Settings')
@@ -79,14 +82,25 @@ describe('GPU settings controls', () => {
         expect(terrain.valueFormatter(0)).toBe('Low')
         expect(terrain.valueFormatter(1)).toBe('Medium')
         expect(terrain.valueFormatter(2)).toBe('High')
-        expect(terrain.hint).toBe('Terrain quality automatically uses Low during orbit.')
+        expect(terrain.hint).toBe('This is the terrain quality outside continuous camera movement.')
+        expect(motionTerrain.label).toBe('Terrain quality during camera movement')
+        expect(motionTerrain.valueFormatter(0)).toBe('Low')
+        expect(motionTerrain.valueFormatter(1)).toBe('Medium')
+        expect(motionTerrain.valueFormatter(2)).toBe('High')
+        expect(motionTerrain.hint).toBe('Applies during rotation and panorama.')
         expect(orbitSwitch.textContent).toContain('Use Low sharpness during orbit')
+        expect(msaaSwitch.checked).toBe(true)
+        expect(msaaSwitch.textContent).toContain('Reduce MSAA during continuous movement')
+        expect(msaaSwitch.hint).toBe('Applies during rotation and panorama.')
+        expect(shadowsSwitch.checked).toBe(true)
+        expect(shadowsSwitch.textContent).toContain('Disable shadows during continuous movement')
+        expect(shadowsSwitch.hint).toBe('Applies during rotation and panorama.')
     })
 
     it('persists each selection and reapplies the active map settings', async () => {
         const {container} = render(<GpuSettings/>)
-        const [sharpness, terrain] = container.querySelectorAll('wa-slider')
-        const orbitSwitch = container.querySelector('wa-switch')
+        const [sharpness, terrain, motionTerrain] = container.querySelectorAll('wa-slider')
+        const [orbitSwitch, msaaSwitch, shadowsSwitch] = container.querySelectorAll('wa-switch')
 
         await act(async () => { fireEvent.change(sharpness, {target: {value: '1'}}) })
         expect(lgs.settings.app.gpu.mapResolutionScale).toBe(1)
@@ -99,5 +113,17 @@ describe('GPU settings controls', () => {
         await act(async () => { fireEvent.change(terrain, {target: {value: '2'}}) })
         expect(lgs.settings.app.gpu.terrainQuality).toBe('high')
         expect(applyGpuSettings).toHaveBeenCalledTimes(3)
+
+        await act(async () => { fireEvent.change(motionTerrain, {target: {value: '1'}}) })
+        expect(lgs.settings.app.gpu.terrainQualityDuringContinuousCameraMotion).toBe('medium')
+        expect(applyGpuSettings).toHaveBeenCalledTimes(4)
+
+        await act(async () => { fireEvent.change(msaaSwitch, {target: {checked: false}}) })
+        expect(lgs.settings.app.gpu.reduceMsaaDuringContinuousCameraMotion).toBe(false)
+        expect(applyGpuSettings).toHaveBeenCalledTimes(5)
+
+        await act(async () => { fireEvent.change(shadowsSwitch, {target: {checked: false}}) })
+        expect(lgs.settings.app.gpu.disableShadowsDuringContinuousCameraMotion).toBe(false)
+        expect(applyGpuSettings).toHaveBeenCalledTimes(6)
     })
 })

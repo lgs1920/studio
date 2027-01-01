@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-08
- * Last modified: 2026-12-25
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {
@@ -589,14 +589,7 @@ export class CameraManager {
 
     this.renderQuality.scene = scene;
     this.renderQuality.msaaSamples = scene?.msaaSamples ?? null;
-    if (scene?.msaaSamples > 1) {
-      scene.msaaSamples = 1;
-    }
-
     this.renderQuality.shadows = scene?.shadows ?? null;
-    if (scene?.shadows) {
-      scene.shadows = false;
-    }
     this.applyGpuSettings()
   };
 
@@ -655,7 +648,9 @@ export class CameraManager {
     const resolutionScale = isOrbiting && settings.reduceMapResolutionDuringOrbit
       ? 1
       : settings.mapResolutionScale
-    const terrainQuality = isOrbiting || this.renderQuality.locks > 0 ? 'low' : settings.terrainQuality
+    const terrainQuality = isOrbiting || this.renderQuality.locks > 0
+      ? settings.terrainQualityDuringContinuousCameraMotion
+      : settings.terrainQuality
     const maximumScreenSpaceError = terrainMaximumScreenSpaceError(terrainQuality)
     let changed = false
 
@@ -666,6 +661,28 @@ export class CameraManager {
     if (scene.globe && scene.globe.maximumScreenSpaceError !== maximumScreenSpaceError) {
       scene.globe.maximumScreenSpaceError = maximumScreenSpaceError
       changed = true
+    }
+    if (this.renderQuality.locks > 0 && this.renderQuality.scene === scene) {
+      if (this.renderQuality.msaaSamples !== null) {
+        const msaaSamples = settings.reduceMsaaDuringContinuousCameraMotion
+          && this.renderQuality.msaaSamples > 1
+          ? 1
+          : this.renderQuality.msaaSamples
+        if (scene.msaaSamples !== msaaSamples) {
+          scene.msaaSamples = msaaSamples
+          changed = true
+        }
+      }
+
+      if (this.renderQuality.shadows !== null) {
+        const shadows = settings.disableShadowsDuringContinuousCameraMotion
+          ? false
+          : this.renderQuality.shadows
+        if (scene.shadows !== shadows) {
+          scene.shadows = shadows
+          changed = true
+        }
+      }
     }
     if (changed) {
       requestSceneRender(scene)

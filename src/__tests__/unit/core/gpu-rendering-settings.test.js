@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-13
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {describe, expect, it} from 'vitest'
@@ -26,8 +26,34 @@ import {
 } from '@Core/ui/GpuRenderingSettings'
 
 describe('GPU rendering settings', () => {
-    it('defaults to standard map sharpness and medium terrain quality', () => {
+    it('defaults to standard map sharpness and medium terrain quality outside camera motion', () => {
         expect(normalizeGpuRenderingSettings()).toEqual(GPU_RENDERING_DEFAULTS)
+        expect(GPU_RENDERING_DEFAULTS).toMatchObject({
+            mapResolutionScale: 2,
+            reduceMapResolutionDuringOrbit: false,
+            terrainQuality: 'medium',
+            terrainQualityDuringContinuousCameraMotion: 'low',
+            reduceMsaaDuringContinuousCameraMotion: true,
+            disableShadowsDuringContinuousCameraMotion: true,
+        })
+    })
+
+    it('fills new continuous camera defaults for older settings and keeps valid user choices', () => {
+        expect(normalizeGpuRenderingSettings({terrainQuality: 'high'})).toMatchObject({
+            terrainQuality: 'high',
+            terrainQualityDuringContinuousCameraMotion: 'low',
+            reduceMsaaDuringContinuousCameraMotion: true,
+            disableShadowsDuringContinuousCameraMotion: true,
+        })
+        expect(normalizeGpuRenderingSettings({
+            terrainQualityDuringContinuousCameraMotion: 'high',
+            reduceMsaaDuringContinuousCameraMotion: false,
+            disableShadowsDuringContinuousCameraMotion: false,
+        })).toMatchObject({
+            terrainQualityDuringContinuousCameraMotion: 'high',
+            reduceMsaaDuringContinuousCameraMotion: false,
+            disableShadowsDuringContinuousCameraMotion: false,
+        })
     })
 
     it('normalizes map sharpness to its two supported positions', () => {
