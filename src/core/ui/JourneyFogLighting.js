@@ -66,6 +66,7 @@ export const createJourneyFogLightingStateProvider = (
     getViewer = () => globalThis.lgs?.viewer,
     getWeather = () => globalThis.lgs?.settings?.ui?.weather,
     getWeatherSolarMode = () => globalThis.lgs?.stores?.ui?.weatherSolarMode,
+    getReplay = () => globalThis.lgs?.stores?.replay,
 ) => {
     let cachedKey = null
     let cachedState = null
@@ -78,6 +79,16 @@ export const createJourneyFogLightingStateProvider = (
         }
 
         const cloud = normalizeAppWeatherSettings(getWeather()).cloud
+        const replay = getReplay()
+        const replayActive = Boolean(
+            replay?.dynamicFrameState?.active
+            || replay?.active
+            || replay?.playing
+            || replay?.paused
+            || replay?.clipSequenceActive,
+        )
+        const replayAuto = replayActive && replay?.nightReplay?.lightingMode !== 'fixed'
+        const usesManualMoonPosition = cloud.moonPositionMode === 'manual' && !replayAuto
         const weatherSolarMode = getWeatherSolarMode()
         const sunEffectMode = weatherSolarMode === 'sunrise' || weatherSolarMode === 'sunset'
             ? weatherSolarMode
@@ -106,6 +117,9 @@ export const createJourneyFogLightingStateProvider = (
             sunAzimuth,
             sunElevation,
             cloud.moonIntensity,
+            usesManualMoonPosition,
+            cloud.moonAzimuth,
+            cloud.moonElevation,
             cloud.sunsetTone,
             cloud.sunsetWarmth,
             cloud.sunsetCloud,
@@ -125,7 +139,9 @@ export const createJourneyFogLightingStateProvider = (
             ? cloudSunDirectionAt(Cesium, longitude, latitude, sunAzimuth, sunElevation)
             : Cesium.Cartesian3.UNIT_Z
         const moon = cloud.lightEffectEnabled ? getFogMoonLighting(time) : null
-        const moonDirectionWC = moon
+        const moonDirectionWC = usesManualMoonPosition && cloud.lightEffectEnabled
+            ? cloudSunDirectionAt(Cesium, longitude, latitude, cloud.moonAzimuth, cloud.moonElevation)
+            : moon
             ? Cesium.Cartesian3.normalize(
                 Cesium.Cartesian3.subtract(moon.position, cameraPositionWC, new Cesium.Cartesian3()),
                 new Cesium.Cartesian3(),

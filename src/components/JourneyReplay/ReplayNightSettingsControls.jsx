@@ -111,6 +111,9 @@ export const ReplayNightSettingsControls = memo(({
         * globalCloudLighting.moonIntensity,
     )
     const skyLabel = skyState.night ? 'Night' : skyState.twilight ? 'Twilight' : 'Daylight'
+    const moonPositionLabel = globalCloudLighting.moonPositionMode === 'manual'
+        ? `Manual ${Math.round(globalCloudLighting.moonAzimuth)}° / ${Math.round(globalCloudLighting.moonElevation)}°`
+        : 'Follow scene time'
     const timeLabel = new Intl.DateTimeFormat(undefined, {
         hour: '2-digit',
         minute: '2-digit',
@@ -254,7 +257,7 @@ export const ReplayNightSettingsControls = memo(({
                 )}
                 {lightEffectsEnabled && nightReplay.lightingMode === 'fixed' && (
                     <div className="replay-night-fixed-controls" aria-label="Global Weather and lighting">
-                        <span>{`Replay Sun ${Math.round(skyState.azimuth)}° / ${Math.round(skyState.elevation)}° · ${skyState.moonPhase.label} from Weather · Moon ${Math.round(globalCloudLighting.moonIntensity * 100)}% · Brightness ${Math.round(globalCloudLighting.sceneBrightness * 100)}%`}</span>
+                        <span>{`Replay Sun ${Math.round(skyState.azimuth)}° / ${Math.round(skyState.elevation)}° · ${skyState.moonPhase.label} from Weather · Moon ${Math.round(globalCloudLighting.moonIntensity * 100)}% · Moon position ${moonPositionLabel} · Brightness ${Math.round(globalCloudLighting.sceneBrightness * 100)}%`}</span>
                         <WaButton
                             size="s"
                             appearance="outlined"

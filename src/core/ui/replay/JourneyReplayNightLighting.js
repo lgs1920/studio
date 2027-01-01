@@ -40,14 +40,18 @@ const NIGHT_REPLAY_BEAM_WHITE_GAIN = 0.18
 
 const NIGHT_REPLAY_FRAGMENT_SHADER = `
 uniform sampler2D colorTexture;
+uniform sampler2D depthTexture;
 uniform vec2 lightCenter;
 uniform vec2 lightEast;
 uniform vec2 lightNorth;
+uniform vec3 moonDirectionWC;
 uniform float nightIntensity;
 uniform float moonPhaseIntensity;
 uniform float nightFactor;
 uniform float moonIllumination;
 uniform float moonIntensity;
+uniform float moonElevation;
+uniform float manualMoonPositionEnabled;
 uniform float sceneBrightness;
 uniform float beamIntensity;
 uniform vec4 traceFillColor;
@@ -61,6 +65,27 @@ uniform vec2 eiffelBlueBeamStart;
 uniform vec2 eiffelBlueBeamEnd;
 uniform float eiffelBlueBeamEnabled;
 in vec2 v_textureCoordinates;
+
+float manualMoonVisibility() {
+    float horizonVisibility = smoothstep(-1.0, 1.0, moonElevation);
+    float depth = texture(depthTexture, v_textureCoordinates).r;
+    if (depth >= 1.0) {
+        return horizonVisibility;
+    }
+
+    vec4 positionEC = czm_windowToEyeCoordinates(gl_FragCoord.xy, depth);
+    positionEC /= positionEC.w;
+    vec3 positionWC = (czm_inverseView * positionEC).xyz;
+    const float semiMajorAxis = 6378137.0;
+    const float semiMinorAxis = 6356752.314245;
+    vec3 surfaceNormal = normalize(vec3(
+        positionWC.x / (semiMajorAxis * semiMajorAxis),
+        positionWC.y / (semiMajorAxis * semiMajorAxis),
+        positionWC.z / (semiMinorAxis * semiMinorAxis)
+    ));
+    float moonFacingSurface = smoothstep(-0.04, 0.12, dot(surfaceNormal, moonDirectionWC));
+    return horizonVisibility * moonFacingSurface;
+}
 
 void main() {
     vec4 sceneColor = texture(colorTexture, v_textureCoordinates);
@@ -87,8 +112,9 @@ void main() {
     float solarNightFactor = clamp(nightFactor, 0.0, 1.0);
     float beam = clamp(beamIntensity, 0.0, 1.0) * lightFalloff * solarNightFactor;
     float effectiveNightIntensity = clamp(nightIntensity * moonPhaseIntensity * solarNightFactor, 0.0, 1.0);
+    float moonPositionVisibility = manualMoonPositionEnabled > 0.5 ? manualMoonVisibility() : 1.0;
     float moonLight = solarNightFactor * clamp(moonIllumination, 0.0, 1.0)
-        * clamp(moonIntensity, 0.0, 1.0) * 0.12;
+        * clamp(moonIntensity, 0.0, 1.0) * moonPositionVisibility * 0.12;
     vec3 nightColor = sceneColor.rgb * (1.0 - effectiveNightIntensity + moonLight);
     vec3 litColor = mix(nightColor, sceneColor.rgb, beam);
     litColor += sceneColor.rgb * beam * ${NIGHT_REPLAY_BEAM_SCENE_GAIN.toFixed(1)};
@@ -171,6 +197,9 @@ export class JourneyReplayNightLighting {
     #journeyDate = null
     #replayActive = true
     #moonPhaseIntensity = DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES.fullMoon
+    #moonDirectionWC = Cartesian3.UNIT_Z
+    #moonElevation = 0
+    #manualMoonPositionEnabled = false
     #skyState = null
     #cloudLightingSettings = normalizeAppWeatherSettings(null).cloud
     #eiffelTowerLighting = null
@@ -254,6 +283,9 @@ export class JourneyReplayNightLighting {
                     nightFactor: () => resolveNightFactor(this.#skyState?.elevation),
                     moonIllumination: () => this.#skyState?.moonPhase?.illumination ?? 0,
                     moonIntensity: () => this.#cloudLightingSettings.moonIntensity,
+                    moonDirectionWC: () => this.#moonDirectionWC,
+                    moonElevation: () => this.#moonElevation,
+                    manualMoonPositionEnabled: () => this.#manualMoonPositionEnabled ? 1 : 0,
                     sceneBrightness: () => this.#cloudLightingSettings.sceneBrightness,
                     beamIntensity: () => this.#settings.beamIntensity / 100,
                     traceFillColor: () => this.#traceColor,
@@ -305,6 +337,44 @@ export class JourneyReplayNightLighting {
             ? 100 - (this.#skyState.moonPhase.illumination * 70)
             : this.#settings.moonPhaseIntensities[this.#skyState.moonPhase.presetKey]
                 ?? DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES[this.#skyState.moonPhase.presetKey]
+        this.#syncMoonPosition()
+    }
+
+    /** Resolve the Moon direction from Replay time or the manual Fixed Weather position. */
+    #syncMoonPosition = () => {
+        const longitude = Number(this.#sample?.longitude)
+        const latitude = Number(this.#sample?.latitude)
+        const usesManualMoonPosition = this.#settings.lightingMode === 'fixed'
+            && this.#cloudLightingSettings.moonPositionMode === 'manual'
+        if (!usesManualMoonPosition) {
+            this.#manualMoonPositionEnabled = false
+            this.#moonElevation = 0
+            this.#moonDirectionWC = Cartesian3.UNIT_Z
+            return
+        }
+
+        const moonPosition = {
+            azimuth: this.#cloudLightingSettings.moonAzimuth,
+            elevation: this.#cloudLightingSettings.moonElevation,
+        }
+        const hasMoonPosition = [
+            longitude,
+            latitude,
+            Number(moonPosition?.azimuth),
+            Number(moonPosition?.elevation),
+        ].every(Number.isFinite)
+
+        this.#manualMoonPositionEnabled = usesManualMoonPosition && hasMoonPosition
+        this.#moonElevation = hasMoonPosition ? Number(moonPosition.elevation) : 0
+        this.#moonDirectionWC = hasMoonPosition
+            ? cloudSunDirectionAt(
+                SOLAR_LIGHT_CESIUM_API,
+                longitude,
+                latitude,
+                Number(moonPosition.azimuth),
+                this.#moonElevation,
+            )
+            : Cartesian3.UNIT_Z
     }
 
     /** Reapply automatic sky state and live Weather values during a paused Replay render. */
