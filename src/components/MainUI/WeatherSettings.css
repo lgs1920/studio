@@ -67,6 +67,16 @@
     margin: 0;
 }
 
+.weather-night-test-button {
+    align-self: flex-end;
+    width: 50%;
+}
+
+.weather-light-test-button {
+    align-self: flex-end;
+    width: 50%;
+}
+
 .cloud-solar-tabs {
     width: 100%;
     min-width: 0;
@@ -176,6 +186,12 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--lgs-gutter-xs);
+    color: var(--wa-color-text-quiet);
+    font-size: var(--wa-font-size-s);
+}
+
+.weather-settings-mode-note {
+    margin: 0;
     color: var(--wa-color-text-quiet);
     font-size: var(--wa-font-size-s);
 }

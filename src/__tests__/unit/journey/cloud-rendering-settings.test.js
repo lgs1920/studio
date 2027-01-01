@@ -19,6 +19,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 import {
     CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
     makeCloudLayer, makeCloudScene, normalizeCloudState, normalizeCloudWindDirection, resolveCloudRenderState,
+    resolveCloudSceneBrightness,
 } from '@Core/ui/clouds/CloudState'
 import {DEFAULT_APP_CLOUD_SETTINGS, normalizeAppCloudSettings} from '@Core/ui/AppCloudSettings'
 import {DEFAULT_APP_WEATHER_SETTINGS, normalizeAppWeatherSettings} from '@Core/ui/AppWeatherSettings'
@@ -113,6 +114,10 @@ describe('volumetric cloud rendering settings', () => {
     })
 
     it('keeps low-sun cloud lighting settings in app weather preferences', () => {
+        expect(normalizeAppCloudSettings({daylightEnabled: true, nightViewEnabled: true})).toMatchObject({
+            daylightEnabled: false,
+            nightViewEnabled: true,
+        })
         expect(DEFAULT_APP_CLOUD_SETTINGS).toMatchObject({
             sunEffectMode: 'sunset',
             sunsetWarmth: 0.9,
@@ -156,7 +161,7 @@ describe('volumetric cloud rendering settings', () => {
         }).cloud.auroraEnabled).toBe(true)
     })
 
-    it('derives automatic Replay day and night activation from its solar position', () => {
+    it('follows Replay solar positions while Auto derives day and night activation', () => {
         const settings = normalizeCloudState({
             enabled: true,
             lightEffectEnabled: true,
@@ -169,14 +174,14 @@ describe('volumetric cloud rendering settings', () => {
         })
         const daytime = resolveCloudRenderState(settings, {azimuth: 95, elevation: 25}, 'auto')
         const nighttime = resolveCloudRenderState(settings, {azimuth: 250, elevation: -14}, 'auto')
-        const fixed = resolveCloudRenderState(settings, {azimuth: 250, elevation: -14}, 'fixed')
+        const fixed = resolveCloudRenderState(settings, {azimuth: 95, elevation: 25}, 'fixed')
 
         expect(daytime).toMatchObject({
             sunAzimuth: 95,
             sunElevation: 25,
             daylightEnabled: true,
             nightViewEnabled: false,
-            moonPhase: 'waningGibbous',
+            moonPhase: 'auto',
             auroraEnabled: true,
         })
         expect(normalizeCloudState(daytime).auroraEnabled).toBe(true)
@@ -185,16 +190,69 @@ describe('volumetric cloud rendering settings', () => {
             sunElevation: -14,
             daylightEnabled: true,
             nightViewEnabled: true,
-            moonPhase: 'waningGibbous',
+            moonPhase: 'auto',
             auroraEnabled: true,
         })
         expect(fixed).toMatchObject({
-            sunAzimuth: 240,
-            sunElevation: -12,
+            sunAzimuth: 95,
+            sunElevation: 25,
+            sunEffectMode: 'sunrise',
             daylightEnabled: false,
             nightViewEnabled: true,
             moonPhase: 'waningGibbous',
         })
+    })
+
+    it('temporarily forces Daylight or Night time for a Weather test regardless of Replay time', () => {
+        const settings = normalizeCloudState({
+            lightEffectEnabled: true,
+            daylightEnabled: false,
+            nightViewEnabled: false,
+            sunAzimuth: 240,
+            sunElevation: 4,
+            moonPhase: 'waningGibbous',
+        })
+        const daytimeTest = resolveCloudRenderState(
+            settings,
+            {azimuth: 95, elevation: 25},
+            'auto',
+            'daylight',
+        )
+        const nighttimeTest = resolveCloudRenderState(
+            settings,
+            {azimuth: 95, elevation: 25},
+            'auto',
+            'night',
+        )
+
+        expect(daytimeTest).toMatchObject({
+            sunAzimuth: 240,
+            sunElevation: 4,
+            daylightEnabled: true,
+            nightViewEnabled: false,
+            moonPhase: 'auto',
+        })
+        expect(nighttimeTest).toMatchObject({
+            sunAzimuth: 240,
+            sunElevation: 4,
+            daylightEnabled: false,
+            nightViewEnabled: true,
+            moonPhase: 'auto',
+        })
+    })
+
+    it('does not apply scene brightness when both global lighting modes are disabled', () => {
+        const settings = normalizeCloudState({
+            lightEffectEnabled: true,
+            daylightEnabled: false,
+            nightViewEnabled: false,
+            sceneBrightness: 1.6,
+        })
+
+        expect(resolveCloudSceneBrightness(settings)).toBe(1)
+        expect(resolveCloudSceneBrightness({...settings, daylightEnabled: true})).toBe(1.6)
+        expect(resolveCloudSceneBrightness({...settings, nightViewEnabled: true})).toBe(1.6)
+        expect(resolveCloudSceneBrightness({...settings, lightEffectEnabled: false, daylightEnabled: true})).toBe(1)
     })
 
     it('converts the meteorological wind-from bearing to downwind shader travel', () => {

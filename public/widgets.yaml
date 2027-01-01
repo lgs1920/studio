@@ -76,6 +76,28 @@ widgets:
       user:
       elements:
 
+  weather-solar-timestamp-widget:
+    id: "weather-solar-timestamp-widget"
+    name: "Weather Preview Time"
+    description: "Selected Weather solar preview date and time"
+    stability: "stable"
+    icon: "clock"
+    timelineColor: "cyan"
+    mandatory: true
+    canHide: false
+    max: 1
+    component: "WeatherSolarTimestampWidget"
+    type: "lgs-visual-widget"
+    path: "@Components/MainUI/widgets/list"
+    groups:
+      - "journey-widgets"
+      - "scene-widgets"
+    availability:
+      boards:
+        - "scene"
+      requires:
+        - "hasJourney"
+
   credits-widget:
     id: "credits-widget"
     name: "Credits"

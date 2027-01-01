@@ -26,7 +26,21 @@ import { proxy, subscribe } from 'valtio'
 vi.mock('@Components/DrawerFooter', () => ({default: () => null}))
 vi.mock('@Components/MainUI/CloudControls', () => ({
     CloudControls: () => null,
-    CloudSunControls: () => null,
+    CloudSunControls: ({panel, testMode, onTestModeChange, previewSolarMode, replayDynamicSun}) => {
+        const mode = panel === 'daylight' ? 'daylight' : 'night'
+        const active = testMode === mode
+
+        return <button
+            type="button"
+            data-testid={`cloud-sun-controls-${panel}`}
+            data-preview-solar-mode={previewSolarMode}
+            data-replay-dynamic-sun={String(Boolean(replayDynamicSun))}
+            aria-pressed={active}
+            onClick={() => onTestModeChange?.(active ? null : mode)}
+        >
+            {active ? 'Stop test' : 'Test'}
+        </button>
+    },
 }))
 vi.mock('@Components/WaDrawerNonModal', () => ({default: () => null}))
 
@@ -61,7 +75,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         </label>
     )
     /** Render a labeled range input for weather blend controls. */
-    const WaSlider = ({label, value, onInput, onChange, onBlur, onPointerCancel, onKeyDown, min, max, step}) => (
+    const WaSlider = ({label, value, onInput, onChange, onBlur, onPointerCancel, onKeyDown, min, max, step, disabled}) => (
         <label>
             {label}
             <input
@@ -71,6 +85,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
                 min={min}
                 max={max}
                 step={step}
+                disabled={disabled}
                 onInput={onInput}
                 onChange={event => event.nativeEvent.type === 'change' && onChange?.(event)}
                 onBlur={onBlur}
@@ -106,7 +121,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         ),
         WaCallout: ({children}) => <aside>{children}</aside>,
         WaCard,
-        WaDivider: () => null,
+        WaDivider: ({className}) => <hr className={className}/>,
         WaIcon: () => null,
         WaInput,
         WaNumberInput,
@@ -139,6 +154,7 @@ describe('application weather settings', () => {
         cancelJourneyFogPreview()
         cancelJourneySnowPreview()
         vi.unstubAllGlobals()
+        vi.useRealTimers()
         window.requestAnimationFrame = previousRequestAnimationFrame
         window.cancelAnimationFrame = previousCancelAnimationFrame
         globalThis.lgs = previousLgs
@@ -169,8 +185,8 @@ describe('application weather settings', () => {
         expect(screen.getByRole('button', {name: 'Back to Replay'})).not.toBeNull()
         expect(document.querySelector('[data-panel="sun"]').disabled).toBe(true)
         expect(document.querySelector('[data-panel="night"]').disabled).toBe(true)
-        expect(screen.queryByRole('checkbox', {name: 'Enable day mode'})).toBeNull()
-        expect(screen.queryByRole('checkbox', {name: 'Enable night mode'})).toBeNull()
+        expect(screen.queryByRole('checkbox', {name: 'Force day mode'})).toBeNull()
+        expect(screen.queryByRole('checkbox', {name: 'Force night mode'})).toBeNull()
 
         fireEvent.click(screen.getByRole('button', {name: 'Back to Replay'}))
         expect(closeDrawer).toHaveBeenCalledOnce()
@@ -196,18 +212,54 @@ describe('application weather settings', () => {
         globalThis.lgs = {settings: {ui: {weather}, unitSystem: proxy({current: 0})}}
         const {container} = render(<WeatherControls/>)
 
-        const dateSelect = screen.getByRole('combobox', {name: 'Date'})
+        const dateSelect = screen.getByRole('combobox', {name: 'Preview date'})
         expect(Array.from(dateSelect.options).map(option => option.textContent)).toEqual(['Now', 'Define'])
         expect(screen.queryByRole('spinbutton')).toBeNull()
 
         fireEvent.change(dateSelect, {target: {value: 'custom'}})
         expect(container.querySelector('.weather-settings-date-preview span')?.textContent).toBe('Define')
-        const dateInput = screen.getByLabelText('Date and time')
+        const dateInput = screen.getByLabelText('Preview date and time')
         expect(dateInput.type).toBe('datetime-local')
         expect(dateInput.value).not.toBe('')
         fireEvent.input(dateInput, {target: {value: '2025-03-20T17:45'}})
         expect(dateInput.value).toBe('2025-03-20T17:45')
         expect(container.querySelector('.weather-settings-date-preview time')?.textContent).toBe(dateInput.value)
+    })
+
+    it('updates the live Weather preview timestamp while Now is selected', () => {
+        const timestamp = Date.parse('2027-01-01T10:00:00Z')
+        vi.useFakeTimers()
+        vi.setSystemTime(timestamp)
+        const weather = proxy({cloud: {enabled: false, lightEffectEnabled: false}})
+        const ui = proxy({weatherSolarPreview: {mode: 'now', timestamp}, weatherLightTestMode: null})
+        globalThis.lgs = {
+            settings: {ui: {weather}, unitSystem: proxy({current: 0})},
+            stores: {ui},
+        }
+
+        render(<WeatherControls/>)
+        act(() => vi.advanceTimersByTime(60000))
+
+        expect(ui.weatherSolarPreview.timestamp).toBe(timestamp + 60000)
+    })
+
+    it('explains which Weather switches affect Auto Replay', () => {
+        const weather = proxy({cloud: {enabled: false, lightEffectEnabled: true}})
+        const replay = proxy({active: true, nightReplay: {lightingMode: 'auto'}})
+        globalThis.lgs = {
+            settings: {ui: {weather}, unitSystem: proxy({current: 0})},
+            stores: {replay},
+        }
+
+        render(<WeatherControls/>)
+
+        expect(screen.getByText(
+            'Auto Replay follows route time. These switches apply to Weather outside Replay and to Fixed Replay.',
+        )).toBeTruthy()
+        expect(screen.getByText(
+            'Replay follows its route time and Sun position except during a Weather Test. Test actions use this Weather preview date.',
+        )).toBeTruthy()
+        expect(screen.getByTestId('cloud-sun-controls-daylight').dataset.replayDynamicSun).toBe('true')
     })
 
     it('uses Journey date presets for the solar preview without changing Replay settings', () => {
@@ -228,11 +280,11 @@ describe('application weather settings', () => {
         }
         render(<WeatherControls/>)
 
-        const dateSelect = screen.getByRole('combobox', {name: 'Date'})
+        const dateSelect = screen.getByRole('combobox', {name: 'Preview date'})
         expect(Array.from(dateSelect.options).map(option => option.textContent)).toEqual([
             'Now', 'Start Journey', 'Stop Journey', 'Median Journey', 'Define',
         ])
-        expect(dateSelect.value).toBe('now')
+        expect(dateSelect.value).toBe('median')
         fireEvent.change(dateSelect, {target: {value: 'end'}})
 
         expect(ui.weatherSolarPreview).toEqual({mode: 'end', timestamp: Date.parse(stop)})
@@ -242,11 +294,53 @@ describe('application weather settings', () => {
         expect(weather.cloud.lightEffectEnabled).toBe(false)
     })
 
+    it('synchronizes the solar panel with the Weather preview time without changing saved switches', async () => {
+        const weather = proxy({cloud: {
+            enabled: false,
+            lightEffectEnabled: true,
+            daylightEnabled: false,
+            nightViewEnabled: false,
+            sunEffectMode: 'sunset',
+        }})
+        const ui = proxy({weatherSolarPreview: {
+            mode: 'custom',
+            timestamp: Date.parse('2024-06-21T02:00:00Z'),
+        }})
+        globalThis.lgs = {
+            settings: {ui: {weather}, unitSystem: proxy({current: 0})},
+            stores: {ui},
+        }
+
+        render(<WeatherControls/>)
+
+        await waitFor(() => {
+            expect(ui.weatherSolarMode).toBe('night')
+            expect(document.querySelector('.weather-settings-tabs')?.dataset.active).toBe('night')
+        })
+        expect(weather.cloud.daylightEnabled).toBe(false)
+        expect(weather.cloud.nightViewEnabled).toBe(false)
+
+        ui.weatherSolarPreview = {
+            mode: 'custom',
+            timestamp: Date.parse('2024-06-21T08:00:00Z'),
+        }
+
+        await waitFor(() => {
+            expect(ui.weatherSolarMode).toBe('sunrise')
+            expect(document.querySelector('.weather-settings-tabs')?.dataset.active).toBe('sun')
+            expect(screen.getByTestId('cloud-sun-controls-daylight').dataset.previewSolarMode).toBe('sunrise')
+        })
+        expect(weather.cloud.daylightEnabled).toBe(false)
+        expect(weather.cloud.nightViewEnabled).toBe(false)
+    })
+
     it('clears the temporary solar preview when the Weather drawer closes', async () => {
         const weather = proxy({cloud: {enabled: false, lightEffectEnabled: true}})
         const ui = proxy({
             drawers: {open: null, options: null},
             weatherSolarPreview: null,
+            weatherSolarMode: null,
+            weatherLightTestMode: null,
         })
         const drawerRoot = document.createElement('div')
         globalThis.lgs = {
@@ -260,14 +354,44 @@ describe('application weather settings', () => {
         ui.drawers.open = WEATHER_SETTINGS_DRAWER
         view.rerender(<WeatherSettingsDrawer/>)
         await waitFor(() => expect(ui.weatherSolarPreview?.mode).toBe('now'))
+        ui.weatherLightTestMode = 'daylight'
+        expect(ui.weatherLightTestMode).toBe('daylight')
 
         ui.weatherSolarPreview = {mode: 'custom', timestamp: Date.parse('2025-03-20T17:45:00Z')}
         ui.drawers.open = null
         view.rerender(<WeatherSettingsDrawer/>)
         await waitFor(() => expect(ui.weatherSolarPreview).toBeNull())
+        expect(ui.weatherSolarMode).toBeNull()
+        expect(ui.weatherLightTestMode).toBeNull()
     })
 
-    it('keeps the active tab when the day and night mode switches change', () => {
+    it('ends a temporary light test when leaving its Weather tab without persisting the mode', async () => {
+        const weather = proxy({cloud: {
+            enabled: false,
+            lightEffectEnabled: true,
+            daylightEnabled: false,
+            nightViewEnabled: false,
+        }})
+        const ui = proxy({weatherSolarPreview: null, weatherLightTestMode: null})
+        globalThis.lgs = {
+            settings: {ui: {weather}, unitSystem: proxy({current: 0})},
+            stores: {ui},
+        }
+        render(<WeatherControls/>)
+
+        fireEvent.click(screen.getAllByRole('button', {name: 'Test'})[0])
+        expect(ui.weatherLightTestMode).toBe('daylight')
+        expect(weather.cloud.daylightEnabled).toBe(false)
+        expect(weather.cloud.nightViewEnabled).toBe(false)
+
+        fireEvent.click(screen.getByRole('button', {name: 'Night time'}))
+
+        await waitFor(() => expect(ui.weatherLightTestMode).toBeNull())
+        expect(weather.cloud.daylightEnabled).toBe(false)
+        expect(weather.cloud.nightViewEnabled).toBe(false)
+    })
+
+    it('keeps Force day and Force night modes exclusive without changing the active tab', () => {
         const weather = proxy({cloud: {
             enabled: false,
             lightEffectEnabled: true,
@@ -280,13 +404,40 @@ describe('application weather settings', () => {
         const tabs = container.querySelector('.weather-settings-tabs')
 
         expect(tabs.dataset.active).toBe('sun')
-        fireEvent.click(screen.getByRole('checkbox', {name: 'Enable night mode'}))
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Force night mode'}))
         expect(weather.cloud.nightViewEnabled).toBe(true)
-        expect(tabs.dataset.active).toBe('sun')
-
-        fireEvent.click(screen.getByRole('checkbox', {name: 'Enable day mode'}))
         expect(weather.cloud.daylightEnabled).toBe(false)
         expect(tabs.dataset.active).toBe('sun')
+
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Force day mode'}))
+        expect(weather.cloud.daylightEnabled).toBe(true)
+        expect(weather.cloud.nightViewEnabled).toBe(false)
+        expect(tabs.dataset.active).toBe('sun')
+    })
+
+    it('places relief shadow controls directly below night mode with dividers around them', () => {
+        const weather = proxy({
+            cloud: {
+                enabled: false,
+                lightEffectEnabled: true,
+                daylightEnabled: true,
+                nightViewEnabled: true,
+            },
+            reliefShadows: {enabled: true, intensityPercent: 30},
+        })
+        globalThis.lgs = {settings: {ui: {weather}, unitSystem: proxy({current: 0})}}
+        const {container} = render(<WeatherControls/>)
+
+        const nightMode = screen.getByRole('checkbox', {name: 'Force night mode'})
+        const reliefShadows = screen.getByRole('checkbox', {name: 'Enable relief shadows'})
+        const intensity = screen.getByRole('slider', {name: 'Shadow intensity'})
+        const dividers = container.querySelectorAll('.weather-settings-toggles > .weather-settings-divider')
+
+        expect(dividers).toHaveLength(2)
+        expect(nightMode.compareDocumentPosition(dividers[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(dividers[0].compareDocumentPosition(reliefShadows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(reliefShadows.compareDocumentPosition(intensity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(intensity.compareDocumentPosition(dividers[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
     it('persists full fog continuity independently of intensity', async () => {

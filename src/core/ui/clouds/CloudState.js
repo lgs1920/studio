@@ -104,22 +104,45 @@ export const CLOUD_MOON_PHASE_ILLUMINATION = Object.freeze(Object.fromEntries(
 ))
 
 /** Resolve cloud lighting activation and solar coordinates for one Replay render mode. */
-export const resolveCloudRenderState = (settings, solarPosition = null, replayLightingMode = null) => {
-    const automaticReplay = replayLightingMode === 'auto'
+export const resolveCloudRenderState = (
+    settings,
+    solarPosition = null,
+    replayLightingMode = null,
+    lightingTestMode = null,
+) => {
+    const testingDaylight = lightingTestMode === 'daylight'
+    const testingNight = lightingTestMode === 'night'
+    const testingLighting = testingDaylight || testingNight
+    const replayAuto = replayLightingMode === 'auto'
+    const replayTimeline = replayLightingMode === 'auto' || replayLightingMode === 'fixed'
+    const replaySkyActive = replayTimeline && !testingLighting
+    const automaticReplay = replayAuto && !testingLighting
     const solarElevation = Number(solarPosition?.elevation)
+    const solarAzimuth = Number(solarPosition?.azimuth)
+    const followsReplaySun = replaySkyActive && Number.isFinite(solarAzimuth) && Number.isFinite(solarElevation)
 
     return {
         ...settings,
-        sunAzimuth: automaticReplay ? solarPosition?.azimuth ?? settings.sunAzimuth : settings.sunAzimuth,
-        sunElevation: automaticReplay ? solarPosition?.elevation ?? settings.sunElevation : settings.sunElevation,
-        daylightEnabled: automaticReplay || settings.daylightEnabled,
-        nightViewEnabled: automaticReplay
-            ? Number.isFinite(solarElevation) && solarElevation <= 0
-            : settings.nightViewEnabled,
+        sunAzimuth: followsReplaySun ? solarAzimuth : settings.sunAzimuth,
+        sunElevation: followsReplaySun ? solarElevation : settings.sunElevation,
+        sunEffectMode: followsReplaySun
+            ? solarAzimuth < 180 ? 'sunrise' : 'sunset'
+            : settings.sunEffectMode,
+        daylightEnabled: testingLighting ? testingDaylight : automaticReplay || settings.daylightEnabled,
+        nightViewEnabled: testingLighting
+            ? testingNight
+            : automaticReplay ? Number.isFinite(solarElevation) && solarElevation <= 0 : settings.nightViewEnabled,
+        moonPhase: replayAuto ? 'auto' : settings.moonPhase,
         layers: settings.enabled ? settings.layers : [],
         visible: settings.enabled || settings.lightEffectEnabled,
     }
 }
+
+/** Apply the global brightness only while at least one lighting mode is active. */
+export const resolveCloudSceneBrightness = settings => settings.lightEffectEnabled
+    && (settings.daylightEnabled || settings.nightViewEnabled)
+    ? settings.sceneBrightness
+    : 1
 
 /** Supported daylight appearance modes and their stable shader identifiers. */
 export const CLOUD_SUN_EFFECT_MODES = Object.freeze({

@@ -42,8 +42,14 @@ export const ui = {
         navigation:          null,
         suppressFocusOnOpen: false,
     },
-    /** Temporary solar timestamp used while the Weather settings drawer is open. */
+    /** Active solar timestamp preview shared by the map widget and Weather settings drawer. */
     weatherSolarPreview: null,
+    /** Journey that owns the active Weather solar preview timestamp. */
+    weatherSolarPreviewJourneySlug: null,
+    /** Temporary Sunrise, Sunset, or Night selection derived from the active preview time. */
+    weatherSolarMode: null,
+    /** Temporary global light mode used by the Weather tab Test buttons. */
+    weatherLightTestMode: null,
 
     modals: {
         altitudeChoice: {

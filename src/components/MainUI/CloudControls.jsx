@@ -28,7 +28,7 @@ import {
     WaBadge, WaButton, WaCallout, WaCard, WaCarousel, WaCarouselItem, WaDivider, WaIcon, WaOption, WaSelect, WaSlider,
     WaSwitch, WaTab, WaTabGroup, WaTabPanel, WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 /** Local NOAA thumbnails keyed by the cloud-kind identifiers used by the simulator. */
 const CLOUD_KIND_IMAGES = Object.freeze({
@@ -744,14 +744,65 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 /** Render the global Sun/daylight or night-lighting settings for one Weather tab. */
 export const CloudSunControls = ({
     panel = 'daylight', cloud, waterMask, onFrameSun, onOrientNorth, onInput, onUpdate, onCancelInput,
-    beforeSolarTabs = null, disabled = false,
+    testMode = null, onTestModeChange = null, replayAuto = false, previewSolarMode = null,
+    onPreviewSolarModeChange = null, replayDynamicSun = false, disabled = false,
 }) => {
     const [sunNotice, setSunNotice] = useState('')
     const [northNotice, setNorthNotice] = useState('')
     const [activeSolarTab, setActiveSolarTab] = useState(() => cloud.sunEffectMode)
-    const cardinalAzimuth = CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].azimuth
-    const cardinalAction = cloud.sunEffectMode === 'sunrise' ? UI_ACTIONS.frameSunriseEast : UI_ACTIONS.frameSunsetWest
+    const activeSunEffectMode = activeSolarTab === 'sunrise' || activeSolarTab === 'sunset'
+        ? activeSolarTab
+        : cloud.sunEffectMode
+    const cardinalAzimuth = CLOUD_SUN_EFFECT_MODES[activeSunEffectMode].azimuth
+    const cardinalAction = activeSunEffectMode === 'sunrise'
+        ? UI_ACTIONS.frameSunriseEast
+        : UI_ACTIONS.frameSunsetWest
     const selectedMoonPhase = CLOUD_MOON_PHASES.find(phase => phase.key === cloud.moonPhase) ?? CLOUD_MOON_PHASES[0]
+
+    useEffect(() => {
+        if (previewSolarMode === 'sunrise' || previewSolarMode === 'sunset') {
+            setActiveSolarTab(previewSolarMode)
+        }
+    }, [previewSolarMode])
+
+    /** Test one lighting panel with temporary mode activation and a visible running state. */
+    const renderLightingTestButton = mode => {
+        const testActive = testMode === mode
+        const startAction = mode === 'daylight' ? UI_ACTIONS.testDaylightSettings : UI_ACTIONS.testNightSettings
+        const stopAction = mode === 'daylight'
+            ? UI_ACTIONS.stopDaylightSettingsTest
+            : UI_ACTIONS.stopNightSettingsTest
+        const action = testActive ? stopAction : startAction
+
+        return <WaButton
+            className={mode === 'night'
+                ? 'weather-night-test-button half-width'
+                : 'weather-light-test-button'}
+            size="s"
+            appearance={testActive ? 'filled' : 'outlined'}
+            aria-label={action.ariaLabel}
+            aria-pressed={testActive}
+            disabled={disabled}
+            onClick={() => onTestModeChange?.(testActive ? null : mode)}
+        >
+            <WaIcon slot="start" {...action.icon} aria-hidden="true"/>
+            {action.label}
+        </WaButton>
+    }
+
+    /** Keep camera framing available while Day mode is disabled or another solar tab is selected. */
+    const renderFrameSunButton = () => onFrameSun && <>
+        <WaButton
+            size="s"
+            appearance="outlined"
+            disabled={disabled}
+            onClick={() => setSunNotice(onFrameSun(cloud))}
+        >
+            <WaIcon slot="start" {...UI_ACTIONS.frameSun.icon}/>
+            {UI_ACTIONS.frameSun.label}
+        </WaButton>
+        {sunNotice && <span role="status">{sunNotice}</span>}
+    </>
 
     /** Restore the cardinal bearing without resetting the chosen elevation or palette. */
     const centerCardinalSun = () => {
@@ -801,6 +852,7 @@ export const CloudSunControls = ({
         }
 
         setActiveSolarTab(mode)
+        onPreviewSolarModeChange?.(mode)
         if (cloud.sunEffectMode !== mode) {
             setSunNotice('')
             onUpdate({sunEffectMode: mode, ...solarPositionForMode(cloud, mode)})
@@ -853,17 +905,8 @@ export const CloudSunControls = ({
 
         return <section className="cloud-light-section" aria-label={`${modeLabel} lighting`}>
             <h4 className="cloud-light-section-heading">{modeLabel} lighting</h4>
-            {cloud.sunEffectMode === mode && onFrameSun && <>
-                <WaButton
-                    size="s"
-                    appearance="outlined"
-                    disabled={disabled}
-                    onClick={() => setSunNotice(onFrameSun(cloud))}
-                >
-                    <WaIcon slot="start" {...UI_ACTIONS.frameSun.icon}/>
-                    {UI_ACTIONS.frameSun.label}
-                </WaButton>
-                {cloud.sunAzimuth !== CLOUD_SUN_EFFECT_MODES[mode].azimuth && <WaButton
+            {activeSolarTab === mode && <>
+                {!replayDynamicSun && cloud.sunAzimuth !== CLOUD_SUN_EFFECT_MODES[mode].azimuth && <WaButton
                     size="s"
                     appearance="outlined"
                     disabled={disabled}
@@ -872,7 +915,6 @@ export const CloudSunControls = ({
                     <WaIcon slot="start" {...cardinalAction.icon}/>
                     {cardinalAction.label}
                 </WaButton>}
-                {sunNotice && <span role="status">{sunNotice}</span>}
             </>}
             {fields.map(({suffix, label}) => {
                 const key = mode + suffix
@@ -908,9 +950,9 @@ export const CloudSunControls = ({
         <div className="weather-settings-content cloud-settings-content">
             <WaCard className="weather-settings-card" appearance="plain">
                 <div className="weather-settings-controls">
-                    {panel === 'daylight' && (cloud.daylightEnabled ? <>
-                        <section className="cloud-light-section" aria-label="Sun and daylight effects">
-                            <h4 className="cloud-light-section-heading">Sun and daylight effects</h4>
+                    {panel === 'daylight' && renderFrameSunButton()}
+                    {panel === 'daylight' && (cloud.daylightEnabled || testMode === 'daylight' ? <>
+                        <div className="cloud-light-section">
                             <CloudSlider
                                 label="Sun azimuth"
                                 value={cloud.sunAzimuth}
@@ -918,7 +960,7 @@ export const CloudSunControls = ({
                                 maximum={360}
                                 step={1}
                                 unit="°"
-                                disabled={disabled}
+                                disabled={disabled || replayDynamicSun}
                                 onInput={previewSetting('sunAzimuth')}
                                 onChange={setNumericSetting('sunAzimuth')}
                                 onCancelInput={onCancelInput}
@@ -930,13 +972,13 @@ export const CloudSunControls = ({
                                 maximum={SUN_ELEVATION.max}
                                 step={1}
                                 unit="°"
-                                disabled={disabled}
+                                disabled={disabled || replayDynamicSun}
                                 onInput={previewSetting('sunElevation')}
                                 onChange={setNumericSetting('sunElevation')}
                                 onCancelInput={onCancelInput}
                             />
-                        </section>
-                        {beforeSolarTabs}
+                            {renderLightingTestButton('daylight')}
+                        </div>
                         <WaTabGroup
                             className="cloud-solar-tabs"
                             active={activeSolarTab}
@@ -997,21 +1039,20 @@ export const CloudSunControls = ({
                         <p className="weather-settings-empty-state">
                             Day mode is disabled. Turn it on above to adjust daylight settings.
                         </p>
-                        {beforeSolarTabs}
+                        {renderLightingTestButton('daylight')}
                     </>)}
                     {panel === 'night' && <>
                         <section className="cloud-light-section" aria-label="Moon phase settings">
-                            <h4 className="cloud-light-section-heading">Moon phase</h4>
                             <WaSelect
                                 label="Moon phase"
                                 label-at-start
-                                value={cloud.moonPhase}
-                                disabled={disabled}
+                                value={replayAuto ? 'auto' : cloud.moonPhase}
+                                disabled={disabled || replayAuto}
                                 onChange={setMoonPhase}
                             >
                                 <WaIcon
                                     slot="start"
-                                    {...getMoonPhaseIconProps(selectedMoonPhase)}
+                                    {...getMoonPhaseIconProps(replayAuto ? CLOUD_MOON_PHASES[0] : selectedMoonPhase)}
                                     aria-hidden="true"
                                 />
                                 {CLOUD_MOON_PHASES.map(phase => <WaOption
@@ -1027,8 +1068,11 @@ export const CloudSunControls = ({
                                     {phase.label}
                                 </WaOption>)}
                             </WaSelect>
+                            {replayAuto && <p className="weather-settings-mode-note" role="status">
+                                Auto Replay follows route time for the Moon phase. The saved Weather phase applies outside Auto Replay and in Fixed Replay.
+                            </p>}
                         </section>
-                        {cloud.nightViewEnabled ? <section className="cloud-light-section" aria-label="Night lighting">
+                        {cloud.nightViewEnabled || testMode === 'night' ? <section className="cloud-light-section" aria-label="Night lighting">
                             <h4 className="cloud-light-section-heading">Night lighting</h4>
                             <CloudSlider
                                 label="Moon intensity"
@@ -1054,6 +1098,7 @@ export const CloudSunControls = ({
                                 onChange={setNumericSetting('sceneBrightness', 100)}
                                 onCancelInput={onCancelInput}
                             />
+                            {renderLightingTestButton('night')}
                             <WaDivider className="weather-settings-divider"/>
                             <section className="cloud-light-section" aria-label="Auroras">
                                 <CloudLightModeSwitch
@@ -1129,9 +1174,12 @@ export const CloudSunControls = ({
                                     </>}
                                 </>}
                             </section>
-                        </section> : <p className="weather-settings-empty-state">
-                            Night mode is disabled. The selected Moon phase still applies to Auto Replay.
-                        </p>}
+                        </section> : <>
+                            <p className="weather-settings-empty-state">
+                                Night mode is disabled. The Moon phase setting remains available for Weather and Fixed Replay.
+                            </p>
+                            {renderLightingTestButton('night')}
+                        </>}
                     </>}
                 </div>
             </WaCard>

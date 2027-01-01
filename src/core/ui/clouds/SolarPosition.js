@@ -14,8 +14,10 @@
  * Copyright © 2027 LGS1920
  ******************************************************************************/
 
-import {normalizeReplayDepartureTimestamp} from '@Core/ui/replay/ReplayDateTime'
-import { parseTimestampAsInstant } from '@Utils/TimeZoneUtils'
+import {
+    normalizeReplayDepartureTimestamp,
+    resolveJourneyReplayTimestamp,
+} from '@Core/ui/replay/ReplayDateTime'
 
 const MILLISECONDS_PER_DAY = 86400000
 const MILLISECONDS_PER_MINUTE = 60000
@@ -25,74 +27,6 @@ const RADIANS_TO_DEGREES = 180 / Math.PI
 
 /** Wrap a degree value into the inclusive zero-to-360 bearing range. */
 const normalizeDegrees = value => ((value % 360) + 360) % 360
-
-/** Convert a supported date value to Unix milliseconds. */
-const toTimestampMillis = value => {
-    if (value && typeof value.toMillis === 'function') {
-        const milliseconds = Number(value.toMillis())
-        return Number.isFinite(milliseconds) ? milliseconds : null
-    }
-
-    if (value instanceof Date) {
-        const milliseconds = value.getTime()
-        return Number.isFinite(milliseconds) ? milliseconds : null
-    }
-
-    if (typeof value === 'number') {
-        if (!Number.isFinite(value)) {
-            return null
-        }
-
-        if (value >= 100000000000) {
-            return value
-        }
-
-        return value >= 1000000000 ? value * 1000 : null
-    }
-
-    if (typeof value === 'string' && value.trim()) {
-        return parseTimestampAsInstant(value)?.toMillis() ?? null
-    }
-
-    return null
-}
-
-/** Resolve the absolute timestamp represented by a Journey or active Replay sample. */
-const resolveJourneySunTimestamp = ({sample, journeyDate, replayActive, progress}) => {
-    const start = toTimestampMillis(journeyDate?.start)
-    const stop = toTimestampMillis(journeyDate?.stop)
-
-    if (replayActive) {
-        const sampleTime = toTimestampMillis(sample?.time)
-        if (sampleTime !== null) {
-            return sampleTime
-        }
-
-        const sampleTimeMillis = toTimestampMillis(sample?.timeMillis)
-        if (sampleTimeMillis !== null) {
-            return sampleTimeMillis
-        }
-
-        const elapsedMillis = Number(sample?.journeyElapsedMillis)
-        if (start !== null && Number.isFinite(elapsedMillis) && elapsedMillis >= 0) {
-            if (stop === null) {
-                return start + elapsedMillis
-            }
-
-            const direction = Math.sign(stop - start) || 1
-            const minimum = Math.min(start, stop)
-            const maximum = Math.max(start, stop)
-            return Math.min(maximum, Math.max(minimum, start + direction * elapsedMillis))
-        }
-
-        const normalizedProgress = Number(progress ?? sample?.progress)
-        if (start !== null && stop !== null && Number.isFinite(normalizedProgress)) {
-            return start + (stop - start) * Math.min(1, Math.max(0, normalizedProgress))
-        }
-    }
-
-    return start
-}
 
 /** Calculate solar declination and equation of time for an absolute timestamp. */
 const calculateSolarCoordinates = timestamp => {
@@ -183,17 +117,14 @@ export const resolveWeatherSolarPreviewTimestamp = ({
     if (mode === 'custom') {
         return normalizeReplayDepartureTimestamp(customTimestamp)
     }
-
-    const start = toTimestampMillis(journeyDate?.start)
-    const stop = toTimestampMillis(journeyDate?.stop)
     if (mode === 'start') {
-        return start
+        return normalizeReplayDepartureTimestamp(journeyDate?.start)
     }
     if (mode === 'end') {
-        return stop
+        return normalizeReplayDepartureTimestamp(journeyDate?.stop)
     }
     if (mode === 'median') {
-        return start === null || stop === null ? null : Math.round((start + stop) / 2)
+        return resolveJourneyReplayTimestamp({journeyDate, progress: 0.5})
     }
     if (mode === 'now') {
         return normalizeReplayDepartureTimestamp(now)
@@ -202,7 +133,15 @@ export const resolveWeatherSolarPreviewTimestamp = ({
     return null
 }
 
-/** Resolve a Journey solar position, falling back to solar noon for the current solar-local date. */
+/** Create the first Journey solar preview, using its median time when available. */
+export const createWeatherSolarPreview = (journeyDate = null, now = Date.now()) => {
+    const timestamp = resolveWeatherSolarPreviewTimestamp({mode: 'median', journeyDate, now})
+    return timestamp === null
+        ? {mode: 'now', timestamp: normalizeReplayDepartureTimestamp(now)}
+        : {mode: 'median', timestamp}
+}
+
+/** Resolve a Journey solar position and let an active Weather Test use its preview time. */
 export const resolveJourneySolarPosition = ({
     sample = null,
     journeyDate = null,
@@ -211,12 +150,19 @@ export const resolveJourneySolarPosition = ({
     longitude = 0,
     latitude = 0,
     now = Date.now(),
+    departureTimestamp = null,
     previewTimestamp = null,
+    previewOverridesReplay = false,
 } = {}) => {
     const safeLongitude = Number.isFinite(Number(longitude)) ? Number(longitude) : 0
     const safeLatitude = Number.isFinite(Number(latitude)) ? Number(latitude) : 0
-    const journeyTimestamp = resolveJourneySunTimestamp({sample, journeyDate, replayActive, progress})
-    const timestamp = normalizeReplayDepartureTimestamp(previewTimestamp)
+    const journeyTimestamp = replayActive
+        ? resolveJourneyReplayTimestamp({sample, journeyDate, progress, departureTimestamp})
+        : resolveJourneyReplayTimestamp({journeyDate, departureTimestamp})
+    const previewTime = !replayActive || previewOverridesReplay
+        ? normalizeReplayDepartureTimestamp(previewTimestamp)
+        : null
+    const timestamp = previewTime
         ?? journeyTimestamp
         ?? calculateSolarNoon(now, safeLongitude)
 
@@ -224,4 +170,21 @@ export const resolveJourneySolarPosition = ({
         timestamp,
         ...calculateSolarPosition(timestamp, safeLongitude, safeLatitude),
     }
+}
+
+/** Select the Weather lighting panel from the Sun position at the preview time. */
+export const resolveWeatherSolarMode = ({azimuth, elevation} = {}) => {
+    if (azimuth === null || azimuth === undefined || elevation === null || elevation === undefined) {
+        return null
+    }
+    const solarAzimuth = Number(azimuth)
+    const solarElevation = Number(elevation)
+    if (!Number.isFinite(solarAzimuth) || !Number.isFinite(solarElevation)) {
+        return null
+    }
+    if (solarElevation <= 0) {
+        return 'night'
+    }
+
+    return solarAzimuth < 180 ? 'sunrise' : 'sunset'
 }

@@ -22,7 +22,7 @@ import {
     CLOUD_AURORA_COLOR_MODES, CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO,
     CLOUD_MOON_PHASE_ILLUMINATION, CLOUD_QUALITY,
     CLOUD_RENDER_BUDGET, SOLAR_FIELDS, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_MIX_COLORS, CLOUD_SUNSET_TONES,
-    MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState,
+    MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState, resolveCloudSceneBrightness,
     makeCloudScene, normalizeCloudState,
 } from './CloudState'
 
@@ -341,7 +341,7 @@ export class CesiumClouds {
                 : 0,
             u_moonAngularRadius: () => this.#moonAngularRadius,
             u_lightEffectEnabled: () => this.#state.lightEffectEnabled ? 1 : 0,
-            u_lightBrightness: () => this.#state.lightEffectEnabled ? this.#state.sceneBrightness : 1,
+            u_lightBrightness: () => resolveCloudSceneBrightness(this.#state),
             u_daylightEffectEnabled: () => this.#state.lightEffectEnabled && this.#state.daylightEnabled ? 1 : 0,
             u_nightViewEnabled: () => this.#state.lightEffectEnabled && this.#state.nightViewEnabled ? 1 : 0,
             u_sunEffectMode: () => CLOUD_SUN_EFFECT_MODES[this.#state.sunEffectMode].shaderValue,

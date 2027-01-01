@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-31
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {describe, expect, it, vi} from 'vitest'
@@ -51,19 +51,49 @@ describe('mountain shadows', () => {
         expect(frameSun(scene, {}, {...cloud, sunriseDisk: 0})).toContain('brightness')
     })
 
-    it('enables the shadow map and darkens terrain as intensity increases', () => {
+    it('scales terrain lighting and shadows continuously from a neutral zero intensity', () => {
         const scene = {globe: {}, shadowMap: {enabled: false, maximumDistance: 5000}, requestRender: vi.fn()}
         applyAppReliefShadowSettings(scene, {enabled: true, intensityPercent: 30})
         expect(scene.globe.shadows).toBe(Cesium.ShadowMode.ENABLED)
-        expect(scene.shadowMap).toMatchObject({enabled: true, fadingEnabled: false, darkness: 0.94, maximumDistance: 30000})
+        expect(scene.globe.enableLighting).toBe(true)
+        expect(scene.globe.lambertDiffuseMultiplier).toBeCloseTo(0.0945)
+        expect(scene.globe.vertexShadowDarkness).toBeCloseTo(0.9265)
+        expect(scene.shadowMap).toMatchObject({enabled: true, fadingEnabled: false, darkness: 0.79, maximumDistance: 30000})
+        applyAppReliefShadowSettings(scene, {enabled: true, intensityPercent: 1})
+        expect(scene.globe.lambertDiffuseMultiplier).toBeCloseTo(0.00315)
+        expect(scene.globe.vertexShadowDarkness).toBeCloseTo(0.99755)
+        expect(scene.shadowMap.darkness).toBeCloseTo(0.995)
         applyAppReliefShadowSettings(scene, {enabled: true, intensityPercent: 100})
-        expect(scene.shadowMap.darkness).toBe(0.8)
+        expect(scene.globe.lambertDiffuseMultiplier).toBeCloseTo(0.315)
+        expect(scene.globe.vertexShadowDarkness).toBeCloseTo(0.755)
+        expect(scene.shadowMap.darkness).toBeCloseTo(0.3)
         applyAppReliefShadowSettings(scene, {enabled: true, intensityPercent: 0})
+        expect(scene.globe.shadows).toBe(Cesium.ShadowMode.DISABLED)
+        expect(scene.globe.enableLighting).toBe(true)
+        expect(scene.globe.lambertDiffuseMultiplier).toBe(0)
+        expect(scene.globe.vertexShadowDarkness).toBe(1)
         expect(scene.shadowMap.enabled).toBe(false)
+        expect(scene.shadowMap.darkness).toBe(1)
         applyAppReliefShadowSettings(scene, {enabled: false, intensityPercent: 90})
         expect(scene.globe.shadows).toBe(Cesium.ShadowMode.DISABLED)
+        expect(scene.globe.enableLighting).toBe(false)
+        expect(scene.globe.lambertDiffuseMultiplier).toBe(0)
+        expect(scene.globe.vertexShadowDarkness).toBe(1)
         expect(scene.shadowMap.enabled).toBe(false)
-        expect(scene.requestRender).toHaveBeenCalledTimes(4)
+        expect(scene.requestRender).toHaveBeenCalledTimes(5)
+    })
+
+    it('receives low-intensity shadows without enabling full lighting when terrain normals are missing', () => {
+        const scene = {
+            globe: {terrainProvider: {hasVertexNormals: false}},
+            shadowMap: {enabled: false, maximumDistance: 5000},
+        }
+
+        applyAppReliefShadowSettings(scene, {enabled: true, intensityPercent: 1})
+
+        expect(scene.globe.enableLighting).toBe(false)
+        expect(scene.globe.shadows).toBe(Cesium.ShadowMode.ENABLED)
+        expect(scene.shadowMap.enabled).toBe(true)
     })
 
     it('casts shadows away from the selected sun and releases the light on exit', () => {

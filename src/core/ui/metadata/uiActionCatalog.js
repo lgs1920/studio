@@ -357,12 +357,32 @@ export const UI_ACTIONS = Object.freeze({
         icon: iconProps('sun'),
     },
     enableDayMode: {
-        label: 'Enable day mode',
+        label: 'Force day mode',
         icon: iconProps('sun'),
     },
     enableNightMode: {
-        label: 'Enable night mode',
+        label: 'Force night mode',
         icon: iconProps('moon'),
+    },
+    testDaylightSettings: {
+        label: 'Test',
+        ariaLabel: 'Test Daylight settings',
+        icon: iconProps(UI_ICONS.orbit.name, UI_ICONS.orbit.variant, {animation: 'none'}),
+    },
+    stopDaylightSettingsTest: {
+        label: 'Stop test',
+        ariaLabel: 'Stop Daylight test',
+        icon: iconProps(UI_ICONS.orbit.name, UI_ICONS.orbit.variant, {animation: 'spin'}),
+    },
+    testNightSettings: {
+        label: 'Test',
+        ariaLabel: 'Test Night time settings',
+        icon: iconProps(UI_ICONS.orbit.name, UI_ICONS.orbit.variant, {animation: 'none'}),
+    },
+    stopNightSettingsTest: {
+        label: 'Stop test',
+        ariaLabel: 'Stop Night time test',
+        icon: iconProps(UI_ICONS.orbit.name, UI_ICONS.orbit.variant, {animation: 'spin'}),
     },
     enableReliefShadows: {
         label: 'Enable relief shadows',

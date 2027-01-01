@@ -1,0 +1,46 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: WeatherSolarTimestampOverlay.css
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2027-01-01
+ * Last modified: 2027-01-01
+ *
+ *
+ * Copyright © 2027 LGS1920
+ ******************************************************************************/
+
+.weather-solar-timestamp-display {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: var(--lgs-gutter-xs);
+    max-width: calc(100% - 2 * var(--lgs-gutter-s));
+    padding: var(--lgs-gutter-xxs) var(--lgs-gutter-xs);
+    font-size: var(--lgs-font-size-s);
+    text-align: left;
+    white-space: nowrap;
+    color: var(--lgs-text-on-color);
+    border: 1px solid var(--lgs-card-on-map-border-color);
+    background-color: var(--lgs-card-on-map-bg-color);
+    background-image: var(--lgs-card-on-map-bg-image);
+    background-blend-mode: var(--lgs-card-on-map-bg-blend-mode);
+    box-shadow: var(--lgs-on-map-floating-shadow);
+}
+
+.weather-solar-timestamp-overlay.lgs-map-overlay-surface {
+    position: absolute;
+    z-index: var(--lgs-ui-layer-zindex);
+    left: var(--lgs-gutter-s);
+    bottom: var(--lgs-gutter-s);
+}
+
+.weather-solar-timestamp-overlay__label {
+    font-size: var(--lgs-font-size-xs);
+    opacity: 0.8;
+    text-transform: uppercase;
+}

@@ -16,6 +16,7 @@
 
 import {
     resolveJourneySolarPosition,
+    resolveWeatherSolarMode,
     resolveWeatherSolarPreviewTimestamp,
 } from '@Core/ui/clouds/SolarPosition'
 import {describe, expect, it} from 'vitest'
@@ -48,19 +49,30 @@ describe('weather solar preview timestamps', () => {
             .toBeNull()
     })
 
-    it('uses the drawer preview timestamp ahead of the live Replay timestamp', () => {
+    it('selects Sunrise, Sunset, or Night time from the preview Sun position', () => {
+        expect(resolveWeatherSolarMode({azimuth: 90, elevation: 12})).toBe('sunrise')
+        expect(resolveWeatherSolarMode({azimuth: 250, elevation: 12})).toBe('sunset')
+        expect(resolveWeatherSolarMode({azimuth: 250, elevation: -1})).toBe('night')
+        expect(resolveWeatherSolarMode({azimuth: null, elevation: null})).toBeNull()
+    })
+
+    it('keeps Replay on route time and permits the Weather preview only during a test', () => {
         const previewTimestamp = Date.parse('2025-03-20T17:45:00Z')
-        const position = resolveJourneySolarPosition({
+        const replayTime = Date.parse('2024-06-01T09:00:00Z')
+        const inputs = {
             sample: {time: '2024-06-01T09:00:00Z'},
             journeyDate,
             replayActive: true,
             previewTimestamp,
             longitude: 2.35,
             latitude: 48.86,
-        })
+        }
+        const replayPosition = resolveJourneySolarPosition(inputs)
+        const testPosition = resolveJourneySolarPosition({...inputs, previewOverridesReplay: true})
 
-        expect(position.timestamp).toBe(previewTimestamp)
-        expect(Number.isFinite(position.azimuth)).toBe(true)
-        expect(Number.isFinite(position.elevation)).toBe(true)
+        expect(replayPosition.timestamp).toBe(replayTime)
+        expect(Number.isFinite(replayPosition.azimuth)).toBe(true)
+        expect(Number.isFinite(replayPosition.elevation)).toBe(true)
+        expect(testPosition.timestamp).toBe(previewTimestamp)
     })
 })

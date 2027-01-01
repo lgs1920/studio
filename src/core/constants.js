@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-10-18
- * Last modified: 2026-12-26
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 export const SLOGAN = 'Replay Your World Outdoors!'
@@ -486,6 +486,7 @@ export const COMPASS_WIDGET       = 'compass-widget',
              JOURNEY_STATS_WIDGET = 'journey-stats-widget',
              DYNAMIC_STATS_WIDGET = 'dynamic-stats-widget',
              DYNAMIC_TIME_WIDGET = 'dynamic-time-widget',
+             WEATHER_SOLAR_TIMESTAMP_WIDGET = 'weather-solar-timestamp-widget',
              REPLAY_TIMELINE_WIDGET = 'replay-timeline-widget'
 
 export const WIDGETS_CAPABILITIES = [

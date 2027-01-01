@@ -124,6 +124,12 @@ czm_material solarWater(czm_materialInput terrain, czm_material base) {
         vec3 up = normalize(world * vec3(1.0, 1.0, 1.0067395));
         vec3 eye = normalize(czm_inverseViewRotation * terrain.positionToEyeEC);
         vec3 sun = normalize(reflectionSun);
+        // Keep the selected sunrise or sunset reflection on its local side of the globe.
+        vec3 localEast = vec3(-world.y, world.x, 0.0);
+        localEast = length(localEast) > 0.01 ? normalize(localEast) : vec3(0.0, 1.0, 0.0);
+        float eastwardSun = dot(sun, localEast);
+        float selectedSolarPhase = mix(eastwardSun, -eastwardSun, reflectionEvening);
+        float localSolarPhase = smoothstep(-0.05, 0.2, selectedSolarPhase);
         float elevation = dot(up, sun);
         vec3 mirrorRay = reflect(-eye, up);
         // Resolve the mirror error along and across the local solar meridian.
@@ -160,7 +166,7 @@ czm_material solarWater(czm_materialInput terrain, czm_material base) {
         float riseDegrees = degrees(max(0.0, apparent));
         float brilliance = 0.06 + 0.94 * exp2(-riseDegrees / 10.0);
         float contrast = 1.0 / (0.4 + 0.6 * max(0.0, waterBrightness));
-        float visibleSun = limbLight * contrast * brilliance;
+        float visibleSun = limbLight * contrast * brilliance * localSolarPhase;
         float facing = smoothstep(0.90, 0.995, dot(mirrorRay, incident));
 
         // Convert a pixel to radians and then to a footprint on the water.

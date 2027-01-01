@@ -182,7 +182,9 @@ const CloudControlsHarness = ({initialCloud}) => {
 const CloudSunControlsHarness = ({
     initialCloud,
     panel = 'daylight',
-    beforeSolarTabs = null,
+    testMode = null,
+    onTestModeChange,
+    replayAuto = false,
 }) => {
     const [cloud, setCloud] = useState(initialCloud)
     /** Apply each control patch through the application's cloud-state normalizer. */
@@ -191,8 +193,10 @@ const CloudSunControlsHarness = ({
     return <CloudSunControls
         panel={panel}
         cloud={cloud}
+        testMode={testMode}
+        onTestModeChange={onTestModeChange}
+        replayAuto={replayAuto}
         onUpdate={onUpdate}
-        beforeSolarTabs={beforeSolarTabs}
     />
 }
 
@@ -283,32 +287,104 @@ describe('cloud controls', () => {
         expect(screen.getByRole('slider', {name: 'Terrain illumination'})).toBeTruthy()
     })
 
-    it('places relief shadow controls between Sun elevation and the Sunrise/Sunset tabs', () => {
+    it.each([
+        ['daylight', 'daylight', 'Stop Daylight test'],
+        ['night', 'night', 'Stop Night time test'],
+    ])('shows a rotating icon while the %s test is running', (panel, mode, actionLabel) => {
+        const onTestModeChange = vi.fn()
         render(<CloudSunControlsHarness
+            panel={panel}
             initialCloud={makeCloudScene('fair')}
-            beforeSolarTabs={<div data-testid="relief-shadow-controls">Enable relief shadow · Shadow intensity</div>}
+            testMode={mode}
+            onTestModeChange={onTestModeChange}
         />)
 
-        const sunElevation = screen.getByRole('slider', {name: 'Sun elevation'})
-        const reliefShadows = screen.getByTestId('relief-shadow-controls')
-        const sunriseTab = screen.getByRole('tab', {name: 'Sunrise'})
-        expect(sunElevation.compareDocumentPosition(reliefShadows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(reliefShadows.compareDocumentPosition(sunriseTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        const stopTestButton = screen.getByRole('button', {name: actionLabel})
+        expect(stopTestButton.getAttribute('aria-pressed')).toBe('true')
+        expect(stopTestButton.querySelector('[data-icon-name="arrows-rotate"]')?.getAttribute('animation')).toBe('spin')
+
+        fireEvent.click(stopTestButton)
+
+        expect(onTestModeChange).toHaveBeenCalledWith(null)
     })
 
-    it('keeps global Moon phase configurable when night mode is disabled for Auto Replay', () => {
+    it.each([
+        ['daylight', 'daylight', 'Test Daylight settings'],
+        ['night', 'night', 'Test Night time settings'],
+    ])('starts the %s test from its settings panel', (panel, mode, actionLabel) => {
+        const onTestModeChange = vi.fn()
+        render(<CloudSunControlsHarness
+            panel={panel}
+            initialCloud={makeCloudScene('fair')}
+            onTestModeChange={onTestModeChange}
+        />)
+
+        fireEvent.click(screen.getByRole('button', {name: actionLabel}))
+
+        expect(onTestModeChange).toHaveBeenCalledWith(mode)
+    })
+
+    it('keeps the Night Test action available when Night mode is enabled', () => {
+        render(<CloudSunControlsHarness
+            panel="night"
+            initialCloud={{...makeCloudScene('fair'), nightViewEnabled: true}}
+        />)
+
+        const sceneBrightness = screen.getByRole('slider', {name: 'Scene brightness'})
+        const testButton = screen.getByRole('button', {name: 'Test Night time settings'})
+        expect(testButton.classList.contains('weather-night-test-button')).toBe(true)
+        expect(sceneBrightness.compareDocumentPosition(testButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('keeps the Weather Moon phase configurable when night mode is disabled outside Replay', () => {
         render(<CloudSunControlsHarness panel="night" initialCloud={makeCloudScene('fair')}/>)
 
         const moonPhaseSelect = screen.getByRole('combobox', {name: 'Moon phase'})
         expect(moonPhaseSelect.value).toBe('auto')
         expect(screen.getByText(
-            'Night mode is disabled. The selected Moon phase still applies to Auto Replay.',
+            'Night mode is disabled. The Moon phase setting remains available for Weather and Fixed Replay.',
         )).toBeTruthy()
 
         fireEvent.change(moonPhaseSelect, {target: {value: 'fullMoon'}})
 
         expect(moonPhaseSelect.value).toBe('fullMoon')
         expect(screen.queryByRole('slider', {name: 'Moon intensity'})).toBeNull()
+    })
+
+    it('forces the Moon phase to route time during Replay Auto without replacing the saved Weather choice', () => {
+        render(<CloudSunControlsHarness
+            panel="night"
+            initialCloud={{...makeCloudScene('fair'), moonPhase: 'fullMoon'}}
+            replayAuto
+        />)
+
+        const moonPhaseSelect = screen.getByRole('combobox', {name: 'Moon phase'})
+        expect(moonPhaseSelect.value).toBe('auto')
+        expect(moonPhaseSelect.disabled).toBe(true)
+        expect(screen.getByText(/Auto Replay follows route time for the Moon phase/)).toBeTruthy()
+    })
+
+    it('shows Daylight controls while its temporary Test is active without enabling the saved switch', () => {
+        render(<CloudSunControlsHarness
+            initialCloud={{...makeCloudScene('fair'), daylightEnabled: false}}
+            testMode="daylight"
+        />)
+
+        expect(screen.getByRole('slider', {name: 'Sun azimuth'})).toBeTruthy()
+        expect(screen.getByRole('slider', {name: 'Sun elevation'})).toBeTruthy()
+        expect(screen.queryByText('Day mode is disabled. Turn it on above to adjust daylight settings.')).toBeNull()
+    })
+
+    it('shows Night controls while its temporary Test is active without enabling the saved switch', () => {
+        render(<CloudSunControlsHarness
+            panel="night"
+            initialCloud={{...makeCloudScene('fair'), nightViewEnabled: false}}
+            testMode="night"
+        />)
+
+        expect(screen.getByRole('slider', {name: 'Moon intensity'})).toBeTruthy()
+        expect(screen.getByRole('slider', {name: 'Scene brightness'})).toBeTruthy()
+        expect(screen.queryByText('Night mode is disabled. The Moon phase setting remains available for Weather and Fixed Replay.')).toBeNull()
     })
 
     it('shows Moon phase and intensity controls with auroras in Night lighting', () => {
@@ -364,14 +440,24 @@ describe('cloud controls', () => {
         expect(frame).toHaveBeenCalledWith(expect.objectContaining({sunAzimuth: 90, sunElevation: 7}))
     })
 
-    it('frames the current sun on demand and reports a blocking ridge', () => {
+    it('keeps Center sun in view available on the Environment tab', () => {
         const cloud = makeCloudScene()
         const frame = vi.fn(() => 'Terrain blocks the sun.')
         render(<CloudSunControls cloud={cloud} onUpdate={vi.fn()} onFrameSun={frame}/>)
-        expect(frame).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('tab', {name: 'Environment'}))
         fireEvent.click(screen.getByRole('button', {name: 'Center sun in view'}))
         expect(frame).toHaveBeenCalledWith(cloud)
         expect(screen.getByRole('status').textContent).toContain('Terrain')
+    })
+
+    it('keeps Center sun in view available when Day mode is disabled', () => {
+        const cloud = {...makeCloudScene(), daylightEnabled: false}
+        const frame = vi.fn()
+        render(<CloudSunControls cloud={cloud} onUpdate={vi.fn()} onFrameSun={frame}/>)
+
+        fireEvent.click(screen.getByRole('button', {name: 'Center sun in view'}))
+
+        expect(frame).toHaveBeenCalledWith(cloud)
     })
 
     it('restores independent solar bearings and elevations when switching modes', () => {

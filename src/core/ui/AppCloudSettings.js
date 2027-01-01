@@ -53,6 +53,8 @@ export const normalizeAppCloudSettings = settings => {
         ...source,
         scene: source.scene ?? DEFAULT_APP_CLOUD_SETTINGS.scene,
     })
+    const nightViewEnabled = normalized.nightViewEnabled
+    const daylightEnabled = normalized.daylightEnabled && !nightViewEnabled
 
     return {
         enabled: source.enabled === true,
@@ -67,9 +69,9 @@ export const normalizeAppCloudSettings = settings => {
         speed: normalized.speed,
         sunAzimuth: normalized.sunAzimuth,
         sunElevation: normalized.sunElevation,
-        daylightEnabled: normalized.daylightEnabled,
+        daylightEnabled,
         sunEffectMode: normalized.sunEffectMode,
-        nightViewEnabled: normalized.nightViewEnabled,
+        nightViewEnabled,
         auroraEnabled: normalized.auroraEnabled,
         ...solarSettings(normalized),
         sunsetTone: normalized.sunsetTone,

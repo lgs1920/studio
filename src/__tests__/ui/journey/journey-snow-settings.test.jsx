@@ -202,7 +202,10 @@ describe('application snow settings controls', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Weather & lighting'}))
         expect(drawers.open).toBe('weather-settings-drawer')
-        expect(screen.queryByRole('slider')).toBeNull()
+        expect(screen.getByRole('slider', {name: 'Shadow intensity'})).not.toBeNull()
+        expect(screen.queryByRole('slider', {name: 'Transition height'})).toBeNull()
+        expect(screen.queryByRole('slider', {name: 'Brightness'})).toBeNull()
+        expect(screen.queryByRole('slider', {name: 'Relief shadows'})).toBeNull()
 
         fireEvent.click(screen.getByRole('checkbox', {name: 'Enable snow'}))
         await waitFor(() => expect(weather.snow.enabled).toBe(true))
