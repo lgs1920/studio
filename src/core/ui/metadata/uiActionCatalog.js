@@ -480,6 +480,31 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Show CamBall',
         icon: UI_ICONS.show,
     },
+    showCameraPositioningControls: {
+        label: 'Show camera positioning controls',
+        icon: UI_ICONS.show,
+    },
+    replayCameraPositioning: {
+        label: 'Pivot positioning',
+        icon: iconProps('eye', 'solid'),
+        iconWhenVisible: iconProps('eye-slash', 'solid'),
+    },
+    moveCameraPivotUp: {
+        label: 'Move map pivot up',
+        icon: iconProps('chevron-up', 'solid'),
+    },
+    moveCameraPivotDown: {
+        label: 'Move map pivot down',
+        icon: iconProps('chevron-down', 'solid'),
+    },
+    moveCameraPivotLeft: {
+        label: 'Move map pivot left',
+        icon: iconProps('chevron-left', 'solid'),
+    },
+    moveCameraPivotRight: {
+        label: 'Move map pivot right',
+        icon: iconProps('chevron-right', 'solid'),
+    },
     replayCamPreview: {
         label: 'Cam preview',
         icon: iconProps('drone', 'solid', {library: 'lgs1920'}),

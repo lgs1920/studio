@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-24
- * Last modified: 2026-12-24
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {Cartesian2, Cartesian3, Matrix4, SceneMode} from 'cesium'
@@ -135,6 +135,41 @@ export const ensureMainSceneCameraPivot = (scene, camera) => {
     if (!(width > 0 && height > 0)) return null
     const position = pickMainSceneWorldPosition(scene, camera, new Cartesian2(width / 2, height / 2))
     return position && setMainSceneCameraPivot(scene, camera, position) ? position : null
+}
+
+/**
+ * Move the active scene pivot to a nearby canvas position without changing its world position.
+ * @param {Object} scene - Cesium scene that owns the camera and pivot.
+ * @param {Object} camera - Cesium camera that owns the pivot.
+ * @param {{x: number, y: number}} offset - Canvas-pixel displacement from the current pivot projection.
+ * @returns {boolean} Whether the camera was translated to the new pivot screen position.
+ */
+export const nudgeMainSceneCameraPivot = (scene, camera, offset) => {
+    if (!scene || !camera || scene.mode !== SceneMode.SCENE3D
+        || !Number.isFinite(offset?.x) || !Number.isFinite(offset?.y)) return false
+
+    const pivot = getMainSceneCameraPivot(scene, camera)
+    const canvas = scene.canvas
+    const width = canvas?.clientWidth ?? 0
+    const height = canvas?.clientHeight ?? 0
+    if (!pivot || !(width > 0 && height > 0)) return false
+
+    const projectedPosition = scene.cartesianToCanvasCoordinates?.(pivot)
+    const storedPosition = getMainSceneCameraPivotScreenPosition(scene, camera)
+    const currentPosition = projectedPosition
+        && Number.isFinite(projectedPosition.x)
+        && Number.isFinite(projectedPosition.y)
+        ? projectedPosition
+        : storedPosition
+    if (!currentPosition) return false
+
+    /** Keep the projected target inside the active canvas. */
+    const clamp = (value, maximum) => Math.min(maximum, Math.max(0, value))
+    const targetPosition = new Cartesian2(
+        clamp(currentPosition.x + offset.x, width),
+        clamp(currentPosition.y + offset.y, height),
+    )
+    return recenterMainSceneCameraPivot(scene, camera, targetPosition)
 }
 
 /**

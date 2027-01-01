@@ -879,11 +879,20 @@ export const normalizeJourneyReplaySettings = (settings = {}) => {
             ? {expert: settings.camBallVisibility.expert}
             : {}),
     }
+    const cameraPositioningVisibility = {
+        ...(typeof settings?.cameraPositioningVisibility?.basic === 'boolean'
+            ? {basic: settings.cameraPositioningVisibility.basic}
+            : {}),
+        ...(typeof settings?.cameraPositioningVisibility?.expert === 'boolean'
+            ? {expert: settings.cameraPositioningVisibility.expert}
+            : {}),
+    }
 
     return {
         userMode,
         preparationHeaderPosition: settings?.preparationHeaderPosition === 'bottom' ? 'bottom' : 'top',
         ...(Object.keys(camBallVisibility).length > 0 ? {camBallVisibility} : {}),
+        ...(Object.keys(cameraPositioningVisibility).length > 0 ? {cameraPositioningVisibility} : {}),
         ...(typeof settings?.camPreviewVisible === 'boolean'
             ? {camPreviewVisible: settings.camPreviewVisible}
             : {}),

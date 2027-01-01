@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-10-29
- * Last modified: 2026-12-23
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {UI_ACTIONS} from '@Core/ui/metadata/uiActionCatalog'
@@ -245,7 +245,7 @@ const advanceCamBallTerrainTilt = (state, measuredTilt, now) => {
 }
 
 /** Resolve the active preview or Expert crop zone in screen coordinates. */
-const getCamBallViewerBounds = ({compactPreview = false} = {}) => {
+export const getReplayCameraViewerBounds = ({compactPreview = false} = {}) => {
     const expertPreview = globalThis.lgs?.stores?.ui?.video?.replayExpertEditorActive === true
         && typeof document !== 'undefined'
     let bounds = null
@@ -404,7 +404,7 @@ const findNearestCamBallPosition = (position, bounds, size, obstacles = []) => {
 
 /** Resolve placement bounds and the largest size that fits the active area. */
 const getCamBallLayout = (compactPreview = false) => {
-    const viewerBounds = getCamBallViewerBounds({compactPreview})
+    const viewerBounds = getReplayCameraViewerBounds({compactPreview})
     if (!compactPreview) {
         const width = Math.max(0, viewerBounds.right - viewerBounds.left)
         const height = Math.max(0, viewerBounds.bottom - viewerBounds.top)

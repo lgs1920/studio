@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-09
- * Last modified: 2026-12-23
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {Camera, Cartesian2, Cartesian3, Ellipsoid, GeographicProjection, HeadingPitchRange, Matrix4, SceneMode} from 'cesium'
@@ -19,6 +19,8 @@ import {describe, expect, it, vi} from 'vitest'
 import {
     ensureMainSceneCameraPivot,
     getMainSceneCameraPivot,
+    getMainSceneCameraPivotScreenPosition,
+    nudgeMainSceneCameraPivot,
     pickMainSceneWorldPosition,
     recenterMainSceneCameraPivot,
     setMainSceneCameraPivot,
@@ -157,6 +159,37 @@ describe('main-scene camera pivot picking', () => {
         expect(after).not.toBeNull()
         expect(Cartesian3.distance(after, pivot)).toBeLessThan(Cartesian3.distance(before, pivot))
         expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), pivot)).toBe(true)
+    })
+
+    it('nudges a real Cesium camera pivot by the requested canvas pixels', () => {
+        const canvas = {clientWidth: 800, clientHeight: 600}
+        const scene = {
+            canvas,
+            drawingBufferHeight: 600,
+            drawingBufferWidth: 800,
+            ellipsoid: Ellipsoid.WGS84,
+            frameState: {mode: SceneMode.SCENE3D},
+            mapProjection: new GeographicProjection(),
+            mode: SceneMode.SCENE3D,
+            pixelRatio: 1,
+            pickPositionSupported: false,
+            requestRender: vi.fn(),
+            cartesianToCanvasCoordinates: vi.fn(() => new Cartesian2(400, 300)),
+        }
+        const camera = new Camera(scene)
+        scene.camera = camera
+        camera.update(SceneMode.SCENE3D)
+        camera.lookAt(Cartesian3.fromDegrees(7.25, 46.7), new HeadingPitchRange(0.7, -0.8, 17000))
+        camera.lookAtTransform(Matrix4.IDENTITY)
+        const pivot = Cartesian3.fromDegrees(7.3, 46.75, 500)
+        const originalCameraPosition = Cartesian3.clone(camera.position)
+        setMainSceneCameraPivot(scene, camera, pivot)
+
+        expect(nudgeMainSceneCameraPivot(scene, camera, {x: -50, y: 0})).toBe(true)
+
+        expect(getMainSceneCameraPivotScreenPosition(scene, camera)).toEqual(new Cartesian2(350, 300))
+        expect(Cartesian3.equals(getMainSceneCameraPivot(scene, camera), pivot)).toBe(true)
+        expect(Cartesian3.equals(camera.position, originalCameraPosition)).toBe(false)
     })
 
     it('seeds a missing pivot from the viewer and keeps it fixed when recentering in the crop zone', () => {

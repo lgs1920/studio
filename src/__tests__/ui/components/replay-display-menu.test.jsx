@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-22
- * Last modified: 2026-12-24
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react'
@@ -167,6 +167,34 @@ describe('ReplayDisplayMenu', () => {
             expect(getIconPath(camBallButton)).toBe(visibleCamBallPath)
             expect(getIconPath(camPreviewButton)).toBe(visibleCamPreviewPath)
         })
+    })
+
+    it.each(['basic', 'expert'])('stores positioning-pad visibility independently for %s mode', async mode => {
+        const otherMode = mode === 'basic' ? 'expert' : 'basic'
+        const replaySettings = proxy({
+            userMode: mode,
+            cameraPositioningVisibility: {[mode]: true, [otherMode]: true},
+        })
+        globalThis.lgs = {
+            settings: {ui: {replay: replaySettings}},
+            stores: {replay: proxy({})},
+        }
+
+        const view = render(<ReplayDisplayMenu/>)
+        const positioningButton = view.getByRole('button', {name: 'Pivot positioning'})
+
+        expect(positioningButton.getAttribute('aria-pressed')).toBe('true')
+
+        await act(async () => fireEvent.click(positioningButton))
+
+        expect(replaySettings.cameraPositioningVisibility[mode]).toBe(false)
+        expect(replaySettings.cameraPositioningVisibility[otherMode]).toBe(true)
+        expect(positioningButton.getAttribute('aria-pressed')).toBe('false')
+
+        await act(async () => fireEvent.click(positioningButton))
+
+        expect(replaySettings.cameraPositioningVisibility[mode]).toBe(true)
+        expect(replaySettings.cameraPositioningVisibility[otherMode]).toBe(true)
     })
 })
 

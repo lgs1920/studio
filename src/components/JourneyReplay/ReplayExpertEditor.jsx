@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-28
- * Last modified: 2026-12-25
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {DrawerExpertReplay} from './DrawerExpertReplay'
@@ -23,6 +23,7 @@ import {ReplayDisplayMenu} from '@Components/MainUI/widgets/ReplayDisplayMenu'
 import {VideoRecordingSettingsToolbar} from '@Components/MainUI/video/toolbox/VideoRecordingSettingsToolbar'
 import {ReplayExpertDryRunToggle} from '@Components/JourneyReplay/ReplayExpertBasicSections'
 import {ReplayCameraCamBall} from './ReplayCameraCamBall'
+import {CameraPivotPositioningControls} from '@Components/MainUI/CameraPivotPositioningControls'
 import {cancelVideoEditing} from '@Components/MainUI/video/videoEditingCleanup'
 import {
     beginReplaySceneExitTransition,
@@ -876,6 +877,7 @@ export const ReplayExpertEditor = () => {
             <WidgetContextMenu/>
             <WidgetGridOverlay widgetsBoard={VIDEO_WIDGETS_BOARD}/>
             <ReplayCameraCamBall key="replay" mainScene={false} compactPreview={!isPreviewFullscreen}/>
+            <CameraPivotPositioningControls mainScene={false} compactPreview={!isPreviewFullscreen}/>
             {isPreviewFullscreen && (
                 <CameraAdjustmentOverlay/>
             )}

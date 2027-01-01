@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-12-21
- * Last modified: 2026-12-26
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 // List of settings exclusions (ie we keep the user choice)
@@ -24,6 +24,7 @@ export const SETTING_EXCLUSIONS = [
         'ui.camera', 'swatches.current',
         'ui.menu', 'ui.poi.rotate', 'ui.poi.focusOnEdit', 'ui.journeyToolbar',
         'ui.compass.mode', 'ui.camBall.visible', 'ui.camBall.followPitch',
+        'ui.cameraPositioning.visible',
         'ui.video.customDimensions.height', 'ui.video.customDimensions.width',
         'ui.video.fps', 'ui.video.quality', 'ui.video.ratio',
         'ui.video.readinessPolicy', 'ui.video.renderHostMode', 'ui.video.renderQuality', 'ui.video.resolutionProfile',
@@ -55,6 +56,7 @@ export const SETTING_EXCLUSIONS = [
 
 export const SETTING_EXCLUSION_ALLOWLIST = [
     'ui.replay.camBallVisibility',
+    'ui.replay.cameraPositioningVisibility',
     'ui.replay.camPreviewVisible',
     'ui.replay.clips',
     'ui.replay.preparationHeaderPosition',

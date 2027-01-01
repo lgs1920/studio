@@ -8,15 +8,16 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-11-18
- * Last modified: 2026-11-24
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { CompassSettings } from '@Components/Settings/application/style/CompassSettings'
 import { EditorSettings } from '@Components/Settings/application/style/EditorSettings'
 import { CamBallSettings } from '@Components/Settings/application/style/CamBallSettings'
+import { CameraPositioningSettings } from '@Components/Settings/application/style/CameraPositioningSettings'
 import { MenuSettings }      from '@Components/Settings/application/style/MenuSettings'
 import { PWASettings } from '@Components/Settings/application/style/PWASettings'
 import { SETTINGS_EDITOR_DRAWER }  from '@Core/constants'
@@ -87,6 +88,14 @@ export const Style = memo(() => {
                        name="style-settings"
             >
                 <CamBallSettings/>
+            </WaDetails>
+
+            <WaDetails id="ui-camera-positioning-settings"
+                       small
+                       className="lgs-theme lgs--details-hoverable"
+                       name="style-settings"
+            >
+                <CameraPositioningSettings/>
             </WaDetails>
 
             <WaDetails id="ui-pwa-settings"

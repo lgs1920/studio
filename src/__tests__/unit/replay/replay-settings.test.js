@@ -134,6 +134,14 @@ describe('replay settings normalization', () => {
         })
     })
 
+    it('normalizes per-mode camera-positioning visibility preferences', () => {
+        expect(normalizeJourneyReplaySettings({
+            cameraPositioningVisibility: {basic: false, expert: true, invalid: 'false'},
+        }).cameraPositioningVisibility).toEqual({basic: false, expert: true})
+        expect(normalizeJourneyReplaySettings({cameraPositioningVisibility: {basic: 'false'}}))
+            .not.toHaveProperty('cameraPositioningVisibility')
+    })
+
     it('normalizes the shared replay effect mode without a separate effect opacity', () => {
         expect(defaultJourneyReplaySettings().progression.effect).toEqual({
             mode: REPLAY_EFFECT_NONE,

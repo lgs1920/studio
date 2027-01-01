@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-24
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {ReplayExpertGridControls} from '@Components/MainUI/widgets/ReplayExpertGridControls'
@@ -36,6 +36,7 @@ export const ReplayDisplayMenu = ({placement = 'bottom-start', showCamPreview = 
     const replay = useOptionalSnapshot(lgs.stores?.replay, {})
     const replayUserMode = resolveJourneyReplayUserMode({settings: replaySettings, replay})
     const camBallVisibility = replaySettings.camBallVisibility?.[replayUserMode] !== false
+    const cameraPositioningVisible = replaySettings.cameraPositioningVisibility?.[replayUserMode] !== false
     const camPreviewVisible = replaySettings.camPreviewVisible !== false
 
     /** Toggle the CamBall visibility preference for the active Replay mode. */
@@ -44,6 +45,13 @@ export const ReplayDisplayMenu = ({placement = 'bottom-start', showCamPreview = 
         lgs.settings.ui.replay.camBallVisibility ??= {}
         lgs.settings.ui.replay.camBallVisibility[replayUserMode] =
             lgs.settings.ui.replay.camBallVisibility[replayUserMode] === false
+    }
+
+    /** Toggle the Replay pivot-positioning pad for the active preparation mode. */
+    const toggleCameraPositioning = () => {
+        lgs.settings.ui.replay ??= {}
+        lgs.settings.ui.replay.cameraPositioningVisibility ??= {}
+        lgs.settings.ui.replay.cameraPositioningVisibility[replayUserMode] = !cameraPositioningVisible
     }
 
     /** Toggle the Replay-only camera preview preference. */
@@ -102,6 +110,28 @@ export const ReplayDisplayMenu = ({placement = 'bottom-start', showCamPreview = 
                                 aria-hidden="true"
                             />
                             {UI_ACTIONS.replayCamBall.label}
+                        </WaButton>
+                    </div>
+                    <div className="replay-display-menu__option-row">
+                        <WaButton
+                            id="replay-camera-positioning-toggle"
+                            className="replay-display-menu__action"
+                            size="s"
+                            variant={cameraPositioningVisible ? 'brand' : 'neutral'}
+                            appearance="plain"
+                            aria-label={UI_ACTIONS.replayCameraPositioning.label}
+                            aria-pressed={cameraPositioningVisible}
+                            onClick={toggleCameraPositioning}
+                        >
+                            <WaIcon
+                                key={cameraPositioningVisible ? 'camera-positioning-visible' : 'camera-positioning-hidden'}
+                                slot="start"
+                                {...(cameraPositioningVisible
+                                    ? UI_ACTIONS.replayCameraPositioning.iconWhenVisible
+                                    : UI_ACTIONS.replayCameraPositioning.icon)}
+                                aria-hidden="true"
+                            />
+                            {UI_ACTIONS.replayCameraPositioning.label}
                         </WaButton>
                     </div>
                     {showCamPreview && (

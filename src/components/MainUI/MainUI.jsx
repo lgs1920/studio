@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2024-02-02
- * Last modified: 2026-12-27
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {isReplayExpertEditorOpen} from '@Core/ui/replay/ReplayUserModeConstants'
@@ -20,6 +20,7 @@ import { CameraAdjustmentOverlay } from '@Components/MainUI/CameraAdjustmentOver
 import { JourneyReplayCameraAngleGuide } from '@Components/JourneyReplay/JourneyReplayCameraAngleGuide'
 import { ReplayMarkerTerrainWarning } from '@Components/JourneyReplay/ReplayMarkerTerrainWarning'
 import { ReplayCameraCamBall } from '@Components/JourneyReplay/ReplayCameraCamBall'
+import { CameraPivotPositioningControls } from '@Components/MainUI/CameraPivotPositioningControls'
 import { FullScreenButton } from '@Components/FullScreenButton/FullScreenButton'
 import { ContextMenuRenderer } from '@Components/MainUI/context-menu/ContextMenuRenderer'
 import { MapPointContextMenuTrigger } from '@Components/MainUI/context-menu/MapPointContextMenuTrigger'
@@ -354,7 +355,10 @@ export const MainUI = memo(({initialMapTilesReady = true, allowPOIDisplayBeforeM
             {(video.editing || video.replayExpertEditorActive) && !videoCaptureActive && !expertEditorOpen
                 && <CameraAdjustmentOverlay/>}
             {!expertEditorOpen && (
-                <ReplayCameraCamBall key={video.editing ? 'replay' : 'main'} mainScene={!video.editing}/>
+                <>
+                    <ReplayCameraCamBall key={video.editing ? 'replay' : 'main'} mainScene={!video.editing}/>
+                    <CameraPivotPositioningControls mainScene={!video.editing}/>
+                </>
             )}
             <ReplayMarkerTerrainWarning videoPreparation={video.editing} capturing={videoCaptureActive}/>
             <ContextMenuRenderer/>
