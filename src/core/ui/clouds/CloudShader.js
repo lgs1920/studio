@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {
@@ -278,6 +278,8 @@ uniform float u_shadows;
 uniform float u_shadowSteps;
 uniform float u_solarIntensity;
 uniform float u_solarWarmth;
+uniform float u_solarBlueSky;
+uniform float u_solarBrilliance;
 uniform float u_solarHalo;
 uniform float u_solarSpread;
 uniform float u_solarHaze;
@@ -482,6 +484,7 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     float sunlit = smoothstep(-0.009, 0.012, sunUp + horizonDip);
     float fringe = cloudEdge * (0.18 + 0.55 * backlight) + underside * (0.20 + 0.16 * backlight);
     vec3 reflectedSun = mix(pearl, ember, u_sunEffectMode);
+    fringe *= 1.0 + 0.55 * u_sunEffectMode * u_solarBrilliance;
     light += reflectedSun * fringe * sunlit * lowSun * u_solarWarmth * (1.0 - 0.65 * undersampling);
     // Compress all channels together to preserve the warm hue of bright edges.
     float peak = max(light.r, max(light.g, light.b));
@@ -617,6 +620,7 @@ void main() {
   vec4 scene = texture(colorTexture, uv);
   vec3 originalSceneColor = scene.rgb;
   float dawnBeam = 0.0;
+  vec3 cloudSkyTint = vec3(1.0);
   float dist = surfaceDistance(uv);
   if (u_lightEffectEnabled > 0.5) {
     vec3 cameraUp = upAt(u_camera * A);
@@ -685,6 +689,20 @@ void main() {
         sky = mix(sky, morningSky, morning * 0.9);
         scene.rgb = mix(scene.rgb, sky, min(1.0, lowSunWindow * (0.42 + mix(0.94, 0.56, u_sunEffectMode) * veil)));
 
+        // Keep the solar horizon amber while letting blue descend from the zenith.
+        float blueAmount = u_sunEffectMode * u_solarBlueSky;
+        float blueBlend = smoothstep(radians(1.0), radians(mix(24.0, 7.0, blueAmount)), height);
+        vec3 blueSky = mix(vec3(0.35, 0.55, 0.77), vec3(0.045, 0.22, 0.49),
+          smoothstep(0.0, radians(42.0), height));
+        blueSky *= 0.36 + 0.64 * daylight;
+        scene.rgb = mix(scene.rgb, blueSky, blueAmount * blueBlend * lowSunWindow * (1.0 - 0.45 * facing));
+        // Sample the local sky before adding the disk and halo. Preserve cloud shading
+        // while carrying the sunset gradient into the distant atmospheric haze.
+        vec3 skyLight = max(scene.rgb, vec3(0.0));
+        float skyPeak = max(max(skyLight.r, skyLight.g), max(skyLight.b, 0.12));
+        float bounce = u_sunEffectMode * lowSunWindow * u_solarCloud;
+        cloudSkyTint = mix(vec3(1.0), skyLight / skyPeak, bounce * (0.32 + 0.22 * facing));
+
         // Chord length retains precision across the small disk. Compress its vertical axis near the horizon.
         vec3 shape = solarDiskShape(sunElevation + dip, u_sunEffectMode);
         float diskRadius = shape.x;
@@ -733,6 +751,10 @@ void main() {
         vec3 compressed = min(luminousSky, amberLimit) + 0.12 * max(luminousSky - amberLimit, vec3(0.0));
         scene.rgb += (compressed - luminousSky) * min(1.0, core * 1.65);
         diskColor = mix(diskColor, vec3(1.0, 0.97, 0.81), evening * lowSunWindow * limb);
+        // Concentrate the extra light on the disk and inner halo.
+        float brilliance = u_sunEffectMode * u_solarBrilliance * lowSunWindow;
+        halo += vec3(1.0, 0.62, 0.19) * brilliance * u_solarHalo * exp(-distanceRatio * 1.8);
+        diskColor *= 1.0 + 0.42 * brilliance;
         dawnBeam = morning * disk * u_solarDisk * lowSunWindow;
         diskColor *= 1.0 + morning * lowSunWindow * 0.55;
         scene.rgb = mix(scene.rgb, diskColor * (1.14 + 0.52 * limb), disk * u_solarDisk * u_solarIntensity) + halo;
@@ -840,6 +862,7 @@ void main() {
     }
   }
   vec4 cloud = upscale(uv, dist);
+  cloud.rgb *= cloudSkyTint;
   // Direct sunlight penetrates thin mist but remains hidden behind opaque clouds and terrain.
   if (dawnBeam > 0.0) {
     float transmission = max(0.0, 1.0 - cloud.a);

@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-31
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {cloudDensityShader, solarDiskShader} from './CloudShader'
@@ -35,6 +35,7 @@ export const beforeSnow = material => standalone.has(material) ? undefined : mat
 export const waterUniforms = () => ({
     reflectionSun: {x: 0, y: 0, z: 1},
     reflectionPower: 0,
+    reflectionBrilliance: 0,
     reflectionWarmth: 0,
     reflectionEvening: 0,
     reflectionTime: 0,
@@ -48,6 +49,7 @@ export const waterUniforms = () => ({
 /** Add a directional solar reflection over Cesium's native animated water surface. */
 export const waterShader = `
 uniform float reflectionPower;
+uniform float reflectionBrilliance;
 uniform float reflectionWarmth;
 uniform float reflectionEvening;
 uniform float reflectionTime;
@@ -218,6 +220,7 @@ czm_material solarWater(czm_materialInput terrain, czm_material base) {
         tint = mix(vec3(0.88, 0.84, 0.78), tint, reflectionWarmth);
         float distantCore = horizon * distant * exp(-offset * offset);
         float sparkle = (sheen + 2.45 * crest) * (1.0 + 0.22 * distantCore);
+        sparkle *= 1.0 + reflectionBrilliance * low * (0.65 + 0.55 * crest);
         base.diffuse = mix(base.diffuse, tint, 0.85 + 0.15 * swell);
         base.diffuse += vec3(1.65, 1.14, 0.39) * sparkle;
         base.alpha = terrain.waterMask * min(1.0, visibleSun) * reflectionPower
@@ -300,6 +303,7 @@ export const createSolarWater = Cesium => {
         Object.assign(active.uniforms, {
             reflectionSun: sun ?? active.uniforms.reflectionSun,
             reflectionPower: power,
+            reflectionBrilliance: mode === 'sunset' ? state.sunsetBrilliance ?? 0 : 0,
             reflectionEvening: mode === 'sunset' ? 1 : 0,
             reflectionWarmth: state[mode + 'Warmth'],
             reflectionTime: time,

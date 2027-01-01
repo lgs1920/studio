@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {
@@ -886,7 +886,9 @@ export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdat
                                 {cardinalAction.label}
                             </WaButton>}
                             {sunNotice && <span role="status">{sunNotice}</span>}
-                            {SOLAR_FIELDS.filter(({propagation}) => !propagation).map(({suffix, label}) => {
+                            {SOLAR_FIELDS.filter(({propagation, sunsetOnly}) =>
+                                !propagation && (!sunsetOnly || cloud.sunEffectMode === 'sunset'),
+                            ).map(({suffix, label}) => {
                                 const key = cloud.sunEffectMode + suffix
                                 return <CloudSlider
                                     key={key}

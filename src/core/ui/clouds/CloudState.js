@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 /** Maximum number of cloud layers that can contribute to one render pass. */
@@ -94,6 +94,8 @@ export const CLOUD_SUN_EFFECT_MODES = Object.freeze({
 export const SOLAR_FIELDS = Object.freeze([
     {suffix: 'Intensity', label: 'intensity', sunrise: 0.7, sunset: 0.9},
     {suffix: 'Warmth', label: 'warmth', sunrise: 0.55, sunset: 0.9},
+    {suffix: 'BlueSky', label: 'blue sky', sunsetOnly: true, sunrise: 0, sunset: 0},
+    {suffix: 'Brilliance', label: 'brilliance', sunsetOnly: true, sunrise: 0, sunset: 0},
     {suffix: 'Halo', label: 'halo intensity', sunrise: 0.35, sunset: 0.75},
     {suffix: 'Spread', label: 'halo radius', sunrise: 0.35, sunset: 0.6},
     {suffix: 'Haze', label: 'haze', sunrise: 0.45, sunset: 0.3},
