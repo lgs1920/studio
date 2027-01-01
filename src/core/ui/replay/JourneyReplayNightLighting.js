@@ -8,23 +8,28 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {
-    Cartesian2, Cartesian3, Cartographic, Cartesian4, Color, createGuid, Ellipsoid, Matrix4, PostProcessStage,
-    SceneTransforms, Transforms,
+    Cartesian2, Cartesian3, Cartographic, Cartesian4, Color, createGuid, DirectionalLight, Ellipsoid, Math as CesiumMath,
+    Matrix4, PostProcessStage, SceneTransforms, Transforms,
 } from 'cesium'
+import {cloudSunDirectionAt, createSolarLight} from '@Core/ui/clouds/CesiumClouds'
 import {normalizeAppWeatherSettings} from '@Core/ui/AppWeatherSettings'
 import {
     EIFFEL_TOWER_BLUE, EIFFEL_TOWER_GROUND_HEIGHT_METERS, EIFFEL_TOWER_HEIGHT_METERS,
     EIFFEL_TOWER_LATITUDE, EIFFEL_TOWER_LONGITUDE, EIFFEL_TOWER_ORANGE, EIFFEL_TOWER_SPARKLE,
     JourneyReplayEiffelTowerLighting,
 } from './JourneyReplayEiffelTowerLighting'
-import {DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES, resolveJourneyReplaySkyState} from './JourneyReplayMoonPhase'
+import {
+    DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES,
+    resolveJourneyReplayMoonPhaseForKey,
+    resolveJourneyReplaySkyState,
+} from './JourneyReplayMoonPhase'
 import {normalizeJourneyReplayNightSettings} from './JourneyReplayProgressionStyle'
 import {getVisibleReplayTilesets} from './ReplaySceneTileReadiness'
 
@@ -40,6 +45,10 @@ uniform vec2 lightEast;
 uniform vec2 lightNorth;
 uniform float nightIntensity;
 uniform float moonPhaseIntensity;
+uniform float nightFactor;
+uniform float moonIllumination;
+uniform float moonIntensity;
+uniform float sceneBrightness;
 uniform float beamIntensity;
 uniform vec4 traceFillColor;
 uniform float traceBrightness;
@@ -75,9 +84,12 @@ void main() {
     }
 
     float lightFalloff = 1.0 - smoothstep(0.52, 1.0, distanceFromLight);
-    float beam = clamp(beamIntensity, 0.0, 1.0) * lightFalloff;
-    float effectiveNightIntensity = clamp(nightIntensity * moonPhaseIntensity, 0.0, 1.0);
-    vec3 nightColor = sceneColor.rgb * (1.0 - effectiveNightIntensity);
+    float solarNightFactor = clamp(nightFactor, 0.0, 1.0);
+    float beam = clamp(beamIntensity, 0.0, 1.0) * lightFalloff * solarNightFactor;
+    float effectiveNightIntensity = clamp(nightIntensity * moonPhaseIntensity * solarNightFactor, 0.0, 1.0);
+    float moonLight = solarNightFactor * clamp(moonIllumination, 0.0, 1.0)
+        * clamp(moonIntensity, 0.0, 1.0) * 0.12;
+    vec3 nightColor = sceneColor.rgb * (1.0 - effectiveNightIntensity + moonLight);
     vec3 litColor = mix(nightColor, sceneColor.rgb, beam);
     litColor += sceneColor.rgb * beam * ${NIGHT_REPLAY_BEAM_SCENE_GAIN.toFixed(1)};
     litColor += vec3(1.0) * beam * ${NIGHT_REPLAY_BEAM_WHITE_GAIN.toFixed(2)};
@@ -121,9 +133,10 @@ void main() {
         * eiffelBeamShapeMask * blueLightMask;
     vec3 eiffelBlueBeamColor = min(sceneColor.rgb * 2.4 + vec3(0.0, 0.02, 0.08), vec3(1.0));
     litColor = mix(litColor, eiffelBlueBeamColor, eiffelBeamLightMask);
-    out_FragColor = vec4(min(litColor, vec3(1.0)), sceneColor.a);
+    out_FragColor = vec4(min(litColor * clamp(sceneBrightness, 0.0, 2.0), vec3(1.0)), sceneColor.a);
 }`
 
+const SOLAR_LIGHT_CESIUM_API = {Cartesian3, DirectionalLight, Math: CesiumMath, Matrix4, Transforms}
 const OFFSCREEN_LIGHT_CENTER = new Cartesian2(-2, -2)
 const ZERO_LIGHT_AXIS = new Cartesian2(0, 0)
 const OFFSCREEN_EIFFEL_BOUNDS = new Cartesian4(-2, -2, -1, -1)
@@ -133,6 +146,8 @@ const EIFFEL_TOWER_BASE_POSITION = Cartesian3.fromDegrees(
     EIFFEL_TOWER_LATITUDE,
     EIFFEL_TOWER_GROUND_HEIGHT_METERS,
 )
+/** Fade automatic nighttime lighting through the Sun's natural dusk transition. */
+const resolveNightFactor = elevation => 1 - Math.min(1, Math.max(0, (Number(elevation) + 6) / 6))
 
 /** Return whether a visible 3D Tileset covers the Eiffel Tower location. */
 const hasVisibleEiffelTowerTileset = scene => getVisibleReplayTilesets(scene).some(tileset => {
@@ -156,8 +171,14 @@ export class JourneyReplayNightLighting {
     #journeyDate = null
     #replayActive = true
     #moonPhaseIntensity = DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES.fullMoon
+    #skyState = null
+    #cloudLightingSettings = normalizeAppWeatherSettings(null).cloud
     #eiffelTowerLighting = null
     #removePreRenderListener = null
+    #syncSunlight = createSolarLight(SOLAR_LIGHT_CESIUM_API)
+    #sunlightActive = false
+    #originalGlobeLighting = null
+    #baseSunlightIntensity = null
     #cachedFrameNumber = null
     #cachedSample = null
     #cachedDiameter = null
@@ -176,16 +197,7 @@ export class JourneyReplayNightLighting {
         this.#weather = weather
         this.#journeyDate = journeyDate
         this.#replayActive = replayActive
-        const skyState = resolveJourneyReplaySkyState({
-            sample: this.#sample,
-            journeyDate,
-            replayActive,
-            progress: this.#sample?.progress,
-            longitude: this.#sample?.longitude,
-            latitude: this.#sample?.latitude,
-        })
-        this.#moonPhaseIntensity = this.#settings.moonPhaseIntensities[skyState.moonPhase.presetKey]
-            ?? DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES[skyState.moonPhase.presetKey]
+        this.#syncSkyState()
         this.#invalidateProjection()
 
         const longitude = Number(this.#sample?.longitude)
@@ -195,11 +207,38 @@ export class JourneyReplayNightLighting {
             && latitude >= -90
             && latitude <= 90
         const postProcessStages = this.#scene?.postProcessStages
-        if (!this.#settings.enabled || !hasMarker || !postProcessStages) {
+        const daylightEnabled = this.#isDaylightEnabled()
+        const nightLightingEnabled = this.#isNightLightingEnabled()
+        if (!hasMarker) {
             this.#removeStage()
             this.#removeEiffelTowerLighting()
+            this.#stopPreRenderUpdates()
+            this.#restoreSunlight()
             return false
         }
+        this.#installPreRenderListener()
+        if (!this.#cloudLightingSettings.lightEffectEnabled
+            || (!daylightEnabled && !nightLightingEnabled)
+            || (nightLightingEnabled && !postProcessStages)) {
+            this.#removeStage()
+            this.#removeEiffelTowerLighting()
+            this.#restoreSunlight()
+            return false
+        }
+
+        if (daylightEnabled) {
+            this.#syncSceneSunlight()
+        }
+        else {
+            this.#restoreSunlight()
+        }
+
+        if (!nightLightingEnabled) {
+            this.#removeStage()
+            this.#removeEiffelTowerLighting()
+            return true
+        }
+
         this.#syncEiffelTowerLighting()
 
         if (!this.#stage) {
@@ -212,6 +251,10 @@ export class JourneyReplayNightLighting {
                     lightNorth: () => this.#projection()?.north ?? ZERO_LIGHT_AXIS,
                     nightIntensity: () => this.#settings.intensity / 100,
                     moonPhaseIntensity: () => this.#moonPhaseIntensity / 100,
+                    nightFactor: () => resolveNightFactor(this.#skyState?.elevation),
+                    moonIllumination: () => this.#skyState?.moonPhase?.illumination ?? 0,
+                    moonIntensity: () => this.#cloudLightingSettings.moonIntensity,
+                    sceneBrightness: () => this.#cloudLightingSettings.sceneBrightness,
                     beamIntensity: () => this.#settings.beamIntensity / 100,
                     traceFillColor: () => this.#traceColor,
                     traceBrightness: () => this.#settings.traceBrightness / 100,
@@ -227,8 +270,6 @@ export class JourneyReplayNightLighting {
             })
             postProcessStages.add(this.#stage)
         }
-        this.#installPreRenderListener()
-
         return true
     }
 
@@ -236,16 +277,152 @@ export class JourneyReplayNightLighting {
     clear = () => {
         this.#removeStage()
         this.#removeEiffelTowerLighting()
+        this.#stopPreRenderUpdates()
+        this.#restoreSunlight()
         this.#sample = null
+        this.#skyState = null
         this.#invalidateProjection()
+    }
+
+    /** Resolve Replay sky data and apply the shared Weather settings in Fixed mode. */
+    #syncSkyState = () => {
+        const skyState = resolveJourneyReplaySkyState({
+            sample: this.#sample,
+            journeyDate: this.#journeyDate,
+            replayActive: this.#replayActive,
+            progress: this.#sample?.progress,
+            longitude: this.#sample?.longitude,
+            latitude: this.#sample?.latitude,
+            departureTimestamp: this.#settings.departureTimestamp,
+        })
+        const weather = this.#weather ?? globalThis.lgs?.settings?.ui?.weather
+        this.#cloudLightingSettings = normalizeAppWeatherSettings(weather).cloud
+        const moonPhase = this.#settings.lightingMode === 'auto' || this.#cloudLightingSettings.moonPhase === 'auto'
+            ? skyState.moonPhase
+            : resolveJourneyReplayMoonPhaseForKey(this.#cloudLightingSettings.moonPhase)
+        this.#skyState = {...skyState, moonPhase}
+        this.#moonPhaseIntensity = this.#settings.lightingMode === 'fixed'
+            ? 100 - (this.#skyState.moonPhase.illumination * 70)
+            : this.#settings.moonPhaseIntensities[this.#skyState.moonPhase.presetKey]
+                ?? DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES[this.#skyState.moonPhase.presetKey]
+    }
+
+    /** Reapply automatic sky state and live Weather values during a paused Replay render. */
+    #syncSceneState = () => {
+        this.#syncSkyState()
+        const daylightEnabled = this.#isDaylightEnabled()
+        const nightLightingEnabled = this.#isNightLightingEnabled()
+        if (!daylightEnabled && !nightLightingEnabled) {
+            this.#removeStage()
+            this.#removeEiffelTowerLighting()
+            this.#restoreSunlight()
+            return
+        }
+
+        if (daylightEnabled) {
+            this.#syncSceneSunlight()
+        }
+        else {
+            this.#restoreSunlight()
+        }
+
+        if (nightLightingEnabled) {
+            this.#syncEiffelTowerLighting()
+            if (!this.#stage) {
+                this.update({
+                    settings: this.#settings,
+                    sample: this.#sample,
+                    traceColor: this.#traceColor,
+                    journeyDate: this.#journeyDate,
+                    replayActive: this.#replayActive,
+                    weather: this.#weather,
+                })
+            }
+        }
+        else {
+            this.#removeStage()
+            this.#removeEiffelTowerLighting()
+        }
+    }
+
+    /** Resolve whether this Replay mode may render Weather daylight. */
+    #isDaylightEnabled = () => this.#cloudLightingSettings.lightEffectEnabled
+        && (this.#settings.lightingMode === 'auto' || this.#cloudLightingSettings.daylightEnabled)
+
+    /** Resolve whether this Replay mode may render Weather night settings. */
+    #isNightLightingEnabled = () => this.#cloudLightingSettings.lightEffectEnabled
+        && (this.#settings.lightingMode === 'auto' || this.#cloudLightingSettings.nightViewEnabled)
+
+    /** Apply Replay solar direction to the active render target's terrain light. */
+    #syncSceneSunlight = () => {
+        const scene = this.#scene
+        const globe = scene?.globe
+        const longitude = Number(this.#sample?.longitude)
+        const latitude = Number(this.#sample?.latitude)
+        const elevation = Number(this.#skyState?.elevation)
+        const azimuth = Number(this.#skyState?.azimuth)
+        if (!globe
+            || ![longitude, latitude, elevation, azimuth].every(Number.isFinite)
+            || latitude < -90
+            || latitude > 90) {
+            return
+        }
+
+        if (!this.#sunlightActive) {
+            this.#sunlightActive = true
+            this.#originalGlobeLighting = {
+                globe,
+                enableLighting: globe.enableLighting,
+                dynamicAtmosphereLighting: globe.dynamicAtmosphereLighting,
+                dynamicAtmosphereLightingFromSun: globe.dynamicAtmosphereLightingFromSun,
+            }
+            this.#baseSunlightIntensity = Number(scene.light?.intensity)
+        }
+
+        const direction = cloudSunDirectionAt(SOLAR_LIGHT_CESIUM_API, longitude, latitude, azimuth, elevation)
+        this.#syncSunlight(scene, direction)
+        globe.enableLighting = true
+        globe.dynamicAtmosphereLighting = true
+        globe.dynamicAtmosphereLightingFromSun = false
+
+        const solarProfile = azimuth < 180 ? 'sunrise' : 'sunset'
+        const configuredSunIntensity = this.#cloudLightingSettings[solarProfile + 'Intensity']
+        const directSunlight = Math.max(0, Math.sin(CesiumMath.toRadians(elevation))) * configuredSunIntensity
+        const lightIntensity = Number.isFinite(this.#baseSunlightIntensity)
+            ? this.#baseSunlightIntensity * directSunlight
+            : directSunlight
+        if (scene.light && Number.isFinite(lightIntensity)) {
+            scene.light.intensity = lightIntensity
+        }
+    }
+
+    /** Restore scene-light and globe properties after Replay releases its render target. */
+    #restoreSunlight = () => {
+        if (!this.#sunlightActive) {
+            return
+        }
+
+        this.#syncSunlight(this.#scene, null)
+        if (this.#originalGlobeLighting?.globe === this.#scene?.globe) {
+            this.#scene.globe.enableLighting = this.#originalGlobeLighting.enableLighting
+            this.#scene.globe.dynamicAtmosphereLighting = this.#originalGlobeLighting.dynamicAtmosphereLighting
+            this.#scene.globe.dynamicAtmosphereLightingFromSun = this.#originalGlobeLighting.dynamicAtmosphereLightingFromSun
+        }
+        this.#sunlightActive = false
+        this.#originalGlobeLighting = null
+        this.#baseSunlightIntensity = null
     }
 
     /** Remove the landmark geometry owned by this Replay lighting instance. */
     #removeEiffelTowerLighting = () => {
-        this.#removePreRenderListener?.()
-        this.#removePreRenderListener = null
         this.#eiffelTowerLighting?.clear()
         this.#eiffelTowerLighting = null
+    }
+
+    /** Stop the scene listener that refreshes active lighting during paused Replay. */
+    #stopPreRenderUpdates = () => {
+        this.#removePreRenderListener?.()
+        this.#removePreRenderListener = null
     }
 
     /** Keep landmark activation current when weather changes while Replay is paused. */
@@ -256,14 +433,23 @@ export class JourneyReplayNightLighting {
             return
         }
 
-        const towerSkyState = resolveJourneyReplaySkyState({
-            sample: this.#sample,
+        const automaticTowerSkyState = resolveJourneyReplaySkyState({
+            sample: this.#skyState?.timestamp === null || this.#skyState?.timestamp === undefined
+                ? this.#sample
+                : {timeMillis: this.#skyState.timestamp, progress: this.#sample?.progress},
             journeyDate: this.#journeyDate,
-            replayActive: this.#replayActive,
+            replayActive: true,
             progress: this.#sample?.progress,
             longitude: EIFFEL_TOWER_LONGITUDE,
             latitude: EIFFEL_TOWER_LATITUDE,
         })
+        const towerSkyState = this.#settings.lightingMode === 'fixed'
+            && this.#cloudLightingSettings.moonPhase !== 'auto'
+            ? {
+                ...automaticTowerSkyState,
+                moonPhase: resolveJourneyReplayMoonPhaseForKey(this.#cloudLightingSettings.moonPhase),
+            }
+            : automaticTowerSkyState
         const fog = normalizeAppWeatherSettings(
             this.#weather ?? globalThis.lgs?.settings?.ui?.weather,
         ).fog
@@ -288,7 +474,7 @@ export class JourneyReplayNightLighting {
             return
         }
 
-        const removeListener = this.#scene.preRender.addEventListener(this.#syncEiffelTowerLighting)
+        const removeListener = this.#scene.preRender.addEventListener(this.#syncSceneState)
         this.#removePreRenderListener = typeof removeListener === 'function' ? removeListener : null
     }
 

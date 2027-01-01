@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {JourneyReplayCesiumRenderer} from '@Core/ui/replay/JourneyReplayCesiumRenderer'
@@ -236,7 +236,7 @@ describe('JourneyReplayCesiumRenderer', () => {
         renderer.clear()
     })
 
-    it('owns Night Replay lighting on the explicit HD render target and removes it on clear', () => {
+    it('owns Replay lighting on the explicit HD render target and removes it on clear', () => {
         const mainDataSources = makeDataSources()
         const targetDataSources = makeDataSources()
         const mainPostProcessStages = {
@@ -260,10 +260,17 @@ describe('JourneyReplayCesiumRenderer', () => {
         }
         installReplayGlobals({dataSources: mainDataSources})
         globalThis.lgs.scene.postProcessStages = mainPostProcessStages
+        globalThis.lgs.settings.ui.weather = {
+            cloud: {
+                lightEffectEnabled: true,
+                daylightEnabled: false,
+                nightViewEnabled: false,
+            },
+        }
         const journey = makeJourney([])
         journey.replay = {
             nightReplay: {
-                enabled: true,
+                lightingMode: 'auto',
                 intensity: 68,
                 beamIntensity: 92,
                 beamDiameterMeters: 240,

@@ -8,13 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-05
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { proxy } from 'valtio'
 import {Children, cloneElement, useEffect, useRef} from 'react'
@@ -47,6 +47,13 @@ vi.mock('@awesome.me/webawesome/dist/react', () => ({
     WaDropdown: ({children, className}) => <div className={className}>{children}</div>,
     WaDropdownItem: ({children, value}) => <div data-value={value}>{children}</div>,
     WaIcon: ({name, variant, id, slot}) => <span id={id} data-icon={name} data-variant={variant} data-slot={slot}/>,
+    WaInput: ({className, label, onChange, onInput, onWaClear, type, value, disabled}) => (
+        <label className={className}>
+            {label}
+            <input type={type} aria-label={label} value={value} disabled={disabled} onInput={onInput} onChange={onChange}/>
+            <button type="button" aria-label={`Clear ${label}`} onClick={onWaClear}>Clear</button>
+        </label>
+    ),
     WaColorPicker: ({id, value, onInput, disabled, 'aria-label': ariaLabel}) => (
         <input id={id} aria-label={ariaLabel} value={value} onInput={onInput} disabled={disabled} readOnly/>
     ),
@@ -193,6 +200,7 @@ describe('VideoRecordingSettingsToolbar', () => {
                 ui: {
                     video: proxy({fps: 0, quality: 1, ratio: '16x9'}),
                     replay: proxy({basic: {duration: 15}}),
+                    weather: proxy({cloud: {lightEffectEnabled: true, nightViewEnabled: true}}),
                 },
             },
             stores: {
@@ -401,7 +409,7 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(globalThis.lgs.stores.replay.duration).toBe(20)
     })
 
-    it('shows Journey-owned night lighting controls at the bottom of the Basic Replay settings drawer', async () => {
+    it('shows Journey-owned lighting controls at the bottom of the Basic Replay settings drawer', async () => {
         globalThis.lgs.stores.replay.basicPreparationActive = true
         globalThis.lgs.stores.ui.drawers.open = BASIC_REPLAY_SETTINGS_DRAWER
         globalThis.lgs.theJourney.replay = {basic: {}}
@@ -414,18 +422,6 @@ describe('VideoRecordingSettingsToolbar', () => {
 
         render(<VideoRecordingSettingsToolbar/>)
 
-        const nightSwitch = screen.getByLabelText('Night replay')
-        expect(nightSwitch.checked).toBe(false)
-        await act(async () => fireEvent.click(nightSwitch))
-
-        expect(globalThis.lgs.theJourney.replay.nightReplay).toEqual({
-            enabled: true,
-            intensity: 60,
-            beamIntensity: 100,
-            beamDiameterMeters: 300,
-            traceBrightness: 60,
-            moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
-        })
         const diameterSlider = screen.getByLabelText('Projector diameter (m)')
         expect(diameterSlider.min).toBe('10')
         expect(diameterSlider.max).toBe('500')
@@ -441,15 +437,37 @@ describe('VideoRecordingSettingsToolbar', () => {
         expect(globalThis.lgs.theJourney.replay.nightReplay.intensity).toBe(82)
         expect(globalThis.lgs.theJourney.replay.nightReplay.beamIntensity).toBe(64)
         expect(globalThis.lgs.stores.replay.nightReplay.beamDiameterMeters).toBe(230)
-        expect(globalThis.lgs.theJourney.persistToDatabase).toHaveBeenCalledTimes(2)
+        expect(globalThis.lgs.theJourney.persistToDatabase).toHaveBeenCalledTimes(1)
         expect(persistedReplay.nightReplay).toEqual({
-            enabled: true,
+            lightingMode: 'auto',
+            departureTimestamp: null,
             intensity: 82,
             beamIntensity: 64,
             beamDiameterMeters: 230,
             traceBrightness: 60,
             moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
         })
+    })
+
+    it('opens the shared global Weather controls in Basic Replay Fixed mode', async () => {
+        globalThis.lgs.stores.replay.basicPreparationActive = true
+        globalThis.lgs.stores.ui.drawers.open = BASIC_REPLAY_SETTINGS_DRAWER
+        globalThis.lgs.theJourney.replay = {basic: {}}
+        globalThis.lgs.stores.main = proxy({theJourney: globalThis.lgs.theJourney})
+
+        render(<VideoRecordingSettingsToolbar/>)
+        fireEvent.change(screen.getByLabelText('Lighting mode'), {target: {value: 'fixed'}})
+        expect(globalThis.__.ui.drawerManager.open).toHaveBeenCalledWith('weather-settings-drawer', {
+            stacked: true,
+            tab: 'sun',
+            returnToReplay: true,
+        })
+
+        expect(globalThis.lgs.theJourney.replay.nightReplay).toMatchObject({
+            lightingMode: 'fixed',
+            departureTimestamp: null,
+        })
+        expect(globalThis.lgs.theJourney.replay.nightReplay).not.toHaveProperty('sun')
     })
 
     it('includes merged POI slowdowns in the Basic video duration shown before Record', () => {

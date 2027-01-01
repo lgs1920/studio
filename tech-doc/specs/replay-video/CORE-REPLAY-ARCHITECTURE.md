@@ -2,7 +2,7 @@
 
 Status: current implementation inventory; see the implementation status for known gaps
 
-Date: 2026-12-20
+Date: 2027-01-01
 
 ## Purpose
 
@@ -391,6 +391,50 @@ from restoring or moving the camera after a newer session owns replay.
 
 `JourneyReplayRunner` remains a compatibility authority for existing
 consumers. New replay behavior must not be added to it.
+
+### Sky and lighting
+
+Replay lighting is configured in the shared Basic and Expert Replay controls. Auto
+resolves the sun position and lunar phase from each route sample's timestamp and
+coordinates. The Journey's optional `replay.nightReplay.departureTimestamp`
+replaces the departure instant while preserving each sample's elapsed time from
+departure. The Dynamic Time widget on the video board uses that same shifted
+instant for its displayed time and date.
+
+Replay lighting is available only while the application-wide Weather
+`Light effects` switch is enabled. Auto derives the Sun and Moon sky from each
+Replay sample's time and location, ignores the Weather day and night activation
+switches, and retains the configured Weather Sun appearance, Moon intensity, and
+scene brightness. Auto always follows the lunar phase calculated from Replay
+time. Fixed also follows the route's changing Sun position and selects the
+matching Sunrise or Sunset profile, while keeping Weather appearance values
+fixed. It uses the configured Weather Moon phase and honors the `Enable day
+mode` and `Enable night mode` switches. If the Weather Moon phase is set to
+`Follow scene time`, Fixed follows Replay time for the phase too. The Weather
+drawer exposes `Daylight` and `Night time` tabs. Both tabs are disabled
+while the global switch is off, and changing either mode switch does not change
+the selected tab. Choosing Fixed opens this Weather
+drawer above Replay, and its Back to Replay action returns to the Replay
+controls. Interactive playback and export read the same Replay mode and global
+Weather settings.
+
+Each lighting tab has a temporary Test action that previews its configured
+mode regardless of the current solar time or Replay Auto mode. It does not
+change the saved Daylight or Night switches. Leaving the lighting tab or closing
+the Weather drawer ends the preview and restores the active lighting mode. The
+Weather drawer's Date preview opens at Median Journey when the Journey has a
+valid interval, and otherwise opens at Now. Replay keeps its route time while
+the Weather drawer is open; Weather Test actions can temporarily use the
+selected preview date. In Weather preview, the selected solar panel follows the
+preview position: Sunrise for an eastern Sun, Sunset for a western Sun, and
+Night time at or below the horizon. This selection is temporary and does not
+change the saved Day or Night switches.
+
+Auto and Fixed apply an internal twilight fade to night darkness and the Replay
+projector as the Sun crosses the horizon when night lighting is active. This
+fade is part of the render and has no user-configurable elevation range. Fixed
+follows the Weather activation switches directly. Basic and Expert Replay share one Journey-owned lighting
+configuration; Replay has no separate night activation switch.
 
 ### Camera
 

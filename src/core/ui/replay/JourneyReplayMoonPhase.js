@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {resolveJourneySolarPosition} from '@Core/ui/clouds/SolarPosition'
@@ -47,6 +47,17 @@ export const DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES = Object.freeze({
     lastQuarter: 65,
 })
 
+const JOURNEY_REPLAY_MOON_PHASE_ILLUMINATION = Object.freeze({
+    newMoon: 0,
+    waxingCrescent: 0.146,
+    firstQuarter: 0.5,
+    waxingGibbous: 0.854,
+    fullMoon: 1,
+    waningGibbous: 0.854,
+    lastQuarter: 0.5,
+    waningCrescent: 0.146,
+})
+
 /** Resolve the nearest principal lunar phase for one absolute timestamp. */
 export const resolveJourneyReplayMoonPhase = timestamp => {
     const safeTimestamp = Number(timestamp)
@@ -64,6 +75,14 @@ export const resolveJourneyReplayMoonPhase = timestamp => {
     }
 }
 
+/** Resolve one named lunar phase and its representative illumination. */
+export const resolveJourneyReplayMoonPhaseForKey = phaseKey => {
+    const phase = JOURNEY_REPLAY_MOON_PHASES.find(candidate => candidate.key === phaseKey)
+        ?? JOURNEY_REPLAY_MOON_PHASES.find(candidate => candidate.key === 'fullMoon')
+
+    return {...phase, illumination: JOURNEY_REPLAY_MOON_PHASE_ILLUMINATION[phase.key] ?? 0}
+}
+
 /** Resolve replay-time Sun elevation and the corresponding lunar phase at one location. */
 export const resolveJourneyReplaySkyState = ({
     sample = null,
@@ -73,6 +92,7 @@ export const resolveJourneyReplaySkyState = ({
     longitude = 0,
     latitude = 0,
     now = Date.now(),
+    departureTimestamp = null,
 } = {}) => {
     const solarPosition = resolveJourneySolarPosition({
         sample,
@@ -82,6 +102,7 @@ export const resolveJourneyReplaySkyState = ({
         longitude,
         latitude,
         now,
+        departureTimestamp,
     })
 
     return {

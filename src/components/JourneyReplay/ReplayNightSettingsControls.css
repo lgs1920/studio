@@ -8,14 +8,27 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 .replay-night-settings {
+    & .replay-night-departure-input,
+    & .replay-night-mode-select {
+        max-width: 24rem;
+        width: 100%;
+    }
+
     & .replay-fieldset {
+        max-width: 24rem;
+        width: 100%;
+    }
+
+    & .replay-night-fixed-controls {
+        display: grid;
+        gap: var(--wa-space-xs, 0.5rem);
         max-width: 24rem;
         width: 100%;
     }

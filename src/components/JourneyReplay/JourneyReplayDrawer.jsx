@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import DrawerFooter from '@Components/DrawerFooter'
@@ -724,15 +724,16 @@ export const JourneyReplayDrawer = memo(({
         replaySettings.smoothing,
         replaySettings.trace,
         replaySettings.marker,
-        effectiveReplaySettings.nightReplay.enabled,
-        effectiveReplaySettings.nightReplay.intensity,
-        effectiveReplaySettings.nightReplay.beamIntensity,
-        effectiveReplaySettings.nightReplay.beamDiameterMeters,
-        effectiveReplaySettings.nightReplay.traceBrightness,
-        effectiveReplaySettings.nightReplay.moonPhaseIntensities.newMoon,
-        effectiveReplaySettings.nightReplay.moonPhaseIntensities.firstQuarter,
-        effectiveReplaySettings.nightReplay.moonPhaseIntensities.fullMoon,
-        effectiveReplaySettings.nightReplay.moonPhaseIntensities.lastQuarter,
+        nightReplay.lightingMode,
+        nightReplay.departureTimestamp,
+        nightReplay.intensity,
+        nightReplay.beamIntensity,
+        nightReplay.beamDiameterMeters,
+        nightReplay.traceBrightness,
+        nightReplay.moonPhaseIntensities.newMoon,
+        nightReplay.moonPhaseIntensities.firstQuarter,
+        nightReplay.moonPhaseIntensities.fullMoon,
+        nightReplay.moonPhaseIntensities.lastQuarter,
         replaySettings.camera,
         replaySettings.readiness,
         replaySettings.hideAllPoisDuringJourneyReplay,
@@ -1017,7 +1018,7 @@ export const JourneyReplayDrawer = memo(({
         flushJourneyReplayNightSettingsPersistence(currentJourney)
     }, [currentJourney])
 
-    /** Update the persisted trace brightness while Night Replay is enabled. */
+    /** Update the persisted Replay trace brightness. */
     const updateNightTraceBrightness = useCallback((event) => {
         const value = Number(event?.target?.value ?? event?.currentTarget?.value ?? event?.detail?.value)
         if (Number.isFinite(value)) {
@@ -2134,6 +2135,8 @@ export const JourneyReplayDrawer = memo(({
                                                      sample={replayNightSample}
                                                      journeyDate={replayNightJourneyDate}
                                                      replayActive={replayNightActive}
+                                                     journeySlug={journeySlug}
+                                                     departureCoordinates={replayNightJourneyDate?.startCoordinates}
                                                      longitude={Number.isFinite(replayNightLongitude) ? replayNightLongitude : 0}
                                                      latitude={Number.isFinite(replayNightLatitude) ? replayNightLatitude : 0}
                                                      onSettingsChange={updateNightReplay}
@@ -2233,9 +2236,7 @@ export const JourneyReplayDrawer = memo(({
                                                              onColorInput={updateFillColor}
                                                              onOpacityInput={updateFillOpacity}
                                                              onWidthInput={updateFillWidth}
-                                                             nightTraceBrightness={nightReplay.enabled
-                                                                 ? nightReplay.traceBrightness
-                                                                 : undefined}
+                                                             nightTraceBrightness={nightReplay.traceBrightness}
                                                              onNightTraceBrightnessInput={updateNightTraceBrightness}
                                                              onNightTraceBrightnessCommit={commitNightTraceBrightness}
                                                          />

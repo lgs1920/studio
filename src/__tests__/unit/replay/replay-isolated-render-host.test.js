@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {describe, expect, it, vi} from 'vitest'
@@ -48,7 +48,12 @@ describe('IsolatedReplayRenderHost', () => {
                     mapProjection: {id: 'projection'},
                     shadows: true,
                     backgroundColor: null,
-                    globe: {show: true, depthTestAgainstTerrain: true, enableLighting: false},
+                    globe: {
+                        show: true,
+                        depthTestAgainstTerrain: true,
+                        enableLighting: false,
+                        vertexShadowDarkness: 0.72,
+                    },
                     fog: {enabled: true, renderable: true, density: 0.001},
                 },
             },
@@ -59,6 +64,7 @@ describe('IsolatedReplayRenderHost', () => {
         expect(descriptor.imageryLayers[0]).not.toBe(sourceLayer)
         expect(descriptor.imageryLayers[0].imageryProvider).toBe(provider)
         expect(descriptor.imageryLayers[0].display).toMatchObject({alpha: 0.4, show: true})
+        expect(descriptor.environment.globe.vertexShadowDarkness).toBe(0.72)
         expect(descriptor.base3dImageryLayers[0]).not.toBe(base3dLayer)
         expect(descriptor.base3dImageryLayers[0].imageryProvider).toBe(base3dProvider)
         expect(descriptor.base3dImageryLayers[0].display).toMatchObject({alpha: 0.65, show: true})

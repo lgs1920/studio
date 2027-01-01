@@ -2,7 +2,7 @@
 
 Status: current implementation inventory
 
-Date: 2026-12-24
+Date: 2027-01-01
 
 ## Purpose
 
@@ -23,6 +23,31 @@ references. Both preparation headers expose a shared View menu for video-board
 grid visibility and size, grid snapping, crop-relative alignment guides, and a
 persistent Replay-only camera preview toggle independent of the normal map
 CamBall preference.
+
+Basic and Expert share the same Journey-owned Replay lighting settings. Auto
+derives Sun and Moon state from the route sample time and location, ignores the
+Weather day and night activation switches, and uses the configured Weather Sun
+appearance, Moon intensity, and scene brightness. Auto always follows the lunar
+phase calculated from Replay time. Fixed follows the route's changing Sun
+position and selects its Sunrise or Sunset profile, while keeping Weather
+appearance values fixed and honoring both Weather activation switches. Fixed
+uses the configured Weather Moon phase; when that setting is Follow scene time,
+it follows Replay time. An optional Journey
+departure-time override preserves route elapsed time and updates the video
+board's Dynamic Time display. Choosing Fixed opens the existing Weather drawer
+on the `Daylight` tab and provides a Back to Replay action. The
+`Night time` tab contains the night activation switch and Moon controls. Both
+lighting tabs are disabled while the global Light effects switch is off, and
+day/night switch changes leave the active tab unchanged. Auto and Fixed apply
+an internal twilight fade to nighttime darkness and the projector without
+exposing an elevation range control. Each lighting tab has a temporary Test action that
+previews its configured mode without changing the saved Daylight or Night
+switches; the preview ends when its tab or the Weather drawer closes. The Date
+preview defaults to Median Journey when available and to Now otherwise. Replay
+keeps its route time while the Weather drawer is open, and Weather Test actions
+can temporarily use the selected preview date. Replay has no duplicate night
+activation switch. Weather preview selects Sunrise, Sunset, or Night time from
+the Sun position without changing the saved Day or Night switches.
 
 The Replay scene transition overlay keeps a compact WelcomeHeroRoute worker
 initialized while hidden, then shows the route animation under its status text

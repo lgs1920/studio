@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-03
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { defaultJourneyReplayClips, normalizeJourneyReplayClips } from './JourneyReplayClips'
@@ -35,6 +35,7 @@ import {
 } from './ReplayModeSettings'
 import {normalizeReplayPOIBehavior} from './JourneyReplayPOISettings'
 import {DEFAULT_JOURNEY_REPLAY_MOON_PHASE_INTENSITIES} from './JourneyReplayMoonPhase'
+import {normalizeReplayDepartureTimestamp} from './ReplayDateTime'
 
 export const REPLAY_PROGRESSION_FILL_MIN_WIDTH = 1
 export const REPLAY_PROGRESSION_FILL_MAX_WIDTH = 10
@@ -218,7 +219,8 @@ export const DEFAULT_REPLAY_READINESS = {
 
 /** Defaults for Journey-owned night lighting shared by Basic and Expert Replay. */
 export const DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS = Object.freeze({
-    enabled: false,
+    lightingMode: 'auto',
+    departureTimestamp: null,
     intensity: 60,
     beamIntensity: 100,
     beamDiameterMeters: 300,
@@ -269,7 +271,8 @@ export const normalizeJourneyReplayNightSettings = settings => {
     )
 
     return {
-        enabled: settings?.enabled === true,
+        lightingMode: settings?.lightingMode === 'fixed' ? 'fixed' : 'auto',
+        departureTimestamp: normalizeReplayDepartureTimestamp(settings?.departureTimestamp),
         intensity: Math.round(clampJourneyReplayNumber(
             settings?.intensity,
             DEFAULT_JOURNEY_REPLAY_NIGHT_SETTINGS.intensity,

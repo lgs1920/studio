@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-08-24
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 /**
@@ -44,7 +44,8 @@ const REPLAY_IMAGERY_DISPLAY_PROPERTIES = [
 
 const REPLAY_GLOBE_ENVIRONMENT_PROPERTIES = [
     'show', 'depthTestAgainstTerrain', 'enableLighting', 'maximumScreenSpaceError', 'baseColor',
-    'lambertDiffuseMultiplier', 'dynamicAtmosphereLighting', 'dynamicAtmosphereLightingFromSun',
+    'lambertDiffuseMultiplier', 'vertexShadowDarkness',
+    'dynamicAtmosphereLighting', 'dynamicAtmosphereLightingFromSun',
     'showGroundAtmosphere', 'atmosphereLightIntensity', 'atmosphereRayleighCoefficient',
     'atmosphereMieCoefficient', 'atmosphereRayleighScaleHeight', 'atmosphereMieScaleHeight',
     'atmosphereMieAnisotropy', 'lightingFadeOutDistance', 'lightingFadeInDistance',

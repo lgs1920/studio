@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-06-02
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { act, cleanup, fireEvent, render, waitFor }       from '@testing-library/react'
@@ -121,6 +121,13 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     const WaColorPicker = props => <input data-testid={props['aria-label'] ?? 'color'} {...props} />
     const WaDivider = () => <hr/>
     const WaIcon = ({name, ...props}) => <span data-icon={name} {...props}/>
+    const WaInput = ({className, label, onChange, onInput, onWaClear, type, value, disabled}) => (
+        <label className={className}>
+            {label}
+            <input type={type} aria-label={label} value={value} disabled={disabled} onInput={onInput} onChange={onChange}/>
+            <button type="button" aria-label={`Clear ${label}`} onClick={onWaClear}>Clear</button>
+        </label>
+    )
     const WaDetails = ({children, ...props}) => <div {...props}>{children}</div>
     const WaNumberInput = ({label, children, onInput, value, ...props}) => (
         <label>
@@ -229,6 +236,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         WaDetails,
         WaDivider,
         WaIcon,
+        WaInput,
         WaNumberInput,
         WaOption,
         WaRadio,
@@ -295,6 +303,7 @@ describe('JourneyReplayDrawer', () => {
             settings: proxy({
                 ui: {
                     replay: proxy(replay),
+                    weather: proxy({cloud: {lightEffectEnabled: true, nightViewEnabled: true}}),
                 },
                 unitSystem: proxy({current: 0}),
                 getSwatches: {
@@ -390,25 +399,11 @@ describe('JourneyReplayDrawer', () => {
         vi.unstubAllGlobals()
     })
 
-    it('persists Night Replay switch and slider values on the active Journey', async () => {
+    it('persists Replay lighting settings on the active Journey without a second night-mode switch', async () => {
         const view = render(<JourneyReplayDrawer/>)
         const journey = globalThis.lgs.stores.main.theJourney
         journey.persistToDatabase = vi.fn().mockResolvedValue(undefined)
-        const nightSwitch = view.getByLabelText('Night replay')
-
-        expect(nightSwitch.checked).toBe(false)
-        fireEvent.click(nightSwitch)
-
-        await waitFor(() => {
-            expect(globalThis.lgs.stores.main.theJourney.replay.nightReplay).toEqual({
-                enabled: true,
-                intensity: 60,
-                beamIntensity: 100,
-                beamDiameterMeters: 300,
-                traceBrightness: 60,
-                moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
-            })
-        })
+        expect(view.queryByLabelText('Night replay')).toBeNull()
 
         fireEvent.input(view.getByLabelText('Night intensity'), {target: {value: '82'}})
         fireEvent.input(view.getByLabelText('Projector intensity'), {target: {value: '64'}})
@@ -419,7 +414,8 @@ describe('JourneyReplayDrawer', () => {
 
         await waitFor(() => {
             expect(journey.replay.nightReplay).toEqual({
-                enabled: true,
+                lightingMode: 'auto',
+                departureTimestamp: null,
                 intensity: 82,
                 beamIntensity: 64,
                 beamDiameterMeters: 230,
@@ -427,14 +423,41 @@ describe('JourneyReplayDrawer', () => {
                 moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
             })
             expect(globalThis.lgs.stores.replay.nightReplay).toEqual({
-                enabled: true,
+                lightingMode: 'auto',
+                departureTimestamp: null,
                 intensity: 82,
                 beamIntensity: 64,
                 beamDiameterMeters: 230,
                 traceBrightness: 60,
                 moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
             })
-            expect(journey.persistToDatabase).toHaveBeenCalledTimes(2)
+            expect(journey.persistToDatabase).toHaveBeenCalledTimes(1)
+        })
+    })
+
+    it('opens shared Weather controls for Fixed and saves the Replay departure date', async () => {
+        const view = render(<JourneyReplayDrawer/>)
+        const journey = globalThis.lgs.stores.main.theJourney
+        journey.persistToDatabase = vi.fn().mockResolvedValue(undefined)
+        fireEvent.change(view.getByLabelText('Lighting mode'), {target: {value: 'fixed'}})
+        expect(view.getByLabelText('Open Weather & lighting')).not.toBeNull()
+        expect(__.ui.drawerManager.open).toHaveBeenCalledWith('weather-settings-drawer', {
+            stacked: true,
+            tab: 'sun',
+            returnToReplay: true,
+        })
+        fireEvent.change(view.getByLabelText('Replay departure date and time'), {
+            target: {value: '2026-03-29T00:30'},
+        })
+
+        await waitFor(() => {
+            expect(journey.replay.nightReplay).toMatchObject({
+                lightingMode: 'fixed',
+                departureTimestamp: Date.parse('2026-03-29T00:30:00.000Z'),
+            })
+            expect(journey.replay.nightReplay).not.toHaveProperty('sun')
+            expect(globalThis.lgs.stores.replay.nightReplay.departureTimestamp)
+                .toBe(Date.parse('2026-03-29T00:30:00.000Z'))
         })
     })
 
@@ -541,7 +564,7 @@ describe('JourneyReplayDrawer', () => {
         expect(view.container.querySelector('wa-tab-group')).toBeNull()
         expect(view.getByRole('region', {name: 'Preparation data'})).not.toBeNull()
         expect(view.getByRole('region', {name: 'Style preview'})).not.toBeNull()
-        expect(view.getByLabelText('Night replay')).not.toBeNull()
+        expect(view.getByLabelText('Lighting mode')).not.toBeNull()
         expect(view.queryByRole('button', {name: /Intro \/ Outro/})).toBeNull()
         expect(view.queryByRole('button', {name: /POIs/})).toBeNull()
         expect(view.queryByTestId('wa-drawer')).toBeNull()

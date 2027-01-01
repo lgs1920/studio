@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-21
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {act, cleanup, render, waitFor} from '@testing-library/react'
@@ -246,6 +246,19 @@ describe('Dynamic Time widget', () => {
         })
         act(() => flushAnimationFrames())
         expect(Widget2Canvas.refresh).toHaveBeenCalledTimes(2)
+    })
+
+    it('uses the Replay departure override and preserves the sample time offset', () => {
+        installGlobals({date: true, editing: true, sampleTime: '2026-01-15T00:30:00Z'})
+        lgs.stores.replay.nightReplay = {
+            departureTimestamp: Date.parse('2026-03-29T00:30:00.000Z'),
+        }
+
+        const {container} = render(<DynamicTimeWidget id={DYNAMIC_TIME_ID} widgetsBoard={VIDEO_WIDGETS_BOARD}/>)
+        const shiftedTimestamp = '2026-03-29T02:30:00Z'
+
+        expect(container.querySelector('.lgs-date-time-display-date')?.textContent).toBe(journeyDateLabel(shiftedTimestamp))
+        expect(container.querySelector('.lgs-date-time-display-time')?.textContent).toBe(journeyTimeLabel(shiftedTimestamp))
     })
 
     it('keeps the existing clock-only output when Date-Time is disabled', () => {

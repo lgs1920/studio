@@ -8,15 +8,16 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-20
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { DateTime } from 'luxon'
 import { useEffect, useState } from 'react'
 import { parseTimestampAsInstant, resolveTimeZone } from '@Utils/TimeZoneUtils'
+import {resolveJourneyReplayTimestamp} from '@Core/ui/replay/ReplayDateTime'
 
 const UTC_TIME_ZONE = 'UTC'
 const MIN_ABSOLUTE_TIMESTAMP = 100_000_000_000
@@ -55,9 +56,19 @@ const timestampToMillis = value => {
  * @param {Object|null} [options.sample=null] - Current dynamic Replay sample.
  * @param {Object|null} [options.journeyDate=null] - Journey departure and arrival timestamps.
  * @param {number|null} [options.progress=null] - Normalized route progress fallback.
+ * @param {number|string|null} [options.departureTimestamp=null] - Replay departure override.
  * @returns {number|null} Current route timestamp in epoch milliseconds.
  */
-export const resolveDynamicTimeTimestamp = ({sample = null, journeyDate = null, progress = null} = {}) => {
+export const resolveDynamicTimeTimestamp = ({
+    sample = null,
+    journeyDate = null,
+    progress = null,
+    departureTimestamp = null,
+} = {}) => {
+    if (departureTimestamp !== null && departureTimestamp !== undefined && departureTimestamp !== '') {
+        return resolveJourneyReplayTimestamp({sample, journeyDate, progress, departureTimestamp})
+    }
+
     const sampleTime = timestampToMillis(sample?.time)
     if (sampleTime !== null) {
         return sampleTime

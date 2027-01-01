@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {
@@ -44,13 +44,11 @@ describe('Journey Replay night settings persistence', () => {
 
     it('saves shared settings on the Journey and debounces database writes', async () => {
         syncJourneyReplayNightSettings({
-            enabled: true,
             intensity: 30,
             beamIntensity: 85,
             beamDiameterMeters: 10,
         })
         syncJourneyReplayNightSettings({
-            enabled: true,
             intensity: 75,
             beamIntensity: 60,
             beamDiameterMeters: 500,
@@ -60,7 +58,8 @@ describe('Journey Replay night settings persistence', () => {
             basic: {duration: 15},
             expert: {camera: {pitch: -42}},
             nightReplay: {
-                enabled: true,
+                lightingMode: 'auto',
+                departureTimestamp: null,
                 intensity: 75,
                 beamIntensity: 60,
                 beamDiameterMeters: 500,
@@ -83,7 +82,6 @@ describe('Journey Replay night settings persistence', () => {
         })
 
         syncJourneyReplayNightSettings({
-            enabled: true,
             intensity: 30,
             beamIntensity: 85,
             beamDiameterMeters: 10,
@@ -97,7 +95,8 @@ describe('Journey Replay night settings persistence', () => {
             basic: {duration: 15},
             expert: {camera: {pitch: -42}},
             nightReplay: {
-                enabled: true,
+                lightingMode: 'auto',
+                departureTimestamp: null,
                 intensity: 30,
                 beamIntensity: 85,
                 beamDiameterMeters: 10,

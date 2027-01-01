@@ -8,13 +8,14 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {JourneyReplayNightLighting} from '@Core/ui/replay/JourneyReplayNightLighting'
+import {resolveJourneyReplaySkyState} from '@Core/ui/replay/JourneyReplayMoonPhase'
 import {
     Cartesian2, Cartesian3, Material, PointPrimitiveCollection, PolylineCollection, SceneTransforms,
 } from 'cesium'
@@ -79,12 +80,22 @@ const makeEiffelTowerTileset = ({longitude = 2.294481, latitude = 48.85837, radi
 /** Stub glow-material creation so primitive ownership can be tested without a DOM canvas. */
 const stubPolylineGlowMaterials = () => vi.spyOn(Material, 'fromType').mockImplementation((type, uniforms) => ({type, uniforms}))
 
+/** Create active global light effects with optional Weather cloud settings. */
+const makeReplayWeatherSettings = (cloud = {}) => ({
+    cloud: {
+        lightEffectEnabled: true,
+        daylightEnabled: false,
+        nightViewEnabled: false,
+        ...cloud,
+    },
+})
+
 describe('JourneyReplayNightLighting', () => {
     afterEach(() => {
         vi.restoreAllMocks()
     })
 
-    it('projects one metre-based soft spotlight and removes it when disabled', () => {
+    it('projects one metre-based soft spotlight and removes it when global light effects are disabled', () => {
         const postProcessStages = makePostProcessStages()
         const scene = {
             canvas: {width: 1000, height: 500},
@@ -107,12 +118,12 @@ describe('JourneyReplayNightLighting', () => {
 
         expect(lighting.update({
             settings: {
-                enabled: true,
                 intensity: 70,
                 beamIntensity: 80,
                 beamDiameterMeters: 200,
             },
             sample: {longitude: 2, latitude: 48},
+            weather: makeReplayWeatherSettings(),
         })).toBe(true)
         expect(postProcessStages.add).toHaveBeenCalledTimes(1)
 
@@ -134,8 +145,9 @@ describe('JourneyReplayNightLighting', () => {
         expect(stage.fragmentShader).toContain('litColor += vec3(1.0) * beam * 0.18')
 
         expect(lighting.update({
-            settings: {enabled: false},
+            settings: {},
             sample: {longitude: 2, latitude: 48},
+            weather: makeReplayWeatherSettings({lightEffectEnabled: false}),
         })).toBe(false)
         expect(postProcessStages.remove).toHaveBeenCalledWith(stage)
         expect(postProcessStages.stages).toHaveLength(0)
@@ -151,12 +163,12 @@ describe('JourneyReplayNightLighting', () => {
 
         lighting.update({
             settings: {
-                enabled: true,
                 intensity: 0,
                 beamIntensity: 0,
                 beamDiameterMeters: 300,
             },
             sample,
+            weather: makeReplayWeatherSettings(),
         })
         const [stage] = postProcessStages.stages
         expect(stage.uniforms.nightIntensity()).toBe(0)
@@ -164,16 +176,201 @@ describe('JourneyReplayNightLighting', () => {
 
         lighting.update({
             settings: {
-                enabled: true,
                 intensity: 100,
                 beamIntensity: 0,
                 beamDiameterMeters: 300,
             },
             sample,
+            weather: makeReplayWeatherSettings(),
         })
         expect(stage.uniforms.nightIntensity()).toBe(1)
         expect(stage.uniforms.beamIntensity()).toBe(0)
-        expect(stage.fragmentShader).toContain('sceneColor.rgb * (1.0 - effectiveNightIntensity)')
+        expect(stage.fragmentShader).toContain('sceneColor.rgb * (1.0 - effectiveNightIntensity + moonLight)')
+    })
+
+    it('follows Replay time for the Moon phase and limits automatic darkness and projector to solar night', () => {
+        const postProcessStages = makePostProcessStages()
+        const lighting = new JourneyReplayNightLighting({
+            canvas: {width: 100, height: 50},
+            postProcessStages,
+        })
+        const weather = makeReplayWeatherSettings({
+            moonPhase: 'fullMoon',
+            moonIntensity: 0.6,
+            sceneBrightness: 1.4,
+        })
+
+        const journeyDate = {
+            start: '2026-06-21T12:00:00Z',
+            stop: '2026-06-21T22:00:00Z',
+        }
+        const noonSample = {
+            longitude: 2.3522,
+            latitude: 48.8566,
+            timeMillis: Date.parse('2026-06-21T12:00:00.000Z'),
+        }
+        const noonMoonPhase = resolveJourneyReplaySkyState({
+            journeyDate,
+            sample: noonSample,
+            replayActive: true,
+        }).moonPhase
+
+        lighting.update({
+            settings: {intensity: 80, beamIntensity: 100},
+            journeyDate,
+            sample: noonSample,
+            weather,
+        })
+
+        const [stage] = postProcessStages.stages
+        expect(stage.uniforms.nightFactor()).toBe(0)
+        expect(stage.uniforms.moonIllumination()).toBe(noonMoonPhase.illumination)
+        expect(stage.uniforms.moonIntensity()).toBe(0.6)
+        expect(stage.uniforms.sceneBrightness()).toBe(1.4)
+        expect(stage.fragmentShader).toContain('clamp(nightFactor, 0.0, 1.0)')
+
+        const midnightSample = {
+            longitude: 2.3522,
+            latitude: 48.8566,
+            timeMillis: Date.parse('2026-06-21T00:00:00.000Z'),
+        }
+        const midnightMoonPhase = resolveJourneyReplaySkyState({
+            journeyDate,
+            sample: midnightSample,
+            replayActive: true,
+        }).moonPhase
+
+        lighting.update({
+            settings: {intensity: 80, beamIntensity: 100},
+            sample: midnightSample,
+            weather,
+        })
+
+        expect(stage.uniforms.nightFactor()).toBeGreaterThan(0.9)
+        expect(stage.uniforms.moonIllumination()).toBe(midnightMoonPhase.illumination)
+    })
+
+    it('applies Fixed Weather switch changes while Replay is paused', () => {
+        const postProcessStages = makePostProcessStages()
+        const listeners = new Set()
+        const weather = makeReplayWeatherSettings({lightEffectEnabled: false})
+        const sample = {
+            longitude: 2.3522,
+            latitude: 48.8566,
+            timeMillis: Date.parse('2026-01-15T00:00:00.000Z'),
+        }
+        const scene = {
+            canvas: {width: 100, height: 50},
+            postProcessStages,
+            preRender: {
+                addEventListener: vi.fn(listener => {
+                    listeners.add(listener)
+                    return () => listeners.delete(listener)
+                }),
+            },
+        }
+        const lighting = new JourneyReplayNightLighting(scene)
+
+        expect(lighting.update({
+            settings: {lightingMode: 'fixed'},
+            sample,
+            weather,
+        })).toBe(false)
+        expect(postProcessStages.stages).toHaveLength(0)
+        expect(listeners.size).toBe(1)
+
+        weather.cloud.lightEffectEnabled = true
+        weather.cloud.nightViewEnabled = true
+        Array.from(listeners).forEach(listener => listener())
+
+        expect(postProcessStages.stages).toHaveLength(1)
+        expect(postProcessStages.stages[0].uniforms.nightFactor()).toBe(1)
+
+        weather.cloud.nightViewEnabled = false
+        Array.from(listeners).forEach(listener => listener())
+
+        expect(postProcessStages.stages).toHaveLength(0)
+        expect(listeners.size).toBe(1)
+        lighting.clear()
+        expect(listeners.size).toBe(0)
+    })
+
+    it('applies fixed sun and moon controls and restores the original scene light', () => {
+        const postProcessStages = makePostProcessStages()
+        const originalLight = {intensity: 0.8}
+        const globe = {
+            enableLighting: false,
+            dynamicAtmosphereLighting: false,
+            dynamicAtmosphereLightingFromSun: true,
+            getHeight: vi.fn(() => 0),
+        }
+        const scene = {
+            canvas: {width: 100, height: 50},
+            light: originalLight,
+            globe,
+            postProcessStages,
+        }
+        const lighting = new JourneyReplayNightLighting(scene)
+        const sample = {
+            longitude: 2.3522,
+            latitude: 48.8566,
+            timeMillis: Date.parse('2026-06-21T08:00:00.000Z'),
+        }
+        const daylightWeather = {
+            cloud: {
+                lightEffectEnabled: true,
+                daylightEnabled: true,
+                nightViewEnabled: false,
+                sunEffectMode: 'sunset',
+                sunAzimuth: 240,
+                sunElevation: -30,
+                sunriseIntensity: 0.7,
+                sunsetIntensity: 0.45,
+                moonPhase: 'waxingGibbous',
+                moonIntensity: 0.8,
+                sceneBrightness: 1.4,
+            },
+        }
+
+        lighting.update({
+            settings: {
+                lightingMode: 'fixed',
+            },
+            sample,
+            weather: daylightWeather,
+        })
+
+        expect(postProcessStages.stages).toHaveLength(0)
+        expect(scene.light.intensity).toBeGreaterThan(0)
+        expect(scene.light.intensity).toBeLessThan(0.8)
+        expect(globe.enableLighting).toBe(true)
+        expect(globe.dynamicAtmosphereLighting).toBe(true)
+        expect(globe.dynamicAtmosphereLightingFromSun).toBe(false)
+
+        const nightSample = {
+            ...sample,
+            timeMillis: Date.parse('2026-06-21T00:00:00.000Z'),
+        }
+        const nightWeather = {
+            cloud: {...daylightWeather.cloud, daylightEnabled: false, nightViewEnabled: true},
+        }
+        lighting.update({
+            settings: {lightingMode: 'fixed'},
+            sample: nightSample,
+            weather: nightWeather,
+        })
+
+        const [stage] = postProcessStages.stages
+        expect(stage.uniforms.nightFactor()).toBe(1)
+        expect(stage.uniforms.moonIllumination()).toBe(0.854)
+        expect(scene.light).toBe(originalLight)
+
+        lighting.clear()
+
+        expect(scene.light).toBe(originalLight)
+        expect(globe.enableLighting).toBe(false)
+        expect(globe.dynamicAtmosphereLighting).toBe(false)
+        expect(globe.dynamicAtmosphereLightingFromSun).toBe(true)
     })
 
     it('does not install a stage without a valid Journey marker', () => {
@@ -181,8 +378,9 @@ describe('JourneyReplayNightLighting', () => {
         const lighting = new JourneyReplayNightLighting({postProcessStages})
 
         expect(lighting.update({
-            settings: {enabled: true},
+            settings: {},
             sample: {longitude: Number.NaN, latitude: 48},
+            weather: makeReplayWeatherSettings(),
         })).toBe(false)
         expect(postProcessStages.add).not.toHaveBeenCalled()
     })
@@ -205,13 +403,14 @@ describe('JourneyReplayNightLighting', () => {
         const lighting = new JourneyReplayNightLighting(scene)
 
         lighting.update({
-            settings: {enabled: true, intensity: 80},
+            settings: {intensity: 80},
             sample: {
                 longitude: 2.294481,
                 latitude: 48.85837,
                 progress: 0.35,
                 timeMillis: new Date('2026-12-31T23:00:00.000Z').getTime(),
             },
+            weather: makeReplayWeatherSettings(),
         })
 
         expect(primitives.values).toHaveLength(3)
@@ -232,18 +431,23 @@ describe('JourneyReplayNightLighting', () => {
         expect(stage.fragmentShader).toContain('eiffelBeamShapeMask')
 
         lighting.update({
-            settings: {enabled: true, intensity: 80},
+            settings: {intensity: 80},
             sample: {
                 longitude: 2.294481,
                 latitude: 48.85837,
                 progress: 0.6,
                 timeMillis: new Date('2026-12-31T23:00:00.000Z').getTime(),
             },
+            weather: makeReplayWeatherSettings(),
         })
 
         expect(Cartesian3.equals(firstBeamEndpoint, summitBeam.positions[1])).toBe(false)
 
-        lighting.update({settings: {enabled: false}, sample: {longitude: 2.294481, latitude: 48.85837}})
+        lighting.update({
+            settings: {},
+            sample: {longitude: 2.294481, latitude: 48.85837},
+            weather: makeReplayWeatherSettings({lightEffectEnabled: false}),
+        })
 
         expect(postProcessStages.stages).toHaveLength(0)
         expect(primitives.values).toHaveLength(1)
@@ -280,7 +484,7 @@ describe('JourneyReplayNightLighting', () => {
             timeMillis: new Date('2026-12-31T23:00:00.000Z').getTime(),
         }
 
-        lighting.update({settings: {enabled: true, intensity: 80}, sample})
+        lighting.update({settings: {intensity: 80}, sample, weather: makeReplayWeatherSettings()})
         const [stage] = postProcessStages.stages
         expect(stage.uniforms.eiffelTowerLightEnabled()).toBe(0)
         expect(primitives.values).toHaveLength(0)
@@ -337,9 +541,9 @@ describe('JourneyReplayNightLighting', () => {
         }
 
         lighting.update({
-            settings: {enabled: true, intensity: 50},
+            settings: {intensity: 50},
             sample,
-            weather,
+            weather: {cloud: {lightEffectEnabled: true}, fog: weather.fog},
         })
         const [stage] = postProcessStages.stages
         expect(primitives.values).toHaveLength(1)

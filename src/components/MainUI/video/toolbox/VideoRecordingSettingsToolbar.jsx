@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-08-20
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { LGSPopup } from '@Components/LGSPopup'
@@ -155,6 +155,18 @@ export const VideoRecordingSettingsToolbar = memo(({
     const basicJourney = main?.theJourney ?? currentReplayJourney()
     const nightReplay = normalizeJourneyReplayNightSettings(
         basicJourney?.replay?.nightReplay ?? replay.nightReplay,
+    )
+    const basicJourneyDate = basicJourney?.getDate?.() ?? null
+    const basicReplaySample = replay.dynamicFrameState?.sample
+        ?? replay.sample
+        ?? replay.liveSample
+        ?? null
+    const basicReplayActive = Boolean(
+        replay.dynamicFrameState?.active
+        || replay.active
+        || replay.playing
+        || replay.paused
+        || replay.clipSequenceActive,
     )
     const hasJourney = Boolean(basicJourney?.slug)
     const basicSummary = resolveBasicReplayPreparationVideoSummary({
@@ -704,6 +716,11 @@ export const VideoRecordingSettingsToolbar = memo(({
                     <ReplayNightSettingsControls
                         settings={nightReplay}
                         disabled={!hasJourney}
+                        sample={basicReplaySample}
+                        journeyDate={basicJourneyDate}
+                        replayActive={basicReplayActive}
+                        journeySlug={basicJourney?.slug ?? null}
+                        departureCoordinates={basicJourneyDate?.startCoordinates}
                         onSettingsChange={handleNightReplaySettingsChange}
                         onSettingsCommit={handleNightReplaySettingsCommit}
                     />

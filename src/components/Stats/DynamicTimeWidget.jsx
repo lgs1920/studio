@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2026-12-25
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { Widget } from '@Components/MainUI/widgets/Widget'
@@ -57,6 +57,11 @@ export const DynamicTimeWidget = ({
     const isVideoBoard = widgetsBoard === VIDEO_WIDGETS_BOARD
     const journey = lgs.theJourney
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
+    const journeyReplayDepartureTimestamp = useProxyValue(
+        lgs.stores.main,
+        main => main.theJourney?.replay?.nightReplay?.departureTimestamp ?? null,
+        null,
+    )
     const $journeyMetrics = journey?.metrics ?? lgs.stores.main.components.journeyStats
     const journeyMetrics = useSnapshot($journeyMetrics)
     const journeyDate = useMemo(() => journeySlug && journeyMetrics?.points
@@ -103,7 +108,19 @@ export const DynamicTimeWidget = ({
         sample,
         journeyDate,
         progress: shouldUseReplaySample ? dynamicFrameState?.progress ?? replay?.progress : 0,
-    }), [dynamicFrameState?.progress, journeyDate, replay?.progress, sample, shouldUseReplaySample])
+        departureTimestamp: isVideoBoard
+            ? replay?.nightReplay?.departureTimestamp ?? journeyReplayDepartureTimestamp
+            : null,
+    }), [
+        dynamicFrameState?.progress,
+        isVideoBoard,
+        journeyDate,
+        journeyReplayDepartureTimestamp,
+        replay?.nightReplay?.departureTimestamp,
+        replay?.progress,
+        sample,
+        shouldUseReplaySample,
+    ])
     const hourFormat = element.hourFormat === '12' ? '12' : '24'
     const timeText = useMemo(
         () => formatDynamicTime(timestamp, hourFormat, timeZone),

@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { REPLAY_DRAWER }                                           from '@Core/constants'
@@ -63,7 +63,8 @@ import {makeJourney, makeTrack} from './replay-phase1-fixtures'
 describe('replay settings normalization', () => {
     it('normalizes Journey-owned Night Replay intensity and diameter settings', () => {
         expect(normalizeJourneyReplayNightSettings()).toEqual({
-            enabled: false,
+            lightingMode: 'auto',
+            departureTimestamp: null,
             intensity: 60,
             beamIntensity: 100,
             beamDiameterMeters: 300,
@@ -76,7 +77,8 @@ describe('replay settings normalization', () => {
             beamIntensity: 124,
             beamDiameterMeters: 8,
         })).toEqual({
-            enabled: true,
+            lightingMode: 'auto',
+            departureTimestamp: null,
             intensity: 0,
             beamIntensity: 100,
             beamDiameterMeters: 10,
@@ -89,7 +91,8 @@ describe('replay settings normalization', () => {
             beamIntensity: 72.2,
             beamDiameterMeters: 253,
         })).toEqual({
-            enabled: true,
+            lightingMode: 'auto',
+            departureTimestamp: null,
             intensity: 45,
             beamIntensity: 72,
             beamDiameterMeters: 250,
@@ -97,6 +100,23 @@ describe('replay settings normalization', () => {
             moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
         })
         expect(normalizeJourneyReplayNightSettings({beamDiameterMeters: 540}).beamDiameterMeters).toBe(500)
+    })
+
+    it('normalizes the Fixed mode and Replay departure override on the Journey', () => {
+        const departureTimestamp = Date.parse('2026-03-29T00:30:00.000Z')
+
+        expect(normalizeJourneyReplayNightSettings({
+            lightingMode: 'fixed',
+            departureTimestamp,
+        })).toEqual({
+            lightingMode: 'fixed',
+            departureTimestamp,
+            intensity: 60,
+            beamIntensity: 100,
+            beamDiameterMeters: 300,
+            traceBrightness: 60,
+            moonPhaseIntensities: {newMoon: 100, firstQuarter: 65, fullMoon: 30, lastQuarter: 65},
+        })
     })
 
     it('normalizes persisted timeline view settings', () => {
@@ -326,7 +346,6 @@ describe('replay settings normalization', () => {
         const journey = {
             replay: {
                 nightReplay: {
-                    enabled: true,
                     intensity: 72,
                     beamIntensity: 88,
                     beamDiameterMeters: 420,
@@ -340,7 +359,8 @@ describe('replay settings normalization', () => {
 
         try {
             expect(getJourneyReplaySettings({journey}).nightReplay).toEqual({
-                enabled: true,
+                lightingMode: 'auto',
+                departureTimestamp: null,
                 intensity: 72,
                 beamIntensity: 88,
                 beamDiameterMeters: 420,
@@ -351,7 +371,8 @@ describe('replay settings normalization', () => {
             globalThis.lgs.settings.ui.replay.userMode = 'expert'
 
             expect(getJourneyReplaySettings({journey}).nightReplay).toEqual({
-                enabled: true,
+                lightingMode: 'auto',
+                departureTimestamp: null,
                 intensity: 72,
                 beamIntensity: 88,
                 beamDiameterMeters: 420,

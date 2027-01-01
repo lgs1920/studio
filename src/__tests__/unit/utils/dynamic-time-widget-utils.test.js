@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-20
- * Last modified: 2026-12-20
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {DateTime, Settings} from 'luxon'
@@ -20,6 +20,7 @@ import {
     formatDynamicDate,
     resolveDynamicTimeTimestamp,
 } from '@Components/Stats/dynamicTimeWidgetUtils'
+import {formatReplayDateTimeInput, parseReplayDateTimeInput} from '@Core/ui/replay/ReplayDateTime'
 
 describe('dynamic time date formatting', () => {
     it.each([
@@ -59,5 +60,28 @@ describe('dynamic time date formatting', () => {
     it('returns null when the timestamp cannot produce a date', () => {
         expect(formatDynamicDate(null, 'Europe/Paris')).toBeNull()
         expect(formatDynamicDate('not-a-timestamp', 'Europe/Paris')).toBeNull()
+    })
+
+    it('shifts Replay samples from an editable departure time without changing route progress', () => {
+        const departureTimestamp = parseReplayDateTimeInput('2026-03-29T01:30', 'Europe/Paris')
+        const journeyDate = {
+            start: '2026-01-14T22:30:00Z',
+            stop: '2026-01-16T22:30:00Z',
+        }
+        const departureSample = {time: '2026-01-14T22:30:00Z'}
+        const laterSample = {time: '2026-01-15T00:30:00Z'}
+
+        expect(departureTimestamp).toBe(Date.parse('2026-03-29T00:30:00.000Z'))
+        expect(resolveDynamicTimeTimestamp({
+            sample: departureSample,
+            journeyDate,
+            departureTimestamp,
+        })).toBe(departureTimestamp)
+        expect(resolveDynamicTimeTimestamp({
+            sample: laterSample,
+            journeyDate,
+            departureTimestamp,
+        })).toBe(Date.parse('2026-03-29T02:30:00.000Z'))
+        expect(formatReplayDateTimeInput(departureTimestamp, 'Europe/Paris')).toBe('2026-03-29T01:30')
     })
 })
