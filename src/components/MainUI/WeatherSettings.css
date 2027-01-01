@@ -67,6 +67,20 @@
     margin: 0;
 }
 
+.cloud-solar-tabs {
+    width: 100%;
+    min-width: 0;
+
+    &::part(body) {
+        min-width: 0;
+    }
+}
+
+.cloud-solar-tab-panel {
+    min-width: 0;
+    padding-block-start: var(--lgs-gutter-s);
+}
+
 .cloud-aurora-color-swatch {
     aspect-ratio: 1;
     border: 1px solid var(--wa-color-neutral-border-normal);
@@ -141,6 +155,29 @@
     display: flex;
     flex-direction: column;
     gap: var(--lgs-gutter-s);
+}
+
+.weather-settings-date-controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lgs-gutter-s);
+    width: 100%;
+    min-width: 0;
+}
+
+.weather-settings-date-select,
+.weather-settings-date-input {
+    width: 100%;
+    min-width: 0;
+}
+
+.weather-settings-date-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--lgs-gutter-xs);
+    color: var(--wa-color-text-quiet);
+    font-size: var(--wa-font-size-s);
 }
 
 .weather-settings-toggle-row > * {

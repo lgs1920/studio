@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { CesiumClouds } from '@Core/ui/clouds/CesiumClouds'
@@ -53,6 +53,7 @@ const getCloudSolarPosition = (viewer, inputs) => {
 export const JourneyCloudLayer = () => {
     const weather = useSnapshot(lgs.settings.ui.weather)
     const replay = useSnapshot(lgs.stores.replay)
+    const solarPreview = useProxyValue(lgs.stores?.ui, ui => ui.weatherSolarPreview, null)
     const journey = globalThis.lgs?.theJourney ?? null
     const journeySlug = useProxyValue(lgs.stores.main, main => main.theJourney?.slug ?? null, null)
     const journeyMetrics = useSnapshot(journey?.metrics ?? lgs.stores.main.components.journeyStats)
@@ -69,11 +70,18 @@ export const JourneyCloudLayer = () => {
     )
     const replaySample = replayFrame?.sample ?? replay.sample ?? replay.liveSample ?? null
     const replayProgress = replayFrame?.progress ?? replay.progress ?? null
-    const solarInputs = useMemo(() => ({sample: replaySample, journeyDate, replayActive, progress: replayProgress}), [
+    const solarInputs = useMemo(() => ({
+        sample: replaySample,
+        journeyDate,
+        replayActive,
+        progress: replayProgress,
+        previewTimestamp: solarPreview?.timestamp ?? null,
+    }), [
         journeyDate,
         replayProgress,
         replayActive,
         replaySample,
+        solarPreview,
     ])
     const [longitude, latitude] = getCloudSunAnchor(lgs.viewer)
     const solarPosition = resolveJourneySolarPosition({...solarInputs, longitude, latitude})

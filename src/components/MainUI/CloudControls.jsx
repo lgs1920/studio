@@ -26,7 +26,7 @@ import { INTERNATIONAL } from '@Utils/UnitUtils'
 import {LGS1920_ICON_LIBRARY} from '@Utils/useWebAwesomeKits'
 import {
     WaBadge, WaButton, WaCallout, WaCard, WaCarousel, WaCarouselItem, WaDivider, WaIcon, WaOption, WaSelect, WaSlider,
-    WaSwitch, WaTooltip,
+    WaSwitch, WaTab, WaTabGroup, WaTabPanel, WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
 import { useId, useState } from 'react'
 
@@ -744,10 +744,11 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
 /** Render the global Sun/daylight or night-lighting settings for one Weather tab. */
 export const CloudSunControls = ({
     panel = 'daylight', cloud, waterMask, onFrameSun, onOrientNorth, onInput, onUpdate, onCancelInput,
-    disabled = false,
+    beforeSolarTabs = null, disabled = false,
 }) => {
     const [sunNotice, setSunNotice] = useState('')
     const [northNotice, setNorthNotice] = useState('')
+    const [activeSolarTab, setActiveSolarTab] = useState(() => cloud.sunEffectMode)
     const cardinalAzimuth = CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].azimuth
     const cardinalAction = cloud.sunEffectMode === 'sunrise' ? UI_ACTIONS.frameSunriseEast : UI_ACTIONS.frameSunsetWest
     const selectedMoonPhase = CLOUD_MOON_PHASES.find(phase => phase.key === cloud.moonPhase) ?? CLOUD_MOON_PHASES[0]
@@ -757,12 +758,6 @@ export const CloudSunControls = ({
         const patch = {sunAzimuth: cardinalAzimuth}
         onUpdate(patch)
         setSunNotice(onFrameSun({...cloud, ...patch}))
-    }
-
-    /** Persist the selected global daylight or night-view switch independently. */
-    const setLightMode = (mode, event) => {
-        const enabled = event?.target?.checked === true
-        onUpdate({[mode === 'daylight' ? 'daylightEnabled' : 'nightViewEnabled']: enabled})
     }
 
     /** Enable auroras only while night view is active. */
@@ -799,13 +794,28 @@ export const CloudSunControls = ({
         }
     }
 
-    /** Commit one supported sunrise or sunset appearance mode. */
-    const setSunEffectMode = event => {
-        const mode = getCloudControlValue(event)
-        if (Object.hasOwn(CLOUD_SUN_EFFECT_MODES, mode)) {
+    /** Select one sunrise or sunset profile and restore its saved solar position. */
+    const selectSunEffectMode = mode => {
+        if (!Object.hasOwn(CLOUD_SUN_EFFECT_MODES, mode)) {
+            return
+        }
+
+        setActiveSolarTab(mode)
+        if (cloud.sunEffectMode !== mode) {
             setSunNotice('')
             onUpdate({sunEffectMode: mode, ...solarPositionForMode(cloud, mode)})
         }
+    }
+
+    /** Keep the environment panel on its current profile and switch between dawn and dusk profiles. */
+    const handleSolarTabShow = event => {
+        const name = event.detail?.name
+        if (name === 'environment') {
+            setActiveSolarTab(name)
+            return
+        }
+
+        selectSunEffectMode(name)
     }
 
     /** Commit one supported aurora color palette. */
@@ -834,17 +844,71 @@ export const CloudSunControls = ({
         }
     }
 
+    /** Render low-sun controls for one saved Sunrise or Sunset profile. */
+    const renderSolarProfile = mode => {
+        const modeLabel = CLOUD_SUN_EFFECT_MODES[mode].label
+        const fields = SOLAR_FIELDS.filter(({propagation, sunsetOnly}) => (
+            !propagation && (!sunsetOnly || mode === 'sunset')
+        ))
+
+        return <section className="cloud-light-section" aria-label={`${modeLabel} lighting`}>
+            <h4 className="cloud-light-section-heading">{modeLabel} lighting</h4>
+            {cloud.sunEffectMode === mode && onFrameSun && <>
+                <WaButton
+                    size="s"
+                    appearance="outlined"
+                    disabled={disabled}
+                    onClick={() => setSunNotice(onFrameSun(cloud))}
+                >
+                    <WaIcon slot="start" {...UI_ACTIONS.frameSun.icon}/>
+                    {UI_ACTIONS.frameSun.label}
+                </WaButton>
+                {cloud.sunAzimuth !== CLOUD_SUN_EFFECT_MODES[mode].azimuth && <WaButton
+                    size="s"
+                    appearance="outlined"
+                    disabled={disabled}
+                    onClick={centerCardinalSun}
+                >
+                    <WaIcon slot="start" {...cardinalAction.icon}/>
+                    {cardinalAction.label}
+                </WaButton>}
+                {sunNotice && <span role="status">{sunNotice}</span>}
+            </>}
+            {fields.map(({suffix, label}) => {
+                const key = mode + suffix
+                return <CloudSlider
+                    key={key}
+                    label={modeLabel + ' ' + label}
+                    value={Math.round(cloud[key] * 100)}
+                    minimum={0}
+                    maximum={100}
+                    step={5}
+                    unit="%"
+                    disabled={disabled}
+                    onInput={previewSetting(key, 100)}
+                    onChange={setNumericSetting(key, 100)}
+                    onCancelInput={onCancelInput}
+                />
+            })}
+            {mode === 'sunset' && <WaSelect
+                label="Sunset tone"
+                label-at-start
+                value={cloud.sunsetTone}
+                disabled={disabled}
+                onChange={setSunsetTone}
+            >
+                {Object.entries(CLOUD_SUNSET_TONES).map(([tone, {label}]) => (
+                    <WaOption key={tone} value={tone}>{label}</WaOption>
+                ))}
+            </WaSelect>}
+        </section>
+    }
+
     return (
         <div className="weather-settings-content cloud-settings-content">
             <WaCard className="weather-settings-card" appearance="plain">
                 <div className="weather-settings-controls">
-                    {panel === 'daylight' && <CloudLightModeSwitch
-                        label={UI_ACTIONS.enableDayMode.label}
-                        checked={cloud.daylightEnabled}
-                        disabled={disabled}
-                        onChange={event => setLightMode('daylight', event)}
-                    />}
-                    {panel === 'daylight' && cloud.daylightEnabled && <>
+                    {panel === 'daylight' && (cloud.daylightEnabled ? <>
                         <section className="cloud-light-section" aria-label="Sun and daylight effects">
                             <h4 className="cloud-light-section-heading">Sun and daylight effects</h4>
                             <CloudSlider
@@ -871,114 +935,73 @@ export const CloudSunControls = ({
                                 onChange={setNumericSetting('sunElevation')}
                                 onCancelInput={onCancelInput}
                             />
-                            <WaSelect
-                                label="Sun effect"
-                                hint="Set Sun elevation near 0° to see the horizon glow."
-                                label-at-start
-                                value={cloud.sunEffectMode}
-                                disabled={disabled}
-                                onChange={setSunEffectMode}
-                            >
-                                {Object.entries(CLOUD_SUN_EFFECT_MODES).map(([mode, {label}]) => (
-                                    <WaOption key={mode} value={mode}>{label}</WaOption>
-                                ))}
-                            </WaSelect>
-                            {onFrameSun && <WaButton
-                                size="s"
-                                appearance="outlined"
-                                disabled={disabled}
-                                onClick={() => setSunNotice(onFrameSun(cloud))}
-                            >
-                                <WaIcon slot="start" {...UI_ACTIONS.frameSun.icon}/>
-                                {UI_ACTIONS.frameSun.label}
-                            </WaButton>}
-                            {onFrameSun && cloud.sunAzimuth !== cardinalAzimuth && <WaButton
-                                size="s"
-                                appearance="outlined"
-                                disabled={disabled}
-                                onClick={centerCardinalSun}
-                            >
-                                <WaIcon slot="start" {...cardinalAction.icon}/>
-                                {cardinalAction.label}
-                            </WaButton>}
-                            {sunNotice && <span role="status">{sunNotice}</span>}
-                            {SOLAR_FIELDS.filter(({propagation, sunsetOnly}) =>
-                                !propagation && (!sunsetOnly || cloud.sunEffectMode === 'sunset'),
-                            ).map(({suffix, label}) => {
-                                const key = cloud.sunEffectMode + suffix
-                                return <CloudSlider
-                                    key={key}
-                                    label={CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].label + ' ' + label}
-                                    value={Math.round(cloud[key] * 100)}
-                                    minimum={0}
-                                    maximum={100}
-                                    step={5}
-                                    unit="%"
-                                    disabled={disabled}
-                                    onInput={previewSetting(key, 100)}
-                                    onChange={setNumericSetting(key, 100)}
-                                    onCancelInput={onCancelInput}
-                                />
-                            })}
-                            {cloud.sunEffectMode === 'sunset' && <>
-                                <WaSelect
-                                    label="Sunset tone"
-                                    label-at-start
-                                    value={cloud.sunsetTone}
-                                    disabled={disabled}
-                                    onChange={setSunsetTone}
+                        </section>
+                        {beforeSolarTabs}
+                        <WaTabGroup
+                            className="cloud-solar-tabs"
+                            active={activeSolarTab}
+                            onWaTabShow={handleSolarTabShow}
+                        >
+                            <WaTab slot="nav" panel="sunrise">Sunrise</WaTab>
+                            <WaTab slot="nav" panel="sunset">Sunset</WaTab>
+                            <WaTab slot="nav" panel="environment">Environment</WaTab>
+                            <WaTabPanel name="sunrise" className="cloud-solar-tab-panel">
+                                {renderSolarProfile('sunrise')}
+                            </WaTabPanel>
+                            <WaTabPanel name="sunset" className="cloud-solar-tab-panel">
+                                {renderSolarProfile('sunset')}
+                            </WaTabPanel>
+                            <WaTabPanel name="environment" className="cloud-solar-tab-panel">
+                                <section
+                                    className="cloud-light-section"
+                                    aria-label={`${CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].label} environment settings`}
                                 >
-                                    {Object.entries(CLOUD_SUNSET_TONES).map(([tone, {label}]) => (
-                                        <WaOption key={tone} value={tone}>{label}</WaOption>
-                                    ))}
-                                </WaSelect>
-                            </>}
-                            <CloudSlider
-                                label="Cloud iridescence"
-                                value={Math.round(cloud.iridescence * 100)}
-                                minimum={0}
-                                maximum={100}
-                                step={5}
-                                unit="%"
-                                disabled={disabled}
-                                onInput={previewSetting('iridescence', 100)}
-                                onChange={setNumericSetting('iridescence', 100)}
-                                onCancelInput={onCancelInput}
-                            />
-                        </section>
-                        <WaDivider className="weather-settings-divider"/>
-                        <section className="cloud-light-section" aria-label="Terrain, atmosphere, and reflections">
-                            <h4 className="cloud-light-section-heading">Terrain, atmosphere, and reflections</h4>
-                            {SOLAR_FIELDS.filter(({propagation}) => propagation).map(({suffix, label, water}) => {
-                                const key = cloud.sunEffectMode + suffix
-                                return <CloudSlider
-                                    key={key}
-                                    label={label}
-                                    value={Math.round(cloud[key] * 100)}
-                                    minimum={0}
-                                    maximum={100}
-                                    step={5}
-                                    unit="%"
-                                    disabled={disabled || (water && waterMask === false)}
-                                    onInput={previewSetting(key, 100)}
-                                    onChange={setNumericSetting(key, 100)}
-                                    onCancelInput={onCancelInput}
-                                />
-                            })}
-                            {waterMask === false && <span role="status">
-                                Water reflections and waves require a terrain water mask. Mapterhorn and Re:Earth World Terrain provide one.
-                            </span>}
-                        </section>
-                    </>}
-                    {panel === 'night' && <CloudLightModeSwitch
-                        label={UI_ACTIONS.enableNightMode.label}
-                        checked={cloud.nightViewEnabled}
-                        disabled={disabled}
-                        onChange={event => setLightMode('night', event)}
-                    />}
-                    {panel === 'night' && cloud.nightViewEnabled && <>
-                        <section className="cloud-light-section" aria-label="Night lighting">
-                            <h4 className="cloud-light-section-heading">Night lighting</h4>
+                                    <h4 className="cloud-light-section-heading">
+                                        {CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].label} environment
+                                    </h4>
+                                    {SOLAR_FIELDS.filter(({propagation}) => propagation).map(({suffix, label, water}) => {
+                                        const key = cloud.sunEffectMode + suffix
+                                        return <CloudSlider
+                                            key={key}
+                                            label={label}
+                                            value={Math.round(cloud[key] * 100)}
+                                            minimum={0}
+                                            maximum={100}
+                                            step={5}
+                                            unit="%"
+                                            disabled={disabled || (water && waterMask === false)}
+                                            onInput={previewSetting(key, 100)}
+                                            onChange={setNumericSetting(key, 100)}
+                                            onCancelInput={onCancelInput}
+                                        />
+                                    })}
+                                    <CloudSlider
+                                        label="Cloud iridescence"
+                                        value={Math.round(cloud.iridescence * 100)}
+                                        minimum={0}
+                                        maximum={100}
+                                        step={5}
+                                        unit="%"
+                                        disabled={disabled}
+                                        onInput={previewSetting('iridescence', 100)}
+                                        onChange={setNumericSetting('iridescence', 100)}
+                                        onCancelInput={onCancelInput}
+                                    />
+                                    {waterMask === false && <span role="status">
+                                        Water reflections and waves require a terrain water mask. Mapterhorn and Re:Earth World Terrain provide one.
+                                    </span>}
+                                </section>
+                            </WaTabPanel>
+                        </WaTabGroup>
+                    </> : <>
+                        <p className="weather-settings-empty-state">
+                            Day mode is disabled. Turn it on above to adjust daylight settings.
+                        </p>
+                        {beforeSolarTabs}
+                    </>)}
+                    {panel === 'night' && <>
+                        <section className="cloud-light-section" aria-label="Moon phase settings">
+                            <h4 className="cloud-light-section-heading">Moon phase</h4>
                             <WaSelect
                                 label="Moon phase"
                                 label-at-start
@@ -1004,6 +1027,9 @@ export const CloudSunControls = ({
                                     {phase.label}
                                 </WaOption>)}
                             </WaSelect>
+                        </section>
+                        {cloud.nightViewEnabled ? <section className="cloud-light-section" aria-label="Night lighting">
+                            <h4 className="cloud-light-section-heading">Night lighting</h4>
                             <CloudSlider
                                 label="Moon intensity"
                                 value={Math.round(cloud.moonIntensity * 100)}
@@ -1103,7 +1129,9 @@ export const CloudSunControls = ({
                                     </>}
                                 </>}
                             </section>
-                        </section>
+                        </section> : <p className="weather-settings-empty-state">
+                            Night mode is disabled. The selected Moon phase still applies to Auto Replay.
+                        </p>}
                     </>}
                 </div>
             </WaCard>

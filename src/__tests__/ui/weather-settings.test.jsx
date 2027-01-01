@@ -14,8 +14,9 @@
  * Copyright © 2027 LGS1920
  ******************************************************************************/
 
-import { WeatherControls } from '@Components/MainUI/WeatherSettings'
+import { WeatherControls, WeatherSettingsDrawer } from '@Components/MainUI/WeatherSettings'
 import { JourneyFogLayer } from '@Components/cesium/JourneyFogLayer'
+import {WEATHER_SETTINGS_DRAWER} from '@Core/constants'
 import { cancelJourneyFogPreview } from '@Core/ui/JourneyFogPreview'
 import { cancelJourneySnowPreview, subscribeJourneySnowPreview } from '@Core/ui/JourneySnowFilter'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -25,24 +26,7 @@ import { proxy, subscribe } from 'valtio'
 vi.mock('@Components/DrawerFooter', () => ({default: () => null}))
 vi.mock('@Components/MainUI/CloudControls', () => ({
     CloudControls: () => null,
-    /** Render each global lighting mode switch without Web Awesome shadow DOM. */
-    CloudSunControls: ({panel, cloud, onUpdate, disabled}) => {
-        const key = panel === 'daylight' ? 'daylightEnabled' : 'nightViewEnabled'
-        const label = panel === 'daylight' ? 'Enable day mode' : 'Enable night mode'
-
-        return (
-            <label>
-                <input
-                    type="checkbox"
-                    aria-label={label}
-                    checked={cloud[key]}
-                    disabled={disabled}
-                    onChange={event => onUpdate({[key]: event.currentTarget.checked})}
-                />
-                {label}
-            </label>
-        )
-    },
+    CloudSunControls: () => null,
 }))
 vi.mock('@Components/WaDrawerNonModal', () => ({default: () => null}))
 
@@ -50,11 +34,11 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     /** Render the weather section content without Web Awesome shadow DOM. */
     const WaCard = ({children}) => <section>{children}</section>
     /** Render a native checkbox for the weather toggle. */
-    const WaSwitch = ({checked, children, onChange}) => (
-        <label>
-            <input type="checkbox" aria-label={children} checked={checked} onChange={onChange}/>
+    const WaSwitch = ({checked, children, onChange, id, disabled}) => (
+        <span>
+            <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={onChange}/>
             {children}
-        </label>
+        </span>
     )
     /** Render a labeled numeric input for altitude controls. */
     const WaNumberInput = ({children, label, value, onInput, onChange, onBlur, onPointerCancel, onKeyDown, min, max, step}) => (
@@ -96,11 +80,25 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         </label>
     )
     /** Render tab primitives without Web Awesome shadow DOM. */
-    const WaTabGroup = ({children, active, className}) => (
-        <div className={className} data-active={active}>{children}</div>
+    const WaTabGroup = ({children, active, className, onWaTabShow}) => (
+        <div
+            className={className}
+            data-active={active}
+            onClick={event => {
+                const tab = event.target.closest('[data-panel]')
+                if (tab) onWaTabShow?.({detail: {name: tab.dataset.panel}})
+            }}
+        >{children}</div>
     )
     const WaTab = ({children, disabled, panel}) => <button type="button" data-panel={panel} disabled={disabled}>{children}</button>
     const WaTabPanel = ({children}) => <section>{children}</section>
+    /** Render an inline date and time field without Web Awesome shadow DOM. */
+    const WaInput = ({type, label, value, onInput, onChange}) => (
+        <label>
+            {label}
+            <input type={type} aria-label={label} value={value} onInput={onInput} onChange={onChange}/>
+        </label>
+    )
 
     return {
         WaButton: ({children, onClick, disabled, 'aria-label': ariaLabel}) => (
@@ -110,8 +108,9 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         WaCard,
         WaDivider: () => null,
         WaIcon: () => null,
+        WaInput,
         WaNumberInput,
-        WaOption: ({children, value}) => <option value={value}>{children}</option>,
+        WaOption: ({children, value, disabled}) => <option value={value} disabled={disabled}>{children}</option>,
         WaSelect: ({children, label, value, onChange}) => (
             <label>
                 {label}
@@ -170,6 +169,8 @@ describe('application weather settings', () => {
         expect(screen.getByRole('button', {name: 'Back to Replay'})).not.toBeNull()
         expect(document.querySelector('[data-panel="sun"]').disabled).toBe(true)
         expect(document.querySelector('[data-panel="night"]').disabled).toBe(true)
+        expect(screen.queryByRole('checkbox', {name: 'Enable day mode'})).toBeNull()
+        expect(screen.queryByRole('checkbox', {name: 'Enable night mode'})).toBeNull()
 
         fireEvent.click(screen.getByRole('button', {name: 'Back to Replay'}))
         expect(closeDrawer).toHaveBeenCalledOnce()
@@ -188,6 +189,82 @@ describe('application weather settings', () => {
         expect(screen.getByRole('button', {name: 'Daylight'})).not.toBeNull()
         expect(screen.getByRole('button', {name: 'Night time'})).not.toBeNull()
         expect(container.querySelector('.weather-settings-tabs')?.dataset.active).toBe('sun')
+    })
+
+    it('shows only Now and Define without a Journey and keeps custom time inline', () => {
+        const weather = proxy({cloud: {enabled: false, lightEffectEnabled: false}})
+        globalThis.lgs = {settings: {ui: {weather}, unitSystem: proxy({current: 0})}}
+        const {container} = render(<WeatherControls/>)
+
+        const dateSelect = screen.getByRole('combobox', {name: 'Date'})
+        expect(Array.from(dateSelect.options).map(option => option.textContent)).toEqual(['Now', 'Define'])
+        expect(screen.queryByRole('spinbutton')).toBeNull()
+
+        fireEvent.change(dateSelect, {target: {value: 'custom'}})
+        expect(container.querySelector('.weather-settings-date-preview span')?.textContent).toBe('Define')
+        const dateInput = screen.getByLabelText('Date and time')
+        expect(dateInput.type).toBe('datetime-local')
+        expect(dateInput.value).not.toBe('')
+        fireEvent.input(dateInput, {target: {value: '2025-03-20T17:45'}})
+        expect(dateInput.value).toBe('2025-03-20T17:45')
+        expect(container.querySelector('.weather-settings-date-preview time')?.textContent).toBe(dateInput.value)
+    })
+
+    it('uses Journey date presets for the solar preview without changing Replay settings', () => {
+        const weather = proxy({cloud: {enabled: false, lightEffectEnabled: false}})
+        const start = '2024-06-01T08:00:00Z'
+        const stop = '2024-06-01T12:00:00Z'
+        const journey = {
+            slug: 'journey-solar-preview',
+            metrics: {points: [{}]},
+            replay: {nightReplay: {departureTimestamp: 1234567890000}},
+            getDate: () => ({start, stop}),
+        }
+        const ui = proxy({weatherSolarPreview: null})
+        const main = proxy({theJourney: journey})
+        globalThis.lgs = {
+            settings: {ui: {weather}, unitSystem: proxy({current: 0})},
+            stores: {main, ui},
+        }
+        render(<WeatherControls/>)
+
+        const dateSelect = screen.getByRole('combobox', {name: 'Date'})
+        expect(Array.from(dateSelect.options).map(option => option.textContent)).toEqual([
+            'Now', 'Start Journey', 'Stop Journey', 'Median Journey', 'Define',
+        ])
+        expect(dateSelect.value).toBe('now')
+        fireEvent.change(dateSelect, {target: {value: 'end'}})
+
+        expect(ui.weatherSolarPreview).toEqual({mode: 'end', timestamp: Date.parse(stop)})
+        expect(screen.getByText('Stop Journey', {selector: '.weather-settings-date-preview span'})).not.toBeNull()
+        expect(screen.getByText('2024-06-01T12:00', {selector: '.weather-settings-date-preview time'})).not.toBeNull()
+        expect(journey.replay.nightReplay.departureTimestamp).toBe(1234567890000)
+        expect(weather.cloud.lightEffectEnabled).toBe(false)
+    })
+
+    it('clears the temporary solar preview when the Weather drawer closes', async () => {
+        const weather = proxy({cloud: {enabled: false, lightEffectEnabled: true}})
+        const ui = proxy({
+            drawers: {open: null, options: null},
+            weatherSolarPreview: null,
+        })
+        const drawerRoot = document.createElement('div')
+        globalThis.lgs = {
+            settings: {ui: {weather}, unitSystem: proxy({current: 0})},
+            stores: {ui},
+            editorSettingsProxy: {menu: proxy({drawer: 'end'})},
+        }
+        globalThis.__ = {ui: {drawerManager: {drawerRoot, isCurrent: vi.fn(() => false), close: vi.fn()}}}
+
+        const view = render(<WeatherSettingsDrawer/>)
+        ui.drawers.open = WEATHER_SETTINGS_DRAWER
+        view.rerender(<WeatherSettingsDrawer/>)
+        await waitFor(() => expect(ui.weatherSolarPreview?.mode).toBe('now'))
+
+        ui.weatherSolarPreview = {mode: 'custom', timestamp: Date.parse('2025-03-20T17:45:00Z')}
+        ui.drawers.open = null
+        view.rerender(<WeatherSettingsDrawer/>)
+        await waitFor(() => expect(ui.weatherSolarPreview).toBeNull())
     })
 
     it('keeps the active tab when the day and night mode switches change', () => {

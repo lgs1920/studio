@@ -24,6 +24,11 @@ import {frameSun, orientCameraNorth} from '@Core/ui/clouds/FrameSun'
 import { normalizeAppCloudSettings } from '@Core/ui/AppCloudSettings'
 import { normalizeAppFogSettings } from '@Core/ui/AppFogSettings'
 import { WEATHER_SETTINGS_DRAWER } from '@Core/constants'
+import {resolveWeatherSolarPreviewTimestamp} from '@Core/ui/clouds/SolarPosition'
+import {
+    formatReplayDateTimeInput,
+    parseReplayDateTimeInput,
+} from '@Core/ui/replay/ReplayDateTime'
 import {
     APP_RELIEF_SHADOW_INTENSITY_RANGE_PERCENT, APP_RELIEF_SHADOW_INTENSITY_STEP_PERCENT,
     APP_FOG_BLEND_STEP, APP_FOG_FADE_HEIGHT_RANGE_M, APP_FOG_FADE_HEIGHT_STEP_M, APP_FOG_HEIGHT_RANGE_M,
@@ -48,12 +53,14 @@ import {
     cancelJourneyCloudPreview, finishJourneyCloudPreview, previewJourneyCloudSettings,
 } from '@Core/ui/JourneyCloudPreview'
 import { ELEVATION_UNITS, INTERNATIONAL, UnitUtils } from '@Utils/UnitUtils'
+import {useJourneyTimeZone} from '@Components/Stats/dynamicTimeWidgetUtils'
+import {useOptionalSnapshot, useProxyValue} from '@Utils/ValtioUtils'
 import {
-    WaButton, WaCallout, WaCard, WaDivider, WaIcon, WaNumberInput, WaSlider, WaSwitch,
-    WaTab, WaTabGroup, WaTabPanel, WaTooltip,
+    WaButton, WaCallout, WaCard, WaDivider, WaIcon, WaInput, WaNumberInput, WaOption, WaSelect, WaSlider,
+    WaSwitch, WaTab, WaTabGroup, WaTabPanel, WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
 import { createPortal } from 'react-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 
 import './WeatherSettings.css'
@@ -61,6 +68,19 @@ import './WeatherSettings.css'
 const TabGroup = WaTabGroup ?? 'wa-tab-group'
 const Tab = WaTab ?? 'wa-tab'
 const TabPanel = WaTabPanel ?? 'wa-tab-panel'
+const EMPTY_JOURNEY_METRICS = Object.freeze({points: []})
+const WEATHER_SOLAR_DATE_LABELS = Object.freeze({
+    start: 'Start Journey',
+    end: 'Stop Journey',
+    median: 'Median Journey',
+    custom: 'Define',
+})
+
+/** Create the transient current-time preview selected when the Weather drawer opens. */
+const createWeatherSolarPreview = () => ({mode: 'now', timestamp: Date.now()})
+
+/** Read the string value from a native Web Awesome select or input event. */
+const getWeatherControlString = event => String(event?.detail?.value ?? event?.currentTarget?.value ?? event?.target?.value ?? '')
 
 /** Format a weather slider value with its visible unit. */
 const formatWeatherValue = (value, unit) => {
@@ -137,6 +157,19 @@ const WeatherEnableSwitch = ({id, label, checked, onChange, experimental = false
 /** Render and persist the application-wide weather controls. */
 export const WeatherControls = ({returnToReplay = false}) => {
     const weather = useSnapshot(lgs.settings.ui.weather)
+    const journey = useProxyValue(
+        lgs.stores?.main,
+        main => main.theJourney,
+        globalThis.lgs?.theJourney ?? null,
+    )
+    const journeyMetrics = useOptionalSnapshot(journey?.metrics, EMPTY_JOURNEY_METRICS)
+    const journeyDate = useMemo(
+        () => journeyMetrics.points.length > 0 ? journey?.getDate?.() ?? {} : {},
+        [journey, journeyMetrics.points],
+    )
+    const journeySlug = journey?.slug ?? null
+    const hasJourney = Boolean(journeySlug)
+    const timeZone = useJourneyTimeZone({journeySlug, coordinates: journeyDate.startCoordinates})
     const globe = lgs.scene?.globe
     const [waterMask, setWaterMask] = useState(globe?.terrainProvider?.hasWaterMask)
     useEffect(() => {
@@ -151,6 +184,85 @@ export const WeatherControls = ({returnToReplay = false}) => {
     const elevationScale = UnitUtils.convert(1).to(elevationUnit)
     const displayElevation = value => Math.round(UnitUtils.convert(value ?? 0).to(elevationUnit))
     const displayElevationStep = value => Math.max(1, Math.round(value * elevationScale))
+    const [localSolarPreview, setLocalSolarPreview] = useState(createWeatherSolarPreview)
+    const solarPreview = useProxyValue(
+        lgs.stores?.ui,
+        ui => ui.weatherSolarPreview ?? localSolarPreview,
+        localSolarPreview,
+    )
+    const [customDateTimeDraft, setCustomDateTimeDraft] = useState(null)
+    const selectedSolarDateMode = hasJourney || ['now', 'custom'].includes(solarPreview?.mode)
+        ? solarPreview?.mode ?? 'now'
+        : 'now'
+    const selectedSolarDate = selectedSolarDateMode === 'now'
+        ? ''
+        : formatReplayDateTimeInput(solarPreview?.timestamp, timeZone)
+
+    /** Store a temporary solar date without changing persisted Replay settings. */
+    const updateSolarPreview = preview => {
+        setLocalSolarPreview(preview)
+        if (lgs.stores?.ui) {
+            lgs.stores.ui.weatherSolarPreview = preview
+        }
+    }
+
+    /** Resolve a selected date preset and send its timestamp to the cloud renderer. */
+    const selectSolarDateMode = event => {
+        const mode = getWeatherControlString(event)
+        if (!['now', 'start', 'end', 'median', 'custom'].includes(mode)) {
+            return
+        }
+
+        if (mode === 'custom') {
+            const timestamp = solarPreview?.mode === 'custom'
+                ? solarPreview.timestamp
+                : Date.now()
+            setCustomDateTimeDraft({raw: null, timestamp})
+            updateSolarPreview({mode, timestamp})
+            return
+        }
+
+        setCustomDateTimeDraft(null)
+        const timestamp = resolveWeatherSolarPreviewTimestamp({
+            mode,
+            journeyDate,
+            now: Date.now(),
+        })
+        if (timestamp === null) {
+            return
+        }
+
+        updateSolarPreview({mode, timestamp})
+    }
+
+    /** Preview one valid custom date and time while preserving incomplete input drafts. */
+    const updateCustomDateTime = event => {
+        const value = getWeatherControlString(event)
+        const timestamp = parseReplayDateTimeInput(value, timeZone)
+        setCustomDateTimeDraft({raw: value, timestamp: timestamp ?? solarPreview?.timestamp ?? null})
+        if (timestamp !== null) {
+            updateSolarPreview({mode: 'custom', timestamp})
+        }
+    }
+
+    useEffect(() => {
+        if (!['start', 'end', 'median'].includes(solarPreview?.mode)) {
+            return
+        }
+
+        const timestamp = resolveWeatherSolarPreviewTimestamp({mode: solarPreview.mode, journeyDate})
+        if (timestamp === null) {
+            if (lgs.stores?.ui) {
+                lgs.stores.ui.weatherSolarPreview = createWeatherSolarPreview()
+            }
+            return
+        }
+
+        if (timestamp !== solarPreview.timestamp && lgs.stores?.ui) {
+            lgs.stores.ui.weatherSolarPreview = {...solarPreview, timestamp}
+        }
+    }, [journeyDate, solarPreview])
+
     const [activeTab, setActiveTab] = useState(() => {
         if (returnToReplay) {
             return 'sun'
@@ -236,6 +348,16 @@ export const WeatherControls = ({returnToReplay = false}) => {
                 setActiveTab('fog')
             }
         }
+    }
+
+    /** Persist the independent global daylight mode switch. */
+    const setDaylightEnabled = event => {
+        updateSettings('cloud', {daylightEnabled: event?.target?.checked === true})
+    }
+
+    /** Persist the independent global night mode switch. */
+    const setNightModeEnabled = event => {
+        updateSettings('cloud', {nightViewEnabled: event?.target?.checked === true})
     }
 
     /** Persist one relief-shadow setting and apply it to the active Cesium scene. */
@@ -586,6 +708,56 @@ export const WeatherControls = ({returnToReplay = false}) => {
                     {UI_ACTIONS.backToReplay.label}
                 </WaButton>
             </div>}
+            <div className="weather-settings-date-controls">
+                <WaSelect
+                    className="weather-settings-date-select"
+                    label="Date"
+                    label-at-start
+                    size="s"
+                    value={selectedSolarDateMode}
+                    onChange={selectSolarDateMode}
+                >
+                    <WaOption value="now">Now</WaOption>
+                    {hasJourney && <>
+                        <WaOption
+                            value="start"
+                            disabled={resolveWeatherSolarPreviewTimestamp({mode: 'start', journeyDate}) === null}
+                        >
+                            Start Journey
+                        </WaOption>
+                        <WaOption
+                            value="end"
+                            disabled={resolveWeatherSolarPreviewTimestamp({mode: 'end', journeyDate}) === null}
+                        >
+                            Stop Journey
+                        </WaOption>
+                        <WaOption
+                            value="median"
+                            disabled={resolveWeatherSolarPreviewTimestamp({mode: 'median', journeyDate}) === null}
+                        >
+                            Median Journey
+                        </WaOption>
+                    </>}
+                    <WaOption value="custom">Define</WaOption>
+                </WaSelect>
+                {selectedSolarDateMode !== 'now' && <div
+                    className="weather-settings-date-preview"
+                    aria-live="polite"
+                >
+                    <span>{WEATHER_SOLAR_DATE_LABELS[selectedSolarDateMode]}</span>
+                    <time dateTime={selectedSolarDate}>{selectedSolarDate}</time>
+                </div>}
+                {selectedSolarDateMode === 'custom' && <WaInput
+                    className="weather-settings-date-input"
+                    type="datetime-local"
+                    label="Date and time"
+                    label-at-start
+                    size="s"
+                    value={customDateTimeDraft?.raw
+                        ?? formatReplayDateTimeInput(customDateTimeDraft?.timestamp ?? solarPreview?.timestamp, timeZone)}
+                    onInput={updateCustomDateTime}
+                />}
+            </div>
             <div className="weather-settings-toggles">
                 <WeatherEnableSwitch
                     id="weather-enable-snow"
@@ -612,6 +784,20 @@ export const WeatherControls = ({returnToReplay = false}) => {
                     checked={settings.cloud.lightEffectEnabled}
                     onChange={setLightEffectEnabled}
                 />
+                {settings.cloud.lightEffectEnabled && <>
+                    <WeatherEnableSwitch
+                        id="weather-enable-daylight-mode"
+                        label={UI_ACTIONS.enableDayMode.label}
+                        checked={settings.cloud.daylightEnabled}
+                        onChange={setDaylightEnabled}
+                    />
+                    <WeatherEnableSwitch
+                        id="weather-enable-night-mode"
+                        label={UI_ACTIONS.enableNightMode.label}
+                        checked={settings.cloud.nightViewEnabled}
+                        onChange={setNightModeEnabled}
+                    />
+                </>}
             </div>
             <TabGroup className="weather-settings-tabs" active={activeTab} onWaTabShow={handleTabShow}>
                 <Tab slot="nav" panel="snow" disabled={!snow.enabled}>Snow</Tab>
@@ -950,10 +1136,8 @@ export const WeatherControls = ({returnToReplay = false}) => {
                                 onInput={previewCloudInput}
                                 onUpdate={commitCloudInput}
                                 onCancelInput={clearCloudInputPreview}
-                            />
-                            <WaDivider className="weather-settings-divider"/>
-                            <WaCard className="weather-settings-card" appearance="plain">
-                                <div className="weather-settings-controls">
+                                beforeSolarTabs={<>
+                                    <WaDivider className="weather-settings-divider"/>
                                     <WeatherEnableSwitch
                                         id="weather-enable-relief-shadows"
                                         label={UI_ACTIONS.enableReliefShadows.label}
@@ -979,8 +1163,8 @@ export const WeatherControls = ({returnToReplay = false}) => {
                                         onPointerCancel={restoreReliefShadowSettings}
                                         onKeyDown={handleReliefShadowIntensityKeyDown}
                                     />
-                                </div>
-                            </WaCard>
+                                </>}
+                            />
                         </LGSScrollbars>
                     </div>
                 </TabPanel>
@@ -1036,6 +1220,13 @@ export const WeatherSettingsDrawer = () => {
     const returnToReplay = drawers.options?.returnToReplay === true
     const drawerPlacement = useSnapshot(lgs.editorSettingsProxy.menu).drawer
     const drawerRoot = __.ui.drawerManager.drawerRoot
+    const isOpen = drawers.open === WEATHER_SETTINGS_DRAWER
+
+    useEffect(() => {
+        if (lgs.stores?.ui) {
+            lgs.stores.ui.weatherSolarPreview = isOpen ? createWeatherSolarPreview() : null
+        }
+    }, [isOpen])
 
     /** Close the drawer through the shared drawer manager after its animation. */
     const handleAfterHide = event => {
@@ -1048,7 +1239,6 @@ export const WeatherSettingsDrawer = () => {
         }
     }
 
-    const isOpen = drawers.open === WEATHER_SETTINGS_DRAWER
     const drawer = isOpen && (
         <WaDrawer
             id={WEATHER_SETTINGS_DRAWER}

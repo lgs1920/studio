@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-25
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { WeatherSettings, WeatherSettingsDrawer } from '@Components/MainUI/WeatherSettings'
@@ -35,6 +35,13 @@ vi.mock('@awesome.me/webawesome/dist/react', async () => {
     const Card = ({children}) => <section>{children}</section>
     const Divider = () => <hr role="separator"/>
     const Icon = ({name}) => <span data-icon={name}/>
+    /** Render a labeled date input without Web Awesome shadow DOM. */
+    const Input = ({type, label, value, onInput, onChange}) => (
+        <label>
+            {label}
+            <input type={type} aria-label={label} value={value} onInput={onInput} onChange={onChange}/>
+        </label>
+    )
     const TabGroup = ({children, className, active}) => {
         activeTabPanel = active
         return <div className={className}>{children}</div>
@@ -110,6 +117,15 @@ vi.mock('@awesome.me/webawesome/dist/react', async () => {
             </label>
         )
     }
+    /** Render a Web Awesome option as a native option. */
+    const Option = ({children, value, disabled}) => <option value={value} disabled={disabled}>{children}</option>
+    /** Render a labeled Web Awesome select without shadow DOM. */
+    const Select = ({children, label, value, onChange, disabled}) => (
+        <label>
+            {label}
+            <select aria-label={label} value={value} onChange={onChange} disabled={disabled}>{children}</select>
+        </label>
+    )
     const Tooltip = () => null
 
     return {
@@ -118,8 +134,11 @@ vi.mock('@awesome.me/webawesome/dist/react', async () => {
         WaCard: Card,
         WaDivider: Divider,
         WaIcon: Icon,
+        WaInput: Input,
         WaNumberInput: NumberInput,
+        WaOption: Option,
         WaPopover: () => null,
+        WaSelect: Select,
         WaSlider: Slider,
         WaSwitch: Switch,
         WaTab: Tab,

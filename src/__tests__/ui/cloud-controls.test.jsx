@@ -20,10 +20,12 @@ import {
     normalizeCloudState,
 } from '@Core/ui/clouds/CloudState'
 import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
-import {Children, useState} from 'react'
+import {useState} from 'react'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-vi.mock('@awesome.me/webawesome/dist/react', () => {
+vi.mock('@awesome.me/webawesome/dist/react', async () => {
+    const React = await vi.importActual('react')
+
     /** Render a labeled select for the cloud-control interaction test. */
     const WaSelect = ({
         label, 'aria-label': ariaLabel, value, onChange, disabled, className, children,
@@ -55,7 +57,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     }
     /** Render one native option for the mocked Web Awesome select. */
     const WaOption = ({value, label, children}) => {
-        const optionChildren = Children.toArray(children)
+        const optionChildren = React.Children.toArray(children)
         const startIcon = optionChildren.find(child => child?.props?.slot === 'start')
 
         return <option value={value} label={label} data-start-icon={startIcon?.props?.name}>{children}</option>
@@ -80,15 +82,34 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
     /** Render one slide in the mocked Web Awesome carousel. */
     const WaCarouselItem = ({children, ...props}) => <wa-carousel-item {...props}>{children}</wa-carousel-item>
     /** Render a Web Awesome tab group without shadow DOM. */
-    const WaTabGroup = ({children, ...props}) => <div {...props}>{children}</div>
+    const TabGroupContext = React.createContext('')
+    const WaTabGroup = ({children, active, onWaTabShow, ...props}) => (
+        <TabGroupContext.Provider value={active}>
+            <div
+                role="tablist"
+                data-active={active}
+                {...props}
+                onClick={event => {
+                    const tab = event.target.closest('button[data-panel]')
+                    if (tab && event.currentTarget.contains(tab)) {
+                        onWaTabShow?.({detail: {name: tab.dataset.panel}})
+                    }
+                }}
+            >
+                {children}
+            </div>
+        </TabGroupContext.Provider>
+    )
     /** Render one Web Awesome tab as a native tab button. */
-    const WaTab = ({children, panel, ...props}) => (
-        <button type="button" role="tab" data-panel={panel} {...props}>{children}</button>
-    )
-    /** Render a named Web Awesome tab panel without shadow DOM. */
-    const WaTabPanel = ({children, name, ...props}) => (
-        <section role="tabpanel" data-weather-panel={name} {...props}>{children}</section>
-    )
+    const WaTab = ({children, panel, ...props}) => {
+        const active = React.useContext(TabGroupContext)
+        return <button type="button" role="tab" aria-selected={active === panel} data-panel={panel} {...props}>{children}</button>
+    }
+    /** Render only the selected mocked Web Awesome tab panel. */
+    const WaTabPanel = ({children, name, ...props}) => {
+        const active = React.useContext(TabGroupContext)
+        return <section role="tabpanel" data-weather-panel={name} hidden={active !== name} {...props}>{children}</section>
+    }
     /** Render cloud settings card content without Web Awesome shadow DOM. */
     const WaCard = ({children, _appearance, ...props}) => <article {...props}>{children}</article>
     /** Render a native button for Web Awesome action controls. */
@@ -158,12 +179,21 @@ const CloudControlsHarness = ({initialCloud}) => {
 }
 
 /** Render solar controls with application cloud-state normalization. */
-const CloudSunControlsHarness = ({initialCloud, panel = 'daylight'}) => {
+const CloudSunControlsHarness = ({
+    initialCloud,
+    panel = 'daylight',
+    beforeSolarTabs = null,
+}) => {
     const [cloud, setCloud] = useState(initialCloud)
     /** Apply each control patch through the application's cloud-state normalizer. */
     const onUpdate = patch => setCloud(currentCloud => normalizeCloudState({...currentCloud, ...patch}))
 
-    return <CloudSunControls panel={panel} cloud={cloud} onUpdate={onUpdate}/>
+    return <CloudSunControls
+        panel={panel}
+        cloud={cloud}
+        onUpdate={onUpdate}
+        beforeSolarTabs={beforeSolarTabs}
+    />
 }
 
 describe('cloud controls', () => {
@@ -238,21 +268,53 @@ describe('cloud controls', () => {
         expect(screen.queryByRole('combobox', {name: 'Cloud type'})).toBeNull()
     })
 
-    it('renders solar and iridescence controls as separate Sun panel content', () => {
+    it('renders Sunrise, Sunset, and Environment tabs after the Sun elevation control', () => {
         render(<CloudSunControls cloud={makeCloudScene('fair')} onUpdate={vi.fn()}/>)
 
-        expect(screen.getByRole('checkbox', {name: 'Enable day mode'})).toBeTruthy()
         expect(screen.getByRole('slider', {name: 'Sun azimuth'})).toBeTruthy()
         expect(screen.getByRole('slider', {name: 'Sun elevation'})).toBeTruthy()
-        expect(screen.getByRole('combobox', {name: 'Sun effect'}).value).toBe('sunset')
+        expect(screen.getByRole('tab', {name: 'Sunrise'})).toBeTruthy()
+        expect(screen.getByRole('tab', {name: 'Sunset'}).getAttribute('aria-selected')).toBe('true')
+        expect(screen.getByRole('tab', {name: 'Environment'})).toBeTruthy()
+        expect(screen.getByRole('slider', {name: 'Sunset intensity'})).toBeTruthy()
         expect(screen.queryByRole('slider', {name: 'Aurora intensity'})).toBeNull()
+        fireEvent.click(screen.getByRole('tab', {name: 'Environment'}))
         expect(screen.getByRole('slider', {name: 'Cloud iridescence'})).toBeTruthy()
+        expect(screen.getByRole('slider', {name: 'Terrain illumination'})).toBeTruthy()
+    })
+
+    it('places relief shadow controls between Sun elevation and the Sunrise/Sunset tabs', () => {
+        render(<CloudSunControlsHarness
+            initialCloud={makeCloudScene('fair')}
+            beforeSolarTabs={<div data-testid="relief-shadow-controls">Enable relief shadow · Shadow intensity</div>}
+        />)
+
+        const sunElevation = screen.getByRole('slider', {name: 'Sun elevation'})
+        const reliefShadows = screen.getByTestId('relief-shadow-controls')
+        const sunriseTab = screen.getByRole('tab', {name: 'Sunrise'})
+        expect(sunElevation.compareDocumentPosition(reliefShadows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(reliefShadows.compareDocumentPosition(sunriseTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('keeps global Moon phase configurable when night mode is disabled for Auto Replay', () => {
+        render(<CloudSunControlsHarness panel="night" initialCloud={makeCloudScene('fair')}/>)
+
+        const moonPhaseSelect = screen.getByRole('combobox', {name: 'Moon phase'})
+        expect(moonPhaseSelect.value).toBe('auto')
+        expect(screen.getByText(
+            'Night mode is disabled. The selected Moon phase still applies to Auto Replay.',
+        )).toBeTruthy()
+
+        fireEvent.change(moonPhaseSelect, {target: {value: 'fullMoon'}})
+
+        expect(moonPhaseSelect.value).toBe('fullMoon')
+        expect(screen.queryByRole('slider', {name: 'Moon intensity'})).toBeNull()
     })
 
     it('shows Moon phase and intensity controls with auroras in Night lighting', () => {
-        render(<CloudSunControlsHarness panel="night" initialCloud={makeCloudScene('fair')}/>)
+        const nightCloud = {...makeCloudScene('fair'), nightViewEnabled: true}
+        render(<CloudSunControlsHarness panel="night" initialCloud={nightCloud}/>)
 
-        fireEvent.click(screen.getByRole('checkbox', {name: 'Enable night mode'}))
         fireEvent.click(screen.getByRole('checkbox', {name: 'Auroras'}))
 
         const moonPhaseSelect = screen.getByRole('combobox', {name: 'Moon phase'})
@@ -314,25 +376,27 @@ describe('cloud controls', () => {
 
     it('restores independent solar bearings and elevations when switching modes', () => {
         render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
-        const mode = screen.getByRole('combobox', {name: 'Sun effect'})
+        const sunriseTab = screen.getByRole('tab', {name: 'Sunrise'})
+        const sunsetTab = screen.getByRole('tab', {name: 'Sunset'})
         const azimuth = screen.getByRole('slider', {name: 'Sun azimuth'})
         const elevation = screen.getByRole('slider', {name: 'Sun elevation'})
         expect(elevation.max).toBe('90')
         expect([azimuth.value, elevation.value]).toEqual(['270', '2'])
         fireEvent.change(azimuth, {target: {value: '245'}})
         fireEvent.change(elevation, {target: {value: '-1'}})
-        fireEvent.change(mode, {target: {value: 'sunrise'}})
+        fireEvent.click(sunriseTab)
         expect([azimuth.value, elevation.value]).toEqual(['90', '4'])
         fireEvent.change(azimuth, {target: {value: '110'}})
         fireEvent.change(elevation, {target: {value: '90'}})
-        fireEvent.change(mode, {target: {value: 'sunset'}})
+        fireEvent.click(sunsetTab)
         expect([azimuth.value, elevation.value]).toEqual(['245', '-1'])
-        fireEvent.change(mode, {target: {value: 'sunrise'}})
+        fireEvent.click(sunriseTab)
         expect([azimuth.value, elevation.value]).toEqual(['110', '90'])
     })
 
     it('explains why water controls are unavailable on terrain without masks', () => {
         render(<CloudSunControls cloud={makeCloudScene()} waterMask={false} onUpdate={vi.fn()}/>)
+        fireEvent.click(screen.getByRole('tab', {name: 'Environment'}))
         expect(screen.getByRole('status').textContent).toContain('water mask')
         expect(screen.getByRole('slider', {name: 'Wave speed'}).disabled).toBe(true)
         expect(screen.getByRole('slider', {name: 'Water reflection'}).disabled).toBe(true)
@@ -341,58 +405,65 @@ describe('cloud controls', () => {
 
     it('remembers the light propagation sliders and wave speed separately for dawn and dusk', () => {
         render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
-        const mode = screen.getByRole('combobox', {name: 'Sun effect'})
+        const sunriseTab = screen.getByRole('tab', {name: 'Sunrise'})
+        const sunsetTab = screen.getByRole('tab', {name: 'Sunset'})
+        const environmentTab = screen.getByRole('tab', {name: 'Environment'})
         const labels = ['Terrain illumination', 'Cloud illumination', 'Water reflection', 'Atmospheric scattering', 'Wave speed']
-        /** Read the four visible propagation settings in panel order. */
+        /** Read the five visible propagation settings in panel order. */
         const values = () => labels.map(name => screen.getByRole('slider', {name}).value)
 
+        fireEvent.click(environmentTab)
         labels.forEach((name, index) => {
             fireEvent.change(screen.getByRole('slider', {name}), {target: {value: String(index * 10)}})
         })
-        fireEvent.change(mode, {target: {value: 'sunrise'}})
+        fireEvent.click(sunriseTab)
+        fireEvent.click(environmentTab)
         expect(values()).toEqual(['55', '65', '45', '50', '35'])
-        fireEvent.change(mode, {target: {value: 'sunset'}})
+        fireEvent.click(sunsetTab)
+        fireEvent.click(environmentTab)
         expect(values()).toEqual(['0', '10', '20', '30', '40'])
     })
 
     it('lets the user switch between sunrise colors and adjustable sunset lighting', () => {
         render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
 
-        const sunEffectSelect = screen.getByRole('combobox', {name: 'Sun effect'})
+        const sunriseTab = screen.getByRole('tab', {name: 'Sunrise'})
+        const sunsetTab = screen.getByRole('tab', {name: 'Sunset'})
+        const environmentTab = screen.getByRole('tab', {name: 'Environment'})
         const warmthSlider = screen.getByRole('slider', {name: 'Sunset intensity'})
         const toneSelect = screen.getByRole('combobox', {name: 'Sunset tone'})
-        const iridescenceSlider = screen.getByRole('slider', {name: 'Cloud iridescence'})
 
-        expect(sunEffectSelect.value).toBe('sunset')
+        expect(sunsetTab.getAttribute('aria-selected')).toBe('true')
         expect(warmthSlider.value).toBe('90')
         expect(toneSelect.value).toBe('mixed')
         expect(within(toneSelect).getAllByRole('option').map(option => option.value)).toEqual(
             Object.keys(CLOUD_SUNSET_TONES),
         )
-        expect(iridescenceSlider.value).toBe('35')
-
         fireEvent.change(warmthSlider, {target: {value: '80'}})
         fireEvent.change(toneSelect, {target: {value: 'rose'}})
-        fireEvent.change(iridescenceSlider, {target: {value: '55'}})
 
         expect(warmthSlider.value).toBe('80')
         expect(toneSelect.value).toBe('rose')
-        expect(iridescenceSlider.value).toBe('55')
+        fireEvent.click(environmentTab)
+        const iridescenceSlider = screen.getByRole('slider', {name: 'Cloud iridescence'})
+        expect(iridescenceSlider.value).toBe('35')
+        fireEvent.change(iridescenceSlider, {target: {value: '55'}})
 
-        fireEvent.change(sunEffectSelect, {target: {value: 'sunrise'}})
-        expect(sunEffectSelect.value).toBe('sunrise')
+        fireEvent.click(sunriseTab)
         const dawnHalo = screen.getByRole('slider', {name: 'Sunrise halo intensity'})
         fireEvent.change(dawnHalo, {target: {value: '20'}})
         expect(screen.getByRole('slider', {name: 'Sunrise disk brightness'}).value).toBe('70')
         expect(screen.queryByRole('slider', {name: 'Sunset intensity'})).toBeNull()
         expect(screen.queryByRole('combobox', {name: 'Sunset tone'})).toBeNull()
 
-        fireEvent.change(sunEffectSelect, {target: {value: 'sunset'}})
+        fireEvent.click(sunsetTab)
         expect(screen.getByRole('slider', {name: 'Sunset intensity'}).value).toBe('80')
         expect(screen.getByRole('combobox', {name: 'Sunset tone'}).value).toBe('rose')
         expect(screen.getByRole('slider', {name: 'Sunset halo intensity'}).value).toBe('75')
-        fireEvent.change(sunEffectSelect, {target: {value: 'sunrise'}})
+        fireEvent.click(sunriseTab)
         expect(screen.getByRole('slider', {name: 'Sunrise halo intensity'}).value).toBe('20')
+        fireEvent.click(environmentTab)
+        expect(screen.getByRole('slider', {name: 'Cloud iridescence'}).value).toBe('55')
     })
 
     it('clones the selected layer with its settings and places its action inside the select', () => {

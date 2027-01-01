@@ -8,12 +8,13 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
+import {normalizeReplayDepartureTimestamp} from '@Core/ui/replay/ReplayDateTime'
 import { parseTimestampAsInstant } from '@Utils/TimeZoneUtils'
 
 const MILLISECONDS_PER_DAY = 86400000
@@ -172,6 +173,35 @@ const calculateSolarNoon = (now, longitude) => {
     return timestamp
 }
 
+/** Resolve one Weather drawer solar preview preset to an absolute timestamp. */
+export const resolveWeatherSolarPreviewTimestamp = ({
+    mode = 'now',
+    journeyDate = null,
+    customTimestamp = null,
+    now = Date.now(),
+} = {}) => {
+    if (mode === 'custom') {
+        return normalizeReplayDepartureTimestamp(customTimestamp)
+    }
+
+    const start = toTimestampMillis(journeyDate?.start)
+    const stop = toTimestampMillis(journeyDate?.stop)
+    if (mode === 'start') {
+        return start
+    }
+    if (mode === 'end') {
+        return stop
+    }
+    if (mode === 'median') {
+        return start === null || stop === null ? null : Math.round((start + stop) / 2)
+    }
+    if (mode === 'now') {
+        return normalizeReplayDepartureTimestamp(now)
+    }
+
+    return null
+}
+
 /** Resolve a Journey solar position, falling back to solar noon for the current solar-local date. */
 export const resolveJourneySolarPosition = ({
     sample = null,
@@ -181,11 +211,14 @@ export const resolveJourneySolarPosition = ({
     longitude = 0,
     latitude = 0,
     now = Date.now(),
+    previewTimestamp = null,
 } = {}) => {
     const safeLongitude = Number.isFinite(Number(longitude)) ? Number(longitude) : 0
     const safeLatitude = Number.isFinite(Number(latitude)) ? Number(latitude) : 0
     const journeyTimestamp = resolveJourneySunTimestamp({sample, journeyDate, replayActive, progress})
-    const timestamp = journeyTimestamp ?? calculateSolarNoon(now, safeLongitude)
+    const timestamp = normalizeReplayDepartureTimestamp(previewTimestamp)
+        ?? journeyTimestamp
+        ?? calculateSolarNoon(now, safeLongitude)
 
     return {
         timestamp,

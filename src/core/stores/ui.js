@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2025-06-30
- * Last modified: 2026-12-25
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {
@@ -42,6 +42,8 @@ export const ui = {
         navigation:          null,
         suppressFocusOnOpen: false,
     },
+    /** Temporary solar timestamp used while the Weather settings drawer is open. */
+    weatherSolarPreview: null,
 
     modals: {
         altitudeChoice: {
