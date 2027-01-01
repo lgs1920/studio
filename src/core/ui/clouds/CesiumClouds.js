@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {createSolarWater} from './SolarWater'
@@ -19,7 +19,8 @@ import { CLOUD_NOISE_ATLAS_SIZE, createCloudNoiseCanvas } from './CloudNoise'
 import { createCloudAnimationScheduler } from './CloudAnimationScheduler'
 import { packCloudLayer, volumeShader, compositeShader } from './CloudShader'
 import {
-    CLOUD_AURORA_COLOR_MODES, CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO, CLOUD_QUALITY,
+    CLOUD_AURORA_COLOR_MODES, CLOUD_ENVELOPE_MIN_PADDING, CLOUD_ENVELOPE_PADDING_RATIO,
+    CLOUD_MOON_PHASE_ILLUMINATION, CLOUD_QUALITY,
     CLOUD_RENDER_BUDGET, SOLAR_FIELDS, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_MIX_COLORS, CLOUD_SUNSET_TONES,
     MAX_ACTIVE_CLOUD_LAYERS, cloneCloudState,
     makeCloudScene, normalizeCloudState,
@@ -332,12 +333,15 @@ export class CesiumClouds {
                 Cesium.Cartesian3.subtract(this.#moonPosition, this.#viewer.camera.positionWC, this.#moonDirection)
                 return Cesium.Cartesian3.normalize(this.#moonDirection, this.#moonDirection)
             },
-            u_moonPhase: () => this.#moonPhase,
+            u_moonPhase: () => this.#state.moonPhase === 'auto'
+                ? this.#moonPhase
+                : CLOUD_MOON_PHASE_ILLUMINATION[this.#state.moonPhase] ?? this.#moonPhase,
             u_moonIntensity: () => this.#state.lightEffectEnabled && this.#state.nightViewEnabled && this.#moonAvailable
                 ? this.#state.moonIntensity
                 : 0,
             u_moonAngularRadius: () => this.#moonAngularRadius,
             u_lightEffectEnabled: () => this.#state.lightEffectEnabled ? 1 : 0,
+            u_lightBrightness: () => this.#state.lightEffectEnabled ? this.#state.sceneBrightness : 1,
             u_daylightEffectEnabled: () => this.#state.lightEffectEnabled && this.#state.daylightEnabled ? 1 : 0,
             u_nightViewEnabled: () => this.#state.lightEffectEnabled && this.#state.nightViewEnabled ? 1 : 0,
             u_sunEffectMode: () => CLOUD_SUN_EFFECT_MODES[this.#state.sunEffectMode].shaderValue,

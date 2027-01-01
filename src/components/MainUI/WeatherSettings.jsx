@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import DrawerFooter from '@Components/DrawerFooter'
@@ -20,7 +20,7 @@ import { LGSScrollbars } from '@Components/MainUI/LGSScrollbars'
 import { WidgetStabilityIcon } from '@Components/MainUI/widgets/WidgetStabilityIcon'
 import PanelActions from '@Components/PanelsActions'
 import WaDrawer from '@Components/WaDrawerNonModal'
-import {frameSun} from '@Core/ui/clouds/FrameSun'
+import {frameSun, orientCameraNorth} from '@Core/ui/clouds/FrameSun'
 import { normalizeAppCloudSettings } from '@Core/ui/AppCloudSettings'
 import { normalizeAppFogSettings } from '@Core/ui/AppFogSettings'
 import { WEATHER_SETTINGS_DRAWER } from '@Core/constants'
@@ -49,8 +49,8 @@ import {
 } from '@Core/ui/JourneyCloudPreview'
 import { ELEVATION_UNITS, INTERNATIONAL, UnitUtils } from '@Utils/UnitUtils'
 import {
-    WaButton, WaCallout, WaCard, WaDivider, WaIcon, WaNumberInput, WaSlider, WaSwitch, WaTab, WaTabGroup,
-    WaTabPanel, WaTooltip,
+    WaButton, WaCallout, WaCard, WaDivider, WaIcon, WaNumberInput, WaSlider, WaSwitch,
+    WaTab, WaTabGroup, WaTabPanel, WaTooltip,
 } from '@awesome.me/webawesome/dist/react'
 import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
@@ -135,7 +135,7 @@ const WeatherEnableSwitch = ({id, label, checked, onChange, experimental = false
 }
 
 /** Render and persist the application-wide weather controls. */
-export const WeatherControls = () => {
+export const WeatherControls = ({returnToReplay = false}) => {
     const weather = useSnapshot(lgs.settings.ui.weather)
     const globe = lgs.scene?.globe
     const [waterMask, setWaterMask] = useState(globe?.terrainProvider?.hasWaterMask)
@@ -152,6 +152,9 @@ export const WeatherControls = () => {
     const displayElevation = value => Math.round(UnitUtils.convert(value ?? 0).to(elevationUnit))
     const displayElevationStep = value => Math.max(1, Math.round(value * elevationScale))
     const [activeTab, setActiveTab] = useState(() => {
+        if (returnToReplay) {
+            return 'sun'
+        }
         if (settings.fog.enabled) {
             return 'fog'
         }
@@ -222,7 +225,7 @@ export const WeatherControls = () => {
         updateSettings('cloud', {lightEffectEnabled: enabled})
         if (enabled) {
             setActiveTab('sun')
-        } else if (activeTab === 'sun') {
+        } else if (activeTab === 'sun' || activeTab === 'night') {
             if (fog.enabled) {
                 setActiveTab('fog')
             } else if (settings.cloud.enabled) {
@@ -533,23 +536,28 @@ export const WeatherControls = () => {
     /** Keep the controlled tab selection aligned with Web Awesome's native tab events. */
     const handleTabShow = event => {
         const name = event.detail?.name
-        if (name === 'snow' || name === 'fog' || name === 'cloud' || name === 'sun') {
+        if (name === 'snow' || name === 'fog' || name === 'cloud' || name === 'sun' || name === 'night') {
             setActiveTab(name)
         }
     }
 
     useEffect(() => {
+        if (returnToReplay) {
+            return
+        }
+
         if (fog.enabled) {
             setActiveTab('fog')
         } else if (settings.cloud.enabled) {
             setActiveTab('cloud')
         }
-    }, [fog.enabled, settings.cloud.enabled])
+    }, [returnToReplay, fog.enabled, settings.cloud.enabled])
 
     useEffect(() => {
         const activeTabIsDisabled = (activeTab === 'snow' && !snow.enabled)
             || (activeTab === 'fog' && settings.cloud.enabled)
             || (activeTab === 'cloud' && fog.enabled)
+            || ((activeTab === 'sun' || activeTab === 'night') && !settings.cloud.lightEffectEnabled)
         if (!activeTabIsDisabled) {
             return
         }
@@ -563,10 +571,21 @@ export const WeatherControls = () => {
         } else {
             setActiveTab('fog')
         }
-    }, [activeTab, snow.enabled, fog.enabled, settings.cloud.enabled])
+    }, [activeTab, snow.enabled, fog.enabled, settings.cloud.enabled, settings.cloud.lightEffectEnabled])
 
     return (
         <div className="weather-settings-content weather-settings-panel">
+            {returnToReplay && <div className="weather-settings-replay-back">
+                <WaButton
+                    size="s"
+                    appearance="plain"
+                    aria-label={UI_ACTIONS.backToReplay.label}
+                    onClick={() => __.ui.drawerManager.close()}
+                >
+                    <WaIcon slot="start" {...UI_ACTIONS.backToReplay.icon}/>
+                    {UI_ACTIONS.backToReplay.label}
+                </WaButton>
+            </div>}
             <div className="weather-settings-toggles">
                 <WeatherEnableSwitch
                     id="weather-enable-snow"
@@ -617,7 +636,8 @@ export const WeatherControls = () => {
                         />
                     </span>
                 </Tab>
-                <Tab slot="nav" panel="sun">Light effects</Tab>
+                <Tab slot="nav" panel="sun" disabled={!settings.cloud.lightEffectEnabled}>Daylight</Tab>
+                <Tab slot="nav" panel="night" disabled={!settings.cloud.lightEffectEnabled}>Night time</Tab>
                 <TabPanel name="snow">
                     <div className="weather-settings-tab-scroll">
                         <LGSScrollbars>
@@ -920,6 +940,18 @@ export const WeatherControls = () => {
                 <TabPanel name="sun">
                     <div className="weather-settings-tab-scroll">
                         <LGSScrollbars>
+                            <CloudSunControls
+                                panel="daylight"
+                                waterMask={waterMask}
+                                onFrameSun={cloud => frameSun(lgs.scene, __.ui.cameraManager, cloud)}
+                                onOrientNorth={() => orientCameraNorth(lgs.scene, __.ui.cameraManager)}
+                                cloud={settings.cloud}
+                                disabled={!settings.cloud.lightEffectEnabled}
+                                onInput={previewCloudInput}
+                                onUpdate={commitCloudInput}
+                                onCancelInput={clearCloudInputPreview}
+                            />
+                            <WaDivider className="weather-settings-divider"/>
                             <WaCard className="weather-settings-card" appearance="plain">
                                 <div className="weather-settings-controls">
                                     <WeatherEnableSwitch
@@ -949,10 +981,17 @@ export const WeatherControls = () => {
                                     />
                                 </div>
                             </WaCard>
-                            <WaDivider className="weather-settings-divider"/>
+                        </LGSScrollbars>
+                    </div>
+                </TabPanel>
+                <TabPanel name="night">
+                    <div className="weather-settings-tab-scroll">
+                        <LGSScrollbars>
                             <CloudSunControls
+                                panel="night"
                                 waterMask={waterMask}
                                 onFrameSun={cloud => frameSun(lgs.scene, __.ui.cameraManager, cloud)}
+                                onOrientNorth={() => orientCameraNorth(lgs.scene, __.ui.cameraManager)}
                                 cloud={settings.cloud}
                                 disabled={!settings.cloud.lightEffectEnabled}
                                 onInput={previewCloudInput}
@@ -994,6 +1033,7 @@ export const WeatherSettings = ({tooltip}) => {
 /** Keep the weather settings drawer mounted while Replay preparation hides Main UI. */
 export const WeatherSettingsDrawer = () => {
     const drawers = useSnapshot(lgs.stores.ui.drawers)
+    const returnToReplay = drawers.options?.returnToReplay === true
     const drawerPlacement = useSnapshot(lgs.editorSettingsProxy.menu).drawer
     const drawerRoot = __.ui.drawerManager.drawerRoot
 
@@ -1018,9 +1058,12 @@ export const WeatherSettingsDrawer = () => {
             className="lgs-theme weather-settings-drawer"
             onWaAfterHide={handleAfterHide}
         >
-            <span slot="label"><WaIcon {...UI_ACTIONS.openWeatherSettings.icon}/>{UI_ACTIONS.openWeatherSettings.label}</span>
+            <span slot="label">
+                <WaIcon {...UI_ACTIONS.openWeatherSettings.icon}/>
+                {UI_ACTIONS.openWeatherSettings.label}
+            </span>
             <PanelActions/>
-            <WeatherControls/>
+            <WeatherControls returnToReplay={returnToReplay}/>
             <DrawerFooter/>
         </WaDrawer>
     )

@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { makeCloudScene, normalizeCloudState, solarSettings } from './clouds/CloudState'
@@ -42,6 +42,8 @@ export const DEFAULT_APP_CLOUD_SETTINGS = Object.freeze({
     auroraIntensity: defaultCloudState.auroraIntensity,
     auroraLayerCount: defaultCloudState.auroraLayerCount,
     moonIntensity: defaultCloudState.moonIntensity,
+    moonPhase: defaultCloudState.moonPhase,
+    sceneBrightness: defaultCloudState.sceneBrightness,
 })
 
 /** Normalize app-level cloud settings and omit simulator-only camera metadata. */
@@ -76,5 +78,7 @@ export const normalizeAppCloudSettings = settings => {
         auroraIntensity: normalized.auroraIntensity,
         auroraLayerCount: normalized.auroraLayerCount,
         moonIntensity: normalized.moonIntensity,
+        moonPhase: normalized.moonPhase,
+        sceneBrightness: normalized.sceneBrightness,
     }
 }

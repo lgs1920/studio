@@ -8,19 +8,20 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {beforeSnow, createSolarWater, waterShader, waterUniforms} from '@Core/ui/clouds/SolarWater'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {
     CLOUD_QUALITY, CLOUD_RENDER_BUDGET, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
-    makeCloudLayer, makeCloudScene, normalizeCloudState, normalizeCloudWindDirection,
+    makeCloudLayer, makeCloudScene, normalizeCloudState, normalizeCloudWindDirection, resolveCloudRenderState,
 } from '@Core/ui/clouds/CloudState'
 import {DEFAULT_APP_CLOUD_SETTINGS, normalizeAppCloudSettings} from '@Core/ui/AppCloudSettings'
+import {DEFAULT_APP_WEATHER_SETTINGS, normalizeAppWeatherSettings} from '@Core/ui/AppWeatherSettings'
 import {resolveCloudControlUnits} from '@Core/ui/clouds/CloudControlUnits'
 import {
     CLOUD_ANIMATION_FRAME_INTERVAL_MS, createCloudAnimationScheduler,
@@ -130,6 +131,70 @@ describe('volumetric cloud rendering settings', () => {
             iridescence: 0.45,
         })
         expect(normalizeAppCloudSettings({sunsetTone: 'lavender'}).sunsetTone).toBe('mixed')
+    })
+
+    it('normalizes Moon phase and scene brightness in the global Light effects settings', () => {
+        expect(DEFAULT_APP_WEATHER_SETTINGS.cloud).toMatchObject({
+            moonPhase: 'auto',
+            moonIntensity: 0.5,
+            sceneBrightness: 1,
+        })
+
+        expect(normalizeAppWeatherSettings({
+            cloud: {
+                moonPhase: 'waningCrescent',
+                moonIntensity: -0.5,
+                sceneBrightness: 2.54,
+            },
+        }).cloud).toMatchObject({
+            moonPhase: 'waningCrescent',
+            moonIntensity: 0,
+            sceneBrightness: 2,
+        })
+        expect(normalizeAppWeatherSettings({
+            cloud: {nightViewEnabled: false, auroraEnabled: true},
+        }).cloud.auroraEnabled).toBe(true)
+    })
+
+    it('derives automatic Replay day and night activation from its solar position', () => {
+        const settings = normalizeCloudState({
+            enabled: true,
+            lightEffectEnabled: true,
+            daylightEnabled: false,
+            nightViewEnabled: true,
+            auroraEnabled: true,
+            sunAzimuth: 240,
+            sunElevation: -12,
+            moonPhase: 'waningGibbous',
+        })
+        const daytime = resolveCloudRenderState(settings, {azimuth: 95, elevation: 25}, 'auto')
+        const nighttime = resolveCloudRenderState(settings, {azimuth: 250, elevation: -14}, 'auto')
+        const fixed = resolveCloudRenderState(settings, {azimuth: 250, elevation: -14}, 'fixed')
+
+        expect(daytime).toMatchObject({
+            sunAzimuth: 95,
+            sunElevation: 25,
+            daylightEnabled: true,
+            nightViewEnabled: false,
+            moonPhase: 'waningGibbous',
+            auroraEnabled: true,
+        })
+        expect(normalizeCloudState(daytime).auroraEnabled).toBe(true)
+        expect(nighttime).toMatchObject({
+            sunAzimuth: 250,
+            sunElevation: -14,
+            daylightEnabled: true,
+            nightViewEnabled: true,
+            moonPhase: 'waningGibbous',
+            auroraEnabled: true,
+        })
+        expect(fixed).toMatchObject({
+            sunAzimuth: 240,
+            sunElevation: -12,
+            daylightEnabled: false,
+            nightViewEnabled: true,
+            moonPhase: 'waningGibbous',
+        })
     })
 
     it('converts the meteorological wind-from bearing to downwind shader travel', () => {

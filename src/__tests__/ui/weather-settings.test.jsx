@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-30
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import { WeatherControls } from '@Components/MainUI/WeatherSettings'
@@ -23,7 +23,27 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { proxy, subscribe } from 'valtio'
 
 vi.mock('@Components/DrawerFooter', () => ({default: () => null}))
-vi.mock('@Components/MainUI/CloudControls', () => ({CloudControls: () => null, CloudSunControls: () => null}))
+vi.mock('@Components/MainUI/CloudControls', () => ({
+    CloudControls: () => null,
+    /** Render each global lighting mode switch without Web Awesome shadow DOM. */
+    CloudSunControls: ({panel, cloud, onUpdate, disabled}) => {
+        const key = panel === 'daylight' ? 'daylightEnabled' : 'nightViewEnabled'
+        const label = panel === 'daylight' ? 'Enable day mode' : 'Enable night mode'
+
+        return (
+            <label>
+                <input
+                    type="checkbox"
+                    aria-label={label}
+                    checked={cloud[key]}
+                    disabled={disabled}
+                    onChange={event => onUpdate({[key]: event.currentTarget.checked})}
+                />
+                {label}
+            </label>
+        )
+    },
+}))
 vi.mock('@Components/WaDrawerNonModal', () => ({default: () => null}))
 
 vi.mock('@awesome.me/webawesome/dist/react', () => {
@@ -76,17 +96,28 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         </label>
     )
     /** Render tab primitives without Web Awesome shadow DOM. */
-    const WaTabGroup = ({children}) => <div>{children}</div>
-    const WaTab = ({children}) => <button type="button">{children}</button>
+    const WaTabGroup = ({children, active, className}) => (
+        <div className={className} data-active={active}>{children}</div>
+    )
+    const WaTab = ({children, disabled, panel}) => <button type="button" data-panel={panel} disabled={disabled}>{children}</button>
     const WaTabPanel = ({children}) => <section>{children}</section>
 
     return {
-        WaButton: () => null,
+        WaButton: ({children, onClick, disabled, 'aria-label': ariaLabel}) => (
+            <button type="button" aria-label={ariaLabel} onClick={onClick} disabled={disabled}>{children}</button>
+        ),
         WaCallout: ({children}) => <aside>{children}</aside>,
         WaCard,
         WaDivider: () => null,
         WaIcon: () => null,
         WaNumberInput,
+        WaOption: ({children, value}) => <option value={value}>{children}</option>,
+        WaSelect: ({children, label, value, onChange}) => (
+            <label>
+                {label}
+                <select aria-label={label} value={value} onChange={onChange}>{children}</select>
+            </label>
+        ),
         WaSlider,
         WaSwitch,
         WaTab,
@@ -98,6 +129,7 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
 
 describe('application weather settings', () => {
     const previousLgs = globalThis.lgs
+    const previousNamespace = globalThis.__
     const previousRequestAnimationFrame = window.requestAnimationFrame
     const previousCancelAnimationFrame = window.cancelAnimationFrame
     const externalSubscriptions = []
@@ -111,6 +143,7 @@ describe('application weather settings', () => {
         window.requestAnimationFrame = previousRequestAnimationFrame
         window.cancelAnimationFrame = previousCancelAnimationFrame
         globalThis.lgs = previousLgs
+        globalThis.__ = previousNamespace
     })
 
     it('lets the cloud settings scroll area use the available viewport height', () => {
@@ -124,6 +157,59 @@ describe('application weather settings', () => {
         const {container} = render(<WeatherControls/>)
 
         expect(container.querySelector('.weather-settings-tab-scroll--cloud')).toBeTruthy()
+    })
+
+    it('disables the global lighting tabs when Light effects are off and returns to Replay', () => {
+        const weather = proxy({cloud: {enabled: false, lightEffectEnabled: false}})
+        const closeDrawer = vi.fn()
+        globalThis.lgs = {settings: {ui: {weather}, unitSystem: proxy({current: 0})}}
+        globalThis.__ = {ui: {drawerManager: {close: closeDrawer}}}
+
+        render(<WeatherControls returnToReplay={true}/>)
+
+        expect(screen.getByRole('button', {name: 'Back to Replay'})).not.toBeNull()
+        expect(document.querySelector('[data-panel="sun"]').disabled).toBe(true)
+        expect(document.querySelector('[data-panel="night"]').disabled).toBe(true)
+
+        fireEvent.click(screen.getByRole('button', {name: 'Back to Replay'}))
+        expect(closeDrawer).toHaveBeenCalledOnce()
+    })
+
+    it('opens Daylight for Replay even when fog is enabled', () => {
+        const weather = proxy({
+            snow: {enabled: false},
+            fog: {enabled: true, minHeight: 0, maxHeight: 1000},
+            cloud: {enabled: false, lightEffectEnabled: true},
+        })
+        globalThis.lgs = {settings: {ui: {weather}, unitSystem: proxy({current: 0})}}
+
+        const {container} = render(<WeatherControls returnToReplay={true}/>)
+
+        expect(screen.getByRole('button', {name: 'Daylight'})).not.toBeNull()
+        expect(screen.getByRole('button', {name: 'Night time'})).not.toBeNull()
+        expect(container.querySelector('.weather-settings-tabs')?.dataset.active).toBe('sun')
+    })
+
+    it('keeps the active tab when the day and night mode switches change', () => {
+        const weather = proxy({cloud: {
+            enabled: false,
+            lightEffectEnabled: true,
+            daylightEnabled: true,
+            nightViewEnabled: false,
+        }})
+        globalThis.lgs = {settings: {ui: {weather}, unitSystem: proxy({current: 0})}}
+
+        const {container} = render(<WeatherControls returnToReplay={true}/>)
+        const tabs = container.querySelector('.weather-settings-tabs')
+
+        expect(tabs.dataset.active).toBe('sun')
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Enable night mode'}))
+        expect(weather.cloud.nightViewEnabled).toBe(true)
+        expect(tabs.dataset.active).toBe('sun')
+
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Enable day mode'}))
+        expect(weather.cloud.daylightEnabled).toBe(false)
+        expect(tabs.dataset.active).toBe('sun')
     })
 
     it('persists full fog continuity independently of intensity', async () => {

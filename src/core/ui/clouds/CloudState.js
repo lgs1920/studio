@@ -85,6 +85,42 @@ export const CLOUD_SUNSET_TONES = Object.freeze({
 /** Solar elevation in degrees from astronomical twilight to the zenith. */
 export const SUN_ELEVATION = Object.freeze({min: -18, max: 90})
 
+/** Supported global Moon phase settings, including the clock-driven option. */
+export const CLOUD_MOON_PHASES = Object.freeze([
+    {key: 'auto', label: 'Follow scene time', illumination: null, icon: 'clock'},
+    {key: 'newMoon', label: 'New moon', illumination: 0, icon: 'moon-new'},
+    {key: 'waxingCrescent', label: 'Waxing crescent', illumination: 0.146, icon: 'moon-waxing-crescent'},
+    {key: 'firstQuarter', label: 'First quarter', illumination: 0.5, icon: 'moon-first-quarter'},
+    {key: 'waxingGibbous', label: 'Waxing gibbous', illumination: 0.854, icon: 'moon-waxing-gibbous'},
+    {key: 'fullMoon', label: 'Full moon', illumination: 1, icon: 'moon-full'},
+    {key: 'waningGibbous', label: 'Waning gibbous', illumination: 0.854, icon: 'moon-waning-gibbous'},
+    {key: 'lastQuarter', label: 'Last quarter', illumination: 0.5, icon: 'moon-last-quarter'},
+    {key: 'waningCrescent', label: 'Waning crescent', illumination: 0.146, icon: 'moon-waning-crescent'},
+])
+/** Lookup table used by the cloud shader for manually selected Moon phases. */
+export const CLOUD_MOON_PHASE_ILLUMINATION = Object.freeze(Object.fromEntries(
+    CLOUD_MOON_PHASES.filter(phase => phase.illumination !== null)
+        .map(({key, illumination}) => [key, illumination]),
+))
+
+/** Resolve cloud lighting activation and solar coordinates for one Replay render mode. */
+export const resolveCloudRenderState = (settings, solarPosition = null, replayLightingMode = null) => {
+    const automaticReplay = replayLightingMode === 'auto'
+    const solarElevation = Number(solarPosition?.elevation)
+
+    return {
+        ...settings,
+        sunAzimuth: automaticReplay ? solarPosition?.azimuth ?? settings.sunAzimuth : settings.sunAzimuth,
+        sunElevation: automaticReplay ? solarPosition?.elevation ?? settings.sunElevation : settings.sunElevation,
+        daylightEnabled: automaticReplay || settings.daylightEnabled,
+        nightViewEnabled: automaticReplay
+            ? Number.isFinite(solarElevation) && solarElevation <= 0
+            : settings.nightViewEnabled,
+        layers: settings.enabled ? settings.layers : [],
+        visible: settings.enabled || settings.lightEffectEnabled,
+    }
+}
+
 /** Supported daylight appearance modes and their stable shader identifiers. */
 export const CLOUD_SUN_EFFECT_MODES = Object.freeze({
     sunrise: Object.freeze({label: 'Sunrise', shaderValue: 0, azimuth: 90, elevation: 4}),
@@ -263,6 +299,8 @@ export const makeCloudScene = (name = 'mixed') => {
         auroraIntensity: 0.65,
         auroraLayerCount: 3,
         moonIntensity: 0.5,
+        moonPhase: 'auto',
+        sceneBrightness: 1,
     }
 }
 
@@ -292,9 +330,7 @@ export const normalizeCloudState = (raw = {}) => {
 
     const sunEffectMode = source.sunEffectMode === 'sunrise' ? 'sunrise' : 'sunset'
     const nightViewEnabled = source.nightViewEnabled === true
-    const daylightEnabled = source.daylightEnabled === undefined
-        ? !nightViewEnabled
-        : source.daylightEnabled === true && !nightViewEnabled
+    const daylightEnabled = source.daylightEnabled === undefined ? !nightViewEnabled : source.daylightEnabled === true
 
     return {
         version: 1,
@@ -310,7 +346,7 @@ export const normalizeCloudState = (raw = {}) => {
         daylightEnabled,
         sunEffectMode,
         nightViewEnabled,
-        auroraEnabled: nightViewEnabled && source.auroraEnabled === true,
+        auroraEnabled: source.auroraEnabled === true,
         ...solarSettings(source),
         sunsetTone: Object.hasOwn(CLOUD_SUNSET_TONES, source.sunsetTone) ? source.sunsetTone : defaults.sunsetTone,
         iridescence: clampCloudNumber(source.iridescence, 0, 1, defaults.iridescence),
@@ -320,6 +356,10 @@ export const normalizeCloudState = (raw = {}) => {
         auroraIntensity: clampCloudNumber(source.auroraIntensity, 0, 1, defaults.auroraIntensity),
         auroraLayerCount: Math.round(clampCloudNumber(source.auroraLayerCount, 1, 5, defaults.auroraLayerCount)),
         moonIntensity: clampCloudNumber(source.moonIntensity, 0, 1, defaults.moonIntensity),
+        moonPhase: CLOUD_MOON_PHASES.some(phase => phase.key === source.moonPhase)
+            ? source.moonPhase
+            : defaults.moonPhase,
+        sceneBrightness: clampCloudNumber(source.sceneBrightness, 0, 2, defaults.sceneBrightness),
     }
 }
 

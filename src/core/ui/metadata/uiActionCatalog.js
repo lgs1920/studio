@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-11-03
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 const iconProps = (name, variant = 'regular', extraProps = {}) => Object.freeze({name, variant, ...extraProps})
@@ -86,6 +86,14 @@ export const UI_ACTIONS = Object.freeze({
     },
     openWeatherSettings: {
         label: 'Weather & lighting',
+        icon: iconProps('sun-cloud'),
+    },
+    backToReplay: {
+        label: 'Back to Replay',
+        icon: iconProps('arrow-left'),
+    },
+    openWeatherLighting: {
+        label: 'Open Weather & lighting',
         icon: iconProps('sun-cloud'),
     },
     openReplayTerrainSettings: {
@@ -340,9 +348,21 @@ export const UI_ACTIONS = Object.freeze({
         label: 'Center sun in view',
         icon: iconProps('sun'),
     },
+    northOrientation: {
+        label: 'North orientation',
+        icon: UI_ICONS.compass,
+    },
     enableLightEffect: {
-        label: 'Enable Light effect',
+        label: 'Enable Light effects',
         icon: iconProps('sun'),
+    },
+    enableDayMode: {
+        label: 'Enable day mode',
+        icon: iconProps('sun'),
+    },
+    enableNightMode: {
+        label: 'Enable night mode',
+        icon: iconProps('moon'),
     },
     enableReliefShadows: {
         label: 'Enable relief shadows',

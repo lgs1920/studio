@@ -296,6 +296,7 @@ uniform float u_auroraIntensity;
 uniform float u_auroraColorMode;
 uniform float u_auroraLayerCount;
 uniform float u_lightEffectEnabled;
+uniform float u_lightBrightness;
 uniform vec4 u_a0; uniform vec4 u_b0; uniform vec4 u_c0;
 uniform vec4 u_a1; uniform vec4 u_b1; uniform vec4 u_c1;
 uniform vec4 u_a2; uniform vec4 u_b2; uniform vec4 u_c2;
@@ -305,6 +306,14 @@ uniform vec4 u_a5; uniform vec4 u_b5; uniform vec4 u_c5;
 in vec2 v_textureCoordinates;
 ${cloudDensityShader}
 vec4 bases[6], winds[6], shapes[6];
+// Sunrise and sunset occupy opposite sides of each location's east-west axis.
+float localSolarPhaseAt(vec3 p) {
+  vec3 east = vec3(-p.y, p.x, 0.0);
+  east = length(east) > 0.01 ? normalize(east) : vec3(0.0, 1.0, 0.0);
+  float eastwardSun = dot(u_sun, east);
+  float selectedPhase = mix(eastwardSun, -eastwardSun, u_sunEffectMode);
+  return smoothstep(-0.05, 0.2, selectedPhase);
+}
 void unpackLayers() {
   bases = vec4[6](u_a0, u_a1, u_a2, u_a3, u_a4, u_a5);
   winds = vec4[6](u_b0, u_b1, u_b2, u_b3, u_b4, u_b5);
@@ -419,6 +428,7 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     viewSigma *= exp(-3.1 * dawnPath * (1.0 - smoothstep(0.2, 0.72, rho)));
     float alpha = 1.0 - exp(-rho * viewSigma * ds);
     float sunUp = dot(up, u_sun);
+    float solarPhase = localSolarPhaseAt(p);
     float sun = exp(-rho * SIGMA * min(ds, 280.0) * 0.75)
       * smoothstep(0.0, 0.07, sunUp);
     // Keep ordinary daylight neutral. The optional solar effect only tints the light near dawn and dusk.
@@ -448,7 +458,8 @@ int march(float lo, float hi, vec3 cam, vec3 ray, float jitter, int maxSteps,
     // Elevated clouds remain sunlit beyond the ground terminator.
     float horizonDip = sqrt(2.0 * max(alt, 0.0) / A);
     float lowSun = smoothstep(-0.035, 0.008, sunUp + horizonDip)
-      * (1.0 - smoothstep(0.08, 0.37, sunUp)) * u_daylightEffectEnabled * u_solarIntensity * u_solarCloud;
+      * (1.0 - smoothstep(0.08, 0.37, sunUp)) * solarPhase
+      * u_daylightEffectEnabled * u_solarIntensity * u_solarCloud;
     vec3 directSunColor = mix(vec3(1.0, 0.94, 0.82), selectedSunColor, lowSun * u_solarWarmth);
     vec3 light = ambient + directSunColor * sun * phase;
     float rim = cloudEdge * (1.0 - awayFromSun) + (1.0 - heightFraction) * 0.35;
@@ -781,9 +792,11 @@ void main() {
         float localSunElevation = asin(clamp(dot(terrainUp, u_sun), -1.0, 1.0));
         float horizonDip = acos(clamp(A / (A + max(terrainHeight, 0.0)), 0.0, 1.0));
         float apparentSunElevation = localSunElevation + horizonDip;
+        float localSolarPhase = localSolarPhaseAt(center);
         float localLowSunWindow = u_solarIntensity
           * smoothstep(radians(-12.0), radians(-3.0), apparentSunElevation)
-          * (1.0 - smoothstep(radians(5.0), radians(22.0), apparentSunElevation));
+          * (1.0 - smoothstep(radians(5.0), radians(22.0), apparentSunElevation))
+          * localSolarPhase;
         float localDaylight = smoothstep(radians(-5.0), radians(4.0), apparentSunElevation);
         if (localLowSunWindow > 0.001) {
           float landscapeExposure = mix(0.42, 1.0, smoothstep(0.0, 1600.0, terrainHeight));
@@ -868,7 +881,8 @@ void main() {
     float transmission = max(0.0, 1.0 - cloud.a);
     cloud.rgb += vec3(1.0, 0.92, 0.7) * dawnBeam * (pow(transmission, 0.32) - transmission) * 2.8;
   }
-  out_FragColor = vec4(cloud.rgb + (1.0 - cloud.a) * scene.rgb, scene.a);
+  vec3 compositeColor = (cloud.rgb + (1.0 - cloud.a) * scene.rgb) * u_lightBrightness;
+  out_FragColor = vec4(clamp(compositeColor, 0.0, 1.0), scene.a);
 }
 `;
 

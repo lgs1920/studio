@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-26
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 .weather-settings-drawer {
@@ -67,9 +67,51 @@
     margin: 0;
 }
 
+.cloud-aurora-color-swatch {
+    aspect-ratio: 1;
+    border: 1px solid var(--wa-color-neutral-border-normal);
+    border-radius: 50%;
+    display: inline-block;
+    flex: 0 0 0.875rem;
+    width: 0.875rem;
+
+    &[data-color='green'] {
+        background: var(--wa-color-green-60);
+    }
+
+    &[data-color='redViolet'] {
+        background: var(--wa-color-purple-60);
+    }
+
+    &[data-color='mixed'] {
+        background: linear-gradient(
+            90deg,
+            var(--wa-color-green-60) 0%,
+            var(--wa-color-green-60) 50%,
+            var(--wa-color-purple-60) 50%,
+            var(--wa-color-purple-60) 100%
+        );
+    }
+}
+
+.cloud-aurora-north-button {
+    align-self: flex-end;
+    width: 50%;
+}
+
 .weather-settings-panel {
     flex: 1 1 auto;
     min-height: 0;
+}
+
+.weather-settings-replay-back {
+    align-items: flex-start;
+    display: flex;
+    flex: 0 0 auto;
+}
+
+.weather-settings-select {
+    width: 100%;
 }
 
 .weather-settings-fog-controls {

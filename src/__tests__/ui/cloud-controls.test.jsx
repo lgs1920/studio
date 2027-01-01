@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-27
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {CloudControls, CloudSunControls} from '@Components/MainUI/CloudControls'
@@ -20,7 +20,7 @@ import {
     normalizeCloudState,
 } from '@Core/ui/clouds/CloudState'
 import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
-import {useState} from 'react'
+import {Children, useState} from 'react'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('@awesome.me/webawesome/dist/react', () => {
@@ -54,7 +54,12 @@ vi.mock('@awesome.me/webawesome/dist/react', () => {
         )
     }
     /** Render one native option for the mocked Web Awesome select. */
-    const WaOption = ({value, label, children}) => <option value={value} label={label}>{children}</option>
+    const WaOption = ({value, label, children}) => {
+        const optionChildren = Children.toArray(children)
+        const startIcon = optionChildren.find(child => child?.props?.slot === 'start')
+
+        return <option value={value} label={label} data-start-icon={startIcon?.props?.name}>{children}</option>
+    }
     /** Render a labeled Web Awesome carousel with its configured navigation settings. */
     const WaCarousel = ({
         children, loop, navigation, orientation, 'slides-per-page': slidesPerPage, 'slides-per-move': slidesPerMove,
@@ -153,12 +158,12 @@ const CloudControlsHarness = ({initialCloud}) => {
 }
 
 /** Render solar controls with application cloud-state normalization. */
-const CloudSunControlsHarness = ({initialCloud}) => {
+const CloudSunControlsHarness = ({initialCloud, panel = 'daylight'}) => {
     const [cloud, setCloud] = useState(initialCloud)
     /** Apply each control patch through the application's cloud-state normalizer. */
     const onUpdate = patch => setCloud(currentCloud => normalizeCloudState({...currentCloud, ...patch}))
 
-    return <CloudSunControls cloud={cloud} onUpdate={onUpdate}/>
+    return <CloudSunControls panel={panel} cloud={cloud} onUpdate={onUpdate}/>
 }
 
 describe('cloud controls', () => {
@@ -236,6 +241,7 @@ describe('cloud controls', () => {
     it('renders solar and iridescence controls as separate Sun panel content', () => {
         render(<CloudSunControls cloud={makeCloudScene('fair')} onUpdate={vi.fn()}/>)
 
+        expect(screen.getByRole('checkbox', {name: 'Enable day mode'})).toBeTruthy()
         expect(screen.getByRole('slider', {name: 'Sun azimuth'})).toBeTruthy()
         expect(screen.getByRole('slider', {name: 'Sun elevation'})).toBeTruthy()
         expect(screen.getByRole('combobox', {name: 'Sun effect'}).value).toBe('sunset')
@@ -243,12 +249,27 @@ describe('cloud controls', () => {
         expect(screen.getByRole('slider', {name: 'Cloud iridescence'})).toBeTruthy()
     })
 
-    it('shows aurora controls when Night view is selected', () => {
-        render(<CloudSunControlsHarness initialCloud={makeCloudScene('fair')}/>)
+    it('shows Moon phase and intensity controls with auroras in Night lighting', () => {
+        render(<CloudSunControlsHarness panel="night" initialCloud={makeCloudScene('fair')}/>)
 
-        fireEvent.click(screen.getByRole('checkbox', {name: 'Night view'}))
+        fireEvent.click(screen.getByRole('checkbox', {name: 'Enable night mode'}))
         fireEvent.click(screen.getByRole('checkbox', {name: 'Auroras'}))
 
+        const moonPhaseSelect = screen.getByRole('combobox', {name: 'Moon phase'})
+        expect(moonPhaseSelect).toBeTruthy()
+        expect(Array.from(moonPhaseSelect.options).map(option => option.dataset.startIcon)).toEqual([
+            'clock',
+            'moon-new',
+            'moon-waxing-crescent',
+            'moon-first-quarter',
+            'moon-waxing-gibbous',
+            'moon-full',
+            'moon-waning-gibbous',
+            'moon-last-quarter',
+            'moon-waning-crescent',
+        ])
+        expect(screen.getByRole('slider', {name: 'Moon intensity'})).toBeTruthy()
+        expect(screen.getByRole('slider', {name: 'Scene brightness'})).toBeTruthy()
         expect(screen.getByRole('slider', {name: 'Aurora intensity'})).toBeTruthy()
         expect(screen.queryByRole('combobox', {name: 'Sun effect'})).toBeNull()
     })

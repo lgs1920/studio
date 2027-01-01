@@ -15,7 +15,7 @@
  ******************************************************************************/
 
 import {
-    CLOUD_AURORA_COLOR_MODES, CLOUD_KINDS, CLOUD_QUALITY, CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS,
+    CLOUD_AURORA_COLOR_MODES, CLOUD_KINDS, CLOUD_MOON_PHASES, CLOUD_QUALITY, CLOUD_SCENES, MAX_ACTIVE_CLOUD_LAYERS,
     MAX_TOTAL_CLOUD_LAYERS, SOLAR_FIELDS, SUN_ELEVATION, CLOUD_SUN_EFFECT_MODES, CLOUD_SUNSET_TONES, CLOUD_WIND_DIRECTIONS,
     makeCloudLayer, makeCloudScene,
     nextCloudLayerSeed, normalizeCloudWindDirection, solarPositionForMode, sortCloudLayersByBase,
@@ -23,6 +23,7 @@ import {
 import { resolveCloudControlUnits } from '@Core/ui/clouds/CloudControlUnits'
 import { UI_ACTIONS, UI_ICONS, UI_LABELS } from '@Core/ui/metadata/uiActionCatalog'
 import { INTERNATIONAL } from '@Utils/UnitUtils'
+import {LGS1920_ICON_LIBRARY} from '@Utils/useWebAwesomeKits'
 import {
     WaBadge, WaButton, WaCallout, WaCard, WaCarousel, WaCarouselItem, WaDivider, WaIcon, WaOption, WaSelect, WaSlider,
     WaSwitch, WaTooltip,
@@ -53,6 +54,13 @@ const CLOUD_LAYER_FIELDS = Object.freeze([
 
 /** Lire la valeur sélectionnée dans un événement de formulaire Web Awesome. */
 const getCloudControlValue = event => event?.detail?.value ?? event?.target?.value
+
+/** Return the Web Awesome properties for one Moon phase icon. */
+const getMoonPhaseIconProps = phase => ({
+    name: phase.icon,
+    variant: 'regular',
+    ...(phase.key === 'auto' ? {} : {library: LGS1920_ICON_LIBRARY}),
+})
 
 /** Read one finite numeric value from a cloud control event. */
 const getCloudNumberPatch = (event, key, scale = 1) => {
@@ -150,19 +158,25 @@ const CloudSlider = ({
 }
 
 /** Render a light-mode switch with its visible label inside the control. */
-const CloudLightModeSwitch = ({label, checked, disabled, onChange}) => (
-    <WaSwitch
-        className="cloud-light-section-switch"
-        size="xs"
-        label-at-start
-        width-auto
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-    >
-        {label}
-    </WaSwitch>
-)
+const CloudLightModeSwitch = ({label, checked, disabled, onChange, fullWidth = false}) => {
+    const switchProps = {
+        className: 'cloud-light-section-switch',
+        size: 'xs',
+        checked,
+        disabled,
+        onChange,
+    }
+
+    return fullWidth ? (
+        <WaSwitch {...switchProps} label-at-start>
+            {label}
+        </WaSwitch>
+    ) : (
+        <WaSwitch {...switchProps} label-at-start width-auto>
+            {label}
+        </WaSwitch>
+    )
+}
 
 /** Render an accessible Web Awesome icon button with its matching tooltip. */
 const CloudActionButton = ({
@@ -727,11 +741,16 @@ export const CloudControls = ({cloud, onInput, onUpdate, onCancelInput, unitSyst
     )
 }
 
-/** Render daylight, night-view, aurora, and cloud-iridescence settings. */
-export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdate, onCancelInput, disabled = false}) => {
+/** Render the global Sun/daylight or night-lighting settings for one Weather tab. */
+export const CloudSunControls = ({
+    panel = 'daylight', cloud, waterMask, onFrameSun, onOrientNorth, onInput, onUpdate, onCancelInput,
+    disabled = false,
+}) => {
     const [sunNotice, setSunNotice] = useState('')
+    const [northNotice, setNorthNotice] = useState('')
     const cardinalAzimuth = CLOUD_SUN_EFFECT_MODES[cloud.sunEffectMode].azimuth
     const cardinalAction = cloud.sunEffectMode === 'sunrise' ? UI_ACTIONS.frameSunriseEast : UI_ACTIONS.frameSunsetWest
+    const selectedMoonPhase = CLOUD_MOON_PHASES.find(phase => phase.key === cloud.moonPhase) ?? CLOUD_MOON_PHASES[0]
 
     /** Restore the cardinal bearing without resetting the chosen elevation or palette. */
     const centerCardinalSun = () => {
@@ -740,19 +759,10 @@ export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdat
         setSunNotice(onFrameSun({...cloud, ...patch}))
     }
 
-    /** Keep daylight and night view exclusive, while allowing both to be off. */
+    /** Persist the selected global daylight or night-view switch independently. */
     const setLightMode = (mode, event) => {
         const enabled = event?.target?.checked === true
-        if (!enabled) {
-            onUpdate({[mode === 'daylight' ? 'daylightEnabled' : 'nightViewEnabled']: false})
-            return
-        }
-
-        onUpdate({
-            daylightEnabled: mode === 'daylight',
-            nightViewEnabled: mode === 'night',
-            auroraEnabled: mode === 'night' ? cloud.auroraEnabled : false,
-        })
+        onUpdate({[mode === 'daylight' ? 'daylightEnabled' : 'nightViewEnabled']: enabled})
     }
 
     /** Enable auroras only while night view is active. */
@@ -806,29 +816,35 @@ export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdat
         }
     }
 
+    /** Commit one supported global Moon phase setting. */
+    const setMoonPhase = event => {
+        const phase = getCloudControlValue(event)
+        if (CLOUD_MOON_PHASES.some(candidate => candidate.key === phase)) {
+            onUpdate({moonPhase: phase})
+        }
+    }
+
+    /** Stop an active orbit and restore the map camera's North heading. */
+    const orientMapNorth = async () => {
+        setNorthNotice('')
+        try {
+            setNorthNotice((await onOrientNorth?.()) ?? '')
+        } catch {
+            setNorthNotice('Could not orient the map to North.')
+        }
+    }
+
     return (
         <div className="weather-settings-content cloud-settings-content">
             <WaCard className="weather-settings-card" appearance="plain">
                 <div className="weather-settings-controls">
-                    <section className="cloud-light-mode-section" aria-label="Lighting mode">
-                        <h4 className="cloud-light-section-heading">Lighting mode</h4>
-                        <div className="cloud-light-mode-row">
-                            <CloudLightModeSwitch
-                                label="Daylight effect"
-                                checked={cloud.daylightEnabled}
-                                disabled={disabled}
-                                onChange={event => setLightMode('daylight', event)}
-                            />
-                            <CloudLightModeSwitch
-                                label="Night view"
-                                checked={cloud.nightViewEnabled}
-                                disabled={disabled}
-                                onChange={event => setLightMode('night', event)}
-                            />
-                        </div>
-                    </section>
-                    {(cloud.daylightEnabled || cloud.nightViewEnabled) && <WaDivider className="weather-settings-divider"/>}
-                    {cloud.daylightEnabled && <>
+                    {panel === 'daylight' && <CloudLightModeSwitch
+                        label={UI_ACTIONS.enableDayMode.label}
+                        checked={cloud.daylightEnabled}
+                        disabled={disabled}
+                        onChange={event => setLightMode('daylight', event)}
+                    />}
+                    {panel === 'daylight' && cloud.daylightEnabled && <>
                         <section className="cloud-light-section" aria-label="Sun and daylight effects">
                             <h4 className="cloud-light-section-heading">Sun and daylight effects</h4>
                             <CloudSlider
@@ -954,9 +970,40 @@ export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdat
                             </span>}
                         </section>
                     </>}
-                    {cloud.nightViewEnabled && <>
+                    {panel === 'night' && <CloudLightModeSwitch
+                        label={UI_ACTIONS.enableNightMode.label}
+                        checked={cloud.nightViewEnabled}
+                        disabled={disabled}
+                        onChange={event => setLightMode('night', event)}
+                    />}
+                    {panel === 'night' && cloud.nightViewEnabled && <>
                         <section className="cloud-light-section" aria-label="Night lighting">
                             <h4 className="cloud-light-section-heading">Night lighting</h4>
+                            <WaSelect
+                                label="Moon phase"
+                                label-at-start
+                                value={cloud.moonPhase}
+                                disabled={disabled}
+                                onChange={setMoonPhase}
+                            >
+                                <WaIcon
+                                    slot="start"
+                                    {...getMoonPhaseIconProps(selectedMoonPhase)}
+                                    aria-hidden="true"
+                                />
+                                {CLOUD_MOON_PHASES.map(phase => <WaOption
+                                    key={phase.key}
+                                    value={phase.key}
+                                    label={phase.label}
+                                >
+                                    <WaIcon
+                                        slot="start"
+                                        {...getMoonPhaseIconProps(phase)}
+                                        aria-hidden="true"
+                                    />
+                                    {phase.label}
+                                </WaOption>)}
+                            </WaSelect>
                             <CloudSlider
                                 label="Moon intensity"
                                 value={Math.round(cloud.moonIntensity * 100)}
@@ -969,6 +1016,18 @@ export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdat
                                 onChange={setNumericSetting('moonIntensity', 100)}
                                 onCancelInput={onCancelInput}
                             />
+                            <CloudSlider
+                                label="Scene brightness"
+                                value={Math.round(cloud.sceneBrightness * 100)}
+                                minimum={0}
+                                maximum={200}
+                                step={1}
+                                unit="%"
+                                disabled={disabled}
+                                onInput={previewSetting('sceneBrightness', 100)}
+                                onChange={setNumericSetting('sceneBrightness', 100)}
+                                onCancelInput={onCancelInput}
+                            />
                             <WaDivider className="weather-settings-divider"/>
                             <section className="cloud-light-section" aria-label="Auroras">
                                 <CloudLightModeSwitch
@@ -976,6 +1035,7 @@ export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdat
                                     checked={cloud.auroraEnabled}
                                     disabled={disabled}
                                     onChange={setAuroraEnabled}
+                                    fullWidth
                                 />
                                 {cloud.auroraEnabled && <>
                                     <CloudSlider
@@ -1009,10 +1069,38 @@ export const CloudSunControls = ({cloud, waterMask, onFrameSun, onInput, onUpdat
                                         disabled={disabled}
                                         onChange={setAuroraColor}
                                     >
+                                        <span
+                                            slot="start"
+                                            className="cloud-aurora-color-swatch"
+                                            data-color={cloud.auroraColor}
+                                            aria-hidden="true"
+                                        />
                                         {Object.entries(CLOUD_AURORA_COLOR_MODES).map(([color, {label}]) => (
-                                            <WaOption key={color} value={color}>{label}</WaOption>
+                                            <WaOption key={color} value={color} label={label}>
+                                                <span
+                                                    slot="start"
+                                                    className="cloud-aurora-color-swatch"
+                                                    data-color={color}
+                                                    aria-hidden="true"
+                                                />
+                                                {label}
+                                            </WaOption>
                                         ))}
                                     </WaSelect>
+                                    {onOrientNorth && <>
+                                        <WaButton
+                                            className="cloud-aurora-north-button"
+                                            size="s"
+                                            appearance="outlined"
+                                            disabled={disabled}
+                                            aria-label={UI_ACTIONS.northOrientation.label}
+                                            onClick={orientMapNorth}
+                                        >
+                                            <WaIcon slot="start" {...UI_ACTIONS.northOrientation.icon}/>
+                                            {UI_ACTIONS.northOrientation.label}
+                                        </WaButton>
+                                        {northNotice && <span role="status">{northNotice}</span>}
+                                    </>}
                                 </>}
                             </section>
                         </section>

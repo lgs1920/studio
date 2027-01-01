@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-31
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {Cartesian2, Math as CesiumMath, SceneMode} from 'cesium'
@@ -46,5 +46,33 @@ export const frameSun = (scene, manager, cloud) => {
     if (ray && scene.globe?.pick(ray, scene)) {
         return 'Terrain blocks the sun. Raise Sun elevation and center again.'
     }
+    return ''
+}
+
+/** Restore a stationary map camera's heading to North after stopping an active orbit. */
+export const orientCameraNorth = async (scene, manager) => {
+    let camera = scene?.camera
+    if (!camera) return 'The camera is unavailable.'
+    if (isCameraOwnedByReplay(camera) || isReplayVideoPreparationActive()) {
+        return 'Return to the normal map view to orient North.'
+    }
+    if (manager?.isFlying?.()) return 'Wait for the camera to stop flying to orient North.'
+
+    if (manager?.isRotating?.()) {
+        if (typeof manager.stopRotate !== 'function') return 'Stop Orbit before orienting North.'
+        await manager.stopRotate()
+        camera = scene?.camera
+        if (!camera) return 'The camera is unavailable.'
+    }
+
+    camera.setView({
+        orientation: {
+            heading: 0,
+            pitch: camera.pitch,
+            roll: 0,
+        },
+    })
+    manager?.syncPositionInformation?.({skipTargetPick: true})
+    scene.requestRender?.()
     return ''
 }
