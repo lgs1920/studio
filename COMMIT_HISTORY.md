@@ -6636,3 +6636,23 @@
 ## 2027-01-01 — [`feat: add Replay lighting modes and departure time controls`](https://github.com/lgs1920/studio/commit/0c30c285f868100555698241af3de884ecd87428)
 
 - Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: add global solar previews and lighting controls`](https://github.com/lgs1920/studio/commit/9bee1b144df96141486f047b6fd04156eedf6ce0)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: add camera pivot positioning controls`](https://github.com/lgs1920/studio/commit/80c1ae22ca1bdfd4984da4d9372340aeb7580492)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: expand weather lighting previews`](https://github.com/lgs1920/studio/commit/23633416572c4fb237503e2a1d8a420b9519f775)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`chore: update project dependencies`](https://github.com/lgs1920/studio/commit/5da33ece66d7907721a6f5a092be004cb5f791e8)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/a8313a105395cf10f85d57018926b7c05f0e88f9)
+
+- Recorded automatically from Git history.
