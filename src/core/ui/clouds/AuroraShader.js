@@ -8,11 +8,24 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-01
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
+
+/** Vertical sky-coordinate lift for alternating aurora layers. */
+export const AURORA_CURTAIN_LAYER_LIFT = 0.45
+
+/** Return the vertical shader-space lift assigned to alternating aurora layers. */
+export const getAuroraCurtainLayerLift = layerIndex => Number.isInteger(layerIndex)
+    && layerIndex >= 0
+    && layerIndex % 2 === 0
+    ? AURORA_CURTAIN_LAYER_LIFT
+    : 0
+
+const elevatedCurtainLift = getAuroraCurtainLayerLift(0).toFixed(2)
+const lowerCurtainLift = getAuroraCurtainLayerLift(1).toFixed(2)
 
 /** GLSL function source for animated, north-facing auroral curtains. */
 export const auroraShader = `
@@ -34,6 +47,10 @@ float auroraEdgeFold(float position, float time, float layer) {
   float fold = x + 0.85 * bend + 0.34 * sin(1.6 * x - pulse * 0.71);
   float ripple = sin(2.6 * fold + 0.6 * sin(pulse * 1.3 - x));
   return radians(1.65) * sin(fold) + radians(0.55) * ripple;
+}
+
+float auroraCurtainLift(float layer) {
+  return mod(layer, 2.0) < 0.5 ? ${elevatedCurtainLift} : ${lowerCurtainLift};
 }
 
 vec3 auroraSkyRadiance(vec3 ray, vec3 cameraUp, float viewElevation) {
@@ -86,6 +103,7 @@ vec3 auroraSkyRadiance(vec3 ray, vec3 cameraUp, float viewElevation) {
     // Let the low folds dip behind the skyline. Scene depth clips them at the actual ridge.
     float valley = x - 0.12 * cos(phase) - drift;
     base -= (0.055 + 0.19 * exp(-valley * valley / 0.16)) * exp(-0.75 * layer);
+    base += auroraCurtainLift(layer);
     // Project the near and far sides of a returning fold onto the same sky ray.
     float turn = 0.19 + 0.23 * sin(phase) + 0.055 * sin(phase + auroraTime * 0.12);
     float inward = turn - side * x;
