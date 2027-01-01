@@ -6624,3 +6624,15 @@
 ## 2027-01-01 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/b73407cc92d7598e9a44fb2b143a3c2dba1f78b2)
 
 - Recorded automatically from Git history.
+
+## 2027-01-01 — [`docs: remove completed cloud TODO note`](https://github.com/lgs1920/studio/commit/48fe330d990b8938fe91c6e1cc5ddebea7bab14d)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`fix: prevent overflow in slider label columns`](https://github.com/lgs1920/studio/commit/b6c9fb3f63e77cf4a22259848a4cf1f6f186ca47)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: add Replay lighting modes and departure time controls`](https://github.com/lgs1920/studio/commit/0c30c285f868100555698241af3de884ecd87428)
+
+- Recorded automatically from Git history.
