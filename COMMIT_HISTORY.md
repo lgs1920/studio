@@ -6656,3 +6656,23 @@
 ## 2027-01-01 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/a8313a105395cf10f85d57018926b7c05f0e88f9)
 
 - Recorded automatically from Git history.
+
+## 2027-01-01 — [`fix: apply manual Moon position to replay lighting`](https://github.com/lgs1920/studio/commit/8479d3fb3de5a5131c540b0d39518417fda14324)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: configure GPU quality during camera motion`](https://github.com/lgs1920/studio/commit/095e04e1b783875bcd43d5b9e4383f3840214568)
+
+- Recorded automatically from Git history.
+
+## 2027-01-01 — [`feat: add draggable camera pivot controls`](https://github.com/lgs1920/studio/commit/06b38bf58634ee4c0af2c0d459c3a773e633549c)
+
+- Recorded automatically from Git history.
+
+## 2027-01-02 — [`style: refine GPU settings controls`](https://github.com/lgs1920/studio/commit/5bf7bf104f7be0d61aa588d9e81bc8c330338e43)
+
+- Recorded automatically from Git history.
+
+## 2027-01-02 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/929d4c92cdaf57cfa2933ef7f733e76a1da72ef1)
+
+- Recorded automatically from Git history.
