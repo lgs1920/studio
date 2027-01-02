@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2027-01-01
+ * Last modified: 2027-01-02
  *
  *
  * Copyright © 2027 LGS1920
@@ -22,9 +22,9 @@ vi.mock('@awesome.me/webawesome/dist/react', async () => {
     const React = await import('react')
     const {createComponent} = await import('../../../../node_modules/@lit/react/create-component.js')
     const components = {}
-    for (const name of ['divider', 'icon', 'slider', 'switch']) {
+    for (const name of ['divider', 'icon', 'radio', 'radio-group', 'slider', 'switch', 'tooltip']) {
         const {default: elementClass} = await import(`../../../../node_modules/@awesome.me/webawesome/dist/components/${name}/${name}.js`)
-        const componentName = `Wa${name[0].toUpperCase()}${name.slice(1)}`
+        const componentName = `Wa${name.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join('')}`
         components[componentName] = createComponent({react: React, tagName: `wa-${name}`, elementClass})
     }
     return components
@@ -59,50 +59,71 @@ afterEach(() => {
 })
 
 describe('GPU settings controls', () => {
-    it('shows marked sharpness and terrain sliders with value tooltips', () => {
+    it('shows explicit GPU labels, descriptions, and marked sliders', () => {
         const {container} = render(<GpuSettings/>)
-        const [sharpness, terrain, motionTerrain] = container.querySelectorAll('wa-slider')
+        const mapResolution = container.querySelector('wa-radio-group')
+        const resolutionChoices = [...mapResolution.querySelectorAll('wa-radio')]
+        const [terrain, motionTerrain] = container.querySelectorAll('wa-slider')
         const [orbitSwitch, msaaSwitch, shadowsSwitch] = container.querySelectorAll('wa-switch')
-        const sharpnessLabels = sharpness.nextElementSibling
+        const tooltips = [...container.querySelectorAll('wa-tooltip')]
 
-        expect(container.querySelector('[slot="summary"]').textContent.trim()).toBe('GPU Load Settings')
-        expect(sharpness.label).toBe('Map background sharpness')
-        expect(sharpness.min).toBe(1)
-        expect(sharpness.max).toBe(2)
-        expect(sharpness.step).toBe(1)
-        expect(sharpness.withMarkers).toBe(true)
-        expect(sharpness.withTooltip).toBe(true)
-        expect(sharpness.valueFormatter(1)).toBe('Low')
-        expect(sharpness.valueFormatter(2)).toBe('Standard')
-        expect([...sharpnessLabels.children].map(element => element.textContent)).toEqual(['Low', 'Standard'])
+        expect(container.querySelector('[slot="summary"]').textContent.trim()).toBe('GPU rendering settings')
+        expect(mapResolution.label).toBe('Map resolution')
+        expect(mapResolution.size).toBe('s')
+        expect(mapResolution.classList.contains('gpu-map-resolution-control')).toBe(true)
+        expect(mapResolution.hasAttribute('label-at-start')).toBe(true)
+        expect(mapResolution.orientation).toBe('horizontal')
+        expect(mapResolution.value).toBe('2')
+        expect(resolutionChoices.map(choice => choice.value)).toEqual(['1', '2'])
+        expect(resolutionChoices.map(choice => choice.appearance)).toEqual(['button', 'button'])
+        expect(resolutionChoices.map(choice => choice.textContent.trim())).toEqual(['Low', 'Standard'])
+        expect(container.querySelector('h3').textContent).toBe('During camera movement')
 
-        expect(terrain.label).toBe('Terrain quality')
+        expect(terrain.label).toBe('Terrain detail')
         expect(terrain.withMarkers).toBe(true)
         expect(terrain.withTooltip).toBe(true)
         expect(terrain.valueFormatter(0)).toBe('Low')
         expect(terrain.valueFormatter(1)).toBe('Medium')
         expect(terrain.valueFormatter(2)).toBe('High')
-        expect(terrain.hint).toBe('This is the terrain quality outside continuous camera movement.')
-        expect(motionTerrain.label).toBe('Terrain quality during camera movement')
+        expect(motionTerrain.label).toBe('Terrain detail')
         expect(motionTerrain.valueFormatter(0)).toBe('Low')
         expect(motionTerrain.valueFormatter(1)).toBe('Medium')
         expect(motionTerrain.valueFormatter(2)).toBe('High')
-        expect(motionTerrain.hint).toBe('Applies during rotation and panorama.')
-        expect(orbitSwitch.textContent).toContain('Use Low sharpness during orbit')
+        expect(orbitSwitch.size).toBe('xs')
+        expect(orbitSwitch.hasAttribute('label-at-start')).toBe(true)
+        expect(orbitSwitch.hasAttribute('width-auto')).toBe(false)
+        expect(orbitSwitch.textContent).toContain('Reduce resolution')
         expect(msaaSwitch.checked).toBe(true)
-        expect(msaaSwitch.textContent).toContain('Reduce MSAA during continuous movement')
-        expect(msaaSwitch.hint).toBe('Applies during rotation and panorama.')
+        expect(msaaSwitch.size).toBe('xs')
+        expect(msaaSwitch.hasAttribute('label-at-start')).toBe(true)
+        expect(msaaSwitch.hasAttribute('width-auto')).toBe(false)
+        expect(msaaSwitch.textContent).toContain('Reduce antialiasing')
         expect(shadowsSwitch.checked).toBe(true)
-        expect(shadowsSwitch.textContent).toContain('Disable shadows during continuous movement')
-        expect(shadowsSwitch.hint).toBe('Applies during rotation and panorama.')
+        expect(shadowsSwitch.size).toBe('xs')
+        expect(shadowsSwitch.hasAttribute('label-at-start')).toBe(true)
+        expect(shadowsSwitch.hasAttribute('width-auto')).toBe(false)
+        expect(shadowsSwitch.textContent).toContain('Disable shadows')
+        expect([mapResolution, terrain, motionTerrain, orbitSwitch, msaaSwitch, shadowsSwitch]
+            .every(control => !control.hint)).toBe(true)
+        expect(tooltips).toHaveLength(6)
+        expect(tooltips.map(tooltip => tooltip.for)).toEqual([
+            'gpu-map-resolution',
+            'gpu-terrain-detail',
+            'gpu-reduce-map-resolution-during-orbit',
+            'gpu-terrain-detail-during-camera-movement',
+            'gpu-reduce-msaa-during-camera-movement',
+            'gpu-disable-shadows-during-camera-movement',
+        ])
+        expect(tooltips.every(tooltip => tooltip.textContent.trim().length > 0)).toBe(true)
     })
 
     it('persists each selection and reapplies the active map settings', async () => {
         const {container} = render(<GpuSettings/>)
-        const [sharpness, terrain, motionTerrain] = container.querySelectorAll('wa-slider')
+        const mapResolution = container.querySelector('wa-radio-group')
+        const [terrain, motionTerrain] = container.querySelectorAll('wa-slider')
         const [orbitSwitch, msaaSwitch, shadowsSwitch] = container.querySelectorAll('wa-switch')
 
-        await act(async () => { fireEvent.change(sharpness, {target: {value: '1'}}) })
+        await act(async () => { fireEvent.change(mapResolution, {target: {value: '1'}}) })
         expect(lgs.settings.app.gpu.mapResolutionScale).toBe(1)
         expect(applyGpuSettings).toHaveBeenCalledOnce()
 

@@ -8,22 +8,30 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-13
- * Last modified: 2027-01-01
+ * Last modified: 2027-01-02
  *
  *
  * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {
-    formatMapResolutionScale,
     formatTerrainQuality,
     normalizeGpuRenderingSettings,
     terrainQualityFromSliderPosition,
     terrainQualityToSliderPosition,
 } from '@Core/ui/GpuRenderingSettings'
 import { UI_ICONS } from '@Core/ui/metadata/uiActionCatalog'
-import { WaDivider, WaIcon, WaSlider, WaSwitch } from '@awesome.me/webawesome/dist/react'
+import {
+    WaDivider,
+    WaIcon,
+    WaRadio,
+    WaRadioGroup,
+    WaSlider,
+    WaSwitch,
+    WaTooltip,
+} from '@awesome.me/webawesome/dist/react'
 import { useSnapshot } from 'valtio'
+import './GpuSettings.css'
 
 /** Render and persist GPU preferences for the visible Cesium map. */
 export const GpuSettings = () => {
@@ -33,7 +41,7 @@ export const GpuSettings = () => {
     /** Apply changed preferences to the active main map. */
     const applyGpuSettings = () => globalThis.__?.ui?.cameraManager?.applyGpuSettings?.()
 
-    /** Persist the selected sharpness level and apply it immediately. */
+    /** Persist the selected map render scale and apply it immediately. */
     const changeMapResolution = event => {
         $gpu.mapResolutionScale = Number(event.target.value)
         applyGpuSettings()
@@ -51,7 +59,7 @@ export const GpuSettings = () => {
         applyGpuSettings()
     }
 
-    /** Persist the orbit sharpness preference and update the active map. */
+    /** Persist whether map resolution is reduced during orbit and apply it immediately. */
     const changeOrbitResolution = event => {
         $gpu.reduceMapResolutionDuringOrbit = event.target.checked
         applyGpuSettings()
@@ -74,49 +82,63 @@ export const GpuSettings = () => {
             <span slot="summary">
                 <WaIcon {...UI_ICONS.gpuLoad}/>
                 {' '}
-                {'GPU Load Settings'}
+                {'GPU rendering settings'}
             </span>
             <WaDivider/>
             <div className="wa-stack">
-                <div>
-                    <WaSlider label="Map background sharpness" label-at-start size="s"
-                              min={1} max={2} step={1} value={gpu.mapResolutionScale}
-                              withMarkers withTooltip valueFormatter={formatMapResolutionScale}
-                              onChange={changeMapResolution}/>
-                    <div aria-hidden="true" style={{display: 'flex', justifyContent: 'space-between'}}>
-                        <span>{'Low'}</span>
-                        <span>{'Standard'}</span>
-                    </div>
-                </div>
-                <WaSwitch size="s" label-at-start width-auto
-                          checked={gpu.reduceMapResolutionDuringOrbit}
-                          onChange={changeOrbitResolution}>
-                    {'Use Low sharpness during orbit'}
-                </WaSwitch>
-                <WaSlider label="Terrain quality" label-at-start size="s"
-                          hint="This is the terrain quality outside continuous camera movement."
+                <WaRadioGroup id="gpu-map-resolution" className="gpu-map-resolution-control"
+                              label="Map resolution" label-at-start
+                              orientation="horizontal" size="s" value={String(gpu.mapResolutionScale)}
+                              onChange={changeMapResolution}>
+                    <WaRadio appearance="button" value="1">{'Low'}</WaRadio>
+                    <WaRadio appearance="button" value="2">{'Standard'}</WaRadio>
+                </WaRadioGroup>
+                <WaTooltip for="gpu-map-resolution" placement="top">
+                    {'Sets the Cesium map render scale. Low renders at 1×; Standard renders at 2× and uses more GPU resources.'}
+                </WaTooltip>
+                <WaSlider id="gpu-terrain-detail" label="Terrain detail" label-at-start size="s"
                           min={0} max={2} step={1}
                           value={terrainQualityToSliderPosition(gpu.terrainQuality)}
                           withMarkers withTooltip valueFormatter={formatTerrainQuality}
                           onChange={changeTerrainQuality}/>
-                <WaSlider label="Terrain quality during camera movement" label-at-start size="s"
-                          hint="Applies during rotation and panorama."
+                <WaTooltip for="gpu-terrain-detail" placement="top">
+                    {'Sets terrain detail outside continuous camera movement. Higher detail displays smaller terrain features and uses more GPU resources.'}
+                </WaTooltip>
+                <WaDivider/>
+                <h3 className="wa-heading-s">{'During camera movement'}</h3>
+                <WaSwitch id="gpu-reduce-map-resolution-during-orbit" size="xs" label-at-start
+                          checked={gpu.reduceMapResolutionDuringOrbit}
+                          onChange={changeOrbitResolution}>
+                    {'Reduce resolution'}
+                </WaSwitch>
+                <WaTooltip for="gpu-reduce-map-resolution-during-orbit" placement="top">
+                    {'Temporarily uses the Low map resolution while the map rotates to reduce GPU load.'}
+                </WaTooltip>
+                <WaSlider id="gpu-terrain-detail-during-camera-movement"
+                          label="Terrain detail" label-at-start size="s"
                           min={0} max={2} step={1}
                           value={terrainQualityToSliderPosition(gpu.terrainQualityDuringContinuousCameraMotion)}
                           withMarkers withTooltip valueFormatter={formatTerrainQuality}
                           onChange={changeContinuousCameraTerrainQuality}/>
-                <WaSwitch size="s" label-at-start width-auto
-                          hint="Applies during rotation and panorama."
+                <WaTooltip for="gpu-terrain-detail-during-camera-movement" placement="top">
+                    {'Sets terrain detail while the camera moves continuously. Lower detail can reduce GPU work during movement.'}
+                </WaTooltip>
+                <WaSwitch id="gpu-reduce-msaa-during-camera-movement" size="xs" label-at-start
                           checked={gpu.reduceMsaaDuringContinuousCameraMotion}
                           onChange={changeContinuousCameraMsaa}>
-                    {'Reduce MSAA during continuous movement'}
+                    {'Reduce antialiasing'}
                 </WaSwitch>
-                <WaSwitch size="s" label-at-start width-auto
-                          hint="Applies during rotation and panorama."
+                <WaTooltip for="gpu-reduce-msaa-during-camera-movement" placement="top">
+                    {'Temporarily reduces multisample antialiasing (MSAA) during continuous camera movement to lower GPU load.'}
+                </WaTooltip>
+                <WaSwitch id="gpu-disable-shadows-during-camera-movement" size="xs" label-at-start
                           checked={gpu.disableShadowsDuringContinuousCameraMotion}
                           onChange={changeContinuousCameraShadows}>
-                    {'Disable shadows during continuous movement'}
+                    {'Disable shadows'}
                 </WaSwitch>
+                <WaTooltip for="gpu-disable-shadows-during-camera-movement" placement="top">
+                    {'Temporarily turns off scene shadows during continuous camera movement to lower GPU load.'}
+                </WaTooltip>
             </div>
         </>
     )

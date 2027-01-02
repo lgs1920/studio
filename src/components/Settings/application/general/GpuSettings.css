@@ -1,0 +1,21 @@
+/*******************************************************************************
+ *
+ * This file is part of the LGS1920/studio project.
+ *
+ * File: GpuSettings.css
+ *
+ * Author : LGS1920 Team
+ * email: studio@lgs1920.fr
+ *
+ * Created on: 2027-01-02
+ * Last modified: 2027-01-02
+ *
+ *
+ * Copyright © 2027 LGS1920
+ ******************************************************************************/
+
+.gpu-map-resolution-control {
+    &::part(form-control-label) {
+        font-size: var(--lgs-font-size);
+    }
+}
