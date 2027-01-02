@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-16
- * Last modified: 2027-01-01
+ * Last modified: 2027-01-02
  *
  *
  * Copyright © 2027 LGS1920
@@ -310,6 +310,17 @@ describe('JourneyReplayCesiumRenderer', () => {
         expect(targetPostProcessStages.add).toHaveBeenCalledTimes(1)
         expect(targetStages[0].uniforms.nightIntensity()).toBe(0.68)
         expect(targetStages[0].uniforms.beamIntensity()).toBe(0.92)
+        const targetCursor = targetDataSources.getByName('replay#journey#gpx')[0]?.entities.values
+            .find(entity => String(entity.id).endsWith('#cursor'))
+        const markerColor = propertyValue(targetCursor?.point?.color)
+        const traceColor = targetStages[0].uniforms.traceFillColor()
+        const markerOutlineColor = propertyValue(targetCursor?.point?.outlineColor)
+        const replayOverlayColors = targetStages[0].uniforms.replayOverlayColors()
+            .slice(0, targetStages[0].uniforms.replayOverlayColorCount())
+        expect(markerColor.red).toBeCloseTo(traceColor.red)
+        expect(markerColor.green).toBeCloseTo(traceColor.green)
+        expect(markerColor.blue).toBeCloseTo(traceColor.blue)
+        expect(replayOverlayColors.some(color => Color.equals(color, markerOutlineColor))).toBe(true)
         expect(mainPostProcessStages.add).not.toHaveBeenCalled()
 
         renderer.clear()

@@ -8,7 +8,7 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-12-30
- * Last modified: 2027-01-01
+ * Last modified: 2027-01-02
  *
  *
  * Copyright © 2027 LGS1920
@@ -17,7 +17,8 @@
 import {JourneyReplayNightLighting} from '@Core/ui/replay/JourneyReplayNightLighting'
 import {resolveJourneyReplaySkyState} from '@Core/ui/replay/JourneyReplayMoonPhase'
 import {
-    Cartesian2, Cartesian3, Material, PointPrimitiveCollection, PolylineCollection, SceneTransforms,
+    Cartesian2, Cartesian3, Color, HeightReference, HorizontalOrigin, Material, NearFarScalar, PointPrimitiveCollection,
+    Intersect, PolylineCollection, SceneTransforms, VerticalOrigin,
 } from 'cesium'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
@@ -93,6 +94,7 @@ const makeReplayWeatherSettings = (cloud = {}) => ({
 describe('JourneyReplayNightLighting', () => {
     afterEach(() => {
         vi.restoreAllMocks()
+        vi.unstubAllGlobals()
     })
 
     it('projects one metre-based soft spotlight and removes it when global light effects are disabled', () => {
@@ -130,6 +132,19 @@ describe('JourneyReplayNightLighting', () => {
         const [stage] = postProcessStages.stages
         expect(stage.uniforms.nightIntensity()).toBe(0.7)
         expect(stage.uniforms.beamIntensity()).toBe(0.8)
+        expect(stage.uniforms.poiLightEnabled()).toBe(0)
+        expect(stage.uniforms.poiLightCenter().x).toBe(-2)
+        expect(stage.uniforms.poiLightCenter().y).toBe(-2)
+        expect(stage.uniforms.poiLightSweepStart().x).toBe(-2)
+        expect(stage.uniforms.poiLightSweepStart().y).toBe(-2)
+        expect(stage.uniforms.poiLightSweepEnd().x).toBe(-2)
+        expect(stage.uniforms.poiLightSweepEnd().y).toBe(-2)
+        expect(stage.uniforms.poiLightDiameter()).toBe(1)
+        expect(stage.uniforms.poiSweepProgress()).toBe(0)
+        expect(stage.uniforms.poiSweepDirection()).toBe(1)
+        Object.entries(stage.uniforms).forEach(([uniformName, uniform]) => {
+            expect(uniform, `${uniformName} uniform`).not.toThrow()
+        })
         const lightCenter = stage.uniforms.lightCenter()
         const lightEast = stage.uniforms.lightEast()
         const lightNorth = stage.uniforms.lightNorth()
@@ -142,7 +157,11 @@ describe('JourneyReplayNightLighting', () => {
         expect(projectionIndex).toBe(3)
         expect(stage.fragmentShader).toContain('smoothstep(0.52, 1.0, distanceFromLight)')
         expect(stage.fragmentShader).toContain('litColor += sceneColor.rgb * beam * 2')
-        expect(stage.fragmentShader).toContain('litColor += vec3(1.0) * beam * 0.18')
+        expect(stage.fragmentShader).not.toContain('litColor += vec3(1.0) * beam')
+        expect(stage.fragmentShader).toContain('poiColorPreservationMask(sceneColor.rgb)')
+        expect(stage.fragmentShader).toContain('float traceColorMask = replayOverlayColorMaskFor(sceneColor.rgb)')
+        expect(stage.fragmentShader).toContain('traceColorMaskFor(sourceColor, traceFillColor.rgb)')
+        expect(stage.fragmentShader).not.toContain('mix(litColor, vec3(1.0), traceLight)')
 
         expect(lighting.update({
             settings: {},
@@ -186,6 +205,193 @@ describe('JourneyReplayNightLighting', () => {
         expect(stage.uniforms.nightIntensity()).toBe(1)
         expect(stage.uniforms.beamIntensity()).toBe(0)
         expect(stage.fragmentShader).toContain('sceneColor.rgb * (1.0 - effectiveNightIntensity + moonLight)')
+    })
+
+    it('keeps POI, marker, and trace source colors unchanged under night lighting', () => {
+        const poi = {
+            id: 'poi-color-mask',
+            color: '#ff00aa',
+            bgColor: '#24a8d1',
+            borderColor: '#132c80',
+            longitude: 2,
+            latitude: 48,
+            image: {width: 32, height: 40},
+        }
+        const entity = {
+            id: poi.id,
+            show: true,
+            isShowing: true,
+            position: Cartesian3.fromDegrees(poi.longitude, poi.latitude, 0),
+            billboard: {
+                show: true,
+                width: 32,
+                height: 40,
+                scale: 1,
+                pixelOffset: new Cartesian2(8, -4),
+                pixelOffsetScaleByDistance: new NearFarScalar(0, 0.5, 2000, 1),
+                horizontalOrigin: HorizontalOrigin.CENTER,
+                verticalOrigin: VerticalOrigin.CENTER,
+                heightReference: HeightReference.CLAMP_TO_GROUND,
+            },
+        }
+        const canvas = {
+            width: 400,
+            height: 200,
+            clientWidth: 400,
+            clientHeight: 200,
+            ownerDocument: {
+                documentElement: {},
+                defaultView: {
+                    getComputedStyle: () => ({
+                        fontSize: '16px',
+                        getPropertyValue: property => property === '--poi-reduce-dimension' ? '40px' : '',
+                    }),
+                },
+            },
+        }
+        const viewer = {
+            canvas,
+            clock: {currentTime: {}},
+            camera: {positionWC: Cartesian3.fromDegrees(poi.longitude, poi.latitude, 1000)},
+            entities: {getById: id => id === poi.id ? entity : null},
+        }
+        const scene = {
+            canvas,
+            globe: {getHeight: vi.fn(() => 0)},
+            postProcessStages: makePostProcessStages(),
+        }
+        const poiManager = {list: new Map([[poi.id, poi]])}
+        vi.stubGlobal('lgs', {stores: {replay: {nearbyPois: [{poi}]}}})
+        vi.stubGlobal('__', {ui: {poiManager}})
+        vi.spyOn(SceneTransforms, 'worldToDrawingBufferCoordinates').mockImplementation(
+            (_scene, _position, result) => Cartesian2.clone(new Cartesian2(100, 50), result),
+        )
+
+        const lighting = new JourneyReplayNightLighting(scene)
+        lighting.update({
+            settings: {intensity: 80, beamIntensity: 100, traceBrightness: 75},
+            sample: {longitude: poi.longitude, latitude: poi.latitude},
+            traceColor: Color.fromCssColorString('#ff6a00'),
+            viewer,
+            getPOILight: () => ({
+                poi,
+                entity,
+                expanded: false,
+                progress: 0.5,
+                direction: -1,
+                renderPixelScale: 1,
+            }),
+            replayOverlayColors: [Color.WHITE, Color.WHITE, Color.RED],
+            weather: makeReplayWeatherSettings({nightViewEnabled: true, sceneBrightness: 1.8}),
+        })
+
+        const [stage] = scene.postProcessStages.stages
+        expect(stage.uniforms.poiColorRegionCount()).toBe(3)
+        expect(stage.uniforms.poiColorRegionBounds()[0].x).toBeCloseTo((106 - 18) / 400)
+        expect(stage.uniforms.poiColorRegionBounds()[0].y).toBeCloseTo((200 - 69) / 200)
+        expect(stage.uniforms.poiColorRegionValues().slice(0, 3).map(color => color.toCssColorString())).toEqual([
+            'rgb(255,0,170)',
+            'rgb(19,44,128)',
+            'rgb(36,168,209)',
+        ])
+        expect(stage.uniforms.poiLightEnabled()).toBe(1)
+        expect(stage.uniforms.poiLightExpanded()).toBe(0)
+        expect(stage.uniforms.poiLightCenter().x).toBeCloseTo(0.265)
+        expect(stage.uniforms.poiLightCenter().y).toBeCloseTo(0.765)
+        expect(stage.uniforms.poiLightDiameter()).toBeCloseTo(32)
+        expect(stage.uniforms.poiSweepProgress()).toBe(0.5)
+        expect(stage.uniforms.poiSweepDirection()).toBe(-1)
+        expect(stage.uniforms.replayOverlayColorCount()).toBe(2)
+        expect(stage.uniforms.replayOverlayColors().slice(0, 2).map(color => color.toCssColorString())).toEqual([
+            'rgb(255,255,255)',
+            'rgb(255,0,0)',
+        ])
+        expect(stage.fragmentShader).toContain('poiColorMask = poiColorPreservationMask(sceneColor.rgb)')
+        expect(stage.fragmentShader).toContain('float traceColorMask = replayOverlayColorMaskFor(sceneColor.rgb)')
+        expect(stage.fragmentShader).toContain('traceColorMaskFor(sourceColor, replayOverlayColors[index].rgb)')
+        expect(stage.fragmentShader).toContain('litColor += sceneColor.rgb * traceLight')
+        expect(stage.fragmentShader).toContain('outputColor = mix(outputColor, sceneColor.rgb, poiColorMask)')
+        expect(stage.fragmentShader).toContain('outputColor = mix(outputColor, sceneColor.rgb, traceColorMask)')
+        expect(stage.fragmentShader).not.toContain('outputColor = mix(outputColor, replayPOIColor, poiColorMask)')
+        expect(stage.fragmentShader).not.toContain('outputColor = mix(outputColor, brightenedTraceColor, traceColorMask)')
+        expect(stage.fragmentShader).toContain('vec3 poiLitColor = sceneColor.rgb * poiSpotlightColorGain')
+        expect(stage.fragmentShader).toContain('poiSpotlightMaximumChannel * poiSpotlightSceneBrightness')
+        expect(stage.fragmentShader).toContain('float poiLightDiffusion = 0.22 * (1.0 - smoothstep(0.8, 2.4, poiLightDistance))')
+        expect(stage.fragmentShader).toContain('float poiSweepFade = smoothstep(0.0, 0.12, poiSweepProgress)')
+        expect(stage.fragmentShader).toContain('* poiSweepFade * max(poiLightCore, poiLightDiffusion)')
+        expect(stage.fragmentShader).toContain('if (beamIntensity > 0.0 && solarNightFactor > 0.0)')
+        expect(stage.fragmentShader).toContain('if (poiLightEnabled > 0.5 && beamIntensity > 0.0 && solarNightFactor > 0.0)')
+        expect(stage.fragmentShader).toContain('if (eiffelTowerLightEnabled > 0.5 || eiffelBlueBeamEnabled > 0.5)')
+        expect(stage.fragmentShader).toContain('if (poiColorRegionCount > 0)')
+        expect(stage.fragmentShader).toContain('if (inside > 0.5)')
+        expect(stage.fragmentShader).not.toContain('litColor += vec3(1.0) * beam')
+        lighting.clear()
+    })
+
+    it('skips screen projection when a POI billboard is outside the active render frustum', () => {
+        const poi = {
+            id: 'offscreen-poi',
+            longitude: 2,
+            latitude: 48,
+            image: {width: 32, height: 40},
+        }
+        const entity = {
+            id: poi.id,
+            show: true,
+            isShowing: true,
+            position: Cartesian3.fromDegrees(poi.longitude, poi.latitude, 0),
+            billboard: {
+                show: true,
+                width: 32,
+                height: 40,
+                scale: 1,
+                pixelOffset: Cartesian2.ZERO,
+                heightReference: HeightReference.CLAMP_TO_GROUND,
+            },
+        }
+        const frustum = {
+            getPixelDimensions: vi.fn((_width, _height, _distance, _pixelRatio, result) => (
+                Cartesian2.clone(new Cartesian2(0.5, 0.5), result)
+            )),
+        }
+        const cullingVolume = {computeVisibility: vi.fn(() => Intersect.OUTSIDE)}
+        const canvas = {width: 400, height: 200, clientWidth: 400, clientHeight: 200}
+        const viewer = {
+            canvas,
+            clock: {currentTime: {}},
+            camera: {
+                positionWC: Cartesian3.fromDegrees(poi.longitude, poi.latitude, 1000),
+                frustum,
+            },
+            entities: {getById: id => id === poi.id ? entity : null},
+        }
+        const scene = {
+            canvas,
+            frameState: {frameNumber: 12, cullingVolume},
+            globe: {getHeight: vi.fn(() => 0)},
+            postProcessStages: makePostProcessStages(),
+        }
+        vi.stubGlobal('lgs', {stores: {replay: {nearbyPois: [{poi}]}}})
+        vi.stubGlobal('__', {ui: {poiManager: {list: new Map([[poi.id, poi]])}}})
+        const projectPosition = vi.spyOn(SceneTransforms, 'worldToDrawingBufferCoordinates').mockImplementation(
+            (_scene, _position, result) => Cartesian2.clone(new Cartesian2(100, 50), result),
+        )
+        const lighting = new JourneyReplayNightLighting(scene)
+
+        lighting.update({
+            settings: {intensity: 80, beamIntensity: 100},
+            sample: {longitude: poi.longitude, latitude: poi.latitude},
+            viewer,
+            weather: makeReplayWeatherSettings({nightViewEnabled: true}),
+        })
+
+        const [stage] = scene.postProcessStages.stages
+        stage.uniforms.lightCenter()
+        expect(cullingVolume.computeVisibility).toHaveBeenCalledTimes(1)
+        expect(frustum.getPixelDimensions).toHaveBeenCalledTimes(1)
+        expect(projectPosition).toHaveBeenCalledTimes(3)
+        expect(stage.uniforms.poiColorRegionCount()).toBe(0)
+        lighting.clear()
     })
 
     it('follows Replay time for the Moon phase and limits automatic darkness and projector to solar night', () => {

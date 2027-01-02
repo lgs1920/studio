@@ -8,14 +8,15 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-05-04
- * Last modified: 2026-12-31
+ * Last modified: 2027-01-02
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {MAX_RENDER_POINTS} from '@Utils/cesium/trackRenderSmoothing'
 import {getPolylineEndCapRotation} from '@Utils/cesium/TrackEndCapUtils'
+import {POIUtils} from '@Utils/cesium/POIUtils'
 import {TrackUtils} from '@Utils/cesium/TrackUtils'
 import {resolveReplayTraceSampleCount} from './ReplayModeSettings'
 import {JourneyReplayNightLighting} from './JourneyReplayNightLighting'
@@ -29,6 +30,8 @@ import {
     REPLAY_TRACE_MODE_FULL,
 } from './JourneyReplayProgressionStyle'
 import {isJourneyReplayBasicMode} from './ReplayUserModeConstants'
+import {replayStore} from './JourneyReplayRuntime'
+import {resolveReplayPOILightSweep} from './ReplayPOILightSweep'
 import {replayVideoTraceDebug} from './ReplayVideoTraceDebug'
 
 export const REPLAY_DATA_SOURCE_PREFIX = 'replay'
@@ -250,7 +253,7 @@ export class JourneyReplayCesiumRenderer {
     }
 
     /** Keep night lighting owned by the renderer's current Cesium target. */
-    #syncNightLighting = (settings, sample, traceColor, journeyDate) => {
+    #syncNightLighting = (settings, sample, traceColor, replayOverlayColors, journeyDate, phase, poiCameraFreeze) => {
         const scene = this.#scene()
         if (!scene) {
             this.#nightLighting?.clear()
@@ -269,6 +272,27 @@ export class JourneyReplayCesiumRenderer {
             settings,
             sample,
             traceColor,
+            replayOverlayColors,
+            viewer: this.#viewer(),
+            getPOILight: () => {
+                const replay = replayStore()
+                const poiForId = poiId => globalThis.lgs?.stores?.main?.components?.pois?.list?.get?.(poiId)
+                    ?? replay?.nearbyPois?.find(entry => (entry?.poi ?? entry)?.id === poiId)?.poi
+                const sweep = resolveReplayPOILightSweep({
+                    sample,
+                    phase,
+                    poiCameraFreeze,
+                    replay,
+                    poiForId,
+                })
+                const poi = sweep ? poiForId(sweep.poiId) : null
+                const entity = poi
+                    ? POIUtils.getEntityContainer(poi, this.#viewer())?.getById?.(poi.id)
+                    : null
+                return sweep && poi && entity
+                    ? {...sweep, poi, entity, renderPixelScale: this.#renderPixelScale()}
+                    : null
+            },
             journeyDate,
             replayActive: true,
             weather: this.#renderTarget?.weather ?? globalThis.lgs?.settings?.ui?.weather,
@@ -310,12 +334,17 @@ export class JourneyReplayCesiumRenderer {
      * @param {object} options - Render inputs and visibility controls.
      * @param {object} options.sample - Current journey sample.
      * @param {object} options.sampler - Journey path sampler.
+     * @param {object|null} options.phase - Canonical Replay phase for the current sample.
+     * @param {boolean} options.poiCameraFreeze - Whether the current frame is inside a POI stop.
      * @param {boolean} options.allowPlaybackGeometryUpdate - Allow cadence-based updates during playback.
      * @returns {void}
      */
     update = ({
                   sample,
                   sampler = this.#sampler,
+                  phase = null,
+                  logicalFrame = null,
+                  poiCameraFreeze = false,
                   forceGeometry = false,
                   allowPlaybackGeometryUpdate = false,
                   freezeDynamic = false,
@@ -346,12 +375,25 @@ export class JourneyReplayCesiumRenderer {
         this.#sampler = sampler
         this.#journeySlug = sampler?.journey?.slug ?? globalThis.lgs?.theJourney?.slug ?? 'current'
         this.#sample = sample
+        const replayPhase = phase ?? logicalFrame?.phase ?? replayStore()?.replayFramePhase ?? null
+        const poiCameraFreezeActive = poiCameraFreeze === true
+            || logicalFrame?.poiCameraFreeze === true
+            || replayPhase?.poiCameraFreeze === true
         const style = this.#style()
         this.#syncNightLighting(
             style.nightReplay,
             sample,
             style.traceFillColor,
+            [
+                style.borderColor,
+                style.effectBorderColor,
+                style.effectFillColor,
+                style.effectFillEdgeColor,
+                style.remainingColor,
+            ],
             this.#journeyDateForSampler(this.#sampler),
+            replayPhase,
+            poiCameraFreezeActive,
         )
         const requestedTraceVisibility = hideTrace === true
             ? false

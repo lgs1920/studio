@@ -8,10 +8,10 @@
  * email: studio@lgs1920.fr
  *
  * Created on: 2026-07-22
- * Last modified: 2026-12-24
+ * Last modified: 2027-01-02
  *
  *
- * Copyright © 2026 LGS1920
+ * Copyright © 2027 LGS1920
  ******************************************************************************/
 
 import {captureReplayEntryCameraState, replayOwnedCameraFor} from './ReplayCameraOwnership'
@@ -1669,6 +1669,7 @@ export const renderReplayExportFrame = async (mode, {
                 updateReplayExportRenderers(mode, {
                     sample,
                     sampler:       state.sampler,
+                    phase,
                     // Dry runs preserve frame state while following the interactive geometry cadence.
                     forceGeometry: forceTraceGeometry,
                     allowPlaybackGeometryUpdate: dryRun === true,
@@ -1783,6 +1784,7 @@ export const renderReplayExportFrame = async (mode, {
             updateReplayExportRenderers(mode, {
                 sample,
                 sampler:               state.sampler,
+                phase,
                 forceGeometry:         forceTraceGeometry,
                 allowPlaybackGeometryUpdate: dryRun === true,
                 freezeDynamic:         false,
