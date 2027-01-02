@@ -6676,3 +6676,11 @@
 ## 2027-01-02 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/929d4c92cdaf57cfa2933ef7f733e76a1da72ef1)
 
 - Recorded automatically from Git history.
+
+## 2027-01-02 — [`fix: preserve Replay colors and light POI stops`](https://github.com/lgs1920/studio/commit/61f8fcf256e763099abc8288bc4ac288d13b431b)
+
+- Recorded automatically from Git history.
+
+## 2027-01-02 — [`Merge remote-tracking branch 'origin/1.0.0' into 1.0.0`](https://github.com/lgs1920/studio/commit/4817ee6c26fa3b16cf3249817a30ab3c4a0bff15)
+
+- Recorded automatically from Git history.
